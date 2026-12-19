@@ -98,10 +98,11 @@
 
 ## 5. Code 系统（C1+）实施时必须遵守的边界
 
-- **C1/C2/C3 最小闭环、C4 只读观察已落地；C4 输入/AX/截图与 C5+ 未实现。** C1
+- **C1/C2/C3、C4 只读观察、C5a 工作台最小切片已落地；C4 输入/AX/截图与 C5 其余项未实现。** C1
   只读 6 工具/指令 loader/`code_readonly.v1`，C2 edit/write/bash/`code_workspace.v1`，
   C3 `project_checks`/`run_check`/evidence/`code_workspace.v2`，C4
-  `browser_snapshot`/`desktop_list_windows`/`code_workspace.v3`（`SLH_OBSERVE=1`）是基线；
+  `browser_snapshot`/`desktop_list_windows`/`code_workspace.v3`（`SLH_OBSERVE=1`），C5a
+  `working_set`/`restore_file`/设置对话框持久 codeEdit+observe/`code_workspace.v4|v5` 是基线；
   不得无确认/无任务卡提前实现输入自动化/子代理/后置插件。
 - 工具契约 = name/description/typed schema/输出/错误/超时/cancel/permission/
   budget；工具说明与 schema 随工具可用性生灭，不可用/无权限/无平台能力时不注入；
