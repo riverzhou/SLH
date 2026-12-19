@@ -205,7 +205,9 @@ List<_Layer> _layers() {
       allowedExternalPackages: {
         'flutter',
         'flutter_riverpod',
+        'flutter_markdown_plus',
         'highlight_fork',
+        'markdown',
         'material_ui',
       },
       forbiddenSdkLibraries: {'dart:ffi', 'dart:io'},

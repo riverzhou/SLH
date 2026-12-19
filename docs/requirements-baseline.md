@@ -20,8 +20,10 @@
 
 ## 2. 产品定位、平台与不可变边界
 
-- 本地优先的六平台大模型 harness 客户端；目标平台见 DESIGN_PRINCIPLES（Windows、
+- 本地优先的六平台大模型 harness 客户端；目标平台见 [docs/design-principles.md](design-principles.md)（Windows、
   macOS Apple Silicon 27+、Ubuntu 26.04+、Android、iOS；HarmonyOS 暂缓，Web 不支持）。
+- 项目原创代码/文档采用 **GNU GPL v3.0 only（GPL-3.0-only）**，完整文本见根 `LICENSE`；
+  第三方依赖与随包字体保留各自 MIT/BSD/OFL 许可并在 `docs/third-party-notices.md` 列明。
 - 推理交给现成引擎；SLH 负责上下文编排、透明 UI、质量/成本/开关治理。
 - 只支持 OpenAI Responses 与 Anthropic Messages 两种模型 gateway；本地 Strata 走
   OpenAI Responses 兼容端点，不新增第三种 provider/协议。
@@ -40,7 +42,7 @@
 | 方面 | 已落地事实 | 证据/限制 |
 | --- | --- | --- |
 | Gateway/模型调用 | OpenAI Responses、Anthropic Messages；本地 Strata 兼容；流式 `ModelEvent`、思考/工具/子代理事件、取消/错误 | 真实 live 只验证过用户临时云端 DeepSeek 兼容端点；官方 OpenAI/Anthropic 与本地 Strata 尚未 live 验证 |
-| UI | 三栏/窄屏底部导航、Iris/Midnight Iris、真实流式对话、时间线折叠、语法高亮、上下文仪表盘与策略控件、错误/子代理/后台空态诚实呈现 | 截图是当时版本，旧图右侧占位说明已标注；无配置持久化 |
+| UI | 三栏/窄屏底部导航、Iris/Midnight Iris、真实流式对话、时间线折叠、完整 GFM Markdown（`flutter_markdown_plus 1.1.0`）+ `highlight_fork` 代码高亮、随包 Noto Sans/SC/TC/JP/KR + JetBrains Mono 多语言字体、上下文仪表盘与策略控件、错误/子代理/后台空态诚实呈现 | 截图是当时版本，旧图右侧占位说明已标注；无配置持久化；字体的 SIL OFL 许可全文随包/第三方声明保留 |
 | Token 事实 | provider-reported usage 与本地估算分开显示，未知不填假零；TTFT/耗时/速度/上下文分项真实 | chars/4 只作内部参考 |
 | 上下文策略 | 稳定前缀固定；真实 `ContextManager.maybeCompress`；滚动摘要（同模型保真提示 + 256 输出上限 + 本地确定性原文 digest + 回答保真提醒 + fail-closed）；R4 工具输出头尾截断 | 摘要/截断质量证据见下；摘要调用 usage 未并入主 usage；digest 是正则技术 token 抽取，未证明所有语言/工具注入安全 |
 | 模型窗口 | app bootstrap 默认 1,000,000 窗口、1024 输出预留，可用 prompt=998,976；只用最大窗口−最后一轮输出空间 | 1M 来自已测模型/DSH 显示；其他模型必须显式真实窗口；本地 Qwen 不继承 |

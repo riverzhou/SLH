@@ -152,8 +152,12 @@ abstract interface class ModelGateway {
 - `slh_adapters` 是实现层。`agentic_harness` 只能从
   `packages/slh_adapters/lib/src/harness/` 内导入，且其类型不得越过这层出现在公开
   API、领域模型、UI 或 app 中。
-- `slh_ui` 只依赖 Flutter/Riverpod/`material_ui`、`slh_contracts` 和 `slh_domain`，
-  不得依赖 adapter、数据库或模型厂商 SDK。
+- `slh_ui` 只依赖 Flutter/Riverpod/`material_ui`、`slh_contracts`、`slh_domain`，以及
+  经架构检查批准、由当前步骤需求驱动的纯 UI/解析包（`highlight_fork 1.1.0` 语法高亮、
+  `flutter_markdown_plus 1.1.0` + `markdown 7.4.0` GFM 渲染）；不得依赖 adapter、
+  数据库或模型厂商 SDK。多语言/代码字体采用随包发布的 OFL 资产：Noto Sans（拉丁/
+  希腊/西里尔及主要西方语言）+ Noto Sans SC/TC/JP/KR（简中/台繁/日/韩）+
+  JetBrains Mono（代码，CJK 回退 Noto），不依赖各平台系统字体存在与否。
 - `slh_app` 是组装根：只做进程入口、平台壳、Provider 组装和生命周期。它可以连接
   UI 与 adapter，但不能写业务规则，也不能直接 import `agentic_harness`。
 - 后续的 `slh_storage` 属于基础设施 adapter。drift 类型不得泄漏到领域层或 UI。

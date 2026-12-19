@@ -48,7 +48,7 @@ flowchart TB
 | `slh_domain` | 稳定领域模型与纯规则 | Dart SDK 的纯语言/集合库 | Flutter、IO、网络、drift、`agentic_harness`、其他工作区包 |
 | `slh_contracts` | 声明 `PromptAssembler`、`ContextManager`、`ModelGateway` | `slh_domain` | 具体实现、Flutter、任何厂商 SDK、额外的通用抽象层 |
 | `slh_adapters` | 把内核和推理后端翻译成 contracts | `slh_contracts`、`slh_domain`、必要的纯 Dart 第三方包 | Flutter/UI 依赖、把 vendor 类型放进公开 API |
-| `slh_ui` | 主题、布局、组件、界面状态 | contracts、domain、Flutter、`material_ui`、`flutter_riverpod`、`highlight_fork 1.1.0`（仅语法引擎） | adapter、drift、`agentic_harness`、`dart:io`、请求业务规则 |
+| `slh_ui` | 主题、布局、组件、界面状态 | contracts、domain、Flutter、`material_ui`、`flutter_riverpod`、`highlight_fork 1.1.0`（语法引擎）、`flutter_markdown_plus 1.1.0` + `markdown 7.4.0`（GFM 渲染） | adapter、drift、`agentic_harness`、`dart:io`、请求业务规则 |
 | `slh_app` | `main`、平台壳、Provider 组装、生命周期 | UI、contracts、domain、adapters；之后的 storage | 业务规则、厂商类型、散落的页面实现 |
 | `slh_storage`（后续） | drift 数据库、迁移、领域对象映射与安全存储实现 | contracts/domain、drift、`flutter_secure_storage` | 让 drift 表对象或驱动类型进入 UI/domain |
 
@@ -113,7 +113,7 @@ abstract interface class ModelGateway {
 | --- | --- | --- |
 | `packages/slh_domain/lib/**` | 自身、Dart 语言/集合库 | 所有其他包；`dart:io`、`dart:ui`、`dart:ffi` 等平台库 |
 | `packages/slh_contracts/lib/**` | 自身、`slh_domain`、Dart 语言/集合库 | Flutter、adapters、任何厂商包；平台库 |
-| `packages/slh_ui/lib/**` | 自身、`slh_contracts`、`slh_domain`、`flutter`、`material_ui`、`flutter_riverpod`、`highlight_fork`（仅 `src/workspace/code_highlighter.dart`） | adapters、`slh_app`、drift、`agentic_harness`；`dart:io`、`dart:ffi` |
+| `packages/slh_ui/lib/**` | 自身、`slh_contracts`、`slh_domain`、`flutter`、`material_ui`、`flutter_riverpod`、`highlight_fork`、`flutter_markdown_plus`、`markdown` | adapters、`slh_app`、drift、`agentic_harness`；`dart:io`、`dart:ffi` |
 | `packages/slh_adapters/lib/src/harness/**` | 自身包的 contracts/domain、纯 Dart 第三方包、`agentic_harness` | Flutter/UI 包、`slh_ui`、`slh_app` |
 | `packages/slh_adapters/lib/**` 的其他位置 | 同上，但**不含** `agentic_harness` | Flutter/UI 包、`agentic_harness` |
 | `apps/slh_app/lib/**` | `slh_ui`、`slh_contracts`、`slh_domain`、`slh_adapters`（以及后续获准的 storage）、Flutter/Riverpod/material_ui | `agentic_harness` 或任何推理厂商 SDK |
@@ -246,13 +246,20 @@ app bootstrap 云端默认开启、`SLH_THINKING=0` 关闭；本地 loopback 默
 - 对话区采用 DSH 式时间线：`_TimelineRow` 统一给用户/思考/工具/回答提供 22px 图标栏
   + 7px 间距 + 同列内容；用户 prompt 是左对齐 mintWash 行，不再是右对齐气泡。
   Widget 测试断言四类 leading icon 的 x 相同。
-- `slh_ui` 新增经架构检查允许的纯 Dart 依赖 **`highlight_fork 1.1.0`**，只由
-  `workspace/code_highlighter.dart` 使用（完整 194 个 grammar；19 类 scope 映射），
-  颜色全部来自 `SlhColors` 的 `syntax*` 角色。无语言/未知语言自动检测并纯文本兜底；
-  不调用外部高亮服务。monospace 字体回退表含 Consolas / Cascadia Mono / Menlo /
-  DejaVu Sans Mono / Courier New 以及 Microsoft YaHei / PingFang SC / Noto CJK /
-  WenQuanYi，测试渲染器也显式加载中文字体；真实截图的代码中文注释与中文字符串已
-  人工确认无方块字。
+- `slh_ui` 的 Markdown 渲染采用维护中的 **`flutter_markdown_plus 1.1.0`**（官方
+  flutter_markdown 的续作）+ Dart `markdown 7.4.0` GFM 解析器，覆盖表格、引用、
+  任务列表、嵌套列表、链接、强调、删除线、水平线等；代码围栏仍由我们的
+  `pre` builder 接管，继续使用 `highlight_fork 1.1.0` 的 194 grammar/19 类 scope、
+  `SlhColors.syntax*` 主题 token 和 CJK 回退。文本不再走已删除的 markdown-lite
+  解析器；未知/缺省语言自动检测并纯文本兜底，不调用外部高亮服务。
+  **字体随包发布**：`NotoSans-VF.ttf`（ThemeData 主字体，覆盖拉丁/希腊/西里尔/主要
+  西方语言）→ `NotoSansSC-VF.ttf` / `NotoSansTC-VF.ttf` / `NotoSansJP-VF.ttf` /
+  `NotoSansKR-VF.ttf` 多语言回退；`JetBrainsMono-VF.ttf`（代码，CJK 回退上述 Noto）。
+  文件均在
+  `packages/slh_ui/pubspec.yaml` 的 `flutter.fonts` 声明，许可证为 SIL OFL 1.1（完整
+  文本在 `packages/slh_ui/assets/fonts/OFL-*.txt` 与
+  [third-party-notices](third-party-notices.md)）。不依赖 Windows/macOS/Linux
+  系统字体是否安装，测试也加载同一打包资产（不再指向系统字体路径）。
 - 输入和发送在 360 宽窄屏同样可用；窄屏仍为底部导航三面板。真实 UI 不再使用
   “输入占位”和“输入失效就假装”的旧交互；空态仅在没有连接/没有消息时保留欢迎区。
 - 浏览器/Flutter 测试以 `MockClient` / `FakeModelGateway` 驱动全部状态；另做一次

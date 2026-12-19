@@ -55,6 +55,11 @@
 >   `ContextStrategyConfig`（不写盘），进行中的请求禁用。默认窗口使用 1,000,000
 >   （只预留本轮输出 1024）；阈值默认 1.0（用尽可用 prompt 预算）。低层配置默认
 >   关闭，app bootstrap 在用户确认后默认开启摘要与工具输出截断（环境变量可关）。
+> - v1.11：助手/思考正文改用维护中的 `flutter_markdown_plus 1.1.0`（GFM：表格、
+>   引用、任务列表、嵌套列表、链接、强调、删除线等），代码围栏保留 `highlight_fork`
+>   高亮。随包发布 SIL OFL 字体：Noto Sans（主要西方语言）+ Noto Sans SC/TC/JP/KR
+>   （简中/台繁/日/韩）+ JetBrains Mono（代码），不再依赖系统字体。深色 4K 本地
+>   Qwen 实拍见 `docs/assets/local-qwen-*-dark-16x9.png`（3840×2160）。
 
 ## 1. 这次要解决的问题
 
@@ -407,14 +412,18 @@ overline 是装饰性路标，不承载唯一信息；与中文主标签成对�
   内容分别沿同一 x 轴对齐。用户不再用右对齐气泡，而是左图标 + “你” + 全宽
   `mintWash` 圆角 prompt 行；助手先按事件发生顺序显示思考/工具行，再显示
   `Super Light ASSISTANT` + 状态 + 全宽正文。条目间距 18px，视觉密度参考 DSH
-  而不是交替左右聊天室。助手文本支持 Markdown（标题、列表、代码块、粗体、行内
-  code），原始文本仍以 `ChatEntry.text` 为唯一来源。代码围栏使用完整
+  而不是交替左右聊天室。助手文本的 Markdown 由 `flutter_markdown_plus 1.1.0`
+  （GFM：标题、表格、引用、任务列表、嵌套列表、链接、强调、删除线、水平线、
+  行内/围栏代码等）渲染，原始文本仍以 `ChatEntry.text` 为唯一来源。代码围栏由
+  自定义 `pre` builder 接管并使用完整
   highlight.js 11 引擎：194 个 grammar（`highlight_fork 1.1.0`，精确版本），
   scope 映射到 19 类语义 token（关键字/内建/类型/标题/字符串/数字/注释/属性/标签/
   变量/运算符/增删改等），颜色全部读 `SlhColors.syntax*`（双主题独立调校）；
-  字体回退顺序包含 Consolas/Cascadia Mono/Menlo/DejaVu Sans Mono/Courier New，
-  以及 Microsoft YaHei/PingFang SC/Noto Sans CJK SC/Noto Sans SC/WenQuanYi，保证
-  代码中文字符串与中文注释不显示方块。
+  **多语言字体随包发布**：`NotoSans-VF.ttf`（拉丁/希腊/西里尔/主要西方语言）作为主
+  字体，回退 `NotoSansSC` / `NotoSansTC` / `NotoSansJP` / `NotoSansKR`（简中/台繁/
+  日/韩）；`JetBrainsMono-VF.ttf` 用于代码并回退上述 Noto。均在
+  `packages/slh_ui/pubspec.yaml` 声明，许可证 SIL OFL 1.1，不依赖平台系统字体；
+  中文/日文/韩文/台繁 UI、注释与字符串正常显示。
   未知/缺省语言自动检测并以纯文本兜底；tokens 逐字延续原源码，不使用 HTML 渲染，
   也不请求外部高亮服务。完成回复脚注标明
   `provider-reported · in … · out … · cache …/未知 · 端到端 x.xs · 平均 x.x tok/s`
@@ -718,7 +727,7 @@ apps/slh_app/lib/
   以已加载 CJK 的 monospace 字体重渲染，中文注释“计算订单总价的示例函数”与中文字符串
   “订单”清晰可见，无方块字。
 - [x] 真实图片由 UI 控制器从云端模型获取的内容渲染，临时探针未进入自动测试；标准
-  测试全部离线：domain 34、contracts 2、adapters 45、UI 22、app 4。
+  测试全部离线：domain 34、contracts 2、adapters 45、UI 24、app 4。
 - [x] Composer 输入区和系统状态区之间有 `composer-divider` 1px 主题淡线；浅/深
   主题测试渲染均人工查看，能看见细分隔线且不挤动输入文字、模型/状态与发送按钮。
 - [x] 第 5 步策略 UI：滚动摘要与工具输出截断有真实 Switch、阈值/保留条数/字符上限

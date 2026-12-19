@@ -109,12 +109,17 @@
   估算，历史含消息开销）；策略卡显示真实压缩前后本地计数与实际节省，未触发/
   未生成/关闭分别显示，不填假零。所有策略和压缩状态只在内存；重启恢复应用默认
   （工具截断开启、滚动摘要关闭）。
+- 对话正文使用维护中的 **`flutter_markdown_plus 1.1.0`**（原官方 `flutter_markdown` 的
+  续作，GFM：表格、引用、任务列表、嵌套列表、链接、强调、删除线等）并保留自研
+  `pre` 代码块 builder 接入 `highlight_fork 1.1.0`。中文 UI 与代码字体为随包发布的
+  OFL 资产（Noto Sans + Noto Sans SC/TC/JP/KR + JetBrains Mono，覆盖主要西方语言、
+  简中/台繁/日/韩），不依赖系统字体。
 - Markdown 代码块使用完整语法引擎：`highlight_fork 1.1.0`（精确版本，Dart 3 的
   highlight.js 11 移植）注册 **194 个语法**，覆盖 Dart、TypeScript、Python、Rust、
   Go、C/C++、Java、SQL、Bash、PowerShell、HTML/CSS、YAML、JSON 等；scope 映射为
   19 类主题感知 token（关键字、内建、类型、函数/类标题、字符串、数字、注释、
   meta、属性、标签、变量、运算符、增删改等），未知/缺省语言自动检测并以普通文本
-  兜底。代码 monospace 字体回退包含 Microsoft YaHei / PingFang SC / Noto CJK，
+  兜底。代码使用随包 JetBrains Mono，中文回退随包 Noto Sans SC/TC/JP/KR；
   中文注释和字符串不会变方块。转义/着色都在本机完成，不把代码发送给第三方高亮服务。
 - 思考与工具调用默认折叠：云端连接默认请求 provider 的 thinking/reasoning summary
   （`SLH_THINKING=0` 关闭，本地 loopback 默认不请求、可用 `SLH_THINKING=1` 显式开启），
@@ -288,6 +293,26 @@ cache 896）、本地预算 16,384、累计 prompt 5,185 / completion 1,774
 > 下一轮真实云端截图会刷新这组旧图。首次公开提交前已将截图左下角模型卡片中的
 > 真实模型 endpoint 原文遮挡（仅该行脱敏，其余截图内容保留）。
 
+### 本地 Qwen 深色 4K 实拍（2026-12-20）
+
+真实 SLH gateway 连接本地 `qwen4-35b-a3b-ud-iq4_xs`/Strata（`reasoning=max→xhigh`，
+`maxOutputTokens=8192`）的 Midnight Iris 深色截图，3840×2160：
+
+- [Dart LRU 代码任务](docs/assets/local-qwen-code-task-dark-16x9.png)：代码块、
+  语法颜色、中文注释/列表；实际耗时 184.8s、TTFT 172.5s、prompt 108 / completion
+  6,675、端到端 36.1 tok/s。
+- [GFM Markdown 任务](docs/assets/local-qwen-markdown-task-dark-16x9.png)：
+  标题、强调/删除线/链接、引用、嵌套/编号/任务列表、3列表格、bash 代码块；实际
+  耗时 25.4s、TTFT 18.1s、prompt 211 / completion 810、端到端 31.9 tok/s。
+
+> **截图内容仅为 Markdown 渲染样例**：图中“SLH 本地模型接入手册”由本地 Qwen 生成，
+> 其中模型自行编造的 `python -m slh.cli ...` 等命令不是本项目提供的接口，不能当作
+> SLH 真实文档使用。SLH 的 UI 是 Flutter、工具与 CLI 是 Dart；该截图只用于展示
+> Harness 对模型输出的 GFM 渲染与推理速度，不代表这些示例命令可执行。
+
+截图不含真实模型 endpoint（左下只显示“本地 Strata · LAN”）。此前浅色 4K 图保留在
+同目录 `local-qwen-*-task-16x9.png`。临时截图探针已删除，不属于自动测试。
+
 ## 架构一眼看懂
 
 ```text
@@ -387,7 +412,7 @@ tool/                导入边界检查
 | [ADR 0003](docs/decisions/0003-provider-scope.md) | 维护者 | 只支持 OpenAI Responses / Anthropic；本地 Strata 通过兼容端点接入 |
 | [ADR 0004](docs/decisions/0004-cloud-subagents.md) | 维护者 | 本地默认单会话；云端可选前台有界子代理，修订 R5 |
 | [ADR 0005](docs/decisions/0005-private-lan-http-opt-in.md) | 维护者 | 可信私有 LAN 的本地 Strata 明文 HTTP 需显式 opt-in；云端仍必须 HTTPS |
-| [docs/third-party-notices.md](docs/third-party-notices.md) | 维护者 | `agentic_harness 2.2.0` 与 `highlight_fork 1.1.0` 的 MIT 版权与许可声明 |
+| [docs/third-party-notices.md](docs/third-party-notices.md) | 维护者 | `agentic_harness`、`highlight_fork`、`flutter_markdown_plus`、`markdown` 的 BSD/MIT 声明与 Noto/JetBrains Mono 字体的 SIL OFL 1.1 全文 |
 
 ## 设计规则速览
 
@@ -412,6 +437,13 @@ tool/                导入边界检查
 2. 只做当前已获确认的一步；完成、验证、同步文档后汇报并等待确认。
 3. 发现指令、原则或实现冲突时先停下说明，不自行换方案、不加非目标依赖。
 
-本仓库尚未选择自有开源许可证；`agentic_harness 2.2.0` 的 MIT 许可证与版权声明已
-保留在 [docs/third-party-notices.md](docs/third-party-notices.md)。应用图标、组织标识与发布渠道
-尚未定案。
+## 许可证
+
+Super Light Harness 的原创代码与文档采用 **GNU General Public License v3.0 only
+(GPL-3.0-only)**；完整许可证文本见仓库根 [LICENSE](LICENSE)。
+
+第三方依赖与字体仍分别适用各自的原许可证，不会被重许可为 GPL：`agentic_harness 2.2.0`
+与 `highlight_fork 1.1.0`（MIT）、`flutter_markdown_plus 1.1.0` 与 `markdown 7.4.0`
+（BSD-3-Clause）、随包 Noto Sans/SC/TC/JP/KR 与 JetBrains Mono 字体（SIL OFL 1.1）。
+完整版权/许可文本见 [docs/third-party-notices.md](docs/third-party-notices.md)，随包
+字体许可在 `packages/slh_ui/assets/fonts/OFL-*.txt`。应用图标、组织标识与发布渠道尚未定案。

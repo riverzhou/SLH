@@ -46,7 +46,7 @@
 
 ### 2.1 根目录极简规则
 
-- 根目录只允许 `README.md`、`AGENTS.md`、构建/工具必需的隐藏或配置文件
+- 根目录只允许 `README.md`、`AGENTS.md`、`LICENSE`、构建/工具必需的隐藏或配置文件
   （`.gitignore`、`.editorconfig`、`analysis_options.yaml`、`pubspec.yaml`、
   `pubspec.lock`）、以及工作区目录 `apps/`、`packages/`、`docs/`、`tool/`
   （未来新增目录须有获批任务并更新架构/检查器）。
@@ -151,10 +151,18 @@ chat/
 ## 6. 依赖与版本
 
 - 新运行时依赖必须由当前步骤的需求驱动，说明用途；不因为“生态常用”而添加。
-  UI 只从获准的 Flutter/Riverpod/`material_ui` 中取包，后端库只进 adapters。
-  用户要求“完备语法彩色”后，唯一新增的 UI 第三方包是精确锁定的纯 Dart
-  `highlight_fork 1.1.0`，只在 `workspace/code_highlighter.dart` 负责语法解析；
-  主题颜色仍由 UI 的 `SlhColors.syntax*` 提供。不得用网络高亮服务替代。
+  UI 只从获准的 Flutter/Riverpod/`material_ui` 及下列经批准依赖中取包，后端库只进
+  adapters。`highlight_fork 1.1.0`（精确版本，纯 Dart）提供代码语法高亮；
+  `flutter_markdown_plus 1.1.0`（官方 flutter_markdown 的维护续作）+ `markdown 7.4.0`
+  提供 GFM 正文解析/渲染，仅在 `workspace/markdown_content.dart` 使用；代码围栏保留
+  我们的 `pre` builder 与 `SlhColors.syntax*`，不联网、不用 HTML 渲染。
+- 多语言/代码字体采用**随包 OFL 资产**：`NotoSans-VF.ttf`（拉丁/希腊/西里尔）+
+  `NotoSansSC-VF.ttf` / `NotoSansTC-VF.ttf` / `NotoSansJP-VF.ttf` /
+  `NotoSansKR-VF.ttf`（简中/台繁/日/韩回退）与 `JetBrainsMono-VF.ttf`（代码），在
+  `packages/slh_ui/pubspec.yaml` `flutter.fonts` 声明并
+  由 ThemeData/代码样式指定 `package: 'slh_ui'`；不得在 lib/test 中硬编码系统字体
+  路径或依赖操作系统是否安装中文字体。许可证全文 `OFL-*.txt` 随包保留并同步
+  `docs/third-party-notices.md`。
 - `agentic_harness` 在第 3 步已按真实 API 核对并锁定为 `agentic_harness: 2.2.0`。
   保持精确 hosted 版本，不得写 `^`、`any`、git submodule 或浮动分支；升级前重新
   核对实际 API。lockfile 提交在仓库根。

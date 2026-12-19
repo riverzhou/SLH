@@ -1,5 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Bundled OFL font fallbacks shipped by `slh_ui` (declared in pubspec fonts).
+const slhFontFamilyFallback = <String>[
+  'NotoSansSC',
+  'NotoSansTC',
+  'NotoSansJP',
+  'NotoSansKR',
+];
+
 /// Theme-aware color tokens for Super Light Harness.
 ///
 /// [light] is the Iris palette; [dark] is the independently tuned Midnight Iris
@@ -244,6 +252,9 @@ abstract final class SlhTheme {
     final base = ThemeData(
       brightness: palette.brightness,
       colorScheme: scheme,
+      fontFamily: 'NotoSans',
+      package: 'slh_ui',
+      fontFamilyFallback: slhFontFamilyFallback,
       extensions: [palette],
       scaffoldBackgroundColor: palette.canvas,
       dividerTheme: DividerThemeData(

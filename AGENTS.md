@@ -97,9 +97,14 @@ These are the highest-priority code constraints. Details and examples are in
 - `slh_contracts` depends only on `slh_domain` and contains only the three firewall
   interfaces and their directly required types. Do not add a generic abstraction layer.
 - `slh_ui` may depend only on `slh_contracts`, `slh_domain`, `flutter`, `material_ui`,
-  `flutter_riverpod`, and the pinned pure-Dart syntax engine `highlight_fork`
-  (`1.1.0`, used only by `src/workspace/code_highlighter.dart`). It must not create
-  HTTP clients, open databases, read secrets, or import adapters/app code.
+  `flutter_riverpod`, the pinned pure-Dart syntax engine `highlight_fork` (`1.1.0`,
+  used only by `src/workspace/code_highlighter.dart`), and the GFM renderer
+  `flutter_markdown_plus 1.1.0` + `markdown 7.4.0` (used only by
+  `src/workspace/markdown_content.dart`). It must not create HTTP clients, open
+  databases, read secrets, or import adapters/app code. CJK/code fonts are bundled OFL
+  assets declared in `slh_ui/pubspec.yaml` (Noto Sans + Noto Sans SC/TC/JP/KR +
+  JetBrains Mono), not system font paths or hand-loaded host fonts; keep their license
+  texts/notices current.
 - `apps/slh_app` is the composition root and platform shell. It selects and injects
   implementations; it contains no business rules and never imports vendor SDKs.
 - `slh_adapters` is pure Dart (no Flutter/UI libraries). Keep `agentic_harness` behind

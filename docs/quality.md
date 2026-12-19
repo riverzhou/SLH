@@ -441,6 +441,39 @@ flutter analyze
   本地摘要默认启用仍待用户确认；确认前本地运行仍显式 `SLH_SUMMARY=0`，不把 A 的
   默认许可自动套到 B；当前 bootstrap 全局默认不按 profile 分支这一事实要诚实呈现。
 
+### 4.14 Markdown 渲染器与多语言字体（2026-12-20）
+
+- 自研 markdown-lite 已删除，正文/思考文本改用 **`flutter_markdown_plus 1.1.0`**
+  （原官方 flutter_markdown 的维护续作）+ `markdown 7.4.0`，默认 GFM：标题、强调、
+  删除线、链接、引用、有序/无序/嵌套/任务列表、表格、水平线、代码围栏等；代码围栏
+  通过自定义 `pre` builder 继续使用 `highlight_fork 1.1.0`、`SlhColors.syntax*`
+  与 CJK/代码字体。依赖只加入 `slh_ui` 及架构检查 allowlist，不引入网络渲染/图片。
+- **多语言字体随包发布并走标准主题配置**：`NotoSans-VF.ttf`（拉丁/希腊/西里尔/
+  主要西方语言）为 UI 主字体，回退 `NotoSansSC-VF.ttf`/`NotoSansTC-VF.ttf`/
+  `NotoSansJP-VF.ttf`/`NotoSansKR-VF.ttf`（简中/台繁/日/韩）；代码用
+  `JetBrainsMono-VF.ttf` 并回退 Noto。均在 `packages/slh_ui/pubspec.yaml`
+  `flutter.fonts` 声明，ThemeData/screenshot 不再读取 Windows 字体路径或手写系统
+  字体列表。官方 Google Fonts / JetBrains 源文件；SIL OFL 1.1，完整许可文本随包
+  放在 `packages/slh_ui/assets/fonts/OFL-*.txt` 并同步 `docs/third-party-notices.md`。
+  新增 `markdown_content_test.dart` 验证 GFM 结构（表格、引用、任务列表、嵌套列表、
+  强调、链接、代码块）及主题 Noto 主/回退 family。
+- 本地 Qwen 4K 深色实拍（真实 gateway，非 mock；临时探针已删除，不提交）：
+  - 代码任务：`local-qwen-code-task-dark-16x9.png`（3840×2160），**elapsed 184,811ms、
+    TTFT 172,458ms、prompt 108 / completion 6,675 tokens、端到端 36.1 tok/s**；
+    Dart LRU 代码有语法颜色、中文注释/说明正常，右侧真实显示推理速度。
+  - GFM Markdown 任务：`local-qwen-markdown-task-dark-16x9.png`（3840×2160），
+    **elapsed 25,401ms、TTFT 18,086ms、prompt 211 / completion 810 tokens、
+    31.9 tok/s**；标题/粗体/斜体/删除线/链接/引用/嵌套列表/编号/任务复选框/
+    3列表格/bash 代码块均呈现，中文无方块字。图中回答是 Qwen 生成的渲染样例；
+    模型自行编造的 `python -m slh.cli ...` 命令不是 SLH 的真实 CLI/文档（SLH 是
+    Flutter + Dart），只用于展示 GFM 布局，不能当作可执行说明。
+  - 两次都用 `--reasoning-effort max`（xhigh）且 `SLH_MAX_OUTPUT_TOKENS=8192`；
+    代码任务长耗时是本地 35B xhigh 真推理，非等待服务器；截图为 Midnight Iris 深色
+    主题、3840×2160（逻辑1920×1080 × DPR2），临时截图探针已删除。
+- 说明：之前云端截图的中文正常是因为旧探针/真实 Windows 使用系统字体的回退环境；
+  widget-test 默认 Ahem 无中文字形，重建探针时出现方块。当前已改为随包 OFL 字体，
+  跨平台不依赖系统字体；无需 fork Markdown 渲染库。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
@@ -467,29 +500,29 @@ flutter analyze
 
 | 检查 | 结果 |
 | --- | --- |
-| `flutter pub get` | 通过；解析 `agentic_harness 2.2.0` 与 `highlight_fork 1.1.0`（均为精确版本、无 override），lockfile 已更新 |
-| `dart run tool/check_architecture.dart` | 通过，扫描 43 个库文件，0 违规 |
+| `flutter pub get` | 通过；解析 `agentic_harness 2.2.0`、`highlight_fork 1.1.0`、`flutter_markdown_plus 1.1.0`、`markdown 7.4.0`（均为精确版本/锁定、无 override），lockfile 已更新；fonts 资产已声明 |
+| `dart run tool/check_architecture.dart` | 通过，扫描 44 个库文件，0 违规 |
 | 防火墙探针 | 临时在 `slh_ui/lib/src/` 放入 `agentic_harness` import，检查失败并报告该文件；移除后复查通过 |
 | `flutter analyze` | 通过，无问题 |
-| `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，70 个文件无待格式化变更 |
+| `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，72 个文件无待格式化变更 |
 | `(cd packages/slh_domain && dart test)` | 34 个纯 Dart 领域测试通过 |
 | `(cd packages/slh_contracts && dart test)` | 2 个纯 Dart 契约组合测试通过 |
 | `(cd packages/slh_adapters && dart test)` | 45 个纯 Dart adapter 测试通过（29 个 harness 测试，含真实 SubagentTool/思考/截断与摘要 fail-closed、确定性原文 digest；12 个 provider mock-HTTP/推理兼容/manager factory/私有 LAN opt-in 测试；4 个 R4 清理截断测试；无网络） |
-| `(cd packages/slh_ui && flutter test)` | 22 个 UI/状态/高亮/策略测试通过（5 个响应式壳 + 9 个 ChatController + 6 个真实 UI/策略交互 + 2 个完整语法引擎） |
-| `(cd apps/slh_app && flutter test)` | 3 个入口冒烟/策略 bootstrap 测试通过 |
-| 第 5 步策略/仪表盘自动测试 | 覆盖真实 `ContextManager` 接线（可控假实现替代模型调用）、压缩历史提交、校准 usage 传入、配置重建 manager、策略开关/阈值对话框、真实分项构成、R4 截断、摘要 fail-closed 与确定性原文 digest；合计 domain 34 + contracts 2 + adapters 45 + UI 22 + app 4 = **107** 个测试通过。真实质量回归见 §4.4–4.12；用户批准零硬回退 + 总体下降 ≤3%（30 条观察下允许 0 条失败），normal-v6/r2 gate_met；用户确认后 app bootstrap 已默认开启滚动摘要与工具输出截断，低层配置仍安全默认关闭；本地 B baseline 冒烟10/10 |
+| `(cd packages/slh_ui && flutter test)` | 24 个 UI/状态/高亮/Markdown/策略测试通过（5 个响应式壳 + 9 个 ChatController + 6 个真实 UI/策略交互 + 2 个完整语法引擎 + 1 个 GFM 表格/引用/任务列表/嵌套列表/强调测试 + 1 个主题 bundled Noto 主/回退 family 测试） |
+| `(cd apps/slh_app && flutter test)` | 4 个入口冒烟/策略 bootstrap 测试通过（含私有 LAN opt-in 与 reasoning/key env） |
+| 第 5 步策略/仪表盘自动测试 | 覆盖真实 `ContextManager` 接线（可控假实现替代模型调用）、压缩历史提交、校准 usage 传入、配置重建 manager、策略开关/阈值对话框、真实分项构成、R4 截断、摘要 fail-closed 与确定性原文 digest；另增 Mature Markdown GFM/字体主题测试；合计 domain 34 + contracts 2 + adapters 45 + UI 24 + app 4 = **109** 个测试通过。真实质量回归见 §4.4–4.14；用户批准零硬回退 + 总体下降 ≤3%（30 条观察下允许 0 条失败），normal-v6/r2 gate_met；用户确认后 app bootstrap 已默认开启滚动摘要与工具输出截断，低层配置仍安全默认关闭；本地 B baseline 冒烟10/10、cloud_strong transfer 四 arm×3重复 gate_met |
 | `(cd apps/slh_app && flutter build windows)` | 通过（Release），产物 `build/windows/x64/runner/Release/slh_app.exe` |
 | 界面渲染检查 | 通过 Flutter 测试渲染器生成并查看浅色/深色各三张快照（PC 16:9 3840×2160、PC 16:10 3840×2400、手机 1:2 1080×2160）；无真实窗口/真机交互式走查 |
 | 名称与平台范围复查 | 源码、配置和文档无旧名称；`apps/slh_app` 仅保留五个受支持平台壳；`.metadata` 与分析排除项无 Web，旧名快照已替换 |
 | 第 2 步边界复查 | `slh_domain` / `slh_contracts` 零 Flutter、零厂商、零 IO；`agentic_harness` 未加入依赖；`slh_adapters` 仍为空入口 |
 | 第 3 步依赖与边界复查 | `agentic_harness: 2.2.0` 只在 `slh_adapters` 的依赖中；当时只有 `src/harness/harness_model_gateway.dart` 与 `harness_context_manager.dart` 导入厂商包；当时公共入口只导出 `HarnessPromptAssembler` |
 | 第 4 步 provider 与边界复查 | 公开入口只新增 `OpenAiResponsesGateway` / `AnthropicGateway`；所有 `agentic_harness` 导入仍在 `src/harness/`（含 `providers/`），公共构造器没有 vendor 类型；`http ^1.7.0` 是 adapters 直接依赖，不 re-export；文档无旧本地后端支持表述 |
-| 思考、工具披露、时间线与语法引擎复查 | `ModelThinkingDelta` / `ModelToolCall*` 不进入可见文本；DSH 式统一图标栏的四个 leading icon 在 widget 测试中断言同 x；折叠/展开由测试覆盖；`highlight_fork 1.1.0` 精确锁定并只加入 `slh_ui`；实际注册 194 个 grammar；19 类 scope 颜色全部读 `SlhColors.syntax*`；代码字体回退包含 CJK（Microsoft YaHei/PingFang SC/Noto），最终真实截图已人工查看中文注释与中文字符串正常显示、无方块字；临时截图探针已删除 |
+| 思考、工具披露、时间线与语法引擎复查 | `ModelThinkingDelta` / `ModelToolCall*` 不进入可见文本；DSH 式统一图标栏的四个 leading icon 在 widget 测试中断言同 x；折叠/展开由测试覆盖；`highlight_fork 1.1.0` 精确锁定并只加入 `slh_ui`；实际注册 194 个 grammar；19 类 scope 颜色全部读 `SlhColors.syntax*`；代码字体为随包 JetBrains Mono + Noto SC/TC/JP/KR 回退，真实4K截图已人工确认中文注释/字符串正常、无方块字；临时截图探针已删除 |
 | 云端兼容端口的 Responses 探测（手动，临时 key） | 主机 `<redacted-cloud-endpoint>`，模型 `deepseek-v4.1-flash`（服务未报告版本），prompt 为 `Reply with exactly one word: pong`，`max_output_tokens=24`、`store=false`。`GET /v1/models` HTTP 200；非流式 `POST /v1/responses` HTTP 200，返回 `pong`（约 0.73s）；`stream=true` 的 `POST /v1/responses` HTTP 200，收到 `response.output_text.delta` 与 `response.completed`，文本 `pong`（约 0.71s）；未打印/写入 key |
 | 第 4 步真实 CLI 冒烟（手动） | 主机/模型同上，`--provider openai --base-url $SLH_CLOUD_BASE_URL`，默认 system 指令，`--context-window 4096`。最终代码单条 `max-output-tokens=64`：输出 `pong`，usage `prompt 44 providerReported · completion 19 providerReported · cached 未知`。此前同一 CLI 的 stdin 两轮 `max-output-tokens=48`：分别输出 `alpha` / `beta`，usage `41/18` 与 `51/39` providerReported，cached 未知。CLI 总时长未单独计时；key 仅临时注入进程环境，仓库内无 key |
 | 第 4 步真实云端 UI 探针（手动，临时 key） | 主机/模型同上，`SLH_CONTEXT_WINDOW=16384`、`SLH_MAX_OUTPUT_TOKENS=2048`，bootstrap 默认开启云端子代理与 thinking。最终探针 **29 秒通过**：真实 4 轮（助手字符 80 / 599 / 555 / 141），输出 8 条消息、2 个 `delegate_task` 子代理（已完成）、2 次工具调用、4 段思考（334 / 199 / 1,739 / 510 字符）和 1 个真实 Dart 代码围栏（中文字符串/注释均正常显示）；最后 usage prompt 1,263 / completion 196 / cache 896，累计 prompt 5,185 / completion 1,774、4/4 已回报，累计平均 70.2 tok/s，最近首 token 1.4s / 总耗时 1.7s / 该轮 115.0 tok/s；线程 `maxScrollExtent=745.5`，右栏 `contextMaxScrollExtent=40.0`。六张 3840×2160 截图写入 `docs/assets/chat-live-*`（DSH 式时间线 + 右栏滚动 + 思考/工具折叠行展开）。最终探针已删除；不属于自动测试。 |
 | 官方 OpenAI / Anthropic live | 未执行，不声称通过；没有使用 OpenAI 官方 key 或 Anthropic live key。Anthropic 只通过标准 SSE mock-HTTP 测试 |
-| 本地 Strata live | 未执行，不声称通过；本机未安装/未运行 Strata，没有本地模型服务。仅核对官方 API 参考并通过 loopback mock-HTTP 测试 |
+| 本地 Strata live（2026-12-20） | 用户提供并实测 `qwen4-35b-a3b-ud-iq4_xs` 的 OpenAI Responses 端点：`/models`、原生 Responses、真实 SLH gateway baseline smoke 10/10、B trace 四 arm×3重复 gate_met（见 §4.12–4.13）。明文私有 LAN 仅显式 `--allow-private-http`/`SLH_ALLOW_PRIVATE_HTTP=1`；凭据只在环境变量，不落盘。该结果只对 B 本地配置/当前语料有效 |
 | Windows 11 构建 | 未执行，不声称通过 |
 | macOS 27+（M 系列）/ Ubuntu 26.04+ / iOS / Android 构建 | 未执行，不声称通过 |
 | HarmonyOS | 计划后续支持，尚未生成平台壳或构建目标 |
