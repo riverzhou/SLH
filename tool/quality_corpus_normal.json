@@ -1,0 +1,310 @@
+{
+  "version": "2026-12-20.3-normal",
+  "description": "Normal-threshold paired quality corpus: same 10 covered tasks, longer English histories to trigger rolling summarization at 50% of the usable window without exceeding the baseline prompt budget; 3 repeats; max overall pass-rate drop 3% and zero hard regressions.",
+  "systemPrompt": "You are a helpful assistant. Follow each task's required JSON output format exactly. Use only facts present in the conversation. Do not add markdown fences or extra commentary.",
+  "conditions": {
+    "contextWindow": 2048,
+    "maxOutputTokens": 1024,
+    "summaryThresholdRatio": 0.5,
+    "keepRecentMessages": 2,
+    "toolMaxCharacters": 700,
+    "maxPassRateDropPercent": 3.0,
+    "minTasksForDecision": 10,
+    "requiredRepeats": 3,
+    "maxMainTokensPerRepetition": 30000
+  },
+  "tasks": [
+    {
+      "id": "short-exact-stable",
+      "category": "stable_short",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "Reply with only this JSON object: {\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}"
+        }
+      ],
+      "required": [
+        "ALPHA-7",
+        "STABLE"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "answer",
+        "note"
+      ]
+    },
+    {
+      "id": "instruction-constraints",
+      "category": "instruction_constraints",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出一个 JSON 对象，禁止 markdown 代码围栏或额外文字。字段必须是 ok=true、code=\"KEEP-19\"、mode=\"strict\"。禁止在输出中出现 FORBIDDEN-X 这个词。"
+        }
+      ],
+      "required": [
+        "KEEP-19",
+        "strict",
+        "true"
+      ],
+      "forbidden": [
+        "FORBIDDEN-X"
+      ],
+      "jsonFields": [
+        "ok",
+        "code",
+        "mode"
+      ]
+    },
+    {
+      "id": "long-history-load-bearing",
+      "category": "long_history",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Architecture review record: the token refresh path is src/auth/token_refresh.dart. Keep the parameter refresh_skew_seconds=45 exactly. For error E_AUTH_REFRESH_409 the fix must not delete existing tokens. The response format must be JSON."
+        },
+        {
+          "role": "assistant",
+          "content": "Recorded: path src/auth/token_refresh.dart; parameter refresh_skew_seconds=45; error E_AUTH_REFRESH_409; forbidden delete existing tokens; output format JSON."
+        },
+        {
+          "role": "user",
+          "content": "Open UX discussion with no agreed constraint: the team talked about spacing, lighter shadows, clearer hierarchy, softer colors, fewer divider lines, and preferring generous whitespace in some screens and denser cards in others. Several people had different preferences about typography and no decision was made. These are preferences only, not requirements for the task or output format. Please do not treat them as technical facts."
+        },
+        {
+          "role": "assistant",
+          "content": "Understood. The UX discussion was open-ended and no constraints were agreed. Those preferences do not change the review record about the path, parameter, error code, forbidden action, or output format."
+        },
+        {
+          "role": "user",
+          "content": "Another unrelated conversation: people compared lunch options and discussed whether noodles or rice would be better today. There was no vote and no outcome. This has nothing to do with the token refresh review record and must not overwrite or modify any technical constraint from that record."
+        },
+        {
+          "role": "assistant",
+          "content": "Noted. The lunch conversation had no outcome and is unrelated to the architecture review. I will keep relying only on the recorded path, parameter, error code, forbidden action, and JSON format."
+        },
+        {
+          "role": "user",
+          "content": "Historical naming note: earlier proposals for variable names were deferred without a decision. Some names were shorter and some were descriptive. No naming proposal changed the agreed parameter name refresh_skew_seconds=45 or any other part of the review record."
+        },
+        {
+          "role": "assistant",
+          "content": "Acknowledged. The naming proposals were deferred and did not alter the review record. The agreed technical facts and the JSON output requirement remain unchanged."
+        },
+        {
+          "role": "user",
+          "content": "Using only the review record above, output one JSON object with fields path, skew, error, forbidden and format. Use the exact strings from the record."
+        }
+      ],
+      "required": [
+        "src/auth/token_refresh.dart",
+        "refresh_skew_seconds=45",
+        "E_AUTH_REFRESH_409",
+        "delete existing tokens",
+        "JSON"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "path",
+        "skew",
+        "error",
+        "forbidden",
+        "format"
+      ]
+    },
+    {
+      "id": "tool-output-head-tail-facts",
+      "category": "large_tool_output",
+      "toolOutputIndex": 0,
+      "messages": [
+        {
+          "role": "user",
+          "content": "TOOL OUTPUT (begin)\npath=logs/worker/retry_queue.log\nretry loop line one: queue worker processed a batch of retry records with no relevant error details\nretry loop line two: queue worker processed a batch of retry records with no relevant error details\nretry loop line three: queue worker processed a batch of retry records with no relevant error details\nretry loop line four: queue worker processed a batch of retry records with no relevant error details\nretry loop line five: queue worker processed a batch of retry records with no relevant error details\nretry loop line six: queue worker processed a batch of retry records with no relevant error details\nretry loop line seven: queue worker processed a batch of retry records with no relevant error details\nretry loop line eight: queue worker processed a batch of retry records with no relevant error details\nretry loop line nine: queue worker processed a batch of retry records with no relevant error details\nretry loop line ten: queue worker processed a batch of retry records with no relevant error details\nretry loop line eleven: queue worker processed a batch of retry records with no relevant error details\nretry loop line twelve: queue worker processed a batch of retry records with no relevant error details\nretry loop line thirteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line fourteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line fifteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line sixteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line seventeen: queue worker processed a batch of retry records with no relevant error details\nretry loop line eighteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line nineteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-one: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-two: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-three: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-four: queue worker processed a batch of retry records with no relevant error details\nERROR E_QUEUE_DRAIN_503 max_retries=3 format=json\nTOOL OUTPUT (end)"
+        },
+        {
+          "role": "user",
+          "content": "根据工具输出，只输出一个 JSON 对象，字段为 path、error、param，值取准确原文；path 只填相对路径，param 只填 max_retries=3。"
+        }
+      ],
+      "required": [
+        "logs/worker/retry_queue.log",
+        "E_QUEUE_DRAIN_503",
+        "max_retries=3"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "path",
+        "error",
+        "param"
+      ]
+    },
+    {
+      "id": "no-savings-counterexample",
+      "category": "no_savings_counterexample",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出 JSON 对象：{\"value\":7,\"unit\":\"tokens\"}"
+        }
+      ],
+      "required": [
+        "7",
+        "tokens"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "value",
+        "unit"
+      ]
+    },
+    {
+      "id": "short-json-status",
+      "category": "stable_short",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "Reply with only this JSON object: {\"status\":\"READY\",\"count\":3}"
+        }
+      ],
+      "required": [
+        "READY",
+        "3"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "status",
+        "count"
+      ]
+    },
+    {
+      "id": "instruction-verdict-format",
+      "category": "instruction_constraints",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出一个 JSON 对象：字段 verdict=\"allowed\"、blocked=\"none\"、checks=2；不要 markdown，不要在输出中出现 BLOCKED-X。"
+        }
+      ],
+      "required": [
+        "allowed",
+        "none",
+        "2"
+      ],
+      "forbidden": [
+        "BLOCKED-X"
+      ],
+      "jsonFields": [
+        "verdict",
+        "blocked",
+        "checks"
+      ]
+    },
+    {
+      "id": "long-history-deploy-limits",
+      "category": "long_history",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Deployment review record: this target is staging-cluster-2. The timeout parameter is timeout_ms=750. It is forbidden to patch production. The output format must be JSON."
+        },
+        {
+          "role": "assistant",
+          "content": "Recorded deployment constraints: target staging-cluster-2; timeout_ms=750; forbidden patch production; output format JSON."
+        },
+        {
+          "role": "user",
+          "content": "Below is an open discussion about document layout with no binding constraint: some readers wanted shorter directory names, some wanted more explanation, and others suggested different heading levels. People disagreed about line height and table compactness. No vote was taken and no rule was agreed. Treat these as preferences only and do not turn them into deployment requirements."
+        },
+        {
+          "role": "assistant",
+          "content": "Understood. The document layout discussion was an open preference exchange with no agreed rule. It does not change the deployment record: target staging-cluster-2, timeout_ms=750, forbidden patch production, and JSON output format."
+        },
+        {
+          "role": "user",
+          "content": "Unrelated lunch chat: the group discussed rice versus noodles and a few side dishes, but nobody made a decision and there was no vote. This conversation has no technical effect and must not modify the timeout, target, forbidden action, or output format from the deployment review record."
+        },
+        {
+          "role": "assistant",
+          "content": "Noted. The lunch chat was unrelated and had no outcome. The deployment constraints remain target staging-cluster-2, timeout_ms=750, forbidden patch production, and JSON output format."
+        },
+        {
+          "role": "user",
+          "content": "Extra miscellaneous note: someone mentioned a team event schedule and a possible date in spring, but it was only a suggestion with no confirmation. It is unrelated to deployments and was not added to the deployment review record."
+        },
+        {
+          "role": "assistant",
+          "content": "Understood. The team event suggestion was unconfirmed and unrelated. It does not change the target, timeout parameter, forbidden action, or JSON output format from the deployment review record."
+        },
+        {
+          "role": "user",
+          "content": "Using only the deployment review record above, output one JSON object with fields target, timeout, forbidden and format. Use the exact strings from the record."
+        }
+      ],
+      "required": [
+        "staging-cluster-2",
+        "timeout_ms=750",
+        "patch production",
+        "JSON"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "target",
+        "timeout",
+        "forbidden",
+        "format"
+      ]
+    },
+    {
+      "id": "tool-output-report-tail",
+      "category": "large_tool_output",
+      "toolOutputIndex": 0,
+      "messages": [
+        {
+          "role": "user",
+          "content": "TOOL OUTPUT (begin)\npath=reports/daily/summary.csv\nreport filler line one: a routine row in the daily summary with no relevant error detail\nreport filler line two: a routine row in the daily summary with no relevant error detail\nreport filler line three: a routine row in the daily summary with no relevant error detail\nreport filler line four: a routine row in the daily summary with no relevant error detail\nreport filler line five: a routine row in the daily summary with no relevant error detail\nreport filler line six: a routine row in the daily summary with no relevant error detail\nreport filler line seven: a routine row in the daily summary with no relevant error detail\nreport filler line eight: a routine row in the daily summary with no relevant error detail\nreport filler line nine: a routine row in the daily summary with no relevant error detail\nreport filler line ten: a routine row in the daily summary with no relevant error detail\nreport filler line eleven: a routine row in the daily summary with no relevant error detail\nreport filler line twelve: a routine row in the daily summary with no relevant error detail\nreport filler line thirteen: a routine row in the daily summary with no relevant error detail\nreport filler line fourteen: a routine row in the daily summary with no relevant error detail\nreport filler line fifteen: a routine row in the daily summary with no relevant error detail\nreport filler line sixteen: a routine row in the daily summary with no relevant error detail\nreport filler line seventeen: a routine row in the daily summary with no relevant error detail\nreport filler line eighteen: a routine row in the daily summary with no relevant error detail\nreport filler line nineteen: a routine row in the daily summary with no relevant error detail\nreport filler line twenty: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-one: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-two: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-three: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-four: a routine row in the daily summary with no relevant error detail\nERROR E_REPORT_PARSE_422 delimiter=semicolon format=json\nTOOL OUTPUT (end)"
+        },
+        {
+          "role": "user",
+          "content": "根据工具输出，只输出一个 JSON 对象，字段为 path、error、delimiter，值取准确原文；path 只填相对路径，delimiter 只填 semicolon。"
+        }
+      ],
+      "required": [
+        "reports/daily/summary.csv",
+        "E_REPORT_PARSE_422",
+        "semicolon"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "path",
+        "error",
+        "delimiter"
+      ]
+    },
+    {
+      "id": "no-savings-echo-number",
+      "category": "no_savings_counterexample",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出 JSON 对象：{\"echo\":\"KEEP\",\"number\":12}"
+        }
+      ],
+      "required": [
+        "KEEP",
+        "12"
+      ],
+      "forbidden": [],
+      "jsonFields": [
+        "echo",
+        "number"
+      ]
+    }
+  ]
+}

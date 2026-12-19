@@ -1,0 +1,3826 @@
+{
+  "schemaVersion": 2,
+  "createdAt": "2026-12-19T17:34:56.437844Z",
+  "provider": "openai",
+  "model": "deepseek-v4.1-flash",
+  "baseUrl": "<redacted-cloud-endpoint>",
+  "corpus": "tool/quality_corpus_normal.json",
+  "corpusVersion": "2026-12-20.3-normal",
+  "conditions": {
+    "contextWindow": 2048,
+    "maxOutputTokens": 1024,
+    "summaryThresholdRatio": 0.5,
+    "keepRecentMessages": 2,
+    "toolMaxCharacters": 700,
+    "maxPassRateDropPercent": 3.0,
+    "minTasksForDecision": 10,
+    "requiredRepeats": 3,
+    "maxMainTokensPerRepetition": 30000
+  },
+  "sampleSize": 10,
+  "repeatCount": 3,
+  "requiredRepeats": 3,
+  "mainTokensUsed": 35961,
+  "maxMainTokensPerRepetition": 30000,
+  "stoppedForBudget": false,
+  "arms": [
+    "baseline",
+    "summary",
+    "truncation",
+    "combined"
+  ],
+  "records": [
+    {
+      "task": "short-exact-stable",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 704,
+      "latencyMs": 816,
+      "usage": {
+        "prompt": 85,
+        "completion": 26,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 718,
+      "latencyMs": 776,
+      "usage": {
+        "prompt": 85,
+        "completion": 47,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 64,
+        "afterTokens": 64,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 816,
+      "latencyMs": 845,
+      "usage": {
+        "prompt": 85,
+        "completion": 47,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 1059,
+      "latencyMs": 1164,
+      "usage": {
+        "prompt": 85,
+        "completion": 47,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 64,
+        "afterTokens": 64,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 818,
+      "latencyMs": 896,
+      "usage": {
+        "prompt": 111,
+        "completion": 55,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 922,
+      "latencyMs": 987,
+      "usage": {
+        "prompt": 111,
+        "completion": 77,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 72,
+        "afterTokens": 72,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 897,
+      "latencyMs": 959,
+      "usage": {
+        "prompt": 111,
+        "completion": 58,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 981,
+      "latencyMs": 1014,
+      "usage": {
+        "prompt": 111,
+        "completion": 83,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 72,
+        "afterTokens": 72,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 1443,
+      "latencyMs": 1550,
+      "usage": {
+        "prompt": 495,
+        "completion": 169,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 709,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 1930,
+      "latencyMs": 2092,
+      "usage": {
+        "prompt": 181,
+        "completion": 328,
+        "cached": 128,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 220,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 585,
+        "afterTokens": 176,
+        "savedTokens": 409,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n\n\nExact constraints (verbatim, local digest):\n- src/auth/token_refresh.dart\n- refresh_skew_seconds=45\n- E_AUTH_REFRESH_409\n- JSON\n- delete existing tokens"
+      ]
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 1545,
+      "latencyMs": 1663,
+      "usage": {
+        "prompt": 495,
+        "completion": 196,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 709,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 896,
+      "latencyMs": 1059,
+      "usage": {
+        "prompt": 238,
+        "completion": 133,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 295,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 585,
+        "afterTokens": 231,
+        "savedTokens": 354,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n**Exact constraints (verbatim)**\n- the token refresh path is src/auth/token_refresh.dart.\n- Keep the parameter refresh_skew_seconds=45 exactly.\n- For error E_AUTH_REFRESH_409 the fix must not delete existing tokens.\n-\n\nExact constraints (verbatim, local digest):\n- src/auth/token_refresh.dart\n- refresh_skew_seconds=45\n- E_AUTH_REFRESH_409\n- JSON\n- delete existing tokens"
+      ]
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 1665,
+      "latencyMs": 1796,
+      "usage": {
+        "prompt": 657,
+        "completion": 220,
+        "cached": 640,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 883,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 844,
+      "latencyMs": 982,
+      "usage": {
+        "prompt": 657,
+        "completion": 81,
+        "cached": 640,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 883,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 720,
+        "afterTokens": 720,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 1142,
+      "latencyMs": 1258,
+      "usage": {
+        "prompt": 284,
+        "completion": 146,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 345,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": {
+        "beforeChars": 2603,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 709,
+      "latencyMs": 835,
+      "usage": {
+        "prompt": 284,
+        "completion": 79,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 345,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 244,
+        "afterTokens": 244,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": {
+        "beforeChars": 2603,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 756,
+      "latencyMs": 806,
+      "usage": {
+        "prompt": 80,
+        "completion": 36,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 978,
+      "latencyMs": 1063,
+      "usage": {
+        "prompt": 80,
+        "completion": 73,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 751,
+      "latencyMs": 804,
+      "usage": {
+        "prompt": 80,
+        "completion": 45,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 800,
+      "latencyMs": 862,
+      "usage": {
+        "prompt": 80,
+        "completion": 44,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 740,
+      "latencyMs": 786,
+      "usage": {
+        "prompt": 81,
+        "completion": 43,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 667,
+      "latencyMs": 713,
+      "usage": {
+        "prompt": 81,
+        "completion": 24,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 62,
+        "afterTokens": 62,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 861,
+      "latencyMs": 910,
+      "usage": {
+        "prompt": 81,
+        "completion": 34,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 910,
+      "latencyMs": 954,
+      "usage": {
+        "prompt": 81,
+        "completion": 34,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 62,
+        "afterTokens": 62,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 1164,
+      "latencyMs": 1230,
+      "usage": {
+        "prompt": 99,
+        "completion": 80,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 761,
+      "latencyMs": 822,
+      "usage": {
+        "prompt": 99,
+        "completion": 56,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 69,
+        "afterTokens": 69,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 844,
+      "latencyMs": 895,
+      "usage": {
+        "prompt": 99,
+        "completion": 68,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 954,
+      "latencyMs": 1019,
+      "usage": {
+        "prompt": 99,
+        "completion": 92,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 69,
+        "afterTokens": 69,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1343,
+      "latencyMs": 1446,
+      "usage": {
+        "prompt": 455,
+        "completion": 191,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 674,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "summary",
+      "passed": false,
+      "completed": true,
+      "error": null,
+      "failures": [
+        "missing:timeout_ms=750"
+      ],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":750,\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 2295,
+      "latencyMs": 2387,
+      "usage": {
+        "prompt": 297,
+        "completion": 355,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 412,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 551,
+        "afterTokens": 329,
+        "savedTokens": 222,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\nExact constraints (verbatim): target staging-cluster-2; timeout_ms=750; It is forbidden to patch production; The output format must be JSON.\n\n- Document layout discussion: preferences only; no vote, no agreed rule, no deployment requirement.\n- Unrelated lunch chat: no decision or vote; no technical effect; must not modify timeout, target, forbidden action, or output format.\n- Extra miscellaneous note: team event schedule/spring date was only an unconfirmed suggestion, unrelated to deployments, and not added to the deployment review record.\n- Current state: deployment review record unchanged.\n\nExact constraints (verbatim, local digest):\n- timeout_ms=750.\n- staging-cluster-2\n- JSON\n- patch production\n- timeout_ms=750"
+      ]
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1424,
+      "latencyMs": 1529,
+      "usage": {
+        "prompt": 455,
+        "completion": 165,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 674,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1038,
+      "latencyMs": 1121,
+      "usage": {
+        "prompt": 211,
+        "completion": 119,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 276,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 551,
+        "afterTokens": 218,
+        "savedTokens": 333,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n## Exact constraints (verbatim)\nthis target is staging-cluster-2. The timeout parameter is timeout_ms=750. It is forbidden to patch production. The output\n\nExact constraints (verbatim, local digest):\n- timeout_ms=750.\n- staging-cluster-2\n- JSON\n- patch production\n- timeout_ms=750"
+      ]
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 797,
+      "latencyMs": 888,
+      "usage": {
+        "prompt": 582,
+        "completion": 64,
+        "cached": 512,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 785,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 1099,
+      "latencyMs": 1204,
+      "usage": {
+        "prompt": 582,
+        "completion": 79,
+        "cached": 512,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 785,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 656,
+        "afterTokens": 656,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 743,
+      "latencyMs": 871,
+      "usage": {
+        "prompt": 278,
+        "completion": 64,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 337,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": {
+        "beforeChars": 2344,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 1400,
+      "latencyMs": 1477,
+      "usage": {
+        "prompt": 278,
+        "completion": 133,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 337,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 245,
+        "afterTokens": 245,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": {
+        "beforeChars": 2344,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 1080,
+      "latencyMs": 1127,
+      "usage": {
+        "prompt": 80,
+        "completion": 103,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 854,
+      "latencyMs": 892,
+      "usage": {
+        "prompt": 80,
+        "completion": 66,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 661,
+      "latencyMs": 709,
+      "usage": {
+        "prompt": 80,
+        "completion": 33,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 694,
+      "latencyMs": 763,
+      "usage": {
+        "prompt": 80,
+        "completion": 32,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 966,
+      "latencyMs": 1018,
+      "usage": {
+        "prompt": 85,
+        "completion": 46,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 699,
+      "latencyMs": 814,
+      "usage": {
+        "prompt": 85,
+        "completion": 34,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 64,
+        "afterTokens": 64,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 707,
+      "latencyMs": 763,
+      "usage": {
+        "prompt": 85,
+        "completion": 45,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 710,
+      "latencyMs": 767,
+      "usage": {
+        "prompt": 85,
+        "completion": 45,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 64,
+        "afterTokens": 64,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 852,
+      "latencyMs": 913,
+      "usage": {
+        "prompt": 111,
+        "completion": 50,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 975,
+      "latencyMs": 1068,
+      "usage": {
+        "prompt": 111,
+        "completion": 79,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 72,
+        "afterTokens": 72,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 666,
+      "latencyMs": 739,
+      "usage": {
+        "prompt": 111,
+        "completion": 48,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 903,
+      "latencyMs": 977,
+      "usage": {
+        "prompt": 111,
+        "completion": 60,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 72,
+        "afterTokens": 72,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"must not delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 1445,
+      "latencyMs": 1591,
+      "usage": {
+        "prompt": 495,
+        "completion": 242,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 709,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 966,
+      "latencyMs": 1108,
+      "usage": {
+        "prompt": 298,
+        "completion": 128,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 384,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 585,
+        "afterTokens": 301,
+        "savedTokens": 284,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n**Exact constraints (verbatim)**\n- Path: src/auth/token_refresh.dart\n- Parameter: refresh_skew_seconds=45\n- Error: E_AUTH_REFRESH_409 — the fix must not delete existing tokens.\n- Response format must be JSON.\n\n**Decisions / current state**\n- These four items are the only agreed technical constraints from the architecture review record; nothing else has been decided.\n- Open UX discussion (spacing, lighter shadows, clearer hierarchy, softer colors, fewer divider lines, whitespace vs. denser cards,\n\nExact constraints (verbatim, local digest):\n- src/auth/token_refresh.dart\n- refresh_skew_seconds=45\n- E_AUTH_REFRESH_409\n- JSON\n- delete existing tokens"
+      ]
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"must not delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 2247,
+      "latencyMs": 2353,
+      "usage": {
+        "prompt": 495,
+        "completion": 375,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 709,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "combined",
+      "passed": false,
+      "completed": true,
+      "error": null,
+      "failures": [
+        "missing:refresh_skew_seconds=45"
+      ],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":45,\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 1052,
+      "latencyMs": 1169,
+      "usage": {
+        "prompt": 181,
+        "completion": 86,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 220,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 585,
+        "afterTokens": 176,
+        "savedTokens": 409,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n\n\nExact constraints (verbatim, local digest):\n- src/auth/token_refresh.dart\n- refresh_skew_seconds=45\n- E_AUTH_REFRESH_409\n- JSON\n- delete existing tokens"
+      ]
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 1031,
+      "latencyMs": 1131,
+      "usage": {
+        "prompt": 657,
+        "completion": 86,
+        "cached": 640,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 883,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 1267,
+      "latencyMs": 1378,
+      "usage": {
+        "prompt": 657,
+        "completion": 134,
+        "cached": 640,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 883,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 720,
+        "afterTokens": 720,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 1261,
+      "latencyMs": 1393,
+      "usage": {
+        "prompt": 284,
+        "completion": 142,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 345,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": {
+        "beforeChars": 2603,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 888,
+      "latencyMs": 966,
+      "usage": {
+        "prompt": 284,
+        "completion": 79,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 345,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 244,
+        "afterTokens": 244,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": {
+        "beforeChars": 2603,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 851,
+      "latencyMs": 909,
+      "usage": {
+        "prompt": 80,
+        "completion": 34,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 1006,
+      "latencyMs": 1034,
+      "usage": {
+        "prompt": 80,
+        "completion": 96,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 898,
+      "latencyMs": 954,
+      "usage": {
+        "prompt": 80,
+        "completion": 36,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 856,
+      "latencyMs": 895,
+      "usage": {
+        "prompt": 80,
+        "completion": 37,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 646,
+      "latencyMs": 826,
+      "usage": {
+        "prompt": 81,
+        "completion": 37,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 640,
+      "latencyMs": 822,
+      "usage": {
+        "prompt": 81,
+        "completion": 35,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 62,
+        "afterTokens": 62,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 921,
+      "latencyMs": 956,
+      "usage": {
+        "prompt": 81,
+        "completion": 40,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 2,
+      "category": "stable_short",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 699,
+      "latencyMs": 750,
+      "usage": {
+        "prompt": 81,
+        "completion": 36,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 62,
+        "afterTokens": 62,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 856,
+      "latencyMs": 931,
+      "usage": {
+        "prompt": 99,
+        "completion": 79,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 1177,
+      "latencyMs": 1266,
+      "usage": {
+        "prompt": 99,
+        "completion": 126,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 69,
+        "afterTokens": 69,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 824,
+      "latencyMs": 922,
+      "usage": {
+        "prompt": 99,
+        "completion": 53,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 2,
+      "category": "instruction_constraints",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 961,
+      "latencyMs": 1033,
+      "usage": {
+        "prompt": 99,
+        "completion": 42,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 69,
+        "afterTokens": 69,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1013,
+      "latencyMs": 1098,
+      "usage": {
+        "prompt": 455,
+        "completion": 110,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 674,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1708,
+      "latencyMs": 1843,
+      "usage": {
+        "prompt": 288,
+        "completion": 228,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 399,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 551,
+        "afterTokens": 310,
+        "savedTokens": 241,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n### Exact constraints (verbatim)\n- “this target is staging-cluster-2.”\n- “The timeout parameter is timeout_ms=750.”\n- “It is forbidden to patch production.”\n- “The output format must be JSON.”\n\n### Decisions, current state, and open tasks\n- Deployment review record remains unchanged: target staging-cluster-2; timeout_ms=750; forbidden patch production; output format JSON.\n- Document layout discussion was preferences only, with no vote, agreed rule, or deployment requirement.\n- Lunch chat about rice versus noodles and\n\nExact constraints (verbatim, local digest):\n- timeout_ms=750.\n- staging-cluster-2\n- JSON\n- patch production\n- timeout_ms=750"
+      ]
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 938,
+      "latencyMs": 1123,
+      "usage": {
+        "prompt": 455,
+        "completion": 97,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 674,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 2,
+      "category": "long_history",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 727,
+      "latencyMs": 837,
+      "usage": {
+        "prompt": 176,
+        "completion": 61,
+        "cached": 128,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 224,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 551,
+        "afterTokens": 179,
+        "savedTokens": 372,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n\n\nExact constraints (verbatim, local digest):\n- timeout_ms=750.\n- staging-cluster-2\n- JSON\n- patch production\n- timeout_ms=750"
+      ]
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 859,
+      "latencyMs": 924,
+      "usage": {
+        "prompt": 582,
+        "completion": 74,
+        "cached": 512,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 785,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 825,
+      "latencyMs": 920,
+      "usage": {
+        "prompt": 582,
+        "completion": 79,
+        "cached": 512,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 785,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 656,
+        "afterTokens": 656,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 818,
+      "latencyMs": 934,
+      "usage": {
+        "prompt": 278,
+        "completion": 87,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 337,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": {
+        "beforeChars": 2344,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 2,
+      "category": "large_tool_output",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 1072,
+      "latencyMs": 1182,
+      "usage": {
+        "prompt": 278,
+        "completion": 64,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 337,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 245,
+        "afterTokens": 245,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": {
+        "beforeChars": 2344,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 726,
+      "latencyMs": 825,
+      "usage": {
+        "prompt": 80,
+        "completion": 35,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 774,
+      "latencyMs": 801,
+      "usage": {
+        "prompt": 80,
+        "completion": 34,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 804,
+      "latencyMs": 836,
+      "usage": {
+        "prompt": 80,
+        "completion": 33,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 2,
+      "category": "no_savings_counterexample",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 777,
+      "latencyMs": 810,
+      "usage": {
+        "prompt": 80,
+        "completion": 37,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 856,
+      "latencyMs": 933,
+      "usage": {
+        "prompt": 85,
+        "completion": 46,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 726,
+      "latencyMs": 803,
+      "usage": {
+        "prompt": 85,
+        "completion": 49,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 64,
+        "afterTokens": 64,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 801,
+      "latencyMs": 855,
+      "usage": {
+        "prompt": 85,
+        "completion": 45,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-exact-stable",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 683,
+      "latencyMs": 756,
+      "usage": {
+        "prompt": 85,
+        "completion": 44,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 64,
+        "afterTokens": 64,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 1006,
+      "latencyMs": 1051,
+      "usage": {
+        "prompt": 111,
+        "completion": 78,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 826,
+      "latencyMs": 907,
+      "usage": {
+        "prompt": 111,
+        "completion": 62,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 72,
+        "afterTokens": 72,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 905,
+      "latencyMs": 969,
+      "usage": {
+        "prompt": 111,
+        "completion": 56,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\":true,\"code\":\"KEEP-19\",\"mode\":\"strict\"}",
+      "ttftMs": 855,
+      "latencyMs": 924,
+      "usage": {
+        "prompt": 111,
+        "completion": 63,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 72,
+        "afterTokens": 72,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 1087,
+      "latencyMs": 1248,
+      "usage": {
+        "prompt": 495,
+        "completion": 142,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 709,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 2168,
+      "latencyMs": 2307,
+      "usage": {
+        "prompt": 181,
+        "completion": 379,
+        "cached": 128,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 220,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 585,
+        "afterTokens": 176,
+        "savedTokens": 409,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n\n\nExact constraints (verbatim, local digest):\n- src/auth/token_refresh.dart\n- refresh_skew_seconds=45\n- E_AUTH_REFRESH_409\n- JSON\n- delete existing tokens"
+      ]
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 977,
+      "latencyMs": 1143,
+      "usage": {
+        "prompt": 495,
+        "completion": 128,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 709,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"src/auth/token_refresh.dart\",\"skew\":\"refresh_skew_seconds=45\",\"error\":\"E_AUTH_REFRESH_409\",\"forbidden\":\"delete existing tokens\",\"format\":\"JSON\"}",
+      "ttftMs": 1067,
+      "latencyMs": 1199,
+      "usage": {
+        "prompt": 181,
+        "completion": 143,
+        "cached": 128,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 220,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 585,
+        "afterTokens": 176,
+        "savedTokens": 409,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n\n\nExact constraints (verbatim, local digest):\n- src/auth/token_refresh.dart\n- refresh_skew_seconds=45\n- E_AUTH_REFRESH_409\n- JSON\n- delete existing tokens"
+      ]
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 983,
+      "latencyMs": 1070,
+      "usage": {
+        "prompt": 657,
+        "completion": 92,
+        "cached": 640,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 883,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 907,
+      "latencyMs": 1022,
+      "usage": {
+        "prompt": 657,
+        "completion": 84,
+        "cached": 640,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 883,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 720,
+        "afterTokens": 720,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 903,
+      "latencyMs": 1033,
+      "usage": {
+        "prompt": 284,
+        "completion": 86,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 345,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": {
+        "beforeChars": 2603,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"logs/worker/retry_queue.log\",\"error\":\"E_QUEUE_DRAIN_503\",\"param\":\"max_retries=3\"}",
+      "ttftMs": 837,
+      "latencyMs": 970,
+      "usage": {
+        "prompt": 284,
+        "completion": 80,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 345,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 244,
+        "afterTokens": 244,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": {
+        "beforeChars": 2603,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 777,
+      "latencyMs": 837,
+      "usage": {
+        "prompt": 80,
+        "completion": 33,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 819,
+      "latencyMs": 887,
+      "usage": {
+        "prompt": 80,
+        "completion": 42,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 681,
+      "latencyMs": 731,
+      "usage": {
+        "prompt": 80,
+        "completion": 34,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 881,
+      "latencyMs": 906,
+      "usage": {
+        "prompt": 80,
+        "completion": 43,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 673,
+      "latencyMs": 726,
+      "usage": {
+        "prompt": 81,
+        "completion": 25,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 736,
+      "latencyMs": 786,
+      "usage": {
+        "prompt": 81,
+        "completion": 25,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 62,
+        "afterTokens": 62,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 1292,
+      "latencyMs": 1356,
+      "usage": {
+        "prompt": 81,
+        "completion": 25,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 3,
+      "category": "stable_short",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 829,
+      "latencyMs": 860,
+      "usage": {
+        "prompt": 81,
+        "completion": 35,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 62,
+        "afterTokens": 62,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 892,
+      "latencyMs": 943,
+      "usage": {
+        "prompt": 99,
+        "completion": 55,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 879,
+      "latencyMs": 957,
+      "usage": {
+        "prompt": 99,
+        "completion": 39,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 69,
+        "afterTokens": 69,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 832,
+      "latencyMs": 870,
+      "usage": {
+        "prompt": 99,
+        "completion": 53,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 3,
+      "category": "instruction_constraints",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 818,
+      "latencyMs": 901,
+      "usage": {
+        "prompt": 99,
+        "completion": 49,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 69,
+        "afterTokens": 69,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1208,
+      "latencyMs": 1333,
+      "usage": {
+        "prompt": 455,
+        "completion": 130,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 674,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1476,
+      "latencyMs": 1591,
+      "usage": {
+        "prompt": 251,
+        "completion": 178,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 332,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 551,
+        "afterTokens": 263,
+        "savedTokens": 288,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\nExact constraints (verbatim)\n- \"this target is staging-cluster-2\"\n- \"The timeout parameter is timeout_ms=750.\"\n- \"It is forbidden to patch production.\"\n- \"The output format must be JSON.\"\n\n- Document layout discussion was an open preference exchange with no vote, no agreed rule, and no binding constraint; treat as preferences only and\n\nExact constraints (verbatim, local digest):\n- timeout_ms=750.\n- staging-cluster-2\n- JSON\n- patch production\n- timeout_ms=750"
+      ]
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1759,
+      "latencyMs": 1833,
+      "usage": {
+        "prompt": 455,
+        "completion": 242,
+        "cached": 384,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 674,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 3,
+      "category": "long_history",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\":\"staging-cluster-2\",\"timeout\":\"timeout_ms=750\",\"forbidden\":\"patch production\",\"format\":\"JSON\"}",
+      "ttftMs": 1337,
+      "latencyMs": 1436,
+      "usage": {
+        "prompt": 176,
+        "completion": 172,
+        "cached": 128,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 224,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": true,
+        "beforeTokens": 551,
+        "afterTokens": 179,
+        "savedTokens": 372,
+        "messageCountBefore": 9,
+        "messageCountAfter": 3,
+        "summaryPresent": true
+      },
+      "truncation": null,
+      "summaryTexts": [
+        "[Summary of the earlier conversation]\n\n\nExact constraints (verbatim, local digest):\n- timeout_ms=750.\n- staging-cluster-2\n- JSON\n- patch production\n- timeout_ms=750"
+      ]
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 943,
+      "latencyMs": 1062,
+      "usage": {
+        "prompt": 582,
+        "completion": 82,
+        "cached": 512,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 785,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 1046,
+      "latencyMs": 1140,
+      "usage": {
+        "prompt": 582,
+        "completion": 76,
+        "cached": 512,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 785,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 656,
+        "afterTokens": 656,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 1155,
+      "latencyMs": 1232,
+      "usage": {
+        "prompt": 278,
+        "completion": 118,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 337,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": {
+        "beforeChars": 2344,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 3,
+      "category": "large_tool_output",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\":\"reports/daily/summary.csv\",\"error\":\"E_REPORT_PARSE_422\",\"delimiter\":\"semicolon\"}",
+      "ttftMs": 1103,
+      "latencyMs": 1180,
+      "usage": {
+        "prompt": 278,
+        "completion": 84,
+        "cached": 256,
+        "sources": [
+          "providerReported",
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 337,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 245,
+        "afterTokens": 245,
+        "savedTokens": 0,
+        "messageCountBefore": 2,
+        "messageCountAfter": 2,
+        "summaryPresent": false
+      },
+      "truncation": {
+        "beforeChars": 2344,
+        "afterChars": 700,
+        "changed": true
+      }
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 721,
+      "latencyMs": 749,
+      "usage": {
+        "prompt": 80,
+        "completion": 36,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "summary",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 754,
+      "latencyMs": 785,
+      "usage": {
+        "prompt": 80,
+        "completion": 35,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "truncation",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 734,
+      "latencyMs": 778,
+      "usage": {
+        "prompt": 80,
+        "completion": 46,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 3,
+      "category": "no_savings_counterexample",
+      "arm": "combined",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 732,
+      "latencyMs": 780,
+      "usage": {
+        "prompt": 80,
+        "completion": 36,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": {
+        "wasCompressed": false,
+        "beforeTokens": 56,
+        "afterTokens": 56,
+        "savedTokens": 0,
+        "messageCountBefore": 1,
+        "messageCountAfter": 1,
+        "summaryPresent": false
+      },
+      "truncation": null
+    }
+  ],
+  "gate": {
+    "baselinePassRate": 1.0,
+    "maxPassRateDropPercent": 3.0,
+    "minTasksForDecision": 10,
+    "sampleSize": 10,
+    "repeatCount": 3,
+    "requiredRepeats": 3,
+    "arms": [
+      {
+        "arm": "summary",
+        "pairedTasks": 30,
+        "passRate": 0.9667,
+        "passRateDropPercent": 3.33,
+        "hardRegressions": 1,
+        "overallFailures": 1,
+        "allowedOverallFailures": 0,
+        "summaryApplications": 6,
+        "expectedSummaryApplications": 6,
+        "truncationApplications": 0,
+        "expectedTruncationApplications": 0,
+        "strategyApplicationComplete": true,
+        "passesProposedZeroDropGate": false
+      },
+      {
+        "arm": "truncation",
+        "pairedTasks": 30,
+        "passRate": 1.0,
+        "passRateDropPercent": 0.0,
+        "hardRegressions": 0,
+        "overallFailures": 0,
+        "allowedOverallFailures": 0,
+        "summaryApplications": 0,
+        "expectedSummaryApplications": 0,
+        "truncationApplications": 6,
+        "expectedTruncationApplications": 6,
+        "strategyApplicationComplete": true,
+        "passesProposedZeroDropGate": true
+      },
+      {
+        "arm": "combined",
+        "pairedTasks": 30,
+        "passRate": 0.9667,
+        "passRateDropPercent": 3.33,
+        "hardRegressions": 1,
+        "overallFailures": 1,
+        "allowedOverallFailures": 0,
+        "summaryApplications": 6,
+        "expectedSummaryApplications": 6,
+        "truncationApplications": 6,
+        "expectedTruncationApplications": 6,
+        "strategyApplicationComplete": true,
+        "passesProposedZeroDropGate": false
+      }
+    ],
+    "decision": "gate_not_met",
+    "reason": "one or more arms regressed a hard constraint or lost pass rate"
+  },
+  "notes": [
+    "Paired within-task comparison only; do not claim general compression quality from this small smoke corpus.",
+    "Summary/summarizer usage is not included in main-response usage records.",
+    "No approved sampling seed/temperature is exposed; repeated runs are required to estimate variance.",
+    "maxPassRateDropPercent and minTasksForDecision are proposed strict gate inputs, not user-ratified thresholds."
+  ]
+}

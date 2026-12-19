@@ -1,0 +1,16 @@
+name: slh_workspace
+description: Workspace root for Super Light Harness (SLH).
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - apps/slh_app
+  - packages/slh_contracts
+  - packages/slh_domain
+  - packages/slh_adapters
+  - packages/slh_ui
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

@@ -1,0 +1,308 @@
+{
+  "schemaVersion": 2,
+  "createdAt": "2026-12-19T18:44:16.858622Z",
+  "provider": "openai",
+  "model": "qwen4-35b-a3b-ud-iq4_xs",
+  "baseUrl": "<redacted-strata-endpoint>",
+  "corpus": "tool/quality_corpus_normal.json",
+  "corpusVersion": "2026-12-20.3-normal",
+  "conditions": {
+    "contextWindow": 2048,
+    "maxOutputTokens": 1024,
+    "summaryThresholdRatio": 0.5,
+    "keepRecentMessages": 2,
+    "toolMaxCharacters": 700,
+    "maxPassRateDropPercent": 3.0,
+    "minTasksForDecision": 10,
+    "requiredRepeats": 3,
+    "maxMainTokensPerRepetition": 30000
+  },
+  "sampleSize": 10,
+  "repeatCount": 1,
+  "requiredRepeats": 3,
+  "mainTokensUsed": 3780,
+  "maxMainTokensPerRepetition": 30000,
+  "stoppedForBudget": false,
+  "arms": [
+    "baseline"
+  ],
+  "records": [
+    {
+      "task": "short-exact-stable",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}",
+      "ttftMs": 5563,
+      "latencyMs": 5867,
+      "usage": {
+        "prompt": 81,
+        "completion": 114,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 86,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-constraints",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"ok\": true, \"code\": \"KEEP-19\", \"mode\": \"strict\"}",
+      "ttftMs": 4630,
+      "latencyMs": 5214,
+      "usage": {
+        "prompt": 106,
+        "completion": 109,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 119,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-load-bearing",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\": \"src/auth/token_refresh.dart\", \"skew\": \"refresh_skew_seconds=45\", \"error\": \"E_AUTH_REFRESH_409\", \"forbidden\": \"must not delete existing tokens\", \"format\": \"JSON\"}",
+      "ttftMs": 4979,
+      "latencyMs": 6464,
+      "usage": {
+        "prompt": 511,
+        "completion": 109,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 709,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-head-tail-facts",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\": \"logs/worker/retry_queue.log\", \"error\": \"E_QUEUE_DRAIN_503\", \"param\": \"max_retries=3\"}",
+      "ttftMs": 4969,
+      "latencyMs": 5932,
+      "usage": {
+        "prompt": 607,
+        "completion": 97,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 883,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-counterexample",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"value\":7,\"unit\":\"tokens\"}",
+      "ttftMs": 4836,
+      "latencyMs": 5015,
+      "usage": {
+        "prompt": 76,
+        "completion": 121,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 79,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "short-json-status",
+      "repeat": 1,
+      "category": "stable_short",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"status\":\"READY\",\"count\":3}",
+      "ttftMs": 2004,
+      "latencyMs": 2236,
+      "usage": {
+        "prompt": 77,
+        "completion": 25,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 82,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "instruction-verdict-format",
+      "repeat": 1,
+      "category": "instruction_constraints",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"verdict\":\"allowed\",\"blocked\":\"none\",\"checks\":2}",
+      "ttftMs": 6016,
+      "latencyMs": 6318,
+      "usage": {
+        "prompt": 93,
+        "completion": 151,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 104,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "long-history-deploy-limits",
+      "repeat": 1,
+      "category": "long_history",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"target\": \"staging-cluster-2\", \"timeout\": \"timeout_ms=750\", \"forbidden\": \"patch production\", \"format\": \"JSON\"}",
+      "ttftMs": 8539,
+      "latencyMs": 9540,
+      "usage": {
+        "prompt": 487,
+        "completion": 229,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 674,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "tool-output-report-tail",
+      "repeat": 1,
+      "category": "large_tool_output",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"path\": \"reports/daily/summary.csv\", \"error\": \"E_REPORT_PARSE_422\", \"delimiter\": \"semicolon\"}",
+      "ttftMs": 4664,
+      "latencyMs": 5465,
+      "usage": {
+        "prompt": 576,
+        "completion": 85,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 785,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    },
+    {
+      "task": "no-savings-echo-number",
+      "repeat": 1,
+      "category": "no_savings_counterexample",
+      "arm": "baseline",
+      "passed": true,
+      "completed": true,
+      "error": null,
+      "failures": [],
+      "answer": "{\"echo\":\"KEEP\",\"number\":12}",
+      "ttftMs": 2659,
+      "latencyMs": 2948,
+      "usage": {
+        "prompt": 77,
+        "completion": 49,
+        "cached": null,
+        "sources": [
+          "providerReported",
+          "providerReported"
+        ]
+      },
+      "promptTokens": 78,
+      "availablePromptTokens": 1024,
+      "compression": null,
+      "truncation": null
+    }
+  ],
+  "gate": {
+    "baselinePassRate": 1.0,
+    "maxPassRateDropPercent": 3.0,
+    "minTasksForDecision": 10,
+    "sampleSize": 10,
+    "repeatCount": 1,
+    "requiredRepeats": 3,
+    "arms": [],
+    "decision": "evidence_insufficient",
+    "reason": "10 tasks × 1 repeats is below the proposed minimum (10 tasks × 3 repeats); compression stays off"
+  },
+  "notes": [
+    "Paired within-task comparison only; do not claim general compression quality from this small smoke corpus.",
+    "Summary/summarizer usage is not included in main-response usage records.",
+    "No approved sampling seed/temperature is exposed; repeated runs are required to estimate variance.",
+    "maxPassRateDropPercent and minTasksForDecision are proposed strict gate inputs, not user-ratified thresholds."
+  ]
+}

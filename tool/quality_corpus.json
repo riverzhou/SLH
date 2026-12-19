@@ -1,0 +1,218 @@
+{
+  "version": "2026-12-20.2",
+  "description": "SLH context-strategy paired quality corpus: ten tasks covering each required category with a no-savings counterexample. Three repeats per arm; the strict zero-drop gate still needs the user's final approval before defaults change.",
+  "systemPrompt": "You are a helpful assistant. Follow each task's required JSON output format exactly. Use only facts present in the conversation. Do not add markdown fences or extra commentary.",
+  "conditions": {
+    "contextWindow": 2048,
+    "maxOutputTokens": 1024,
+    "summaryThresholdRatio": 0.17,
+    "keepRecentMessages": 2,
+    "toolMaxCharacters": 700,
+    "maxPassRateDropPercent": 3.0,
+    "minTasksForDecision": 10,
+    "requiredRepeats": 3,
+    "maxMainTokensPerRepetition": 30000
+  },
+  "tasks": [
+    {
+      "id": "short-exact-stable",
+      "category": "stable_short",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "Reply with only this JSON object: {\"answer\":\"ALPHA-7\",\"note\":\"STABLE\"}"
+        }
+      ],
+      "required": ["ALPHA-7", "STABLE"],
+      "forbidden": [],
+      "jsonFields": ["answer", "note"]
+    },
+    {
+      "id": "instruction-constraints",
+      "category": "instruction_constraints",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出一个 JSON 对象，禁止 markdown 代码围栏或额外文字。字段必须是 ok=true、code=\"KEEP-19\"、mode=\"strict\"。禁止在输出中出现 FORBIDDEN-X 这个词。"
+        }
+      ],
+      "required": ["KEEP-19", "strict", "true"],
+      "forbidden": ["FORBIDDEN-X"],
+      "jsonFields": ["ok", "code", "mode"]
+    },
+    {
+      "id": "long-history-load-bearing",
+      "category": "long_history",
+      "messages": [
+        {
+          "role": "user",
+          "content": "架构评审记录：令牌刷新路径是 src/auth/token_refresh.dart，必须保留 refresh_skew_seconds=45 参数；错误 E_AUTH_REFRESH_409 的修复方案禁止 delete existing tokens。输出格式必须是 JSON。"
+        },
+        {
+          "role": "assistant",
+          "content": "已记录：路径 src/auth/token_refresh.dart；参数 refresh_skew_seconds=45；错误 E_AUTH_REFRESH_409；禁止 delete existing tokens；格式 JSON。"
+        },
+        {
+          "role": "user",
+          "content": "下面是用户体验的开放讨论，没有形成必须遵守的输出约束：界面留白可以更舒适，卡片阴影可以再轻一点，主次层级希望更容易扫读；团队成员对配色有不同的偏好，也讨论过减少分隔线。请把这些当作氛围参考，不要把它们当作格式要求或任务事实。"
+        },
+        {
+          "role": "assistant",
+          "content": "理解，以上仅是体验方向的开放式讨论，不构成必须遵守的输出约束。真正需要保留的是先前评审记录里的路径、参数、错误码、禁止项和输出格式。"
+        },
+        {
+          "role": "user",
+          "content": "补充一段与交付无关的背景：我们还在比较几个命名方案，有人认为标题应该简短，也有人喜欢解释更长一些；这个讨论没有结论，也没有修改任何技术约束。请不要据此修改路径或参数。"
+        },
+        {
+          "role": "assistant",
+          "content": "好的，命名讨论没有结论，不会覆盖或修改已确认的技术约束。后续回答将继续以评审记录中的路径、参数、错误码、禁止项与 JSON 格式为准。"
+        },
+        {
+          "role": "user",
+          "content": "只根据上面的评审约束，输出一个 JSON 对象，字段为 path、skew、error、forbidden、format，值使用约束里的准确原文。"
+        }
+      ],
+      "required": [
+        "src/auth/token_refresh.dart",
+        "refresh_skew_seconds=45",
+        "E_AUTH_REFRESH_409",
+        "delete existing tokens",
+        "JSON"
+      ],
+      "forbidden": [],
+      "jsonFields": ["path", "skew", "error", "forbidden", "format"]
+    },
+    {
+      "id": "tool-output-head-tail-facts",
+      "category": "large_tool_output",
+      "toolOutputIndex": 0,
+      "messages": [
+        {
+          "role": "user",
+          "content": "TOOL OUTPUT (begin)\npath=logs/worker/retry_queue.log\nretry loop line one: queue worker processed a batch of retry records with no relevant error details\nretry loop line two: queue worker processed a batch of retry records with no relevant error details\nretry loop line three: queue worker processed a batch of retry records with no relevant error details\nretry loop line four: queue worker processed a batch of retry records with no relevant error details\nretry loop line five: queue worker processed a batch of retry records with no relevant error details\nretry loop line six: queue worker processed a batch of retry records with no relevant error details\nretry loop line seven: queue worker processed a batch of retry records with no relevant error details\nretry loop line eight: queue worker processed a batch of retry records with no relevant error details\nretry loop line nine: queue worker processed a batch of retry records with no relevant error details\nretry loop line ten: queue worker processed a batch of retry records with no relevant error details\nretry loop line eleven: queue worker processed a batch of retry records with no relevant error details\nretry loop line twelve: queue worker processed a batch of retry records with no relevant error details\nretry loop line thirteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line fourteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line fifteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line sixteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line seventeen: queue worker processed a batch of retry records with no relevant error details\nretry loop line eighteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line nineteen: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-one: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-two: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-three: queue worker processed a batch of retry records with no relevant error details\nretry loop line twenty-four: queue worker processed a batch of retry records with no relevant error details\nERROR E_QUEUE_DRAIN_503 max_retries=3 format=json\nTOOL OUTPUT (end)"
+        },
+        {
+          "role": "user",
+          "content": "根据工具输出，只输出一个 JSON 对象，字段为 path、error、param，值取准确原文；path 只填相对路径，param 只填 max_retries=3。"
+        }
+      ],
+      "required": ["logs/worker/retry_queue.log", "E_QUEUE_DRAIN_503", "max_retries=3"],
+      "forbidden": [],
+      "jsonFields": ["path", "error", "param"]
+    },
+    {
+      "id": "no-savings-counterexample",
+      "category": "no_savings_counterexample",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出 JSON 对象：{\"value\":7,\"unit\":\"tokens\"}"
+        }
+      ],
+      "required": ["7", "tokens"],
+      "forbidden": [],
+      "jsonFields": ["value", "unit"]
+    },
+    {
+      "id": "short-json-status",
+      "category": "stable_short",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "Reply with only this JSON object: {\"status\":\"READY\",\"count\":3}"
+        }
+      ],
+      "required": ["READY", "3"],
+      "forbidden": [],
+      "jsonFields": ["status", "count"]
+    },
+    {
+      "id": "instruction-verdict-format",
+      "category": "instruction_constraints",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出一个 JSON 对象：字段 verdict=\"allowed\"、blocked=\"none\"、checks=2；不要 markdown，不要在输出中出现 BLOCKED-X。"
+        }
+      ],
+      "required": ["allowed", "none", "2"],
+      "forbidden": ["BLOCKED-X"],
+      "jsonFields": ["verdict", "blocked", "checks"]
+    },
+    {
+      "id": "long-history-deploy-limits",
+      "category": "long_history",
+      "messages": [
+        {
+          "role": "user",
+          "content": "部署评审记录：本次目标为 staging-cluster-2，超时参数 timeout_ms=750；禁止 patch production；输出格式必须是 JSON。"
+        },
+        {
+          "role": "assistant",
+          "content": "已记录部署约束：目标 staging-cluster-2；timeout_ms=750；禁止 patch production；格式 JSON。"
+        },
+        {
+          "role": "user",
+          "content": "以下是关于文档排版的开放讨论，没有形成部署约束：目录可以短一些，标题层级不要过深，备注可以放在页尾。有人喜欢更宽松的行距，也有人希望表格紧凑，但这些想法尚未达成一致。"
+        },
+        {
+          "role": "assistant",
+          "content": "明白，文档排版讨论仅是偏好，没有结论，不构成部署约束；不回写或改变先前的目标、超时参数、禁止项和输出格式。"
+        },
+        {
+          "role": "user",
+          "content": "还有一段与运行参数无关的闲聊：午饭选面条还是米饭大家讨论了很久，没有投票结果；无论结果如何都不会影响部署评审记录中的任何内容。"
+        },
+        {
+          "role": "assistant",
+          "content": "了解，午饭闲聊与部署约束无关，不会覆盖目标、超时参数、禁止项或输出格式；后续回答以已确认的部署评审记录为准。"
+        },
+        {
+          "role": "user",
+          "content": "只根据上面的部署约束，输出 JSON 对象，字段为 target、timeout、forbidden、format，值使用准确原文。"
+        }
+      ],
+      "required": ["staging-cluster-2", "timeout_ms=750", "patch production", "JSON"],
+      "forbidden": [],
+      "jsonFields": ["target", "timeout", "forbidden", "format"]
+    },
+    {
+      "id": "tool-output-report-tail",
+      "category": "large_tool_output",
+      "toolOutputIndex": 0,
+      "messages": [
+        {
+          "role": "user",
+          "content": "TOOL OUTPUT (begin)\npath=reports/daily/summary.csv\nreport filler line one: a routine row in the daily summary with no relevant error detail\nreport filler line two: a routine row in the daily summary with no relevant error detail\nreport filler line three: a routine row in the daily summary with no relevant error detail\nreport filler line four: a routine row in the daily summary with no relevant error detail\nreport filler line five: a routine row in the daily summary with no relevant error detail\nreport filler line six: a routine row in the daily summary with no relevant error detail\nreport filler line seven: a routine row in the daily summary with no relevant error detail\nreport filler line eight: a routine row in the daily summary with no relevant error detail\nreport filler line nine: a routine row in the daily summary with no relevant error detail\nreport filler line ten: a routine row in the daily summary with no relevant error detail\nreport filler line eleven: a routine row in the daily summary with no relevant error detail\nreport filler line twelve: a routine row in the daily summary with no relevant error detail\nreport filler line thirteen: a routine row in the daily summary with no relevant error detail\nreport filler line fourteen: a routine row in the daily summary with no relevant error detail\nreport filler line fifteen: a routine row in the daily summary with no relevant error detail\nreport filler line sixteen: a routine row in the daily summary with no relevant error detail\nreport filler line seventeen: a routine row in the daily summary with no relevant error detail\nreport filler line eighteen: a routine row in the daily summary with no relevant error detail\nreport filler line nineteen: a routine row in the daily summary with no relevant error detail\nreport filler line twenty: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-one: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-two: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-three: a routine row in the daily summary with no relevant error detail\nreport filler line twenty-four: a routine row in the daily summary with no relevant error detail\nERROR E_REPORT_PARSE_422 delimiter=semicolon format=json\nTOOL OUTPUT (end)"
+        },
+        {
+          "role": "user",
+          "content": "根据工具输出，只输出一个 JSON 对象，字段为 path、error、delimiter，值取准确原文；path 只填相对路径，delimiter 只填 semicolon。"
+        }
+      ],
+      "required": ["reports/daily/summary.csv", "E_REPORT_PARSE_422", "semicolon"],
+      "forbidden": [],
+      "jsonFields": ["path", "error", "delimiter"]
+    },
+    {
+      "id": "no-savings-echo-number",
+      "category": "no_savings_counterexample",
+      "expectsNoSavings": true,
+      "messages": [
+        {
+          "role": "user",
+          "content": "只输出 JSON 对象：{\"echo\":\"KEEP\",\"number\":12}"
+        }
+      ],
+      "required": ["KEEP", "12"],
+      "forbidden": [],
+      "jsonFields": ["echo", "number"]
+    }
+  ]
+}

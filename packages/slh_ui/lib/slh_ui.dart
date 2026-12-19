@@ -1,0 +1,8 @@
+/// Presentation-layer public API for Super Light Harness.
+library;
+
+export 'src/slh_app.dart';
+export 'src/chat/chat_connection.dart';
+export 'src/chat/chat_controller.dart';
+export 'src/theme/slh_theme.dart';
+export 'src/workspace/workspace_shell.dart';

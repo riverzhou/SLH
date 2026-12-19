@@ -1,0 +1,16 @@
+name: slh_contracts
+description: Firewall interfaces for Super Light Harness. Depends only on slh_domain.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  slh_domain:
+    path: ../slh_domain
+
+dev_dependencies:
+  # Keep in step with Flutter SDK's pinned test_api 0.7.14.
+  test: 1.32.0

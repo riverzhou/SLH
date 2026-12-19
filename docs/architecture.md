@@ -1,0 +1,478 @@
+# 架构
+
+> 当前状态：第 1–4 步已确认；第 5 步 **已完成，待用户确认**。已落地真实可配置的
+> 滚动摘要、R4 工具输出截断、真实分项 prompt 构成与压缩统计、策略设置 UI。用户
+> 已确认零硬回退 + 总体通过率下降 ≤3% 的门槛；normal-v6 中 summary/combined
+> 30/30、覆盖 6/6、硬回退 0、gate_met，用户已确认启用滚动摘要；app bootstrap
+> 默认开启滚动摘要与 R4 截断（环境变量可关闭），低层配置仍安全默认关闭。
+> 持久化尚未开始。
+
+## 1. 要保护的不变量
+
+SLH 的长期资产不是某个模型 SDK 的用法，而是稳定的领域边界：
+
+1. UI 和业务代码只说 SLH 自己的语言，不知道 `agentic_harness`、OpenAI/Anthropic
+   SDK 或 drift 的类型长什么样。
+2. 推理内核可以替换、fork 或停止维护，变化被 adapter 吸收。
+3. token 的估算、校准和节省都有来源；策略可开关、可配置、可回归。
+4. 同一份 Dart 逻辑服务桌面和移动端，平台目录只放薄壳。
+
+## 2. 分层与依赖方向
+
+```mermaid
+flowchart TB
+  app["apps/slh_app<br/>平台壳 + 组装根"]
+  ui["packages/slh_ui<br/>展示 + 界面状态"]
+  contracts["packages/slh_contracts<br/>三个防火墙接口"]
+  domain["packages/slh_domain<br/>领域模型与规则"]
+  adapters["packages/slh_adapters<br/>Harness / Provider gateways"]
+  vendor["agentic_harness<br/>第三方内核"]
+  storage["packages/slh_storage（后续）<br/>drift 基础设施"]
+
+  app --> ui
+  app -. 组装时注入 .-> adapters
+  app -. 后续 .-> storage
+  ui --> contracts
+  ui --> domain
+  adapters --> contracts
+  adapters --> domain
+  contracts --> domain
+  adapters -. 仅 lib/src/harness/ .-> vendor
+  storage -. 后续 .-> domain
+```
+
+依赖只能沿箭头向下。`slh_ui` 到 adapter 的边不存在，也不允许新增。
+
+| 包 | 唯一职责 | 可以依赖 | 明确不能包含 |
+| --- | --- | --- | --- |
+| `slh_domain` | 稳定领域模型与纯规则 | Dart SDK 的纯语言/集合库 | Flutter、IO、网络、drift、`agentic_harness`、其他工作区包 |
+| `slh_contracts` | 声明 `PromptAssembler`、`ContextManager`、`ModelGateway` | `slh_domain` | 具体实现、Flutter、任何厂商 SDK、额外的通用抽象层 |
+| `slh_adapters` | 把内核和推理后端翻译成 contracts | `slh_contracts`、`slh_domain`、必要的纯 Dart 第三方包 | Flutter/UI 依赖、把 vendor 类型放进公开 API |
+| `slh_ui` | 主题、布局、组件、界面状态 | contracts、domain、Flutter、`material_ui`、`flutter_riverpod`、`highlight_fork 1.1.0`（仅语法引擎） | adapter、drift、`agentic_harness`、`dart:io`、请求业务规则 |
+| `slh_app` | `main`、平台壳、Provider 组装、生命周期 | UI、contracts、domain、adapters；之后的 storage | 业务规则、厂商类型、散落的页面实现 |
+| `slh_storage`（后续） | drift 数据库、迁移、领域对象映射与安全存储实现 | contracts/domain、drift、`flutter_secure_storage` | 让 drift 表对象或驱动类型进入 UI/domain |
+
+`material_ui` 是当前 Flutter 3.50 模板使用的官方 Material UI 包，不是业务选型，
+也不改变上述边界。包之间的 `package:` 依赖必须同时出现在各自的 `pubspec.yaml` 中。
+
+### 三个接口是唯一的业务接缝
+
+`slh_contracts` 只暴露以下角色，不增加万能基类或仓储抽象：
+
+- `PromptAssembler`：决定给模型组装什么；管理稳定前缀和动态区。
+- `ContextManager`：决定上下文怎么被压缩、截断和保留。
+- `ModelGateway`：屏蔽推理后端差异，统一流式事件，并提供 SLH 自己的 token 计数。
+
+第 2 步定稿、第 3 步经用户批准后把 `ContextManager` 改为异步（见
+[ADR 0002](decisions/0002-async-compaction.md)）的接口位于 `slh_contracts/lib/src/`：
+
+```dart
+abstract interface class PromptAssembler {
+  AssembledPrompt assemble(SessionState session, Budget budget);
+}
+
+abstract interface class ContextManager {
+  Future<CompressionResult> maybeCompress(List<Message> history, Usage usage);
+}
+
+abstract interface class ModelGateway {
+  Stream<ModelEvent> stream(AssembledPrompt prompt, CancelToken? cancel);
+  TokenCount countTokens(String text);
+}
+```
+
+`agentic_harness` 的 `ContextManager` 与 SLH 的同名接口不是同一个类型：前者只能在
+`slh_adapters/lib/src/harness/` 内被引用，绝不能泄漏进 `slh_contracts`。
+
+`slh_domain` 在 `lib/src/` 按概念提供以下类型（都从 `package:slh_domain/slh_domain.dart`
+导出，零 Flutter / vendor / IO）：
+
+| 类型 | 语义要点 |
+| --- | --- |
+| `TokenCount` | 非负整数 + `localEstimate` / `providerReported` 来源；两者不相等 |
+| `Budget` | `contextWindow`、`maxOutputTokens`、`safetyMarginTokens`，剩余 `availablePromptTokens` |
+| `Usage` | prompt / completion `TokenCount`，可选且仅后端回报的 `cachedPromptTokens`（未知为 null） |
+| `Message` | `id`、`user` / `assistant` / `tool` 角色、逐字保留的 `content`；无 system 角色 |
+| `SessionState` | 会话 `id`、不可变 `history`（旧→新）、可选 `rollingSummary` |
+| `AssembledPrompt` | 不可变 `stablePrefix` + `dynamicContext` + `messages` + `budget` + 本地 `promptTokens`；`systemPrompt` 只在动态区前拼两个换行，保证前缀字节稳定 |
+| `CompressionResult` | 不可变 `messages`、`wasCompressed`、本地 `beforeTokens` / `afterTokens`、可选 `summary` 与 `tokenDelta` |
+| `ModelEvent`（sealed） | `ModelTextDelta`，以及 `ModelCompleted` / `ModelFailed` / `ModelCancelled` 三种终止事件；`FinishReason` 为 `stop` / `length` / `refusal`；`ModelCompleted.usage` 可为 null（后端未报告，不伪造 0） |
+| `CancelToken` | 一次性、幂等的协作取消；`cancel()`、`isCancelled`、`whenCancelled`、监听器 |
+| `ContextStrategyConfig` / `ToolOutputTruncationPolicy` | 第 5 步纯 Dart 配置：滚动摘要开关/阈值/保留条数，工具输出截断开关/最大字符数；阈值默认 1.0（用尽可用窗口，只预留输出）；低层构造安全默认关闭，app bootstrap 依据用户确认默认开启工具截断与滚动摘要（环境变量可关闭）；稳定前缀由 R3 契约始终启用 |
+
+约束：`MessageRole` 故意不含 `system`；system 文本只活在 `AssembledPrompt` 的稳定
+前缀与动态区。`CompressionResult` 的前后计数必须是本地估算；压缩不修改传入列表。
+`ModelGateway.stream` 在取消时必须以 `ModelCancelled` 结束，正常文本块后只能有一个
+终止事件。详细文档注释就是契约的一部分，修改公共签名须同步本节、测试和下游文档。
+
+## 3. 防火墙如何落地
+
+### 3.1 导入规则
+
+| 来源位置 | 可以导入 | 禁止导入 |
+| --- | --- | --- |
+| `packages/slh_domain/lib/**` | 自身、Dart 语言/集合库 | 所有其他包；`dart:io`、`dart:ui`、`dart:ffi` 等平台库 |
+| `packages/slh_contracts/lib/**` | 自身、`slh_domain`、Dart 语言/集合库 | Flutter、adapters、任何厂商包；平台库 |
+| `packages/slh_ui/lib/**` | 自身、`slh_contracts`、`slh_domain`、`flutter`、`material_ui`、`flutter_riverpod`、`highlight_fork`（仅 `src/workspace/code_highlighter.dart`） | adapters、`slh_app`、drift、`agentic_harness`；`dart:io`、`dart:ffi` |
+| `packages/slh_adapters/lib/src/harness/**` | 自身包的 contracts/domain、纯 Dart 第三方包、`agentic_harness` | Flutter/UI 包、`slh_ui`、`slh_app` |
+| `packages/slh_adapters/lib/**` 的其他位置 | 同上，但**不含** `agentic_harness` | Flutter/UI 包、`agentic_harness` |
+| `apps/slh_app/lib/**` | `slh_ui`、`slh_contracts`、`slh_domain`、`slh_adapters`（以及后续获准的 storage）、Flutter/Riverpod/material_ui | `agentic_harness` 或任何推理厂商 SDK |
+
+补充约束：
+
+- 跨包只能导入 `package:<name>/<name>.dart` 等公开接口，不能导入对方的
+  `package:<name>/src/...`。
+- adapter 的公开入口只导出 contracts/domain 和 SLH 自己的实现类型；vendor 类型只
+  出现在 `src/harness/` 内部签名中。
+- 不修改 pub cache 中或未来固定版本中的 `agentic_harness` 源码。需要补丁时走 fork，
+  且仍被限制在 adapter 的 harness 子目录。
+
+### 3.2 自动检查
+
+`tool/check_architecture.dart` 扫描所有工作区包的 `lib/**/*.dart`，检查相对导入是否
+越出本包、SDK 与第三方包是否在白名单内，以及 `agentic_harness` 是否只出现在
+`packages/slh_adapters/lib/src/harness/` 下。
+
+它检查的是生产代码的导入语句，不代替：
+
+- `pubspec.yaml` 的依赖声明检查与版本解析；
+- `flutter analyze` 的类型与 lint 检查；
+- 代码评审对“是否把 vendor 类型藏进领域对象”的判断。
+
+新增工作区包、批准新的第三方依赖或改变分层时，必须同步更新检查脚本和本文表格。
+不要通过放宽规则来让失败消失。
+
+### 3.3 agentic_harness 适配（第 3 步）
+
+`packages/slh_adapters/pubspec.yaml` 精确声明 `agentic_harness: 2.2.0`，由仓库根
+`pubspec.lock` 锁定 hosted 来源和校验和，没有 submodule、Git 引用或
+`dependency_overrides`。只有 `lib/src/harness/` 下的文件导入
+`package:agentic_harness/...`：核心的 `harness_model_gateway.dart`、
+`harness_context_manager.dart`，以及第 4 步的 `providers/openai_responses_gateway.dart`
+与 `providers/anthropic_gateway.dart`。`HarnessPromptAssembler`、`SlhTokenEstimator`、
+`gateway_validation.dart` 与 OpenAI 推理事件兼容用的
+`providers/openai_reasoning_compat_client.dart`（只用 `http`/`dart:convert`）不导入厂商包。
+
+| SLH 实现 | 上游真实 API | 行为与 v1 边界 |
+| --- | --- | --- |
+| `HarnessModelGateway`（内部，`src/harness`） | `Runner.run` → `AgentRun.events`；`ModelClient.stream`；sealed `RunEvent`；`SubagentTool`（仅 `enableSubagents`）；`ThinkingDelta`（仅 `enableThinking`） | 默认一次纯文本回合：`maxTurns:1`、无工具、`ContextPolicy.disabled`。`enableSubagents:true` 时唯一工具是上游 `SubagentTool(name: delegate_task, background:false)`，父 `maxTurns:8`、`maxSubagentDepth:1`，子 context fresh、最多 3 回合，共享同一云端 `ModelClient`；仍不启用 handoff、后台子代理、MCP 或工具搜索。`RunCompleted` 映射为唯一终止事件；`RunError` + `RunCompleted(error)` 合并为一个 `ModelFailed`；取消 relay 到上游 token 并以 `ModelCancelled` 结束。只接受 user/assistant 文本，tool 消息、空消息或末条非 user 得到 `ModelFailed` 且不调用模型。 |
+| `HarnessContextManager`（内部，`src/harness`） | `ContextManager.compact`、`rawEstimate`、`estimate`、`noteRequest`、`noteUsage` | `maybeCompress` 是异步的，直接调用上游三阶段压缩；`ContextPolicy` 的 `enabled`、`compactAt`、`keepRecentMessages`、`summarize` 均由构造参数决定，可注入 vendor `ModelClient` 作为 summarizer。前后 token 数标为 `localEstimate`。上游摘要作为普通 user 消息留在返回的 `messages` 中，`CompressionResult.summary` 为 null；tool 消息和非文本内容直接报错而不是被丢弃。 |
+| `HarnessPromptAssembler`（公共入口） | 无直接 vendor 调用 | 构造时固定 system 指令，滚动摘要只进入动态区；`systemPrompt` 仅由稳定前缀 + `\n\n` + 动态区组成。本地 token 估算超过 `Budget.availablePromptTokens` 时抛 `StateError`，不超预算发请求。 |
+
+**事件语义细节**：`HarnessModelGateway` 用一个私有 `_ObservingModelClient` 包装注入
+的 `ModelClient.stream`，只为捕获上游 `MessageStop.reason`（Runner 的 `RunEvent`
+只暴露 run 级 `StopReason`，会丢失 `maxTokens`）。这使 `ModelCompleted.finishReason`
+能区分 `stop`、`length`、`refusal`。`ModelCompleted.usage` 仅当
+`ModelCapabilities.reportsUsage` 为真时用 `UsageUpdated.total` 的 provider-reported
+字段构造（因为父请求开启子代理时可包含多次模型调用）；否则为
+null。缓存计数只有上游 `cacheReadTokens > 0` 才映射为
+`cachedPromptTokens`，未报告或 0 保持未知。`countTokens` 使用 SLH 自己的启发式
+`SlhTokenEstimator`，结果始终标为 `localEstimate`，不是 tokenizer 精度承诺。
+`ThinkingDelta` 原样映射为 **单独的** `ModelThinkingDelta`，绝不拼进可见文本；
+`ToolCallStarted` 映射为 `ModelToolCallStarted`（名称/短标签/完整输入），
+`ToolResultEvent` 映射为 `ModelToolCallFinished`（失败标记/完整结果）；当它是
+`delegate_task` 时同时映射非终止的 `ModelSubagentStarted` / `ModelSubagentProgress` /
+`ModelSubagentFinished` 供右侧子代理卡使用。`ModelCompleted`/`ModelFailed`/
+`ModelCancelled` 仍是唯一终止事件。`enableThinking:true` 把上游
+`ThinkingConfig(enabled:true)` 放入父/子 `ModelSettings`；默认 `false`。
+
+**公开边界**：adapter 的 harness 测试全部使用脚本化 `FakeModelClient` / 假上游
+输入，不访问网络。`HarnessModelGateway` 与 `HarnessContextManager` 依赖 vendor
+构造参数，仍留在 `src/harness/` 内部；第 4 步的公共 gateway 在下一节以只接收
+SLH/Dart 配置的构造器暴露。第 5 步才会用 SLH 自己的策略配置把
+`HarnessContextManager` 暴露到公共入口，不会把 vendor 类型带进 API。
+
+### 3.4 只支持 OpenAI Responses 与 Anthropic（第 4 步）
+
+`slh_adapters.dart` 在 `HarnessPromptAssembler` 之外只增加两个 provider gateway；
+二者都实现 `ModelGateway`，拥有自己的 vendor `ModelClient`，并提供 `close()`：
+
+| 公共 gateway | 标准 API / 上游 client | 配置与边界 |
+| --- | --- | --- |
+| `OpenAiResponsesGateway` | `POST {baseUrl}/responses`（`OpenAiResponsesClient`） | 默认 API root `https://api.openai.com/v1`；非 loopback 必须 HTTPS；显式 `allowPrivateHttp`/`SLH_ALLOW_PRIVATE_HTTP=1` 才允许私有 LAN 字面 IP 的明文 HTTP（ADR 0005）。`apiKey` 可省略，仅用于无认证的本地 Strata；OpenAI 官方端点需要调用方提供 key。可选 `http.Client` 仅作测试/代理注入，默认由 gateway 自己创建并关闭 HTTP client。 |
+| `AnthropicGateway` | `POST {baseUrl}/v1/messages`（`AnthropicClient`） | 默认 API root `https://api.anthropic.com`；`apiKey` 必须非空；发送 `anthropic-version: 2023-06-01` 并流式读取 Messages SSE。非 loopback 必须 HTTPS（同样支持显式 `allowPrivateHttp` opt-in）。 |
+
+**本地 Strata 不新增第三种 provider 或协议。** 它通过 `OpenAiResponsesGateway` 的
+`baseUrl` 接入自己的 OpenAI Responses 兼容端点，文档示例为
+`http://127.0.0.1:8080/v1`。明文 HTTP 只允许 `localhost` / `127.0.0.1` / `::1`；
+模型 ID、端口和可选认证 key 由用户配置，不能硬编码。Strata 本地实机不在第 4 步
+验证范围内（见 [ADR 0003](decisions/0003-provider-scope.md)）。
+
+**云端子代理（ADR 0004）。** 两个公共 gateway 都有 `enableSubagents` 开关，默认关闭。
+app bootstrap 在非 loopback 的 OpenAI/Anthropic 连接上默认开启（`SLH_SUBAGENTS=0`
+关闭），任何 loopback Strata 连接强制关闭；CLI 用 `--subagents` 显式开启。开启后
+只有 `delegate_task` 一个前台工具，找不到 handoff、后台子代理或任意其他工具。
+
+**思考请求。** 公共 gateway 另有 `enableThinking`（默认关闭）：
+`OpenAiResponsesGateway` 将 `reasoningModel` 设为 `true`、请求
+`reasoning: {summary: auto}`（上游标准 `reasoning_summary_text.delta` 会映射为
+`ModelThinkingDelta`）；它还用 `OpenAiReasoningCompatClient` 把部分兼容网关实际发出的
+非标准 `response.reasoning_text.delta` 帧规范为标准 summary 形状，不读取隐藏推理、不写
+自定义 SSE 解析器。`AnthropicGateway` 传标准 `ThinkingConfig(enabled:true)`（上游
+`AnthropicClient` 生成 adaptive/summarized thinking 请求，处理 `thinking_delta`）。
+app bootstrap 云端默认开启、`SLH_THINKING=0` 关闭；本地 loopback 默认关闭、可用
+`SLH_THINKING=1` 显式开启；CLI 用 `--thinking` 显式开启。没有 provider thinking 事件
+时 UI 不显示思考块，不从回答中提取隐藏思维链。
+
+### 3.5 高密度真实对话 UI（第 4 步用户追加）
+
+- 三栏宽度从 304/360 收紧为 **252 / 308**；中栏 16:9 参考下约 1360 逻辑 px，
+  消息列最大 1080、表头与输入区占满中栏。目标是从 DSH 参考学到的紧凑 chrome：
+  窄侧栏、少留白、密集垂直节奏，而不复制其品牌或功能项。
+- `slh_ui/lib/src/chat/`：`ChatConnection`（由 composition root 注入
+  `ModelGateway` + `PromptAssembler` + `Budget` + provider/model 标签）、
+  `ChatController`（Riverpod `Notifier`）。UI 不创建 HTTP、不读 key、不 import
+  adapter。`ChatController` 发真实 `ModelGateway.stream` 请求：增量更新 assistant
+  entry、完成后才把该轮写入下一轮 history、失败/取消保持可见但不污染历史。
+- `ConversationPane` 使用真实多行 `TextField` + 发送/停止按钮，支持 `Ctrl/Cmd+Enter`
+  发送；流式增量逐块显示，`CancelToken` 可取消；失败展示真实 code/message；
+  `ChatEntry` 只保存真实 usage。`SessionPane` 提供“新会话”清空当前内存会话；
+  不假造历史列表。`ContextPane` 的预算/会话用量来自 `ChatState.lastUsage` /
+  `lastPromptEstimate`（label 区分“后端回报/本地估算/尚未估算”），不显示虚构缓存。
+- 速度卡把真实计时与估算来源分开：生成中用本地 `countTokens(可见输出) ÷ 自请求开始
+  的耗时` 显示实时估算（右下 composer 同步显示）；完成后用“Σ provider-reported
+  completion tokens ÷ Σ 端到端耗时（含首 token 等待/子代理等待）”显示累计平均，
+  并列出最近一次的首 token 延迟与总耗时。无计时或用法未知显示“—”，不猜数字。
+- 子代理状态来自 `ChatState.subagents`（`ChatSubagent`）；`ContextPane` 的“子代理”
+  卡只从真实 `ModelSubagent*` 事件产生，显示运行/完成/失败/取消与结果摘要；本地
+  loopback 明确显示“本地关闭”。后台任务仍为诚实空态，策略仍无开关。
+- 助手 `ChatEntry` 另有 `thinking`、`toolCalls`、`elapsed/timeToFirstToken`。思考行与
+  工具调用行默认折叠成一行（思考为预览、工具为名称/状态/标签）；点击在本地切换
+  展开（`StatefulWidget` 展开态，不写入历史）。工具展开显示名称、完整输入和结果，
+  状态由真实的 running/completed/failed/cancelled 生命周期决定；流式思考只来自
+  `ModelThinkingDelta`。右栏顺序为预算→速度→子代理→用量→构成→策略→后台任务，
+  标题固定、卡片区独立滚动。每条助手完成脚注显示 provider usage、端到端耗时和该轮
+  平均 tok/s。
+- 对话区采用 DSH 式时间线：`_TimelineRow` 统一给用户/思考/工具/回答提供 22px 图标栏
+  + 7px 间距 + 同列内容；用户 prompt 是左对齐 mintWash 行，不再是右对齐气泡。
+  Widget 测试断言四类 leading icon 的 x 相同。
+- `slh_ui` 新增经架构检查允许的纯 Dart 依赖 **`highlight_fork 1.1.0`**，只由
+  `workspace/code_highlighter.dart` 使用（完整 194 个 grammar；19 类 scope 映射），
+  颜色全部来自 `SlhColors` 的 `syntax*` 角色。无语言/未知语言自动检测并纯文本兜底；
+  不调用外部高亮服务。monospace 字体回退表含 Consolas / Cascadia Mono / Menlo /
+  DejaVu Sans Mono / Courier New 以及 Microsoft YaHei / PingFang SC / Noto CJK /
+  WenQuanYi，测试渲染器也显式加载中文字体；真实截图的代码中文注释与中文字符串已
+  人工确认无方块字。
+- 输入和发送在 360 宽窄屏同样可用；窄屏仍为底部导航三面板。真实 UI 不再使用
+  “输入占位”和“输入失效就假装”的旧交互；空态仅在没有连接/没有消息时保留欢迎区。
+- 浏览器/Flutter 测试以 `MockClient` / `FakeModelGateway` 驱动全部状态；另做一次
+  不进入自动测试的真实云端多轮截图探针（用户提供临时 key），覆盖真实 4 个回合、
+  2 个子代理、2 次工具调用与 4 段 provider thinking，并生成六张 3840×2160 截图
+  （浅/深上下、右栏滚动、思考/工具展开），见 `docs/quality.md`。
+
+### 3.6 第 5 步策略真实接线（已完成，待确认）
+
+- **配置**：`slh_domain` 的 `ContextStrategyConfig` 含 `rollingSummaryEnabled`、
+  `summaryThresholdRatio`、`keepRecentMessages`；工具输出策略为
+  `ToolOutputTruncationPolicy(enabled,maxCharacters)`。低层默认关闭；app bootstrap
+  在用户确认后默认启用工具截断（30/30 配对）与滚动摘要（normal-v6 gate_met，
+  `SLH_SUMMARY=0`/`SLH_TOOL_TRUNC=0` 可关闭）。
+  稳定前缀是 R3 不变量，无关闭开关（否则是假开关/破坏契约）。
+- **滚动摘要**：两个公共 gateway 均提供 `createContextManager(config,budget,systemPrompt)
+  -> ContextManager`；内部构造真实 `HarnessContextManager`（vendor 类型不越过
+  `src/harness`），`summarizer` 复用同一 provider client。`ChatConnection` 只携带
+  `contextManagerFactory` 闭包；`ChatController` 在每轮 assemble 前调用
+  `maybeCompress([...workingHistory,userMessage], priorUsage)`，成功完成才把压缩后的
+  工作历史（含 harness 真实摘要消息）作为 `_completedHistory`；失败/取消不提交。
+  同一策略的 manager 跨轮保留以校准 provider-reported usage；切换策略懒重建。
+  上游 `compact` 是混合算法：stage-1 本地确定性清理旧工具结果（若有），
+  stage-2 用同一个 provider `ModelClient` 发起摘要请求（system prompt 要求保留目标、
+  事实、ID、未决任务；摘要输出上限 1024 tokens），只有摘要不可用/仍超限时
+  stage-3 才本地丢弃最旧轮次。摘要调用 usage 不属于主请求 usage 记录。
+  `HarnessContextManager` 用私有 `_PreservingSummaryModelClient` 包装摘要 client：
+  只对 `You compress conversations.` 摘要请求替换为更严格的保真 system prompt
+  （路径/参数/字段名/错误码/禁止项逐字保留在 Exact constraints 小节），普通对话
+  请求原样透传；不改 vendor 源码。normal-v2 试跑中实际应用摘要 4/4 通过，但摘要
+  变长导致多数记录 fail-closed 不应用；gate 已要求实际应用覆盖，摘要仍默认关闭。
+  后续加入确定性原文 digest（本地正则从旧消息抽取路径/赋值/错误码/禁止项/格式词，
+  作为摘要流末尾文本追加，不经过模型生成；上限 24 条）+ 摘要消息后的回答保真提醒。
+  normal-v6 中摘要/截断应用覆盖均 6/6、硬回退 0、gate_met；用户随后确认启用滚动
+  摘要，app bootstrap 默认开启（`SLH_SUMMARY=0` 可关闭）。
+  质量试跑发现上游摘要失败时会回退 stage-3 丢旧消息；`HarnessContextManager` 现为
+  fail-closed：开启摘要但结果无摘要且消息减少时返回原历史、`wasCompressed=false`，
+  宁可由 assembler 报超预算也不提交破坏性压缩（adapter 测试锁定）。
+- **R4 工具输出**：`ToolOutputTruncator` 公共纯 Dart 类；关闭逐字不变，启用时去除
+  ANSI/尾空白/过多空行，超过 `maxCharacters` 保留头 65%/尾 35% 并带省略标记。
+  `HarnessModelGateway` 用 `_TruncatingSubagentTool extends SubagentTool` 在真实
+  `delegate_task` 结果进入父请求前应用动态策略（读闭包当前值，不修改上游源码）。
+- **真实仪表盘**：`ChatController` 用实际 `AssembledPrompt` 计算 `lastComposition`
+  （稳定前缀/对话历史/滚动摘要/工具输出/总 prompt，本地估算，历史含 framing），
+  并把 `CompressionResult.beforeTokens/afterTokens/tokenDelta` 存入
+  `lastCompression`；未运行/未触发/未生成显示相应诚实状态，负节省写“增加”。
+- **UI**：`ContextPane` 策略卡为真实 `ConsumerWidget`；滚动摘要/工具截断开关直接调
+  `ChatController.updateStrategyConfig`，阈值/保留条数/字符上限在对话框编辑后应用；
+  进行中请求禁用变更。切换只在内存，重启回到当前 app bootstrap 默认（用户确认
+  normal-v6 后滚动摘要与工具输出截断默认开启；`SLH_SUMMARY=0`/`SLH_TOOL_TRUNC=0`
+  可关闭）；低层配置仍安全默认关闭。
+- **质量门**：用户批准总体下降 ≤3%、关键约束零回退。10 任务×3 重复真实试跑：
+  normal-v6：baseline 29/30（一次自身波动）、truncation/summary/combined 均
+  30/30、硬回退 0、策略应用覆盖 6/6，gate_met（一次运行、无 seed）；用户随后
+  确认摘要默认启用。fail-closed + 保真提示 + 256 摘要上限 + 本地确定性 digest +
+  回答保真提醒已落地；历史失败与限制见 `docs/quality.md` §4。
+
+### 3.7 未来可插拔能力（用户 2026-12-20 指示；未实现）
+
+MCP、ACP、多 agent、后台任务、长期 memory、轨迹系统已登记为未来候选，提案见
+[docs/tasks/pluggable-capabilities.md](tasks/pluggable-capabilities.md)。架构约束：
+每项须是默认关闭的可插拔 capability（manifest/权限/scope/版本），未启用零 prompt、
+零工具 schema、零后台活动；按需发现/加载/授权，禁止把全部说明塞进稳定 system
+前缀；每项有独立 token/调用/并发预算与真实可观察开关；vendor/协议类型只能留在
+adapter，不越过现有防火墙。当前五步与第一阶段两模型验证不实现、不启用任何一项；
+未来进入须单独确认步骤、任务/ADR 和模型质量回归。
+
+**最小可对话 CLI** 在 app 的 composition root：`apps/slh_app/bin/slh_chat.dart`。
+它在 app 内构造上述 gateway、`HarnessPromptAssembler`、SLH 的 `Budget` /
+`SessionState` / `Message`，消费 `ModelGateway.stream` 的 `ModelEvent`，逐块写出
+文本、在终止事件显示 provider-reported usage 或“未知”，在 `ModelFailed` 时显示
+错误。`--provider` 只有 `openai`（默认）与 `anthropic`；交互模式输入 `:quit` 退出，
+Ctrl+C 通过 `CancelToken` 取消进行中的流。CLI 只从环境变量或 `--api-key-env`
+指定的变量读 key，从不打印 key、不落盘。默认稳定 system 指令为
+`You are a helpful assistant.`，可用 `--system` 替换；没有额外策略或工具提示。
+
+自动化测试在 `test/providers/` 用 `MockClient.streaming` 注入 OpenAI Responses /
+Anthropic 的标准 SSE 与 HTTP 错误，验证公开 gateway 构造出的 URL、请求头、请求体、
+流式文本、usage 与错误映射。真实请求只在显式的手动冒烟中发生；结果记录与未验证项
+见 [docs/quality.md](quality.md)。第 4 步未改动 `slh_domain` / `slh_contracts` 接口。
+
+## 4. 目录结构
+
+当前已存在的文件如下；标为“后续”的目录只约定归属，不提前创建空壳。
+
+```text
+slh/
+├── apps/
+│   └── slh_app/
+│       ├── lib/main.dart                 # 读取环境配置并注入 ChatConnection 的 ProviderScope
+│       ├── lib/src/chat_bootstrap.dart   # env → 仅 OpenAI Responses / Anthropic gateway
+│       ├── bin/slh_chat.dart             # 第 4 步最小流式 CLI（composition root）
+│       ├── test/app_smoke_test.dart / chat_bootstrap_test.dart # 入口 + 策略 env 默认/阈值
+│       ├── android/ ios/ linux/ macos/ windows/  # 已生成平台壳；无 web/；HarmonyOS 后续
+│       └── pubspec.yaml
+├── packages/
+│   ├── slh_domain/
+│   │   ├── lib/slh_domain.dart           # 导出全部纯 Dart 领域类型
+│   │   ├── lib/src/tokens/               # token_count / budget / usage
+│   │   ├── lib/src/conversation/         # message / session_state
+│   │   ├── lib/src/prompt/               # assembled_prompt
+│   │   ├── lib/src/context/              # compression_result / context_strategy_config
+│   │   ├── lib/src/model/                # sealed model_event
+│   │   ├── lib/src/cancellation/         # cancel_token
+│   │   └── test/                         # 10 个测试文件（34 个纯 Dart 用例）
+│   ├── slh_contracts/
+│   │   ├── lib/slh_contracts.dart        # 只导出三个接口
+│   │   ├── lib/src/                      # prompt_assembler / context_manager / model_gateway
+│   │   └── test/contracts_test.dart      # Fake 组合契约测试（2 例）
+│   ├── slh_adapters/
+│   │   ├── lib/slh_adapters.dart         # 导出 PromptAssembler + provider gateways + ToolOutputTruncator
+│   │   ├── lib/src/harness/
+│   │   │   ├── harness_model_gateway.dart       # Runner/events/ModelClient 适配（内部）
+│   │   │   ├── harness_context_manager.dart     # 异步 compact + usage 校准（内部）
+│   │   │   ├── harness_prompt_assembler.dart    # 公共：稳定前缀与摘要动态区
+│   │   │   ├── slh_token_estimator.dart         # 独立启发式，不伪装 tokenizer
+│   │   │   └── providers/                       # 公共 provider gateways（第 4 步）
+│   │   │       ├── openai_responses_gateway.dart
+│   │   │       ├── anthropic_gateway.dart
+│   │   │       ├── openai_reasoning_compat_client.dart # 仅 SSE reasoning_text→summary 帧规范化
+│   │   │       └── gateway_validation.dart
+│   │   ├── lib/src/strategies/tool_output_truncator.dart # 第5步 R4 公共确定性截断器
+│   │   ├── test/harness/                # 29 个 adapter 测试（含真实 SubagentTool/思考/截断/fail-closed/原文 digest）
+│   │   ├── test/providers/              # 11 个标准 API/推理兼容/manager factory 测试
+│   │   └── test/strategies/             # 4 个 R4 清洗/头尾截断测试
+│   └── slh_ui/
+│       ├── lib/slh_ui.dart               # 只导出 UI 公共 API
+│       ├── lib/src/slh_app.dart          # MaterialApp 根
+│       ├── lib/src/chat/                 # ChatConnection（注入）与 ChatController/ChatState
+│       ├── lib/src/theme/                # 双主题 token、ThemeData、主题模式状态与切换按钮
+│       ├── lib/src/workspace/            # 三栏/输入、思考/工具折叠、完整语法高亮、真实用量/子代理卡
+│       └── test/                         # 4 个测试文件 + support，22 个 UI/状态/高亮/策略用例
+├── docs/
+│   ├── architecture.md                   # 本文
+│   ├── conventions.md                    # 命名与编码细则
+│   ├── quality.md                        # 验证与质量回归
+│   ├── ui-design.md                      # Prism / Lightfield UI 设计规范
+│   ├── roadmap.md                        # 步骤、状态与待确认项
+│   ├── assets/workspace-pc-16x9.png      # PC 16:9 参考快照（3840×2160）
+│   ├── assets/workspace-pc-16x9-dark.png # PC 16:9 深色参考快照
+│   ├── assets/workspace-pc-16x10.png     # PC 16:10 参考快照（3840×2400）
+│   ├── assets/workspace-pc-16x10-dark.png
+│   ├── assets/workspace-phone.png        # 手机 1:2 参考快照（1080×2160）
+│   ├── assets/workspace-phone-dark.png
+│   ├── assets/chat-live-pc-16x9-light-top.png    # 真实云端对话，浅色上半屏 3840×2160
+│   ├── assets/chat-live-pc-16x9-light-bottom.png # 浅色下半屏（可见 composer）
+│   ├── assets/chat-live-pc-16x9-dark-top.png     # 深色上半屏
+│   ├── assets/chat-live-pc-16x9-dark-bottom.png  # 深色下半屏
+│   ├── assets/chat-live-pc-16x9-light-context-bottom.png # 右栏滚动到底部证据
+│   ├── assets/chat-live-pc-16x9-light-expanded.png       # 真实思考/工具折叠行展开后的证据
+│   └── decisions/
+│       ├── 0001-agentic-harness-distribution.md
+│       ├── 0002-async-compaction.md
+│       ├── 0003-provider-scope.md
+│       └── 0004-cloud-subagents.md
+├── tool/check_architecture.dart          # 导入防火墙检查
+├── analysis_options.yaml                 # 全仓共享的严格分析设置
+├── pubspec.yaml                          # Dart pub workspace 根
+├── README.md                             # 给人看的总入口
+├── AGENTS.md                             # 给编码代理的工作规则
+└── docs/design-principles.md                  # 工程宪法
+```
+
+后续的 `packages/slh_storage/` 只在实现持久化时创建。它和 `slh_adapters` 同属基础
+设施，不放进 `slh_ui`，也不把 drift 生成的类暴露给上游。
+
+## 5. 运行时的预期流向
+
+下面是最终方向，具体调用顺序以第 2 步的接口契约为准：
+
+```text
+用户动作 → UI（Riverpod 状态）
+         → contracts（assembler / context / gateway）
+         → adapters（harness / OpenAI Responses / Anthropic）
+         → OpenAI / Anthropic / 本地 Strata（通过兼容端点）
+         → 领域事件流 ModelEvent → UI 流式渲染
+         → 真实 usage / 本地估算 → 透明面板 → 持久化（后续）
+```
+
+只有 `slh_app` 负责选择哪个 adapter 实现、把哪个实现注入 Provider。`slh_ui` 接收
+接口与领域对象，不负责创建网络客户端或打开数据库。未来若引入 Rust 性能模块，它只能
+藏在 contracts 之后的实现里，不能成为 UI 的依赖。
+
+## 6. 已确定的关键选择
+
+- **目标平台**：桌面为 Windows 10/11、macOS 27+（仅 Apple Silicon / M 系列）、
+  Ubuntu 26.04+；移动为 Android、iOS，以及后续支持的 HarmonyOS。Web 不支持，仓库
+  不保留 `web/` 平台壳，也不作为兼容目标。第 1 步已生成前五个平台壳；HarmonyOS
+  的平台壳与工具链等后续确认后再加。
+- **跨端框架**：Flutter 展示层 + Dart 内核；`material_ui` 作为官方 UI 包。
+- **状态**：Riverpod 管理界面与聊天状态：当前面板、主题、`ChatConnection` 注入、
+  `ChatState`（消息、流式状态、真实 usage、子代理）。对话只存在内存；无持久化。
+- **存储**：drift 存会话、历史、配置；secrets 走系统 keychain。尚未实现。
+- **消息格式**：SLH 的 `Message`（user / assistant / tool 的纯文本）与 `ModelEvent`
+  已定义；harness adapter 映射 user/assistant 的纯文本，拒绝 tool 消息。`ModelEvent`
+  另有可选的 `ModelSubagentStarted/Progress/Finished` 非终止观测（ADR 0004）。
+  没有存储表或持久化。
+- **模型 provider**：只支持 OpenAI Responses 与 Anthropic Messages 两种标准 API。
+  本地 Strata 使用 OpenAI Responses 兼容端点和可配置 API root，不新增第三种
+  provider/协议。UI 与 CLI 都能发真实请求；云端连接可开启前台子代理，本地 loopback
+  默认关闭。直接文本后的 provider-reported usage 显示在右栏与消息脚注。
+- **地基依赖**：`agentic_harness` 已按第 3 步真实 API 锁定 `2.2.0`，用 pub 精确版本、
+  不用 submodule；理由和替代路径见 [ADR 0001](decisions/0001-agentic-harness-distribution.md)。
+- **外部设计参考地基**：[IstiN/flutter_agent_harness](https://github.com/IstiN/flutter_agent_harness)
+  （MIT，2026-12-20 查阅快照）只用来对照提示资产、压缩触发/分层、模型部署配置和
+  摘要来源安全；不是依赖、不复制代码、不改变本架构边界。见
+  [reference-foundations.md](reference-foundations.md) 与
+  [references/flutter-agent-harness.md](references/flutter-agent-harness.md)。
+- **平台壳**：由 Flutter 生成器维护；业务实现不写进这些目录。
+
+## 7. 尚未落实与待确认事项
+
+以下事项记录在 [路线图](roadmap.md) 的待确认区，不在实现里默假定案：
+
+- 平台范围已确认（见上文与 [设计原则](design-principles.md#目标平台)）：不再保留
+  Web 目标。HarmonyOS 的接入时间、方式、工具链和最低版本在启动前另行确认；当前不
+  提前生成壳或添加依赖。
+- macOS 27+ / M 系列、Ubuntu 26.04+ 等系统与架构边界尚未写成 Xcode/CI 的硬约束，
+  需要随对应平台打包步骤落实并在对应主机上验证。
+- 应用包标识目前是生成器默认的 `dev.slh.*`，上架前需要替换为正式标识；应用图标、
+  发布渠道也尚未定。
+- 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
+  待用户确认。

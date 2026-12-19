@@ -1,0 +1,30 @@
+name: slh_app
+description: Executable Flutter shell for Super Light Harness. Platform runners and composition only.
+publish_to: none
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  material_ui: ^1.1.0
+  slh_adapters:
+    path: ../../packages/slh_adapters
+  slh_contracts:
+    path: ../../packages/slh_contracts
+  slh_domain:
+    path: ../../packages/slh_domain
+  slh_ui:
+    path: ../../packages/slh_ui
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

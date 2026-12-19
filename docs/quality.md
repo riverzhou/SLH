@@ -1,0 +1,496 @@
+# 质量与验证
+
+> 原则：只把真的运行过、且针对当前代码的检查写成“已验证”。设计中的门槛会明确
+> 标注为尚未实现，不能拿计划代替证据。
+
+## 1. 当前已经存在的自动检查
+
+除特别说明外，从仓库根运行：
+
+```bash
+# 仅检查格式，不修改文件
+dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool
+
+# 导入防火墙；扫描各工作区的 lib/**/*.dart
+dart run tool/check_architecture.dart
+
+# 全工作区静态分析（严格类型推断）
+flutter analyze
+
+# 纯 Dart 包用 dart test
+(cd packages/slh_domain && dart test)
+(cd packages/slh_contracts && dart test)
+(cd packages/slh_adapters && dart test)
+
+# Flutter 包从自己的目录运行，material_ui 的着色器资源才在测试资产包中
+(cd packages/slh_ui && flutter test)
+(cd apps/slh_app && flutter test)
+```
+
+当前测试覆盖：
+
+- `workspace_shell_test.dart`：1440×900 时三栏同时存在、显示“Super Light”且没有
+  底部导航；360×720 时通过底部导航在会话、对话、上下文三个面板间切换；1199×900
+  时低于桌面断点、使用底部导航单面板切换；1200×520 的短窗口下三栏仍存在、三块
+  面板都有滚动容器且无溢出异常；主题按钮在宽屏恰好一个、在手机三个面板都可到达，
+  点击能在 `SlhColors.light`（Iris）与 `SlhColors.dark`（Midnight Iris）之间往返，
+  同步切换 `ThemeData.brightness`、主题扩展与 `scaffoldBackgroundColor`；宽屏与手机
+  上下文面板均出现“后台任务”卡片的“尚无任务 / 还没有后台任务 / 待接入”诚实空态。
+- `app_smoke_test.dart`：真实 `main()` 能挂载 `ProviderScope` 与工作区壳；
+  `chat_bootstrap_test.dart`：2 个用例验证策略默认关闭及环境变量阈值解析。
+- `packages/slh_domain/test/`：10 个测试文件、34 个纯 Dart 用例，覆盖 `TokenCount`
+  来源与相等性、`Budget` 可用额度与非法输入、`Usage` 缓存来源、`Message` 与
+  `SessionState` 不可变/唯一 id、`AssembledPrompt` 的 R3 前缀稳定与本地计数、
+  `CompressionResult` 的本地 before/after、sealed `ModelEvent` 穷尽匹配与终止语义、
+  `CancelToken` 的幂等取消/监听，以及 `ModelSubagentStarted/Progress/Finished` 与
+  `ModelThinkingDelta` / `ModelToolCallStarted` / `ModelToolCallFinished` 的
+  关闭集合、相等性与非终止语义；`context_strategy_config_test.dart` 覆盖默认关闭、
+  `copyWith`/值相等与非法阈值限制。
+- `packages/slh_contracts/test/contracts_test.dart`：2 个纯 Dart 用例，用测试内 Fake
+  证明三个接口可由领域类型组合实现，并验证已取消 token 终止事件；没有生产 adapter。
+- `packages/slh_adapters/test/harness/`：4 个测试文件、29 个纯 Dart adapter 用例，给
+  真实 `agentic_harness 2.2.0` 的 `Runner.run` / `AgentRun.events` / sealed
+  `RunEvent` / `ModelClient.stream` / `ContextManager.compact` 注入脚本化
+  `FakeModelClient`，覆盖：请求到 `ModelRequest` 的映射、文本增量和唯一终止事件、
+  `stop` / `length` / `refusal`、provider-reported usage 与 `reportsUsage: false`
+  的 null、缓存计数不伪造、`RunError` 与可重试错误、预取消和进行中取消、非法 prompt
+  不触达模型；上游三阶段压缩、阈值以下/禁用不变、provider-reported 校准与本地
+  估算不校准、summarizer 透传、摘要消息的 id 冲突处理、tool 角色显式拒绝；以及
+  本地 token 启发式与稳定前缀/摘要分隔、超预算失败；以及 `enableSubagents:true`
+  时通过真实上游 `SubagentTool` 的父/子/收尾三次 `FakeModelClient` 调用，验证
+  `delegate_task` 工具声明、子代理新上下文、`ModelSubagent*`、`ModelToolCallStarted/
+  Finished` 事件与 total usage；`ThinkingDelta` 映射为独立的 `ModelThinkingDelta`
+  且不进入可见文本；仅 `enableThinking:true` 时请求设置 `thinking.enabled`；
+  真实 `SubagentTool` 的长结果按动态 R4 policy 截断后进入父请求，关闭时原样返回。
+  没有真实 HTTP。
+- `packages/slh_adapters/test/providers/`：1 个测试文件、11 个纯 Dart 用例，用
+  `MockClient.streaming` 构造标准 OpenAI Responses SSE、Anthropic Messages SSE 与
+  401 JSON，通过公共 gateway 验证默认/自定义 API root、HTTPS 与非 loopback 限制、
+  Authorization / x-api-key / anthropic-version 请求头、请求体 model / instructions
+  / budget、流式文本、finish reason、provider-reported usage、HTTP 错误映射、key
+  不进入错误消息，以及无 key 的 loopback Strata 兼容端点；`enableThinking` 时请求
+  `reasoning: {summary: auto}`，并把非标准 `response.reasoning_text.delta` 的 HTTP
+  SSE 帧规范为标准 summary（映射到 `ModelThinkingDelta`）；公共
+  `createContextManager` 的禁用/未超阈值策略不调用网络且历史原样。没有真实网络。
+- `packages/slh_adapters/test/strategies/tool_output_truncator_test.dart`：4 个用例：
+  关闭逐字不变、启用去 ANSI/尾空白/多余空行、超限头尾保留且小于等于
+  `maxCharacters`、低于上限只清洗不写截断标记，并验证本地 token 估算下降。
+- `packages/slh_ui/test/chat_controller_test.dart`：9 个纯 Dart/Riverpod 状态用例：
+  真实流式文本→完成提交→下一轮历史复用、失败不入历史、prompt 组装失败不调用
+  gateway、取消、子代理生命周期/真实 usage、新会话清空，以及受控时钟下的实时估算
+  速度、累计平均（provider-reported completion ÷ elapsed）、首 token 与总耗时，
+  以及真实 `thinking` / `toolCalls` 与可见文本、状态、细节分离；第 5 步覆盖压缩在
+  assembler 前执行、压缩历史成功后提交、上一轮 provider usage 传入校准、配置变化
+  重建 manager、真实分项构成与压缩统计。`chat_ui_test.dart`：6 个
+  widget 用例，驱动 `SlhApp` 的 composer 输入/发送/停止/新会话，验证流式文本、
+  provider-reported usage 卡、子代理卡、取消/失败展示、实时/累计速度卡与 composer
+  实时速度、每轮脚注端到端耗时+平均 tok/s、右栏卡片固定顺序（预算→速度→子代理→
+  用量→构成→策略→后台任务）与右栏滚动溢出（固定标题、常驻滚动条）、DSH 式时间线
+  四个 leading icon 的 x 坐标一致（用户/思考/工具/回答对齐）、思考与工具
+  默认折叠单行并点击展开（含流式更新与结果刷新）、Markdown 标题/列表/代码块与多色
+  语法高亮实际渲染（Dart 代码块包含 ≥4 种颜色）、Composer 输入区与系统状态行之间的
+  `composer-divider` 存在；`code_highlighter_test.dart`：2 个
+  高亮引擎用例（194 个 grammar 注册、Dart/Python 语法分类、非 Dart 与未知语言兜底、
+  源码字符逐字保持）。`workspace_shell_test.dart`：原有 5 个响应式/主题用例，适配新壳；
+  `chat_ui_test.dart` 第 6 例覆盖策略开关、阈值对话框、应用回调与上下文构成卡。
+- 第 1 步曾用 Flutter 测试渲染器生成六张空态壳快照（`workspace-*.png`），作为历史
+  文件保留。当前以 2026-12-19 真实云端对话的六张 3840×2160 截图为准：
+  `docs/assets/chat-live-pc-16x9-light-top.png`、`...-light-bottom.png`、
+  `...-dark-top.png`、`...-dark-bottom.png`、`...-light-context-bottom.png`、
+  `...-light-expanded.png`。它们来自 UI 控制器真实完成的 4 个回合、8 条消息、
+  2 个子代理、2 次真实工具调用与 4 段 provider thinking（334/199/1739/510 字符），
+  最后轮截图可见 prompt 1,263 / completion 196 /
+  cache 896、累计 prompt 5,185 / completion 1,774、4/4 已回报、子代理 2 个运行中 0、
+  累计平均 70.2 tok/s、最近首 token 1.4s / 总耗时 1.7s、该轮脚注平均 115.0 tok/s。
+  顶部截图与底部截图展示不同滚动位置，
+  证明线程内容超过一个视口。不是其他平台的像素级 golden 承诺；无真实窗口/真机交互
+  式走查，截图由 Flutter 测试渲染器加载本机中文字体与 Material Icons 渲染。
+  六张图拍摄于第 5 步策略 UI 接入前，图中旧“待接入”策略占位不代表 v1.10 当前
+  状态；第 5 步自动测试与 README 文字是当前策略/仪表盘行为的依据。
+
+第 1–3 步的自动测试不涉及真实网络；第 4 步的标准自动测试同样只用 `MockClient` /
+`FakeModelClient`，不访问外网。另做了显式的手动云端兼容端点冒烟（CLI 与 UI 探针），
+记录见本节末尾；它们不代表 OpenAI 官方端点、Anthropic 官方端点或本地 Strata 实机
+已经验证。自动测试里的计数是明确标注的本地估算或 fixture 的 provider-reported 值；
+没有迁移或真实压缩质量测试。
+
+### 平台验证边界
+
+- 已确认的目标：桌面为 Windows 10/11、macOS 27+（仅 Apple Silicon / M 系列）、
+  Ubuntu 26.04+；移动为 Android、iOS，以及后续支持的 HarmonyOS。Web 不支持。
+- 第 1 步生成 `windows/`、`macos/`、`linux/`（只面向 Ubuntu 26.04+）、`android/`、
+  `ios/` 五个平台壳；`web/`、对应 `.metadata` 迁移项和分析排除项已移除，不保留
+  Web 目标或兼容验证。
+- 自动化测试和静态分析在当前 Windows 10 22H2 主机上执行；Windows 构建验证记录在
+  文末。Windows 11 未在本机验证。
+- macOS 27+ / M 系列、Ubuntu 26.04+、iOS 的构建需要对应主机与工具链；本机不能
+  诚实声称已验证。Android SDK 虽然已安装，但其构建验证只在真实运行后记入文末；
+  未运行前保持“仅生成、未构建验证”。
+- HarmonyOS 按用户决定晚点支持：当前没有平台壳、工具链或构建目标，也不能把
+  Android 或 Flutter 默认的 Linux 构建当作 HarmonyOS 验证。
+- 版本和架构基线（macOS 27+ / M 系列、Ubuntu 26.04+ 等）第 1 步只写入支持政策与
+  文档，尚未在平台构建配置/CI 中强制执行；对应打包步骤必须落实并测试。
+
+## 2. 分层验证策略
+
+这些是持续采用的验证面；当前已经落地的检查见第 1 节与第 7 节。
+
+### 领域与 contracts
+
+- 用纯 Dart 测试固定值对象的相等性、不可变性、边界值和非法输入。
+- 三个接口的契约测试描述输入/输出、取消、错误和流结束语义；只要实现同一接口，就
+  应通过同一组共享契约测试。不要为每个 adapter 重写一套不同的期望。
+- `TokenCount` 必须能表达估算值/来源与用途，不能只比较一个无语义的整数。
+- 测试中不出现 `agentic_harness` 类型；contracts/domain 的测试本身也不依赖它。
+
+### Adapter
+
+- 第 3 步已对照实际安装的 `agentic_harness 2.2.0` 源码和导出 API 编写适配器并锁定
+  精确版本；测试使用真实上游类型，不凭 README 猜测构造器、事件字段或错误类型。
+- `HarnessModelGateway` 的测试覆盖被映射的 `TextDelta`、`UsageUpdated`、`RunError`、
+  `RunCompleted`，以及上游 `ThinkingDelta` 不进入可见正文。其它与本轮单文本回合
+  无关的事件按 `default` 忽略；没有通过启用工具/后台任务来制造这些事件。取消在
+  调用前和进行中都有测试；`RunError` + `RunCompleted(error)` 只产生一个终止失败。
+- 云端子代理：启用 `enableSubagents` 时用真实 `SubagentTool` + `FakeModelClient`
+  造出父工具调用、子代理独立上下文和收尾调用；断言只声明 `delegate_task`、子代理
+  新上下文、`ModelSubagent*` 事件与 total usage。UI 状态测试只从这些事件生成
+  子代理卡；本地 loopback 连接的测试断言“本地关闭”与无子代理能力。
+- `HarnessContextManager` 的测试调用真实上游 `compact`，覆盖阈值以下/禁用不变、
+  三阶段压缩、summary 通过 vendor `ModelClient` 注入、摘要消息 id 冲突和
+  provider-reported usage 校准；本地估算不进入校准。
+- 所有上游类型留在 `src/harness/` 与其 adapter 测试夹具中；标准测试不访问外网。
+- 第 4 步的公共 gateway 测试只做 `MockClient.streaming` 注入，覆盖标准 Responses /
+  Anthropic SSE、401 JSON、URL、认证头、请求体与 usage；分片/UTF-8 边界沿用
+  `agentic_harness 2.2.0` 的 provider client（未修改）。
+- 标准测试不访问外网、不启动本机 Strata；真实端点冒烟只在显式的手动集成任务里记录
+  模型名、可用时的版本、参数、时间和结果摘要，不作为可重复的单元测试。密钥不写进
+  记录或仓库。
+
+### UI 与组装
+
+- 宽屏/窄屏 widget 测试要覆盖三栏、切换、文本缩放和窄高度滚动；新增面板也要进
+  三栏与窄屏导航，不允许漏掉入口。
+- 流式显示用可控 Fake `ModelGateway` 驱动，测试首 token 前、增量块、完成、取消和
+  错误；不在 widget 测试里 sleep 等待真实模型。
+- 主题和视觉改动要检查实际渲染，不能只因为 analyzer 通过就宣布 UI 完成。
+
+## 3. Token 数据的验证规则
+
+实现 Token 仪表盘时必须能回答每个数字从哪里来：
+
+| 显示项 | 可接受来源 | 必需的区分 |
+| --- | --- | --- |
+| 本轮 prompt | 后端 tokenizer/usage 回报，或 SLH 自己的 `TokenCount` | `provider-reported` 与 `locally-estimated` 必须可区分；校验不一致时两者都保留，不静默覆盖 |
+| 上下文上限 | 用户配置的模型窗口/预算设置 | 与“目前实际使用量”分开显示 |
+| 压缩省下的 token | 同一轮、同一输入在策略执行前的计数减去执行后的计数 | 基线、执行了哪些策略、开关状态可复算；不能把未启用策略的假想收益算进去 |
+| 缓存命中 | 后端 usage 明确返回的缓存命中计数/比例 | 后端不返回就显示未知；不能凭“前缀稳定”宣称命中 |
+| 上下文构成 | 各块文本的对应计数 | 分块总和与总量允许因四舍五入不同，但要说明；未知块不记作 0 |
+
+测试要覆盖：没有用量时的未知态、策略关闭、单个策略开启、策略叠加、压缩后再多轮、
+后端 usage 校准前后，以及保存/重开后恢复同一可复算数据。UI 上任何计算都不得把
+粗估包装成精确值。
+
+## 4. 压缩与精简的质量回归
+
+这是 `docs/design-principles.md` 的 R1/R2/R6 的验收方式，必须随第 5 步策略一起落地。
+在回归结果和批准门槛存在之前，压缩策略不得默认启用，也不得宣称“质量不降”。
+
+### 4.1 固定实验条件
+
+- 同一批任务、同一模型与量化版本、同一上下文窗口、同一采样参数和种子策略；若引擎
+  不支持种子，就记录并增加重复次数，不能假装确定。
+- 运行前固定策略关闭（基线）和开启（实验）的唯一差异。一次只多打开一个策略，再做
+  组合验证；不要同时改提示词、截断长度和模型。
+- 把任务语料、评分 rubric、模型/引擎版本、开关与阈值版本化保存。用户数据必须脱敏；
+  真实私有文件不得直接进公共仓库。
+- 每项记录：是否完成、关键约束是否保持、格式是否正确、引用路径/参数是否正确、
+  总 token、首 token 延迟与总耗时、被迫重试/人工接管次数、失败样例。
+
+### 4.2 任务集的最小覆盖
+
+- 稳定短对话：用于确认稳定前缀保持、没有无故压缩。
+- 长历史：需要滚动摘要才能留在预算内的多轮任务。
+- 大工具输出：包含路径、关键报错、参数和格式约束，用来检查截断是否伤到承重信息。
+- 指令约束：输出格式、禁止项、文件定位等不可丢的约束。
+- 至少一个“没有省钱但必须保留质量”的反例，防止为了节省比例删掉必要内容。
+
+不要只收集会变好的样例。语料过小或只测 token 数字不算通过质量回归。
+
+### 4.3 放行与回滚
+
+1. 先记录策略关闭时的基线通过率和硬约束保持率。
+2. 同一批任务跑开启版本，逐项比较原始结果，不只比平均值。
+3. 放行门槛：**关键约束、路径/参数/格式正确性不得回退**；总体任务通过率的允许下降
+   阈值必须在看结果前确定并经用户确认。没有预先门槛或没有足够样本时，结论只能是
+   “证据不足”，默认保持关闭。
+4. 如果通过率下降超过已批准阈值、出现承重信息丢失，或收益不能覆盖额外延迟，回滚
+   策略默认值并保留报告与失败样例。
+5. 报告结论、限制和可复现命令。失败也记录，不删掉不好看的运行结果。
+
+具体阈值、语料位置和自动运行方式在第 5 步前确定；本文件不编造尚未测得的数字。
+
+#### 4.3.1 百分比阈值在离散观察上的口径（2026-12-20 纠正）
+
+- 总体通过率按配对观察计（任务×重复）；允许的总体失败数必须取整数：
+  `allowedOverallFailures = floor(pairedTasks × maxPassRateDropPercent / 100)`。
+  当前 `pairedTasks=30`、阈值 3% 时 `floor(30×0.03)=0`，所以 **3% 与 0% 在当前
+  样本量下等价**：一条失败即 3.33% 已超过 3%。runner 的 gate 输出现在显式记录
+  `overallFailures` 与 `allowedOverallFailures`，不再只比较浮点百分比。
+- hard regression 始终零容忍：路径、参数、字段名、格式、错误码或禁止项丢失，
+  即使总体失败数在允许范围内也不得放行。v3 的 1 条失败正是丢失硬约束，因此
+  不能被 3% 的总体容错“吸收”。
+- 要让 3% 成为有实际意义的总体容错，至少需要 34 条配对观察才能允许 1 条总体失败
+  （`floor(N×0.03)≥1`），更稳妥的是 ≥100 条独立观察；同一任务的重复运行彼此相关，
+  不能当作独立的 30 个任务。可由用户确认扩大样本，或直接指定允许的整数失败数；
+  不要为了提高通过率放宽硬约束。
+
+### 4.4 2026-12-20 首次真实试跑（不构成放行）
+
+- 语料：`tool/quality_corpus.json` v2026-12-20.1，5 个任务覆盖稳定短对话、指令约束、
+  长历史、大工具输出和无节省反例；同一模型 `deepseek-v4.1-flash` 上对照
+  `baseline/summary/truncation/combined`。runner 与原始报告见
+  `apps/slh_app/bin/slh_quality.dart`、`tool/quality_reports/`（README 说明了
+  两次运行与原始失败样例）。
+- 第一次（既有 conditions 1024 窗口、0.55 阈值）发现语料本身的问题：baseline 的
+  大工具输出任务 prompt 883 > 768 无法组装；长历史上游估算 223 tokens 没有过
+  阈值，summary arm 实际未触发压缩。保留为校准失败样例；把窗口调到 1536、阈值
+  调到 0.17 后重跑。
+- run2：baseline **5/5**；truncation **5/5**（0 硬回退）；summary **3/5**
+  （2 个硬回退；两例响应无文本、TTFT 为空、completion=256 触达 maxOutputTokens，
+  所以当前不能区分“摘要丢失承重事实”还是“输出预算被隐藏推理耗尽”）；combined
+  **4/5**（1 个硬回退）。逐项与原始回答在报告里。
+- 判定：回退信号存在，**不满足拟议的零回退门槛**；且只有 5 个任务，小于语料的
+  拟议最少 10 个，没有用户批准的门槛/成本预算，没有重复试验/采样种子。结论是
+  **证据不足且存在回退信号，两项压缩保持默认关闭**；不宣称压缩质量合格。
+- 下一步（继续第 5 步）：扩大脱敏语料到 ≥10 个任务、提高 `maxOutputTokens`
+  排除预算耗尽混淆、同批重复运行并逐项复核；用户在看到新结果前确认允许的通过率
+  下降阈值、样本量和成本预算。达标并获确认前不改默认开关。
+
+### 4.5 按建议扩样复跑（2026-12-20，v2；仍未过门槛）
+
+- 依据用户“按你的建议继续推进”：语料扩为 10 个任务（每类 2 个），窗口 2048、
+  `maxOutputTokens=1024`（排除上轮输出预算耗尽混淆）、摘要压力阈值 0.17、保留
+  2 条、每重复主请求 token 上限 30000、重复 3 次；报告
+  `tool/quality_reports/2026-12-20-v2-3x.json`（corpus v2026-12-20.2）。
+  实际主请求 33,577 tokens，未触发预算停止；摘要/子调用 usage 不在该计数内。
+- 结果（3 重复 × 10 任务 = 每 arm 30 个配对）：baseline **30/30**；
+  truncation **30/30**（0 硬回退）；summary **21/30**（9 硬回退、下降 30%）；
+  combined **20/30**（10 硬回退、下降 33.33%）；gate **gate_not_met**。
+- 失败归因：这些失败并非预算耗尽——响应有 TTFT、completion <1024；压缩确实触发，
+  但结果没有摘要消息、消息数从 7/2 降为 1，旧事实被上游 stage-3 丢弃，模型只能
+  输出 `null` 字段。0.17 是低于 UI 最小 50% 的压力阈值，用于让小语料强制触发；
+  它不代表正常 UI 阈值，但也暴露了必须修复的静默丢事实回退路径。
+- 安全修复：`HarnessContextManager` 在请求摘要但结果无摘要且会减少消息时返回
+  原历史、`wasCompressed=false`（fail-closed）；宁可由 assembler 报超预算，也不
+  提交丢掉旧事实的“压缩”。新增 adapter 用例锁定。
+- 用户确认门槛：**关键约束/路径/参数/格式零回退，总体通过率下降最多 3%**
+  （2026-12-20；语料 `maxPassRateDropPercent` 已改为 3.0）。按该门槛，truncation
+  单独通过（0% 下降、0 硬回退），已设为 **app bootstrap 默认开启**
+  （`SLH_TOOL_TRUNC=0` 可关闭）；summary/combined 的 30%/33.33% 下降超过 3%，
+  继续默认关闭。下一步要用正常阈值（0.5–0.9）和更长历史/重复复跑摘要，不能因
+  fail-closed 已防丢事实就默认打开。
+
+### 4.6 正常阈值摘要复跑（2026-12-20，仍未过门槛）
+
+- 新语料 `tool/quality_corpus_normal.json` v2026-12-20.3-normal：同样 10 个任务，
+  两组长历史扩为约 2,000 字符英文约束记录加开放讨论干扰；窗口 2048、输出 1024、
+  摘要阈值 **0.50**（正常范围下沿；默认 1.0 更晚触发）、保留 2 条，重复 3 次。
+  报告 `tool/quality_reports/2026-12-20-normal-3x.json`；主请求 36,560 tokens，
+  未触发 30,000/重复预算停止。
+- 结果：baseline **30/30**；truncation **30/30**（0 硬回退）；summary **27/30**
+  （3 硬回退、下降 10%）；combined **27/30**（3 硬回退、下降 10%）。按用户批准的
+  零硬回退 + 下降 ≤3% 门槛，**gate_not_met**，摘要继续默认关闭。
+- 摘要实际发生 6/30 条记录（两个长历史任务×3；两个工具输出任务只有 2 条消息，
+  上游在保留 2 条时不会摘要，fail-closed 返回原历史，不丢消息）。三例回退均为
+  摘要后的原文/格式忠实度：`refresh_skew_seconds=45` → `"45"`；
+  `patch production` → `patching production`；字段 `timeout` → `timeout_ms`。
+  响应有 TTFT 且 completion <1024，不是输出预算问题。
+- 结论：正常阈值下摘要确有收益（节省 193–343 tokens 量级）但以 10% 通过率下降为
+  代价，不达 3% 门槛，不默认启用。下一步需改进摘要提示对“精确原文/字段名/
+  禁止改写约束”的要求，或保留更多最近原文，再以同一 normal 语料复跑；不得为省
+  token 牺牲路径/参数/格式。
+
+### 4.7 摘要保真增强试跑与“必须实际应用”校验（2026-12-20）
+
+- 针对 4.6 的原文/字段改写，adapter 在不修改 vendor 源码的前提下包装摘要
+  `ModelClient`：只重写上游 `You compress conversations.` 摘要请求的 system prompt，
+  要求逐字复制路径、参数赋值、字段名、错误码、禁止项原文到
+  “Exact constraints (verbatim)” 小节；普通模型请求不受影响，adapter 测试断言增强
+  提示出现。随后以同一 normal 语料（阈值 0.50、3 重复）复跑，报告
+  `tool/quality_reports/2026-12-20-normal-v2-3x.json`。
+- 表面结果：baseline 29/30（一次 baseline 自己把参数简写为 `"45"`）、summary
+  30/30、truncation 30/30、combined 30/30。但逐记录审查发现 **策略并未实际应用**：
+  summary 仅在 3/6 个应触发长历史运行产出摘要，combined 仅 1/6；其余因增强后的
+  摘要更长、超过阈值被 fail-closed 返回原历史，是 no-op，不能算摘要质量通过。
+- 修正 gate：必须核对策略应用覆盖（summary/combined 在每个 long_history 记录实际
+  `summaryPresent`；truncation/combined 在每个 large_tool_output 记录实际
+  `truncation.changed`），否则不得判定通过。按此重算 normal-v2 为
+  **gate_not_met**（报告已写回 `gateRecomputedAfterStrategyApplicationFix: true`）；
+  summary/combined 中实际应用的 4 条均通过，但覆盖不够、证据不足。truncation 目标
+  6/6 实际生效并通过，继续默认开启。
+- 结论：保真提示方向有效但还不够，下一步要让保真摘要稳定在预算内（调整摘要输出
+  长度/冗长度）后对同一 normal 语料复跑；摘要仍默认关闭。不得把策略 no-op 的
+  通过率当成质量合格。
+
+### 4.8 保真摘要 320 输出上限试跑（2026-12-20，normal-v3）
+
+- 在 4.7 保真 system prompt 基础上，只对摘要请求设置 `maxOutputTokens=320`，要求
+  先写 `Exact constraints (verbatim)`、再给极简决策/状态/未决任务 bullets，不复述
+  闲聊；adapter 测试断言该摘要请求上限。普通请求不受影响。
+- 同一 normal v2026-12-20.3 语料（阈值 0.50、3 重复）报告
+  `tool/quality_reports/2026-12-20-normal-v3-3x.json`：baseline 30/30、truncation
+  30/30（目标大工具输出 6/6 实际生效）、summary **29/30**（1 硬回退、下降 3.33%）、
+  combined 30/30。摘要实际应用覆盖 summary 4/6、combined 4/6，仍不足；summary
+  的一次真回退为压缩后摘要丢失 timeout/forbidden/JSON 原文。新 gate 判
+  **gate_not_met**，摘要继续默认关闭。实际应用摘要的 8 条（4+4）中 7 条通过、
+  1 条失败。
+- 另做过一次阈值 0.60 + 略扩长历史的 2 任务校准：baseline 自身两次改写参数、
+  summary 多条未实际应用，未作为正式报告保留并已恢复 normal v3 语料。说明模型
+  输出波动也会影响严格精确原文评分，不能靠放宽阈值通过；需要更好的摘要指令/
+  预算控制、更多重复与稳定覆盖后再判定。
+- 小规模诊断探针（2 长历史任务 × summary/combined × 2 重复，临时产物已删除）：
+  产出的摘要含 `Exact constraints (verbatim)`，多数正确保留
+  `refresh_skew_seconds=45`、`timeout_ms=750` 原文；一例摘要写对了
+  `timeout_ms=750`，最终回答仍改写成 `"timeout":"750"`。因此剩余风险同时包含
+  摘要预算不足导致 no-op 与最终回答格式忠实度波动；不是把摘要提示做对就能直接
+  宣称达标。
+
+### 4.9 256-token 极限压缩负结果（2026-12-20，normal-v4；已回退）
+
+- 在 4.8 基础上进一步把摘要上限压到 256 tokens、只允许
+  `Exact constraints (verbatim)` 与 `Status` 两段并禁止复述闲聊，另在摘要消息后
+  加“回答时逐字使用字段与值”的提醒。同 normal 语料复跑报告
+  `tool/quality_reports/2026-12-20-normal-v4-3x.json`：baseline 30/30、
+  truncation 30/30、summary **28/30**（2 硬回退、下降 6.67%、实际应用仅 **2/6**）、
+  combined **28/30**（2 硬回退、下降 6.67%、实际应用 **3/6**）；gate_not_met。
+- 过度压缩使摘要漏掉事实，部分最终回答直接声称“记录里没有事实”，比 v3 更差。
+  生产代码已回退到 v3（保真提示、摘要上限 320、不加回答提醒）；v4 报告保留为
+  负结果证据。不能再靠降低摘要输出上限来换取应用覆盖。
+
+### 4.10 确定性原文 digest + 回答保真提醒（2026-12-20，normal-v5/v6）
+
+- 针对 v3/v4 的摘要覆盖与最终回答改写，新增 **本地确定性 digest**：在
+  `_PreservingSummaryModelClient` 的摘要流末尾追加从旧消息抽取的原文 token（路径、
+  `name=value` 赋值、错误码、带编号的标识符、禁止项短语、格式词；去重、限制 24 条），
+  不经过模型生成、不编造。模型摘要上限 256 + digest；digest 只追加在摘要消息内。
+  adapter 测试断言 digest 含路径/赋值/错误码/禁止项/JSON。
+- normal-v5：baseline 30/30、truncation 30/30、summary **29/30**（1 硬回退、3.33%）、
+  combined **29/30**；摘要实际应用覆盖提升为 **summary 6/6、combined 6/6**，剩余
+  失败为最终回答把精确值变成纯数字。报告
+  `tool/quality_reports/2026-12-20-normal-v5-3x.json`；gate_not_met。
+- normal-v6：在 v5 基础上于摘要消息后追加回答保真规则（精确值逐字按字符串复制，
+  不能去掉参数名前缀或转成数字）。同一 normal 语料（阈值 0.50、10 任务×3 重复）：
+  baseline **29/30**（自身一次把 `timeout_ms=750` 写成 `750`）、truncation **30/30**、
+  summary **30/30**、combined **30/30**；各 arm 硬回退 0、摘要应用 6/6、工具截断
+  目标应用 6/6；主请求 36,553 tokens 未触发预算停止；按整数允许失败数（30×3%
+  floor=0）三 arm 均 0 失败，gate **gate_met**。报告
+  `tool/quality_reports/2026-12-20-normal-v6-3x.json`。
+- 注意：这是 10 任务×3 重复的一次运行，baseline 有 1 次自身波动、无 seed 控制，
+  不能宣称统计上绝对稳定。用户已于 2026-12-20 在看过结果后确认启用滚动摘要；
+  app bootstrap 现已默认开启滚动摘要与工具输出截断（`SLH_SUMMARY=0`/
+  `SLH_TOOL_TRUNC=0` 可分别关闭），低层 `ContextStrategyConfig` 仍安全默认关闭，
+  默认窗口 1,000,000、输出预留 1024、摘要阈值 1.0。当前实现是“模型摘要 + 本地
+  原文 digest + 回答提醒”的混合，本地 digest 不冒充模型摘要；v6 证据在阈值 0.50
+  的 normal 语料上取得，默认 1.0 触发更晚。
+
+### 4.11 A 端云端稳定性复测（2026-12-20，r2）
+
+- 用户询问下一步并确认做一次云端回归；同代码/同 normal v2026-12-20.3/阈值 0.50/
+  10 任务×4 arm×3 重复，报告
+  `tool/quality_reports/phase1-A-deepseek-v4.1-flash-2026-12-20-r2.json`。
+  四 arm 均 **30/30**、硬回退 0、摘要应用 6/6、工具截断应用 6/6、gate_met；
+  主请求 36,916 tokens，未触及每重复预算上限。v6 的 baseline 一次波动（29/30）
+  在本轮未复现（baseline 30/30）；两轮 gate_met 增强但不替代统计显著性的结论
+  （仍无 seed/有限重复）。本地 Qwen/Strata 尚未参与，不能把 A 端结果外推到 B。
+
+### 4.12 本地 B 接入与 baseline 冒烟（2026-12-20）
+
+- 用户提供本地 B：`$SLH_STRATA_BASE_URL`（OpenAI Responses，私有 LAN 明文
+  HTTP）、model `qwen4-35b-a3b-ud-iq4_xs`、contextWindow 262144、maxTokens 65536、
+  reasoningEfforts off/low/high/max→none/low/high/xhigh、默认 reasoningEffort max、
+  credentialEnv `STRATA_API_KEY`（值不入库）。原 gateway 只允许 loopback HTTP；
+  按 ADR 0005 增加显式 `allowPrivateHttp`/`SLH_ALLOW_PRIVATE_HTTP=1`，私有 LAN 字面
+  IP + opt-in 才放行；云/公网仍 HTTPS，未 opt-in 仍拒绝。
+- 原生探针：`/models` 无认证 401、带认证200（模型 ID 一致、`context_length:262144`）；
+  Responses 普通/`reasoning.effort=xhigh` 均 HTTP200、status completed、`OK`。
+- 真实 SLH gateway baseline-only 冒烟（normal v2026-12-20.3，10 任务×1重复，
+  `--allow-private-http --reasoning-effort max --api-key-env STRATA_API_KEY`）：
+  **10/10 通过**，主请求3,780 tokens（prompt2691/completion1089/cached0），单任务
+  延迟2.24–9.54s（平均5.50s）、TTFT平均4.89s。报告
+  `tool/quality_reports/phase1-B-qwen4-35b-a3b-baseline-smoke.json`。
+  这是 baseline 冒烟（1重复<3 required、四 arm 未跑），gate `evidence_insufficient`，
+  不代表 B 本地压缩策略质量；本地 `SLH_SUMMARY=0` 暂定保持，完整四 arm×3重复、
+  cloud prompt transfer/本地档与 A/B 待做。
+
+### 4.13 本地 B 的 cloud_strong transfer 完整回归（2026-12-20）
+
+- 同 normal v2026-12-20.3、四 arm×3重复，B 配置 `--allow-private-http
+  --reasoning-effort max`、`STRATA_API_KEY` 环境、端点/模型按配置卡；提示档直接
+  使用云端 `cloud_strong`（保真提示+digest+回答提醒）做 transfer 测试。报告
+  `tool/quality_reports/phase1-B-qwen4-35b-a3b-transfer-2026-12-20.json`。
+- 结果：**四 arm 均30/30、硬回退0、摘要应用6/6、工具截断应用6/6、gate_met**；
+  主请求44,854 tokens（未触及预算）；summary/combined 实际压缩 afterTokens
+  250–427，非no-op；无错误。早先 baseline smoke 仍仅作接入记录。
+- 对照：[phase1-AB-summary-2026-12-20.md](../tool/quality_reports/phase1-AB-summary-2026-12-20.md)
+  汇总 A-r2 vs B-transfer：两边各自 gate_met；B 平均耗时4.58–5.91s、TTFT
+  3.96–5.34s，明显高于 A 的约1.0–1.1s/约0.9–1.0s；B 显式 reasoning xhigh、A
+  runner 未显式设 effort，硬件/网络不同，因此仅描述性对比、非受控速度排名。B
+  cached 为端点报告，计价语义待确认；未做真实费用估算。
+- cloud_strong 提示直接迁移在本次 normal 小语料/2048窗口/0.50阈值通过，不立即
+  需要 `local_small`；更大中文/代码长语料、262144窗口/1.0阈值、工具调用等未测。
+  本地摘要默认启用仍待用户确认；确认前本地运行仍显式 `SLH_SUMMARY=0`，不把 A 的
+  默认许可自动套到 B；当前 bootstrap 全局默认不按 profile 分支这一事实要诚实呈现。
+
+## 5. 安全与持久化检查（后续步骤）
+
+- 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
+  `flutter_secure_storage` 写入系统 keychain，不写 drift 或配置文件。
+- drift 的表结构变更带迁移测试；历史存储/读取后领域对象等价，策略元数据与来源
+  一起恢复。
+- 删除会话/丢弃上下文块要真删对应数据，不能只从 UI 隐藏；错误路径也不能把内容
+  意外写进日志。
+- 未授权工具执行不能只靠 UI 隐藏按钮；执行层必须检查确认状态（实现工具能力时）。
+
+## 6. 各步的完成定义
+
+每一步只有同时满足以下条件才可汇报完成并申请确认：
+
+- 范围只包含已确认的那一步，非目标没有被“顺手”引入。
+- 代码和文档一致；边界、依赖、接口、命令、状态变化都已同步。
+- 架构检查、格式检查、静态分析、相关自动测试实际通过。涉及 UI 时看过真实渲染。
+- 汇报列出环境、执行的命令、结果、未验证的平台/能力与已知限制，不夸大完成度。
+- 停下等待用户确认，不自动进入下一步。
+
+## 7. 第 1–4 步与第 5 步（进行中）实际验证记录
+
+环境：Windows 10 22H2，Flutter 3.50.1 stable，Dart 3.14.0。
+
+| 检查 | 结果 |
+| --- | --- |
+| `flutter pub get` | 通过；解析 `agentic_harness 2.2.0` 与 `highlight_fork 1.1.0`（均为精确版本、无 override），lockfile 已更新 |
+| `dart run tool/check_architecture.dart` | 通过，扫描 43 个库文件，0 违规 |
+| 防火墙探针 | 临时在 `slh_ui/lib/src/` 放入 `agentic_harness` import，检查失败并报告该文件；移除后复查通过 |
+| `flutter analyze` | 通过，无问题 |
+| `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，70 个文件无待格式化变更 |
+| `(cd packages/slh_domain && dart test)` | 34 个纯 Dart 领域测试通过 |
+| `(cd packages/slh_contracts && dart test)` | 2 个纯 Dart 契约组合测试通过 |
+| `(cd packages/slh_adapters && dart test)` | 45 个纯 Dart adapter 测试通过（29 个 harness 测试，含真实 SubagentTool/思考/截断与摘要 fail-closed、确定性原文 digest；12 个 provider mock-HTTP/推理兼容/manager factory/私有 LAN opt-in 测试；4 个 R4 清理截断测试；无网络） |
+| `(cd packages/slh_ui && flutter test)` | 22 个 UI/状态/高亮/策略测试通过（5 个响应式壳 + 9 个 ChatController + 6 个真实 UI/策略交互 + 2 个完整语法引擎） |
+| `(cd apps/slh_app && flutter test)` | 3 个入口冒烟/策略 bootstrap 测试通过 |
+| 第 5 步策略/仪表盘自动测试 | 覆盖真实 `ContextManager` 接线（可控假实现替代模型调用）、压缩历史提交、校准 usage 传入、配置重建 manager、策略开关/阈值对话框、真实分项构成、R4 截断、摘要 fail-closed 与确定性原文 digest；合计 domain 34 + contracts 2 + adapters 45 + UI 22 + app 4 = **107** 个测试通过。真实质量回归见 §4.4–4.12；用户批准零硬回退 + 总体下降 ≤3%（30 条观察下允许 0 条失败），normal-v6/r2 gate_met；用户确认后 app bootstrap 已默认开启滚动摘要与工具输出截断，低层配置仍安全默认关闭；本地 B baseline 冒烟10/10 |
+| `(cd apps/slh_app && flutter build windows)` | 通过（Release），产物 `build/windows/x64/runner/Release/slh_app.exe` |
+| 界面渲染检查 | 通过 Flutter 测试渲染器生成并查看浅色/深色各三张快照（PC 16:9 3840×2160、PC 16:10 3840×2400、手机 1:2 1080×2160）；无真实窗口/真机交互式走查 |
+| 名称与平台范围复查 | 源码、配置和文档无旧名称；`apps/slh_app` 仅保留五个受支持平台壳；`.metadata` 与分析排除项无 Web，旧名快照已替换 |
+| 第 2 步边界复查 | `slh_domain` / `slh_contracts` 零 Flutter、零厂商、零 IO；`agentic_harness` 未加入依赖；`slh_adapters` 仍为空入口 |
+| 第 3 步依赖与边界复查 | `agentic_harness: 2.2.0` 只在 `slh_adapters` 的依赖中；当时只有 `src/harness/harness_model_gateway.dart` 与 `harness_context_manager.dart` 导入厂商包；当时公共入口只导出 `HarnessPromptAssembler` |
+| 第 4 步 provider 与边界复查 | 公开入口只新增 `OpenAiResponsesGateway` / `AnthropicGateway`；所有 `agentic_harness` 导入仍在 `src/harness/`（含 `providers/`），公共构造器没有 vendor 类型；`http ^1.7.0` 是 adapters 直接依赖，不 re-export；文档无旧本地后端支持表述 |
+| 思考、工具披露、时间线与语法引擎复查 | `ModelThinkingDelta` / `ModelToolCall*` 不进入可见文本；DSH 式统一图标栏的四个 leading icon 在 widget 测试中断言同 x；折叠/展开由测试覆盖；`highlight_fork 1.1.0` 精确锁定并只加入 `slh_ui`；实际注册 194 个 grammar；19 类 scope 颜色全部读 `SlhColors.syntax*`；代码字体回退包含 CJK（Microsoft YaHei/PingFang SC/Noto），最终真实截图已人工查看中文注释与中文字符串正常显示、无方块字；临时截图探针已删除 |
+| 云端兼容端口的 Responses 探测（手动，临时 key） | 主机 `<redacted-cloud-endpoint>`，模型 `deepseek-v4.1-flash`（服务未报告版本），prompt 为 `Reply with exactly one word: pong`，`max_output_tokens=24`、`store=false`。`GET /v1/models` HTTP 200；非流式 `POST /v1/responses` HTTP 200，返回 `pong`（约 0.73s）；`stream=true` 的 `POST /v1/responses` HTTP 200，收到 `response.output_text.delta` 与 `response.completed`，文本 `pong`（约 0.71s）；未打印/写入 key |
+| 第 4 步真实 CLI 冒烟（手动） | 主机/模型同上，`--provider openai --base-url $SLH_CLOUD_BASE_URL`，默认 system 指令，`--context-window 4096`。最终代码单条 `max-output-tokens=64`：输出 `pong`，usage `prompt 44 providerReported · completion 19 providerReported · cached 未知`。此前同一 CLI 的 stdin 两轮 `max-output-tokens=48`：分别输出 `alpha` / `beta`，usage `41/18` 与 `51/39` providerReported，cached 未知。CLI 总时长未单独计时；key 仅临时注入进程环境，仓库内无 key |
+| 第 4 步真实云端 UI 探针（手动，临时 key） | 主机/模型同上，`SLH_CONTEXT_WINDOW=16384`、`SLH_MAX_OUTPUT_TOKENS=2048`，bootstrap 默认开启云端子代理与 thinking。最终探针 **29 秒通过**：真实 4 轮（助手字符 80 / 599 / 555 / 141），输出 8 条消息、2 个 `delegate_task` 子代理（已完成）、2 次工具调用、4 段思考（334 / 199 / 1,739 / 510 字符）和 1 个真实 Dart 代码围栏（中文字符串/注释均正常显示）；最后 usage prompt 1,263 / completion 196 / cache 896，累计 prompt 5,185 / completion 1,774、4/4 已回报，累计平均 70.2 tok/s，最近首 token 1.4s / 总耗时 1.7s / 该轮 115.0 tok/s；线程 `maxScrollExtent=745.5`，右栏 `contextMaxScrollExtent=40.0`。六张 3840×2160 截图写入 `docs/assets/chat-live-*`（DSH 式时间线 + 右栏滚动 + 思考/工具折叠行展开）。最终探针已删除；不属于自动测试。 |
+| 官方 OpenAI / Anthropic live | 未执行，不声称通过；没有使用 OpenAI 官方 key 或 Anthropic live key。Anthropic 只通过标准 SSE mock-HTTP 测试 |
+| 本地 Strata live | 未执行，不声称通过；本机未安装/未运行 Strata，没有本地模型服务。仅核对官方 API 参考并通过 loopback mock-HTTP 测试 |
+| Windows 11 构建 | 未执行，不声称通过 |
+| macOS 27+（M 系列）/ Ubuntu 26.04+ / iOS / Android 构建 | 未执行，不声称通过 |
+| HarmonyOS | 计划后续支持，尚未生成平台壳或构建目标 |
+| Web | 不支持；平台壳与目标已移除，不执行构建 |

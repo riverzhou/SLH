@@ -1,0 +1,13 @@
+name: slh_domain
+description: Pure Dart domain models for Super Light Harness. No Flutter or vendor imports.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  # 1.32.0 is the newest test release compatible with Flutter SDK's pinned
+  # test_api 0.7.14 in this workspace.
+  test: 1.32.0
