@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**Stage C1 只读代码理解、C2 受控编辑 + 统一 bash + 验证最小闭环已完成；Stage C3 待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**Stage C1 只读、C2 受控编辑/统一 bash、C3 自动化检查与证据最小闭环已完成；C4 浏览器/PC 自动化待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -160,7 +160,15 @@ UI 审批、无 Windows Job Object/完整进程树 kill、无后台 job（这些
 架构 55/Windows Release 构建通过；总测试 132（quality §4.18）。正式逐调用审批/进程树
 kill/后台 job/多平台 bash 实测仍未做，下一阶段继续验证；不把这些未验证能力写成已支持。
 
-### C3. 自动化测试与证据系统
+### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
+
+**实际已交付**：`project_checks` 从真实 manifest 发现检查（Dart/Flutter
+`pubspec.yaml`、Node `package.json#scripts` + 锁文件选择包管理器、Python pytest 配置/
+conftest、Cargo.toml、go.mod；无不猜；未知 check_id 拒绝），`run_check` 用统一 bash
+执行发现到的 check id，返回 PASS/FAIL、真实 exit code、超时、耗时、最多 2 次显式
+尝试、启发式 failure hints、输出 tail，并把 JSON+stdout/stderr logs 写到系统临时
+`slh_code_evidence/`。`code_workspace.v2` 提示资产引导 `project_checks`→选检查→
+`run_check`→调查失败，不删弱测试/不伪造绿色；仅在显式 edit mode 暴露检查执行工具。
 
 **目标**：让“跑过测试”成为**可读、可核对的证据**，而不只是一段 stdout。
 
@@ -178,8 +186,13 @@ kill/后台 job/多平台 bash 实测仍未做，下一阶段继续验证；不�
 
 **范围外**：浏览器/桌面自动化（C4）；无边界全仓全量 E2E；真实云费用无上限调用。
 
-**退出条件**：多个真实仓库/语言上，模型能发现并运行正确命令，失败能定位到具体用例/证据，
-成功有可复验 artifact；不把环境问题当代码成功；用户确认后进入 C4。
+**C3 实际退出证据**：临时真实 Dart 包的 `dart analyze` PASS（exit0、JSON参数/
+stdout log）与坏语法 FAIL（exit非0、两次显式尝试、failure hints/evidence）通过；
+manifest 检测覆盖 Dart/Node/pytest/Cargo/Go 及来源标签、无脚本不猜；
+`code_workspace.v2` 选择与全量测试/构建通过。总测试 134（quality §4.19）。**未做**：
+README 中命令提取（目前由 read_file 阅读）、专用测试用例级解析器（当前为启发式
+摘要）、目标测试筛 selecting/coverage/完整 flaky 统计、真实多语言项目质量回归；
+这些不冒充完成。C4 浏览器/PC 自动化未开始。
 
 ### C4. 浏览器与 PC 自动化测试（重点）
 

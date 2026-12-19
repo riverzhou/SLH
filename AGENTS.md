@@ -19,11 +19,12 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：Stage C1 只读工具与 C2 受控编辑/统一 bash 最小闭环已完成；Stage C3
-  自动化测试/证据待继续。** C2 的 `edit_file`/`write_file` 有 read-before-edit、
-  sha256 陈旧检测和原子写；`bash` 是显式 `SLH_CODE_MODE=edit` opt-in、默认仍只读；
-  Windows 必须 MSYS2/Git Bash、缺则明确失败；无逐调用审批 UI/测试 runner/浏览器/
-  桌面/子代理/插件。
+- **当前：Stage C1/C2/C3 最小闭环已完成；Stage C4 浏览器/PC 自动化待继续。** C2 的
+  `edit_file`/`write_file` 有 read-before-edit/sha256/原子写；C3 的 `project_checks`
+  从真实 manifest 发现检查、`run_check` 有 exit/timeout/attempts≤2/failure hints/
+  JSON+stdout/stderr evidence；`SLH_CODE_MODE=edit` 是显式 opt-in，默认仍只读；
+  Windows 必须 MSYS2/Git Bash、缺则明确失败；无逐调用审批 UI/完整解析器/coverage/
+  浏览器/桌面/子代理/插件。
 - 阶段顺序（唯一真源 [roadmap.md](docs/roadmap.md)）：
   A 文本 Harness → B 运行时基础 → C0 规划 → C1 只读代码理解 → **C2 受控编辑 +
   统一 bash + 项目验证 → C3 自动化测试/证据 → C4 浏览器/PC 自动化 → C5 长任务/
@@ -96,10 +97,10 @@
 
 ## 5. Code 系统（C1+）实施时必须遵守的边界
 
-- **C1/C2 最小闭环已完成；C3 待继续但只做 C3 范围。** C1 的 6 个只读工具、指令
-  loader、`code_readonly.v1`、多步 Runner 循环、设置工作区持久化，与 C2 的
-  `createCodingWorkspaceTools`/edit_file/write_file/bash、`code_workspace.v1` 是基线；
-  不得无确认/无任务卡提前实现 C4+ 浏览器/桌面或后置插件。
+- **C1/C2/C3 最小闭环已完成；C4 待继续但只做 C4 范围。** C1 的只读 6 工具/指令
+  loader/`code_readonly.v1`，C2 的 edit/write/bash/`code_workspace.v1`，C3 的
+  `project_checks`/`run_check`/evidence/`code_workspace.v2` 是基线；不得无确认/无任务卡
+  提前实现 C5+ 子代理或后置插件。
 - 工具契约 = name/description/typed schema/输出/错误/超时/cancel/permission/
   budget；工具说明与 schema 随工具可用性生灭，不可用/无权限/无平台能力时不注入；
   关闭能力零 prompt/零工具/零调用/零后台（不要假开关/假数据）。
@@ -174,8 +175,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-20 C2 后）：132 测试（domain 38/contracts 2/adapters 54/UI 26/app 12）、
-格式 90 文件、架构 55 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-20 C3 后）：134 测试（domain 38/contracts 2/adapters 56/UI 26/app 12）、
+格式 91 文件、架构 55 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

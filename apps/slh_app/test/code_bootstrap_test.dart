@@ -76,7 +76,7 @@ void main() {
       addTearDown(editing!.close);
       expect(editing.codeEditEnabled, isTrue);
       expect(editing.codeReadOnlyEnabled, isFalse);
-      expect(editing.promptProfileId, 'code_workspace.v1');
+      expect(editing.promptProfileId, 'code_workspace.v2');
       expect(
         (editing.promptAssembler as HarnessPromptAssembler).stableInstructions,
         contains('explicitly authorized coding workspace'),

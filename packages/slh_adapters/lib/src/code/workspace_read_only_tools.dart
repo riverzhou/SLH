@@ -267,6 +267,50 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       ),
       run: (input) => workspace.bash(input, bashPath: bashPath),
     ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'project_checks',
+        description:
+            'List check/test commands detected from real workspace manifests '
+            '(Dart/Flutter, Node scripts, Python/pytest, Rust Cargo, Go). '
+            'Returns stable check ids and sources; it does not run anything.',
+        displayName: '发现项目检查',
+        inputSchema: {
+          'type': 'object',
+          'properties': {},
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.projectChecks(),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'run_check',
+        description:
+            'Run one check id discovered by project_checks with the real bash '
+            'environment. Records attempts, duration, exit code, timeout and '
+            'failure hints in a local evidence artifact; never edits tests. '
+            'Requires explicit edit mode.',
+        displayName: '运行项目检查',
+        readOnly: false,
+        maxOutputChars: 30000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'check_id': {'type': 'string'},
+            'attempts': {'type': 'integer', 'minimum': 1, 'maximum': 2},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 600000,
+            },
+          },
+          'required': ['check_id'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.runCheck(input, bashPath: bashPath),
+    ),
   ];
 }
 
@@ -282,6 +326,137 @@ final class _CallbackTool implements SlhAgentTool {
 final class _WorkspaceError implements Exception {
   const _WorkspaceError(this.message);
   final String message;
+}
+
+final class _ProjectCheckSpec {
+  const _ProjectCheckSpec({
+    required this.id,
+    required this.kind,
+    required this.command,
+    required this.source,
+  });
+  final String id;
+  final String kind;
+  final String command;
+  final String source;
+}
+
+List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
+  final checks = <_ProjectCheckSpec>[];
+  final pubspec = File(p.join(root, 'pubspec.yaml'));
+  if (pubspec.existsSync()) {
+    final text = pubspec.readAsStringSync();
+    final isFlutter =
+        text.contains('sdk: flutter') ||
+        RegExp(r'^flutter:\s*$', multiLine: true).hasMatch(text);
+    checks.addAll([
+      _ProjectCheckSpec(
+        id: 'dart-analyze',
+        kind: 'analyze',
+        command: isFlutter ? 'flutter analyze' : 'dart analyze',
+        source: 'pubspec.yaml${isFlutter ? ' (sdk: flutter)' : ''}',
+      ),
+      _ProjectCheckSpec(
+        id: 'dart-test',
+        kind: 'test',
+        command: isFlutter ? 'flutter test' : 'dart test',
+        source: 'pubspec.yaml${isFlutter ? ' (sdk: flutter)' : ''}',
+      ),
+    ]);
+  }
+  final packageJson = File(p.join(root, 'package.json'));
+  if (packageJson.existsSync()) {
+    try {
+      final decoded = jsonDecode(packageJson.readAsStringSync());
+      final scripts = decoded is Map<String, Object?>
+          ? decoded['scripts']
+          : null;
+      if (scripts is Map<String, Object?>) {
+        final manager = File(p.join(root, 'pnpm-lock.yaml')).existsSync()
+            ? 'pnpm'
+            : File(p.join(root, 'yarn.lock')).existsSync()
+            ? 'yarn'
+            : (File(p.join(root, 'bun.lock')).existsSync() ||
+                  File(p.join(root, 'bun.lockb')).existsSync())
+            ? 'bun'
+            : 'npm';
+        for (final entry in scripts.entries) {
+          if (entry.value is! String) continue;
+          final name = entry.key;
+          if (!RegExp(r'(^|[-:_])(test|check|lint|type|build|format)')
+              .hasMatch(name)) {
+            continue;
+          }
+          checks.add(
+            _ProjectCheckSpec(
+              id: 'node-${name.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')}',
+              kind: name,
+              command: '$manager run $name',
+              source: 'package.json#scripts.$name',
+            ),
+          );
+        }
+      }
+    } on FormatException {
+      // Broken package.json is not a guessed command source.
+    }
+  }
+  final pyTest =
+      File(p.join(root, 'pytest.ini')).existsSync() ||
+      File(p.join(root, 'conftest.py')).existsSync() ||
+      (File(p.join(root, 'pyproject.toml')).existsSync() &&
+          File(p.join(root, 'pyproject.toml'))
+              .readAsStringSync()
+              .contains('pytest'));
+  if (pyTest) {
+    checks.add(
+      _ProjectCheckSpec(
+        id: 'python-pytest',
+        kind: 'test',
+        command: File(p.join(root, 'uv.lock')).existsSync()
+            ? 'uv run pytest -q'
+            : 'python -m pytest -q',
+        source:
+            'pytest config/conftest.py${File(p.join(root, 'uv.lock')).existsSync() ? ' + uv.lock' : ''}',
+      ),
+    );
+  }
+  if (File(p.join(root, 'Cargo.toml')).existsSync()) {
+    checks.add(
+      const _ProjectCheckSpec(
+        id: 'rust-test',
+        kind: 'test',
+        command: 'cargo test --quiet',
+        source: 'Cargo.toml',
+      ),
+    );
+  }
+  if (File(p.join(root, 'go.mod')).existsSync()) {
+    checks.add(
+      const _ProjectCheckSpec(
+        id: 'go-test',
+        kind: 'test',
+        command: 'go test ./...',
+        source: 'go.mod',
+      ),
+    );
+  }
+  return checks;
+}
+
+final class _BashCapture {
+  const _BashCapture({
+    required this.exitCode,
+    required this.timedOut,
+    required this.stdoutText,
+    required this.stderrText,
+    required this.elapsedMs,
+  });
+  final int exitCode;
+  final bool timedOut;
+  final String stdoutText;
+  final String stderrText;
+  final int elapsedMs;
 }
 
 final class _Workspace {
@@ -858,6 +1033,214 @@ final class _Workspace {
     } on Object catch (e) {
       return _fail('bash tool failed: ${e.runtimeType}');
     }
+  }
+
+  Future<_BashCapture> _captureBash({
+    required String command,
+    required String workdir,
+    required int timeoutMs,
+    String? bashPath,
+  }) async {
+    final executable = resolveBashExecutable(override: bashPath);
+    if (executable == null) {
+      throw const _WorkspaceError(
+        'bash executable not found; Windows requires MSYS2/Git for Windows and SLH_BASH_PATH may be set.',
+      );
+    }
+    final started = DateTime.now();
+    try {
+      final process = await Process.start(
+        executable,
+        ['--noprofile', '--norc', '-c', command],
+        workingDirectory: workdir,
+        environment: const {
+          'NO_COLOR': '1',
+          'TERM': 'dumb',
+          'PAGER': 'cat',
+          'GIT_PAGER': 'cat',
+        },
+      );
+      final stdoutFuture = process.stdout
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join();
+      final stderrFuture = process.stderr
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join();
+      var timedOut = false;
+      var exitCode = -1;
+      try {
+        exitCode = await process.exitCode.timeout(
+          Duration(milliseconds: timeoutMs),
+        );
+      } on TimeoutException {
+        timedOut = true;
+        process.kill(ProcessSignal.sigterm);
+        try {
+          exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
+        } on TimeoutException {
+          process.kill(ProcessSignal.sigkill);
+        }
+      }
+      return _BashCapture(
+        exitCode: exitCode,
+        timedOut: timedOut,
+        stdoutText: await stdoutFuture,
+        stderrText: await stderrFuture,
+        elapsedMs: DateTime.now().difference(started).inMilliseconds,
+      );
+    } on ProcessException catch (e) {
+      throw _WorkspaceError('bash failed to start: ${e.message}');
+    }
+  }
+
+  Future<SlhToolResult> projectChecks() async {
+    final checks = _discoverProjectChecks(canonicalRoot);
+    if (checks.isEmpty) {
+      return const SlhToolResult(
+        text:
+            'No manifest-backed checks were detected. Read README/manifest and '
+            'use bash with a project-specific command explicitly; do not '
+            'assume a standard command exists.',
+      );
+    }
+    final out = StringBuffer(
+      'Detected project checks (source-backed; nothing was run):\n',
+    );
+    for (final check in checks) {
+      out.writeln(
+        '- ${check.id} [${check.kind}]: `${check.command}` (source: ${check.source})',
+      );
+    }
+    return SlhToolResult(text: out.toString().trimRight());
+  }
+
+  Future<SlhToolResult> runCheck(
+    Map<String, Object?> input, {
+    String? bashPath,
+  }) async {
+    final id = input['check_id'];
+    if (id is! String || id.trim().isEmpty) {
+      return _fail('check_id is required; call project_checks first.');
+    }
+    final checks = _discoverProjectChecks(canonicalRoot);
+    final matches = checks.where((check) => check.id == id);
+    if (matches.isEmpty) {
+      return _fail(
+        'Unknown check_id "$id". Available: '
+        '${checks.isEmpty ? '(none detected)' : checks.map((c) => c.id).join(', ')}',
+      );
+    }
+    final check = matches.first;
+    final maxAttempts = _intArg(input, 'attempts', 1, 1, 2);
+    final timeoutMs = _intArg(input, 'timeout_ms', 300000, 1000, 600000);
+    final attempts = <Map<String, Object?>>[];
+    _BashCapture? last;
+    for (var i = 0; i < maxAttempts; i++) {
+      try {
+        final capture = await _captureBash(
+          command: check.command,
+          workdir: canonicalRoot,
+          timeoutMs: timeoutMs,
+          bashPath: bashPath,
+        );
+        last = capture;
+        attempts.add({
+          'attempt': i + 1,
+          'exit_code': capture.exitCode,
+          'timed_out': capture.timedOut,
+          'elapsed_ms': capture.elapsedMs,
+          'passed': !capture.timedOut && capture.exitCode == 0,
+        });
+        if (!capture.timedOut && capture.exitCode == 0) break;
+      } on _WorkspaceError catch (e) {
+        return _fail(e.message);
+      }
+    }
+    if (last == null) return _fail('No attempt was executed.');
+    final passed = !last.timedOut && last.exitCode == 0;
+    final combined = '${last.stdoutText}\n${last.stderrText}';
+    final hints = <String>[];
+    for (final line in combined.split(RegExp(r'\r?\n'))) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      if (RegExp(
+        r'(\[E\]|FAILED|failed|error[: -]|Error[: -]|Exception|Expected:|Actual:|Some tests failed|test failed)',
+      ).hasMatch(trimmed)) {
+        final clipped = trimmed.length > 300
+            ? '${trimmed.substring(0, 300)}…'
+            : trimmed;
+        if (!hints.contains(clipped)) hints.add(clipped);
+        if (hints.length >= 6) break;
+      }
+    }
+    final evidenceDir = Directory(
+      p.join(Directory.systemTemp.path, 'slh_code_evidence'),
+    )..createSync(recursive: true);
+    final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
+      RegExp(r'[^0-9A-Za-z]'),
+      '',
+    );
+    final base =
+        'check_${check.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')}_$stamp';
+    final stdoutLog = File(p.join(evidenceDir.path, '$base.stdout.log'));
+    final stderrLog = File(p.join(evidenceDir.path, '$base.stderr.log'));
+    stdoutLog.writeAsStringSync(last.stdoutText);
+    stderrLog.writeAsStringSync(last.stderrText);
+    final evidence = File(p.join(evidenceDir.path, '$base.json'));
+    evidence.writeAsStringSync(
+      const JsonEncoder.withIndent('  ').convert({
+        'check_id': check.id,
+        'kind': check.kind,
+        'command': check.command,
+        'source': check.source,
+        'cwd': canonicalRoot,
+        'passed': passed,
+        'exit_code': last.exitCode,
+        'timed_out': last.timedOut,
+        'elapsed_ms': last.elapsedMs,
+        'attempts': attempts,
+        'failure_hints': hints,
+        'stdout_log': stdoutLog.path,
+        'stderr_log': stderrLog.path,
+        'timestamp_utc': DateTime.now().toUtc().toIso8601String(),
+      }),
+    );
+    String clip(String value) {
+      if (value.length <= 10000) return value;
+      return '${value.substring(0, 5000)}\n… (${value.length} chars; see evidence logs) …\n'
+          '${value.substring(value.length - 4000)}';
+    }
+
+    final summary = StringBuffer()
+      ..writeln(
+        'check ${check.id} [${check.kind}] — ${passed ? 'PASS' : 'FAIL'}',
+      )
+      ..writeln('command: ${check.command} (source: ${check.source})')
+      ..writeln(
+        'attempts: ${attempts.map((a) => '${a['attempt']}: exit=${a['exit_code']}${a['timed_out'] == true ? ' timed_out' : ''}').join(', ')}',
+      )
+      ..writeln(
+        'last: ${last.timedOut ? 'TIMED OUT after ${timeoutMs}ms' : 'exit code ${last.exitCode}'} · ${last.elapsedMs}ms',
+      )
+      ..writeln(
+        'failure_hints: ${hints.isEmpty ? (passed ? '(none)' : '(no machine hint parsed; inspect output)') : hints.join(' | ')}',
+      )
+      ..writeln('evidence: ${evidence.path}');
+    if (last.stdoutText.trim().isNotEmpty) {
+      summary
+        ..writeln('--- stdout ---')
+        ..writeln(clip(last.stdoutText.trimRight()));
+    }
+    if (last.stderrText.trim().isNotEmpty) {
+      summary
+        ..writeln('--- stderr ---')
+        ..writeln(clip(last.stderrText.trimRight()));
+    }
+    summary.writeln('[exit code: ${last.exitCode}]');
+    return SlhToolResult(
+      text: summary.toString().trimRight(),
+      isError: !passed,
+    );
   }
 
   Future<SlhToolResult> _git(List<String> args) async {

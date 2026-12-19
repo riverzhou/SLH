@@ -614,6 +614,32 @@ flutter analyze
   证据；没有 apply_patch/checkpoint/worktree/专用测试 runner（下一阶段/后续）。不把
   这些写成已实现；C4 浏览器/桌面、C5 子代理、C6 插件未开始。
 
+### 4.19 Stage C3 自动化测试与证据最小闭环（2026-12-20）
+- 新增 `project_checks`（只读）检测：Dart/Flutter `pubspec.yaml` → `dart/flutter analyze|test`；
+  Node `package.json#scripts` 中匹配 test/check/lint/type/build/format 的现有脚本，按
+  pnpm/yarn/bun/npm 锁文件选择运行器；pytest.ini/conftest.py/pyproject pytest →
+  `python -m pytest -q`（uv.lock 时 `uv run pytest -q`）；Cargo.toml → `cargo test --quiet`；
+  go.mod → `go test ./...`。每项带 source 标签，无猜测/不存在的脚本不列。
+- 新增 `run_check`（edit mode 显式权限）：按 check_id 运行真实命令，返回 PASS/FAIL、
+  exit code、timedOut/duration、最多 2 次显式尝试记录（第一次成功即停；不会自动重试
+  循环），启发式 failure hints（[E]/FAILED/error -/Expected 等；不是完整测试用例解析器），
+  stdout/stderr 尾段；写结构化 JSON + 原始 stdout/stderr 日志到本地系统临时
+  `slh_code_evidence/`，并返回 evidence 路径；未知 id 明确拒绝并列出可用项。
+- `code_workspace.v2` 提示资产：先 `project_checks` 再 `run_check`，读 exit code/hints/
+  evidence，失败调查、不得改弱测试/断言、最多 2 attempts 仅用于疑似瞬态；bootstrap
+  edit mode 选 v2，旧 `code_workspace.v1` 保留版本。`project_checks`/`run_check` 只在
+  显式 `SLH_CODE_MODE=edit` 的 coding tools 中出现；默认只读仍无执行命令工具。
+- 验证：新增 adapter 测试用临时真实 Dart package 运行 `dart analyze` 通过/坏语法失败，
+  检查 exit/attempts/hints/JSON+stdout log evidence；manifest discovery 覆盖 Dart、
+  pnpm Node scripts、pytest、Rust、Go 及 source/未匹配脚本过滤；全量 **134 测试通过**
+  （domain38、contracts2、adapters56、UI26、app12），格式 91 文件、架构 55 文件、
+  analyze 无问题、Windows Release 构建通过。
+- 未完成/限制：README 命令提取未做（模型可用 read_file）；未做测试 JSON/XML 结构化
+  用例级解析、目标测试筛选、coverage/Lighthouse、多语言真实仓库质量回归、失败复现
+  的 baseline 配对或 flaky 统计；`run_check` 只前台、timeout 仍只终止 bash 顶层进程
+  （Windows Job Object/完整进程树待做）；未实际跑真实模型 C3 任务（无云端 tokens 消耗）；
+  C4 浏览器/PC 自动化未开始。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

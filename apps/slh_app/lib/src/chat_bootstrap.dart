@@ -66,7 +66,7 @@ ChatConnection? chatConnectionFromEnvironment(
           workspacePath,
           bashPath: value('SLH_BASH_PATH'),
         );
-        promptAsset = promptAssets?.byId('code_workspace.v1');
+        promptAsset = promptAssets?.byId('code_workspace.v2');
       } else {
         codeTools = createReadOnlyWorkspaceTools(workspacePath);
         promptAsset = promptAssets?.byId('code_readonly.v1');
