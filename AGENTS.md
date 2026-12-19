@@ -1,327 +1,200 @@
-# AGENTS.md
+# AGENTS.md — Super Light Harness 编码代理手册
 
-This file is for coding agents working on Super Light Harness (SLH). It applies to the
-whole repository. Humans can use it as a contributor quick reference.
+本文件面向所有编码代理与贡献者。先读以下顺序，再动手：
 
-## Read before changing anything
+1. [docs/design-principles.md](docs/design-principles.md) — 工程宪法（为什么、不可绕过约束）。
+2. [docs/roadmap.md](docs/roadmap.md) — **唯一路线真源**：当前阶段、范围、验收门、非目标。
+3. [docs/methodology.md](docs/methodology.md) — 如何调研/决策/实现/验证/记录与汇报。
+4. [docs/architecture.md](docs/architecture.md) — 分层、导入防火墙、能力 seam、数据与状态。
+5. [docs/ui-design.md](docs/ui-design.md) — Prism / Lightfield · Iris / Midnight Iris 视觉与交互。
+6. [docs/conventions.md](docs/conventions.md) — 命名、目录、Dart/Riverpod、依赖、字体/许可、文档与测试。
+7. [docs/quality.md](docs/quality.md) — 命令、质量门、真实证据与限制。
 
-Read in this order:
+长期设计参考：[四家开源 Harness 提示词/代码系统调研](docs/references/open-source-harness-prompt-and-code-system-research.md)
+（Qwen Code / DeepSeek Harness / OpenCode / Flutter Agent Harness，固定 commit/许可证）。
+参考是证据与灵感，**不是实施授权，也不是可直接复制的代码/提示词**。
 
-1. [docs/design-principles.md](docs/design-principles.md) — non-negotiable product and
-   engineering rules.
-2. [docs/roadmap.md](docs/roadmap.md) — current confirmed step, status, and pending
-   decisions.
-3. [docs/architecture.md](docs/architecture.md) — layers, allowed dependencies, and the
-   import firewall.
-4. [docs/ui-design.md](docs/ui-design.md) — Prism / Lightfield design philosophy,
-   visual tokens, responsive layouts, components, motion, and acceptance.
-5. [docs/conventions.md](docs/conventions.md) — naming, file placement, docs, and tests.
-6. [docs/quality.md](docs/quality.md) — checks and quality gates.
+## 1. 当前阶段与工作纪律
 
-`README.md` is the human entry point. Do not duplicate long rules from those docs here;
-if a rule changes, update its authoritative document first.
+- 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
+  model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
+  本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
+- **当前：Stage C0 已完成调研与规划，等待用户明确确认进入 C1；C1 及以后代码工具
+  尚未实现。** 不因“报告里写了”或“参考仓有”就提前实现 read/edit/bash/test/
+  browser/desktop 工具、workspace loader、审批、子代理、MCP/ACP 等。
+- 阶段顺序（唯一真源 [roadmap.md](docs/roadmap.md)）：
+  A 文本 Harness → B 运行时基础 → **C0 规划 → C1 只读代码理解 → C2 受控编辑 +
+  统一 bash + 项目验证 → C3 自动化测试/证据 → C4 浏览器/PC 自动化 → C5 长任务/
+  工程深化 → C6 可选插件** → D 跨平台发布/长期演进。
+- 只做当前已确认阶段；写完代码、测试、文档、验证、审阅后汇报并停。不得“一边等确认
+  一边开始下一步”。需求与原则冲突时先说明冲突/代价/备选，不自行换方案。
 
-## Current phase and step discipline
+## 2. 北极星、优先级与当前模型范围
 
-- The five original delivery steps are complete; the current plan is Stage C (code development system) in `docs/roadmap.md`.
-- The user's unchanging top-level goal is written in `docs/design-principles.md` §0:
-  **效率、效能、快速、节省** (efficiency, effectiveness, speed, saving). Effectiveness/
-  safety is the floor; never trade required correctness or truth for fewer tokens or
-  speed; every add-on must justify its token/call/waiting cost and default off if not
-  proven. The consolidated requirement ledger is `docs/requirements-baseline.md`; the
-  future architecture (thin core + pluggable capabilities, model profiles, prompt
-  assets, budget engine, capability host, storage/security) is
-  `docs/target-architecture.md`. These are design baselines, not implementation claims;
-  follow the roadmap's confirmation gates before code/dependencies.
-- Work on **only** the current step that the user has confirmed. Finish its code, tests,
-  and docs, verify, report, then stop and ask for confirmation. Do not start the next
-  step “while waiting”.
-- **Current phase (2026-12-20): Stage C0 — code-development-system planning
-  completed, awaiting explicit user confirmation before C1.** The five original steps
-  and Stage B runtime foundation (model profiles, prompt assets, capability
-  manifest/switch/ledger skeleton, local JSON settings, Windows DPAPI vault,
-  settings dialog, DSH-style timestamps) are implemented. Read `docs/roadmap.md`
-  for the sole authoritative Stage C0–C6 plan and exit gates; do not implement C1+
-  code tools (read/edit/bash/test/browser/desktop) until the user confirms that
-  stage. `docs/methodology.md` is the working method; the four-repo prompt/code
-  research is `docs/references/open-source-harness-prompt-and-code-system-research.md`.
-- Model/code-phase framing: only cloud `deepseek-v4.1-flash` and local
-  `qwen4-35B-A3B` via Strata are the first-phase targets. Runtime `SLH_PROFILE`
-  profiles and versioned prompt asset `cloud_strong.v1` now exist; local Qwen
-  summary default-on was approved by the user on 2026-12-20 (still `SLH_SUMMARY=0`).
-  Both A/B local transfer and cloud v6 gates met; do not treat these as a new
-  code-system quality gate. The first-stage product goal is a **code programming
-  development system**, with three PC platforms using one bash contract (Windows
-  requires MSYS2/Git Bash, fail-closed if absent). C0 research is done; C1 needs
-  explicit user approval.
-- Night-session authorization (user, 2026-12-20): automatic **local commits** of
-  verified milestones are allowed, but **push, creating/moving/deleting tags**
-  remain forbidden unless the user explicitly instructs them for the specific
-  change. Never rewrite published commits/tags. Current un-pushed local commits
-  are normal; don't push them automatically.
-- External design reference `https://github.com/IstiN/flutter_agent_harness` is registered
-  alongside the runtime `agentic_harness` dependency in `docs/reference-foundations.md`;
-  see `docs/references/flutter-agent-harness.md` for the pinned snapshot and notes. It is
-  read-only reference, not a dependency: don't vendor/copy its code or import its MCP/
-  background/multi-agent/extra-provider features without a new confirmed task.
-- The user also asked on 2026-12-20 to consider MCP, ACP, multi-agent, background tasks,
-  long-term memory and trajectory as **pluggable future capabilities**: default off,
-  lazy/on-demand loading, real switches, per-capability prompt/tool-schema/token budgets,
-  no dump into the stable prompt. The proposal is `docs/tasks/pluggable-capabilities.md`.
-  ACP is confirmed by the user (2026-12-20) to mean **Agent Communication Protocol**
-  (not Agent Client Protocol); its version, A2A migration choice and implementation/
-  dependency are still pending. The doc is planning only; current runtime behavior and
-  first-phase two-model scope stay unchanged.
-- If the user's request conflicts with the design principles, architecture, or scope,
-  stop and explain the conflict and tradeoff. Do not silently deviate or invent a
-  compromise.
-- Keep the current runtime lean: no background agent/subagent, unrestricted
-  multi-agent orchestration, MCP/ACP, long-term memory, trajectory storage or unrelated
-  dependencies without a newly confirmed step and task/ADR. MCP, ACP, multi-agent,
-  background tasks, long-term memory and trajectory are now registered as pluggable
-  future candidates (see `docs/tasks/pluggable-capabilities.md`), not approved features;
-  semantic cache, model routing, custom inference and speculative abstractions remain
-  non-goals. The bounded cloud-only foreground subagent in
-  [ADR 0004](docs/decisions/0004-cloud-subagents.md) is still the only implemented
-  agent-expansion exception.
+- 总宗旨见 design-principles §0：**效率、效能、快速、节省**；正确性/安全/诚实是
+  硬底线，不能为了 token/速度牺牲；每个 add-on 回答 R1/R5 的成本收益，未证实默认关。
+- 决策顺序：用户明确授权/风险边界 → 安全/隐私/权限/数据完整性 → 任务正确性与
+  可验证性 → 效率/速度/节省 → 最小改动/简洁 → 可选美化/扩展。
+- 当前首阶段产品目标：**code 编程开发系统**。成功是可靠完成真实仓库任务（理解→
+  精准编辑→bash/项目验证→测试证据→逐步浏览器/PC 自动化），不是堆功能。
+- 模型范围仍只有两个：云端 `deepseek-v4.1-flash`、本地 `qwen4-35b-a3b-ud-iq4_xs`
+  经 Strata/OpenAI Responses。不要新增 provider/模型路由/推理引擎。
+- 运行时 profile 来自 `apps/slh_app/assets/model_profiles.json`，`SLH_PROFILE`
+  可选 `cloud-deepseek-v4.1-flash` / `local-qwen4-35b-a3b-strata`；显式 `SLH_*`
+  覆盖默认，未知 profile/缺 endpoint/prompt asset 返回未配置，不静默回公网；
+  未设 `SLH_PROFILE` 保留 legacy env。`cloud_strong.v1` 是提示资产固定版本。
+- 本地 Qwen 摘要默认开启获用户批准（2026-12-20；`SLH_SUMMARY=0` 可关）；低层
+  `ContextStrategyConfig` 默认仍安全关闭。A/B 证据只有指定语料/一次运行等限制，
+  不把旧 gate 当新 code 系统/其他平台的质量背书。
 
-## Hard boundaries
+## 3. 硬边界与依赖方向
 
-These are the highest-priority code constraints. Details and examples are in
-`docs/architecture.md`.
+- 导入防火墙由 `tool/check_architecture.dart` 机器检查；改动边界须同步 checker、
+  architecture 与相关规范，不得弱化检查来让违规消失。
+- `slh_domain` 纯 Dart：零 Flutter、IO/网络/数据库/厂商依赖；`slh_contracts` 只
+  depends domain 与三个接口（PromptAssembler/ContextManager/ModelGateway），不要
+  新增万能抽象层。业务规则在 domain/contracts/adapters，不在 UI。
+- `slh_adapters` 纯 Dart；`agentic_harness` 只能由
+  `packages/slh_adapters/lib/src/harness/**` 导入在内部，绝不暴露 vendor 类型到
+  公共 API/domain/UI/app/tests；不修改/不 fork vendor 源码。
+- `slh_ui` 只依赖 Flutter、material_ui、flutter_riverpod、contracts/domain 及经
+  checker 允许的 `highlight_fork 1.1.0`、`flutter_markdown_plus 1.1.0`、
+  `markdown 7.4.0`。不创建 HTTP/不直接读 secret/不直接文件 IO；设置通过
+  `AppSettingsBackend`、连接通过 `ChatConnection`/provider 注入。
+- `apps/slh_app` 是 composition root：真实构建 gateway/connection、读取环境与
+  `settings.json`、DPAPI vault、加载 profile/prompt asset；只允许它导入
+  `ffi`/`win32`（`secret_vault.dart` 的 Windows DPAPI 适配）。不把业务规则塞 app。
+- 仅 OpenAI Responses 与 Anthropic Messages 两协议；本地 Strata 通过 OpenAI
+  Responses 兼容端点；不要加第三 provider。只有 ADR 0004 的云端前台有界
+  `delegate_task` 是既有子代理例外；本地/loopback/private LAN 强制关闭。
+- 不引入依赖/抽象层/数据表/插件空壳只因为“未来可能用”；新依赖须回答当前需求、
+  版本/lockfile、许可证与第三方声明。不要 `dependency_overrides`、浮 Git ref、
+  改 pub cache 或静默改 vendor。当前不再依赖 `shared_preferences`/
+  `flutter_secure_storage` 插件（本机无 Windows Developer Mode 插件 symlink）。
+- 运行环境前置：Windows/macOS/Ubuntu 的 future code bash 统一契约；Windows 必须
+  MSYS2/Git Bash，缺失时 fail-closed + 修复指引，禁止回退 cmd/PowerShell/WSL。
+- 支持目标：Windows 10/11、macOS 27+（仅 Apple Silicon）、Ubuntu 26.04+、Android、
+  iOS；HarmonyOS 后续单独确认；Web 不支持/无壳。Windows 通过不代表其他平台；
+  未构建/未实测的平台明确写未验证。
 
-- UI and business code must never import `agentic_harness`.
-- Only files under `packages/slh_adapters/lib/src/harness/` may import
-  `package:agentic_harness/...`. Never expose its types in public APIs, contracts,
-  domain models, UI, tests outside the adapter, or app.
-- `slh_domain` is pure Dart with no Flutter, IO, database, network, or vendor imports.
-- `slh_contracts` depends only on `slh_domain` and contains only the three firewall
-  interfaces and their directly required types. Do not add a generic abstraction layer.
-- `slh_ui` may depend only on `slh_contracts`, `slh_domain`, `flutter`, `material_ui`,
-  `flutter_riverpod`, the pinned pure-Dart syntax engine `highlight_fork` (`1.1.0`,
-  used only by `src/workspace/code_highlighter.dart`), and the GFM renderer
-  `flutter_markdown_plus 1.1.0` + `markdown 7.4.0` (used only by
-  `src/workspace/markdown_content.dart`). It must not create HTTP clients, open
-  databases, read secrets, or import adapters/app code. CJK/code fonts are bundled OFL
-  assets declared in `slh_ui/pubspec.yaml` (Noto Sans + Noto Sans SC/TC/JP/KR +
-  JetBrains Mono), not system font paths or hand-loaded host fonts; keep their license
-  texts/notices current.
-- `apps/slh_app` is the composition root and platform shell. It selects and injects
-  implementations; it contains no business rules and never imports vendor SDKs.
-- `slh_adapters` is pure Dart (no Flutter/UI libraries). Keep `agentic_harness` behind
-  the harness subdirectory and return SLH's own types.
-- Never edit `agentic_harness` source or core loop. Adapt to it; do not fork it in-tree.
-- Use `agentic_harness` only for Runner/event stream, ModelClient, the underlying
-  ContextManager capabilities, and the bounded cloud foreground `SubagentTool` approved
-  by ADR 0004. Do not enable unused heavy features. Local/loopback connections must
-  keep subagents disabled; background subagents, handoff and unrestricted tools remain
-  out of scope.
-- Secrets never enter drift, logs, prompts, fixtures, or commits. API keys currently use
-  the Windows DPAPI vault adapter (`apps/slh_app/lib/src/secret_vault.dart`); other
-  platforms must report the OS vault as unavailable rather than writing plaintext.
-- Token UI must be truthful: distinguish provider-reported usage from local estimates;
-  show unknown instead of fake zero. Never fabricate savings or cache hits.
+## 4. 秘密、持久化与用户数据
 
-## Supported targets
+- Secret（API key/token）绝不进入 Git、settings.json、日志、prompt、质量报告、
+  测试夹具/截图。真实 endpoint/IP 不入库；文档用 `$SLH_*_BASE_URL` 或脱敏占位。
+- 当前运行实现：`apps/slh_app/lib/src/local_settings_store.dart` 原子 JSON 存
+  主题/profile/非敏感 endpoint/策略；损坏文件不阻止启动。Windows DPAPI vault
+  （`secret_vault.dart`，`ffi`+`win32`）加密保存每 profile 密钥，UI write-only/
+  不回显、可清除；其他平台 `UnavailableSecretVault` 不落盘、不假装成功。
+- 设置后端 `PersistentAppSettingsBackend` 负责真实连接重建；选择 profile 后持久化
+  配置覆盖冲突 legacy env，未选过 profile 保留 legacy；env credential 可回退。
+- 禁止给 secret 加明文 fallback；不要回显、打印、晒到 error/toString/日志/报告；
+  测试只用 fake key；敏感文件/截图脱敏。存储/密钥/权限模型变更先写 ADR。
+- 会话消息/历史目前仍只在内存；未确认前不假装持久化/恢复。不要再把 UI 密钥
+  write-only 做成“读取并显示”。
 
-- Desktop: Windows 10/11; macOS 27+ on Apple Silicon (M series) only; Ubuntu 26.04+.
-- Mobile: Android and iOS; HarmonyOS (鸿蒙) is planned for later. Do not generate a
-  HarmonyOS platform shell, add its toolchain, or claim its support until the user
-  confirms that step.
-- Web is not supported. There is no `web/` target; do not add it back or treat Web
-  compatibility as a requirement. Flutter's global device list may still show Chrome;
-  that does not make it a target of this app.
-- The version/architecture limits are support policy. Except for removing the Web
-  target, step 1 did not change platform build settings; packaging steps must encode and
-  verify them on the corresponding hosts. Windows 11, macOS, Ubuntu, Android, iOS, and
-  HarmonyOS are not verified just because a Windows build passes.
+## 5. Code 系统（C1+）实施时必须遵守的边界
 
-Run the machine check after any production-code change:
+- **无用户明确确认，不实现 C1+。** 进入 C1 后也仅做该阶段范围；C1 是 read-only
+  code copilot，不做写/ shell/测试/浏览器/桌面。
+- 工具契约 = name/description/typed schema/输出/错误/超时/cancel/permission/
+  budget；工具说明与 schema 随工具可用性生灭，不可用/无权限/无平台能力时不注入；
+  关闭能力零 prompt/零工具/零调用/零后台（不要假开关/假数据）。
+- 文件编辑 read-before-edit + hash/陈旧检测 + exact/最小 patch；路径 canonicalize，
+  防 symlink/越界；默认最小权限，审批/deny/红act 在运行时强制，模型不能绕路。
+- **统一 bash**：三 PC 同工具语义；Windows MSYS2/Git Bash 前置检测、明确错误。
+  adapter 管 cwd/timeout/取消/进程树/exit code/输出上限/spill/后台 job/环境清洗；
+  不让每个工具自己猜路径转换；不读用户 rc；不静默换 shell；命令输出保留证据。
+- 从 README/manifest/现有 CI 发现真实验证命令，不猜、不删失败测试/弱化断言/伪造
+  绿色；测试失败/超时/取消/未跑都如实上报并给 artifact/原文路径。
+- 先观察后动作自动化：浏览器/PC CUA 先只读/截图/AX 有界；后续输入仅授权 app/
+  窗口，显式敏感动作确认、输入间隔、取消/清理、隐私脱敏、外部内容是 untrusted。
+- 工具/提示/子代理/记忆/计划等新能力遵循 R1/R2/R3/R6 + 成本/延迟/安全/回滚证据；
+  每阶段单独任务卡/ADR；不要因 DSH/Qwen/OpenCode/FAH 有某功能就默认启用。
+- 任何代码系统实现若涉及新依赖、协议、存储/权限/平台策略，先 ADR 并获确认；
+  Windows bash 安装/检测点、C4 浏览器 vs 桌面优先级等以 roadmap 待确认项为准。
 
-```bash
-dart run tool/check_architecture.dart
-```
+## 6. 提示词、上下文与模型事实
 
-If it fails, fix the boundary. Do not weaken the checker to make a violation disappear.
-If an approved dependency or layer legitimately requires a rule change, update the
-checker, `docs/architecture.md`, and any affected normative docs together, and explain
-why.
+- 任何 prompt/template/section 变更要先回答 R1：新增 token 换来什么具体行为？
+  记录验证、成本、rollback；不在业务代码里散落 prompt 字面量。
+- 提示资产版本化（`assets/prompts/...`、固定 id/version/hash）、可组合/可审计；
+  同会话固定版本/稳定前缀（R3）字节级测试；动态时间/目录/摘要/记忆只能动态区或
+  user-role context snapshot；不要悄悄热更新已承诺前缀。
+- 工具 guidance 与工具 schema/可用性绑定；不教模型调用不存在的工具；参数/错误
+  语义放 schema/工具描述，常驻提示尽量少而精；模型 style 与共享 base 分层，两个
+  模型各自 A/B 记录。
+- AGENTS/QWEN/CLAUDE 指令是带预算/来源/去重的上下文文件：全局→项目→cwd；超限
+  明确省略/截断；变更/移除发通知；用户文件不可覆盖安全/权限边界；不可信内容隔离。
+- context 纪律：R2 每请求前预算；压缩/摘要保真保留路径/参数/错误/用户原话/未完成
+  义务；工具输出清理截断先于 LLM 摘要；不允许无摘要/丢消息时静默破坏历史（fail-closed）。
+  别用 chars/4 冒充精确 tokenizer；未知显示 unknown，不写假零/节省。
+- 质量门槛：硬约束零回退；总体 ≤3% 为用户批准门槛（30 条观察允许 0 失败）；新
+  strategy/prompt profile 先同任务 A/B，无证据不默认开启；一次运行/无 seed 的
+  统计限制照实写。真实 provider usage 与本地估算严格区分。
 
-## Dependencies
+## 7. UI / UX / 设置规则
 
-- Add a runtime dependency only when the current confirmed step needs it. Prefer the
-  standard library and existing packages.
-- The foundation dependency is `agentic_harness`: hosted pub dependency with an exact
-  version, no caret, no submodule. Step 3 checked the real API and pinned `2.2.0`; see
-  [ADR 0001](docs/decisions/0001-agentic-harness-distribution.md). Any upgrade must
-  re-check the real API and keep the vendor behind `src/harness/`.
-- Only two model interfaces are in scope: OpenAI Responses (preferred OpenAI path) and
-  Anthropic Messages. Local Strata is reached through its OpenAI Responses-compatible
-  endpoint with an explicit base URL; it is not a third provider kind. Do not add
-  another provider or local backend without the user confirming the scope change.
-- Provider gateways in `packages/slh_adapters/lib/src/harness/providers/` may use
-  `agentic_harness`'s built-in clients, but their public constructors/fields must use
-  only SLH/Dart types (plus the optional generic `http.Client` test seam). Never add a
-  raw HTTP/SSE implementation in UI/app, and only read API keys from environment or
-  runtime input; never write them to docs, fixtures, logs, or source.
-- Change dependency declarations in `pubspec.yaml`, then run `flutter pub get` from the
-  repository root. Do not accept the default caret added by `flutter pub add` for
-  `agentic_harness`; verify the lockfile resolves the exact declared version.
-- No `dependency_overrides`, pub-cache edits, floating Git refs, or silent source
-  changes. A real fork/patch requires user approval and an ADR update.
-- New workspace members must be added to the root `pubspec.yaml` workspace list, use
-  `resolution: workspace`, and be covered by the architecture checker and docs.
+- 主题 Iris/Midnight Iris 由语义 token 驱动；不要硬编码单主题色。PC 三栏
+  (252/对话/308) >=1200、窄屏单栏底部导航 <1200；360 宽与宽屏都测；不要另做
+  中屏/平板专版。
+- 所有可见状态来自真实数据：未知=未知，无任务=空态；不做假进度/假工具/假开关/
+  假后台。工具/子代理/思考只显示实际事件（不合成隐藏推理）。消息/工具状态行统一
+  左图标时间线、紧凑对齐；保留本地 `HH:mm` 时间戳 key `entry-time-*`；DSH 参考
+  不照抄文案/任务条。
+- 设置界面顶栏 `app-settings-button` 打开对话框：profile 快速选择、endpoint、
+  写只读 API key、清除、主题、策略摘要、错误可见；流式生成中禁切。UI 不直接 IO/
+  secret/HTTP；状态控制器在 UI，真实实现由 app 通过 `AppSettingsBackend` 注入。
+- 主题/策略/profile 等修改必须持久保存且重启恢复；测试 fake backend 与实际
+  backend 两条路；不能“改回只内存”。所有配置/未知/故障用的空态文案要诚实。
+- Markdown 使用维护中的 flutter_markdown_plus（GFM），代码块保留 highlight_fork
+  主题 token/语言标题/CJK；随包 Noto/JetBrains Mono OFL 字体，不引系统字体 hack；
+  不新增字体包/UI kit/动画库只因视觉 tweak。
+- 动效有限且尊重 disableAnimations；不常驻循环/高频闪烁；无障碍/可读性/触控尺寸。
+- 保持平台壳/品牌一致；应用标识/图标/发布渠道尚未定案，不自行上架发布。
 
-## Commands
+## 8. 命令与验证
 
-Run repository tasks from the root unless noted:
+所有任务从仓库根运行，Flutter package 测试必须 cd 到各自包目录：
 
 ```bash
 flutter pub get
-dart format apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool
-dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool
 dart run tool/check_architecture.dart
 flutter analyze
+dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool
 
 (cd packages/slh_domain && dart test)
 (cd packages/slh_contracts && dart test)
 (cd packages/slh_adapters && dart test)
 (cd packages/slh_ui && flutter test)
 (cd apps/slh_app && flutter test)
+(cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-Important: run Flutter package tests from each package's own directory. Running the UI
-tests from the workspace root can miss `material_ui` shader assets and produce a false
-failure. Do not “fix” that by changing app code.
+最近基线（2026-12-20）：123 测试（domain 38/contracts 2/adapters 46/UI 26/app 11）、
+格式 84 文件、架构 52 文件、Windows Release 成功。不要无解释降测试；如改变基线
+解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
+下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 
-To launch the current shell on the host:
+## 9. 工作流、审阅与 Git 授权
 
-```bash
-cd apps/slh_app
-flutter run -d windows    # macOS: macos; Ubuntu 26.04+: linux; or a connected device
-```
+1. 读路线/宪法/方法 + `git status`，不动用户未提交工作；明确本轮范围/不做什么。
+2. 取直接源码/文档证据 → 最小切片设计（备选/风险/权限/成本 R1/R2）→ 如涉及
+   ADR/确认先停下；UI 先定义真实状态/验收。
+3. 实现/类型/错误/取消/预算/权限；测试 direct + regressions + firewall；文档同次改。
+4. 跑格式/静态/架构/测试/必要构建；真实 UI 看截图；按门槛跑真实质量 A/B；失败
+   调查修复，不掩盖。
+5. `git diff` 审阅范围/secret/生成物/许可/文档；保留实际证据与限制。
+6. 本地 commit（约定式信息）。**夜间授权（用户 2026-12-20）允许验证通过里程碑
+   自动本地 commit；push / 创建/移动/删除 tag 必须等用户逐次明确指令，即使此前
+   有过推送授权。** 不改已发布历史/不强推；当前未推提交属正常。
+7. 汇报结果、验证、未验证/风险、下一步需确认；用户未确认不展开下一阶段。
 
-Build only what the current step requires. Report the exact platform, command, and
-result. A Windows build says nothing about macOS 27+ (M series), Ubuntu 26.04+, iOS,
-Android, or future HarmonyOS. Never label an unrun platform build as verified.
+## 10. 完成定义
 
-Minimal real-conversation CLI (step 4; explicit manual smoke only):
-
-```bash
-dart run apps/slh_app/bin/slh_chat.dart --help
-# Key comes from the environment; never put a real key in a repository file.
-SLH_API_KEY=... dart run apps/slh_app/bin/slh_chat.dart --provider openai --model <id>
-```
-
-## Workflow for a change
-
-1. Read the current roadmap step and its acceptance criteria. Check working-tree status
-   before editing; do not overwrite or revert unrelated user changes.
-2. Outline the smallest change that satisfies the step. Identify which existing
-   contracts and domain types it uses; do not create abstractions in anticipation.
-3. Implement code in the owning layer. Follow naming and directory rules in
-   `docs/conventions.md`. Keep shared state in Riverpod and vendor details in adapters.
-4. Add or update tests for behavior, edge cases, cancellation/errors, and the relevant
-   firewall. New UI states also need coverage in wide and compact layouts.
-5. Update docs and roadmap when commands, dependencies, public contracts, policy,
-   architecture, or current status change. Record decisions that are hard to reverse
-   as ADRs under `docs/decisions/`.
-6. Run all relevant checks from `docs/quality.md`. Review the diff and confirm it stays
-   within the confirmed step.
-7. Report what changed, what was actually run and passed, what remains unverified, and
-   the next confirmation gate. Then stop.
-
-Do not commit, push, rewrite history, or create releases unless the user explicitly asks.
-Never discard uncommitted work. Night-session authorization (user, 2026-12-20):
-automatic local `git commit` of verified milestones is allowed, but **push and
-creating/moving/deleting tags remain forbidden unless the user explicitly instructs
-them for that change**, even if they requested earlier pushes/tags.
-
-## Prompt, context, and token changes
-
-Any prompt/template/system-prompt change must answer R1: what specific behavior does each
-new token buy? Record the expected behavior change, verification, and rollback.
-
-- Stable system prefix must be byte-for-byte identical across turns; timestamps, IDs, and
-  changing context stay in the dynamic section.
-- Budget checks happen before every model request; compression triggers at configured
-  thresholds, only when enabled.
-- Compression/shortening must preserve file paths, parameters, error essentials, format
-  constraints, and instructions (R6).
-- Tool output trimming keeps head/tail, removes ANSI/noise/duplicates only, marks the
-  truncation, and is configurable.
-- Local/loopback Strata is single-session and single-agent with subagents forced off.
-  Cloud connections may opt into the bounded foreground `delegate_task` subagent per
-  ADR 0004; handoff, background subagents and unrestricted tools remain out of scope.
-- Strategy switches and thresholds are configurable modules, never constants buried in
-  widgets. When off, a strategy must make no behavioral change.
-- Compression changes require the same-task before/after quality regression described in
-  `docs/quality.md`. With no approved threshold or data, keep the strategy off and do
-  not claim the quality is unchanged.
-- Do not use `agentic_harness`'s characters/4 estimate as a precise number. SLH's own
-  `TokenCount` and provenance-bearing `Usage` are authoritative for UI and decisions.
-
-## UI rules that are easy to get wrong
-
-- Read `docs/ui-design.md` before changing user-facing UI. The current design language is
-  Prism / Lightfield · Iris (light) and Midnight Iris (dark). Both use the same semantic
-  palette roles; the dark appearance is independently tuned (purple-ink canvas, raised
-  violet surfaces, lifted iris budget instrument), never a naive color inversion.
-- Theme and palette state are real, not decorative: `themeModeProvider` drives
-  `MaterialApp.themeMode`; `SlhColors` is a `ThemeExtension` read with
-  `SlhColors.of(context)`. Do not reintroduce static color references. The theme toggle
-  is shown in the desktop conversation header and in all three compact pane headers.
-  Theme choice is persisted in the local settings JSON (ADR 0006); do not revert it to in-memory-only.
-- Preserve the three-pane information architecture: sessions, conversation, context/files.
-  Current breakpoints: >= 1200 desktop shows all three panes; < 1200 falls back to one
-  pane with a bottom NavigationBar. PC references are 16:9 / 16:10 and phone reference
-  is 1:2. There is no tablet/mid-screen layout or screenshot requirement. All three
-  destinations must remain reachable; changing width preserves the selected pane.
-- Theme tokens live in `SlhColors` / `SlhTheme`. Reuse `SlhOverline`, `SlhBadge`,
-  `SlhBrandMark`, and `SlhRadialGlow` instead of forking near-duplicate styles. Don't add
-  image assets, font packages, UI kits, or animation libraries for a visual tweak.
-- Entrance motion must be finite and respect `MediaQuery.disableAnimationsOf`; no
-  continuous loops or high-frequency flashing. Decorative painters need a semantic-safe
-  wrapper and shouldn't repaint needlessly. Theme-aware painters compare the palette
-  in `shouldRepaint` so a light/dark switch never leaves stale colors behind.
-- Streaming rendering is required once inference exists; do not wait for a full response.
-- Provider [`ModelThinkingDelta`](packages/slh_domain/lib/src/model/model_event.dart)
-  and `ModelToolCall*` events are shown as one-line collapsed disclosures that expand on
-  click; never synthesize hidden chain-of-thought or tool activity. Code blocks use
-  `code_highlighter.dart` over the full `highlight_fork` registry with theme-aware
-  `SlhColors` tokens; do not replace it with the old regex colorizer or hardcode
-  light-only/dark-only syntax colors.
-- The token dashboard requires real prompt usage, savings, cache hits, and context
-  composition when that feature is implemented. Unknown is “尚未估算”, never fake zero.
-- The “后台任务” card in the context inspector is an honest empty/“待接入” state in step
-  1. Do not add demo tasks, fake progress, or non-functional run/cancel buttons. Real
-  task execution needs an explicitly confirmed step, a real task state source, and the
-  semantics in `docs/ui-design.md` §9.1; background execution is now only a registered
-  future pluggable candidate (`docs/tasks/pluggable-capabilities.md`) and must not
-  silently enable `agentic_harness` background features or add fake switches.
-- Strategy controls need real behavior; don't ship decorative switches. Tool actions need
-  confirmation/undo capability before they are presented as executable.
-- The dense conversation UI is real, not a mock: `ChatController` sends through the
-  injected `ModelGateway`, renders provider-reported usage only when it exists, and
-  shows subagent rows only from real `ModelSubagent*` events. Local Strata connections
-  stay single-session; cloud connections may expose `delegate_task` per ADR 0004.
-- Step 5 strategy controls must stay real: `ContextStrategyConfig` switches and
-  `ToolOutputTruncationPolicy` thresholds are wired through the gateway/context
-  manager factories; stable-prefix layering is an R3 invariant (default and fixed),
-  not an off switch. Keep low-level `ContextStrategyConfig` default-off; app bootstrap
-  defaults are on only because the user approved the 3% gate and normal-v6 evidence
-  (summary via model fidelity prompt + deterministic local digest + answer reminder,
-  truncation via R4). Never display hypothetical savings as measured savings.
-- Keep the current `material_ui` import style (official Flutter Material package in this
-  SDK). Don't reintroduce legacy imports without a concrete reason.
-- Mobile is foreground interaction with manual triggers; no background service.
-
-## Definition of done
-
-- Only the confirmed step is in scope; non-goals are untouched.
-- Code is formatted, architecture check passes, `flutter analyze` has no issues, and
-  relevant tests pass. Real UI changes were inspected, not just analyzed.
-- Same-change docs are complete and truthful; README is for humans, this file for agents,
-  `docs/decisions/` explains durable choices.
-- Known limitations and unverified platforms are stated explicitly.
-- The final response points to the next confirmation gate and does not start it.
+- 仅当前确认范围；范围外无改动、无隐藏实现/假数据/依赖。
+- 格式/analyze/architecture/相关+全量测试/必要构建通过；真实行为证据（截图/真实
+  fixture/模型结果）有保留；未验证平台/能力单列。
+- 文档同改（README/路线/架构/配置/UI/质量/ADR/第三方）；链接有效；无 secret/
+  endpoint 泄露；依赖许可合法。
+- 工作树干净（或明确列出未提交），本地 commit 已做；push/tag 等明确授权；
+  不自行开始下一步。遇到需要用户决策/冲突/连续失败：记录、保留可恢复状态、停止。
