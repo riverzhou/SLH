@@ -46,6 +46,7 @@ class SlhAppSettingsDialog extends ConsumerStatefulWidget {
 class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
   final _endpointController = TextEditingController();
   final _apiKeyController = TextEditingController();
+  final _workspaceController = TextEditingController();
   String? _syncedProfileId;
   bool _syncing = false;
   bool _busy = false;
@@ -56,12 +57,14 @@ class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
     super.initState();
     final state = ref.read(appSettingsProvider);
     _syncFromState(state);
+    _workspaceController.text = state.workspaceRoot;
   }
 
   @override
   void dispose() {
     _endpointController.dispose();
     _apiKeyController.dispose();
+    _workspaceController.dispose();
     super.dispose();
   }
 
@@ -112,6 +115,20 @@ class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
       _syncedProfileId = null;
     });
     _syncFromState(next);
+  }
+
+  Future<void> _saveWorkspace() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await ref
+        .read(appSettingsProvider.notifier)
+        .saveWorkspaceRoot(_workspaceController.text.trim());
+    if (!mounted) return;
+    final next = ref.read(appSettingsProvider);
+    setState(() {
+      _busy = false;
+      _workspaceController.text = next.workspaceRoot;
+    });
   }
 
   @override
@@ -230,6 +247,44 @@ class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
                   ),
                 ),
               ],
+              const SizedBox(height: 12),
+              Text(
+                '只读代码工作区（Stage C1）',
+                style: TextStyle(
+                  color: colors.ink,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: const Key('settings-workspace-input'),
+                controller: _workspaceController,
+                enabled: !streaming && !_busy,
+                decoration: const InputDecoration(
+                  labelText: '工作区绝对路径（留空关闭代码只读模式）',
+                  hintText: r'例如 D:\GitHub\slh',
+                  isDense: true,
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      state.workspaceRoot.isEmpty
+                          ? '未启用：普通聊天与摘要模式。'
+                          : '已启用：read/list/glob/grep/git 只读工具（不能写/执行命令）。',
+                      style: TextStyle(color: colors.inkMuted, fontSize: 10.6),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(
+                    key: const Key('settings-save-workspace'),
+                    onPressed: streaming || _busy ? null : _saveWorkspace,
+                    child: const Text('保存工作区'),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
               if (selected != null) ...[
                 Text(

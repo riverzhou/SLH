@@ -48,6 +48,7 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
   final Map<String, String> _apiKeys = {};
   String? _theme = 'light';
   String? _selectedProfileId;
+  String _workspaceRoot = '';
   ContextStrategyConfig? _strategy;
   ChatConnection? _connection;
   String? _lastError;
@@ -75,6 +76,11 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     final savedProfile = saved['selectedProfileId'];
     if (savedProfile is String && _profiles?.byId(savedProfile) != null) {
       _selectedProfileId = savedProfile;
+    }
+    final savedWorkspace = saved['workspaceRoot'];
+    if (savedWorkspace is String) _workspaceRoot = savedWorkspace.trim();
+    if (_workspaceRoot.isEmpty) {
+      _workspaceRoot = _baseEnv['SLH_WORKSPACE']?.trim() ?? '';
     }
     for (final profile
         in _profiles?.profiles.values ?? const <ModelProfile>[]) {
@@ -143,6 +149,7 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     'version': 1,
     'theme': _theme,
     'selectedProfileId': _selectedProfileId,
+    'workspaceRoot': _workspaceRoot,
     'endpoints': _endpoints,
     if (_strategy != null) 'strategy': _encodeStrategy(_strategy!),
   };
@@ -175,7 +182,17 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     final profileId = _selectedProfileId;
     if (profileId == null) {
       // Legacy env-only behavior, preserved when no profile has been selected.
-      return chatConnectionFromEnvironment(_baseEnv);
+      final env = <String, String>{..._baseEnv};
+      if (_workspaceRoot.isNotEmpty) {
+        env['SLH_WORKSPACE'] = _workspaceRoot;
+      } else {
+        env.remove('SLH_WORKSPACE');
+      }
+      return chatConnectionFromEnvironment(
+        env,
+        profiles: _profiles,
+        promptAssets: _promptAssets,
+      );
     }
     final profile = _profiles?.byId(profileId);
     if (profile == null || _promptAssets == null) return null;
@@ -203,11 +220,14 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       'SLH_TOOL_TRUNC',
       'SLH_TOOL_MAX_CHARS',
       'SLH_API_KEY',
+      'SLH_WORKSPACE',
+      'SLH_CODE_READONLY',
     ]) {
       env.remove(key);
     }
     env['SLH_PROFILE'] = profileId;
     env[profile.baseUrlEnv] = endpoint;
+    if (_workspaceRoot.isNotEmpty) env['SLH_WORKSPACE'] = _workspaceRoot;
     final storedKey = _apiKeys[profileId];
     if (storedKey != null) {
       env['SLH_API_KEY'] = storedKey;
@@ -263,6 +283,7 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       connection: _connection,
       profiles: profiles,
       selectedProfileId: selected,
+      workspaceRoot: _workspaceRoot,
       errorMessage: _lastError,
       persistenceNote: '设置文件：${store.file.path} · 密钥存储：${vault.storageLabel}',
     );
@@ -351,6 +372,19 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       if (_connection == null && _lastError == null) {
         _lastError = '该档案尚未配置可用的 endpoint 或密钥；请检查后重试。';
       }
+    }
+    _persist();
+    _refresh();
+    return _state;
+  }
+
+  @override
+  Future<AppSettingsState> saveWorkspaceRoot(String root) async {
+    _workspaceRoot = root.trim();
+    _lastError = null;
+    _swapConnection(_buildConnection());
+    if (_workspaceRoot.isNotEmpty && _connection == null) {
+      _lastError = '工作区路径无效或当前模型连接未配置；请检查目录、endpoint 与密钥。';
     }
     _persist();
     _refresh();

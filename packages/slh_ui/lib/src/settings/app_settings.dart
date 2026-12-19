@@ -36,6 +36,7 @@ final class AppSettingsState {
     this.connection,
     this.profiles = const [],
     this.selectedProfileId,
+    this.workspaceRoot = '',
     this.errorMessage,
     this.persistenceNote,
   });
@@ -45,6 +46,9 @@ final class AppSettingsState {
   final ChatConnection? connection;
   final List<AppProfileView> profiles;
   final String? selectedProfileId;
+
+  /// Optional workspace path for read-only code mode; persisted locally.
+  final String workspaceRoot;
   final String? errorMessage;
   final String? persistenceNote;
 
@@ -56,6 +60,7 @@ final class AppSettingsState {
     List<AppProfileView>? profiles,
     String? selectedProfileId,
     bool clearSelectedProfile = false,
+    String? workspaceRoot,
     String? errorMessage,
     bool clearError = false,
     String? persistenceNote,
@@ -68,6 +73,7 @@ final class AppSettingsState {
       selectedProfileId: clearSelectedProfile
           ? null
           : selectedProfileId ?? this.selectedProfileId,
+      workspaceRoot: workspaceRoot ?? this.workspaceRoot,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       persistenceNote: persistenceNote ?? this.persistenceNote,
     );
@@ -90,6 +96,7 @@ abstract interface class AppSettingsBackend {
     String? apiKey,
     bool clearStoredCredential = false,
   });
+  Future<AppSettingsState> saveWorkspaceRoot(String root);
 }
 
 final appSettingsBackendProvider = Provider<AppSettingsBackend?>((ref) => null);
@@ -142,6 +149,10 @@ final class AppSettingsController extends Notifier<AppSettingsState> {
         clearStoredCredential: clearStoredCredential,
       ),
     );
+  }
+
+  Future<void> saveWorkspaceRoot(String root) async {
+    await _apply((backend) => backend.saveWorkspaceRoot(root));
   }
 
   Future<void> _apply(

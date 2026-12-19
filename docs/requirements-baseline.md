@@ -6,7 +6,7 @@
 > 工作方法：[docs/methodology.md](methodology.md)；
 > 目标设计：[docs/target-architecture.md](target-architecture.md)。
 > 本文件不是新功能的实施授权；实现仍须按已确认步骤与确认门。当前路线阶段为
-> **Stage C0（code 开发系统规划完成，等待用户确认 C1）**，见 [roadmap.md](roadmap.md)。
+> **Stage C1 已完成 / C2 进行中**（用户已批准本次编程助手长程目标），见 [roadmap.md](roadmap.md)。
 
 ## 1. 最高目标：效率、效能、快速、节省
 

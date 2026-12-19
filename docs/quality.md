@@ -557,6 +557,37 @@ flutter analyze
   write-only key/保存/主题切换与消息时间戳。未做跨平台 mac/Linux/Android/iOS 的
   密钥库/文件路径实测，且会话消息本身仍不持久化（只存在内存）。
 
+### 4.17 Stage C1 只读代码理解 MVP（2026-12-20）
+- 已落地 `packages/slh_adapters/lib/src/code/`：纯 SLH `SlhAgentTool` 契约；`read_file`
+  （UTF-8 行号/offset/limit/16MiB 拒绝）、`list_directory`（depth≤2/200 项/.git 等忽略）、
+  `glob`（*、**、?，最多 500、5000 文件/safety cap）、`grep`（regex/literal/include/
+  limit、二进制/2MiB/64MiB 扫描上限）、`git_status`/`git_diff`（`--no-pager`、
+  `--no-ext-diff --no-textconv`、只读、exit code 放在结果）；所有路径 canonicalize，
+  拒绝 `..`/绝对路径/符号链接逃逸，不写文件、不联网（git 子进程本地只读）。
+- `HarnessModelGateway` 接收 `codeTools` 并在内部适配为 vendor `HarnessTool`（vendor
+  类型不过 firewall）；真实 Runner 多步工具循环（最多 8 turn）把 `read_only` schema
+  暴露给模型，执行并回传，产生现有 `ModelToolCallStarted/Finished` 事件供 UI 展示；
+  `OpenAiResponsesGateway`/`AnthropicGateway` 提供可选 `codeTools` 参数。
+- `WorkspaceInstructionsLoader`：项目根（.git/.git 文件）→ workspace cwd，读
+  AGENTS.md/QWEN.md/CLAUDE.md，内容 digest 去重、maxFileBytes 256KiB、总量 16KiB
+  预算、省略/截断说明、来源路径；快照加载（新建连接/重新保存工作区/新会话刷新）；
+  不读用户 shell rc/不执行项目脚本。
+- 版本化提示资产新增 `code_readonly.v1`（read-only 身份、工具优先级、不可信文件数据、
+  不得声称已修改/已测试、路径/行号）；`SLH_WORKSPACE` 且 `SLH_CODE_READONLY!=0` 时
+  bootstrap 选该 prompt + 指令块 + codeTools，`ChatConnection.codeReadOnlyEnabled`/
+  promptProfileId 反映真实状态；`SLH_CODE_READONLY=0` 关闭；无效 workspace fail-closed。
+- 设置界面新增“只读代码工作区”字段（`settings-workspace-input`/`settings-save-workspace`）；
+  `workspaceRoot` 与现有 settings.json 一起原子持久化；app backend 重建真实连接，
+  legacy/profile 两路径都会传 workspace。默认 chat/摘要/长上下文能力不变；工具不可用
+  时不注入 `code_readonly.v1`（无 workspace 的 profile 仍用 `cloud_strong.v1`）。
+- 验证：总测试 **129**（domain38、contracts2、adapters51、UI26、app12）；新增 adapter
+  4 个只读工具/指令测试 + 1 个真实 Runner fake-model 多步工具测试；app 新增
+  bootstrap code_readonly 测试并扩展 backend 持久化工作区恢复；UI 扩展设置对话框
+  工作区测试。`dart format` 90 文件 0 变更、`flutter analyze` 无问题、架构 55 文件 0
+  违规、Windows Release 构建通过。**未做**：真实模型 C1 运行证据、动态指令热刷新、
+  正式 action/resource/effect 权限/审批、写/编辑/shell/测试工具（属于 C2/C3，不冒充）；
+  C1 的 `readOnly` 由 agentic_harness 注解与无写工具保证，尚未接专用用户审批 UI。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
@@ -584,7 +615,7 @@ flutter analyze
 | 检查 | 结果 |
 | --- | --- |
 | `flutter pub get` | 通过；解析 `agentic_harness 2.2.0`、`highlight_fork 1.1.0`、`flutter_markdown_plus 1.1.0`、`markdown 7.4.0`（均为精确版本/锁定、无 override），lockfile 已更新；fonts 资产已声明 |
-| `dart run tool/check_architecture.dart` | 通过，扫描 52 个库文件，0 违规 |
+| `dart run tool/check_architecture.dart` | 通过，扫描 55 个库文件，0 违规 |
 | 防火墙探针 | 临时在 `slh_ui/lib/src/` 放入 `agentic_harness` import，检查失败并报告该文件；移除后复查通过 |
 | `flutter analyze` | 通过，无问题 |
 | `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，84 个文件无待格式化变更 |

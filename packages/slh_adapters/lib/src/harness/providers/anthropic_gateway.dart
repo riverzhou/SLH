@@ -5,6 +5,7 @@ import 'package:slh_domain/slh_domain.dart';
 
 import '../harness_model_gateway.dart';
 import '../harness_context_manager.dart';
+import '../../code/slh_agent_tool.dart';
 import 'gateway_validation.dart';
 
 /// Anthropic's standard Messages API (`POST {baseUrl}/v1/messages`, streamed).
@@ -25,6 +26,7 @@ final class AnthropicGateway implements ModelGateway {
     bool enableThinking = false,
     bool allowPrivateHttp = false,
     ToolOutputTruncationPolicy Function()? toolOutputTruncationPolicyProvider,
+    List<SlhAgentTool> codeTools = const [],
     String? summaryPromptInstructions,
     http.Client? httpClient,
   }) {
@@ -58,6 +60,7 @@ final class AnthropicGateway implements ModelGateway {
         enableSubagents: enableSubagents,
         enableThinking: enableThinking,
         toolOutputPolicyProvider: toolOutputTruncationPolicyProvider,
+        codeTools: codeTools,
       ),
       summaryPromptInstructions,
     );

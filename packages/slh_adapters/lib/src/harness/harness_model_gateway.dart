@@ -6,6 +6,7 @@ import 'package:slh_domain/slh_domain.dart';
 
 import 'slh_token_estimator.dart';
 import '../strategies/tool_output_truncator.dart';
+import '../code/slh_agent_tool.dart';
 
 /// Adapts agentic_harness's streaming Runner to SLH's [ModelGateway].
 ///
@@ -31,6 +32,7 @@ final class HarnessModelGateway implements ModelGateway {
     this.enableSubagents = false,
     this.enableThinking = false,
     this.toolOutputPolicyProvider,
+    List<SlhAgentTool> codeTools = const [],
   }) {
     if (agentName.trim().isEmpty) {
       throw ArgumentError.value(
@@ -63,6 +65,19 @@ final class HarnessModelGateway implements ModelGateway {
         ),
       );
     }
+    final seenToolNames = <String>{if (enableSubagents) _subagentToolName};
+    for (final tool in codeTools) {
+      if (!seenToolNames.add(tool.spec.name)) {
+        throw ArgumentError.value(
+          tool.spec.name,
+          'codeTools',
+          'Duplicate or reserved tool name.',
+        );
+      }
+    }
+    _codeTools = List.unmodifiable(
+      codeTools.map((tool) => _SlhHarnessToolAdapter(tool)),
+    );
   }
 
   final harness.ModelClient modelClient;
@@ -72,6 +87,7 @@ final class HarnessModelGateway implements ModelGateway {
   final bool enableThinking;
   final ToolOutputTruncationPolicy Function()? toolOutputPolicyProvider;
   harness.SubagentTool? _subagentTool;
+  late final List<harness.HarnessTool> _codeTools;
 
   static const String _subagentToolName = 'delegate_task';
   static const String _subagentName = 'slh-subagent';
@@ -108,7 +124,7 @@ final class HarnessModelGateway implements ModelGateway {
 
     cancel?.addListener(relayCancel);
     final observedClient = _ObservingModelClient(modelClient);
-    final tools = <harness.HarnessTool>[?_subagentTool];
+    final tools = <harness.HarnessTool>[..._codeTools, ?_subagentTool];
     final permissions = tools.isEmpty
         ? const harness.PermissionPolicy()
         : harness.PermissionPolicy(
@@ -431,6 +447,50 @@ final class HarnessModelGateway implements ModelGateway {
           ? TokenCount.providerReported(usage.cacheReadTokens)
           : null,
     );
+  }
+}
+
+/// Keeps the vendor HarnessTool type inside `lib/src/harness/`.
+final class _SlhHarnessToolAdapter extends harness.HarnessTool {
+  _SlhHarnessToolAdapter(this._tool);
+
+  final SlhAgentTool _tool;
+
+  @override
+  String get name => _tool.spec.name;
+
+  @override
+  String get description => _tool.spec.description;
+
+  @override
+  Map<String, Object?> get inputSchema => _tool.spec.inputSchema;
+
+  @override
+  harness.ToolAnnotations get annotations => _tool.spec.readOnly
+      ? harness.ToolAnnotations.readOnlyLocal
+      : const harness.ToolAnnotations();
+
+  @override
+  int get maxOutputChars => _tool.spec.maxOutputChars;
+
+  @override
+  String displayLabel(Map<String, Object?> input) =>
+      _tool.spec.displayName ?? _tool.spec.name;
+
+  @override
+  Future<harness.ToolOutput> call(
+    Map<String, Object?> input,
+    harness.ToolContext context,
+  ) async {
+    try {
+      final result = await _tool.call(input);
+      return harness.ToolOutput(
+        content: [harness.TextBlock(result.text)],
+        isError: result.isError,
+      );
+    } on Object catch (error) {
+      return harness.ToolOutput.error('Tool failed: ${error.runtimeType}');
+    }
   }
 }
 

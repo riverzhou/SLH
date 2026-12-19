@@ -805,6 +805,7 @@ class _ConversationComposer extends StatelessWidget {
                             connection == null
                                 ? '未配置模型'
                                 : '${connection!.modelName}'
+                                      '${connection!.codeReadOnlyEnabled ? ' · 代码只读' : ''}'
                                       '${connection!.subagentsEnabled ? ' · 云端子代理已开启' : ''}'
                                       '${connection!.thinkingEnabled ? ' · 思考已请求' : ''}',
                             maxLines: 1,

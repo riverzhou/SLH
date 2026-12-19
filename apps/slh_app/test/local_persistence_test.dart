@@ -131,6 +131,10 @@ void main() {
       expect(saved.connection, isNotNull);
       expect(saved.connection!.profileId, 'local-qwen4-35b-a3b-strata');
       expect(saved.connection!.strategyConfig.rollingSummaryEnabled, isFalse);
+      final withWorkspace = await backend.saveWorkspaceRoot(dir.path);
+      expect(withWorkspace.errorMessage, isNull);
+      expect(withWorkspace.workspaceRoot, dir.path);
+      expect(withWorkspace.connection!.codeReadOnlyEnabled, isTrue);
       final serialized = jsonEncode(store.load());
       expect(serialized, isNot(contains('test-only-secret-key')));
       expect(
@@ -153,6 +157,8 @@ void main() {
         'local-qwen4-35b-a3b-strata',
       );
       expect(reopened.initialState.connection, isNotNull);
+      expect(reopened.initialState.workspaceRoot, dir.path);
+      expect(reopened.initialState.connection!.codeReadOnlyEnabled, isTrue);
       expect(reopened.initialState.strategyConfig.summaryThresholdRatio, 0.72);
       expect(reopened.initialState.strategyConfig.keepRecentMessages, 4);
       expect(

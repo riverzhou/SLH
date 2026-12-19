@@ -19,11 +19,12 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：Stage C0 已完成调研与规划，等待用户明确确认进入 C1；C1 及以后代码工具
-  尚未实现。** 不因“报告里写了”或“参考仓有”就提前实现 read/edit/bash/test/
-  browser/desktop 工具、workspace loader、审批、子代理、MCP/ACP 等。
+- **当前：Stage C1 只读 code copilot 已完成（6 个只读工具、AGENTS/QWEN/CLAUDE
+  loader、`code_readonly.v1`、真实多步 Runner 循环、设置工作区持久化）；用户已批准
+  整个编程助手长程目标，Stage C2 进行中。** 不因“报告里写了”或“参考仓有”就提前
+  实现 C4+ 的浏览器/桌面/子代理/MCP/ACP 等未授权能力；C2 也须遵守其边界。
 - 阶段顺序（唯一真源 [roadmap.md](docs/roadmap.md)）：
-  A 文本 Harness → B 运行时基础 → **C0 规划 → C1 只读代码理解 → C2 受控编辑 +
+  A 文本 Harness → B 运行时基础 → C0 规划 → C1 只读代码理解 → **C2 受控编辑 +
   统一 bash + 项目验证 → C3 自动化测试/证据 → C4 浏览器/PC 自动化 → C5 长任务/
   工程深化 → C6 可选插件** → D 跨平台发布/长期演进。
 - 只做当前已确认阶段；写完代码、测试、文档、验证、审阅后汇报并停。不得“一边等确认
@@ -94,8 +95,9 @@
 
 ## 5. Code 系统（C1+）实施时必须遵守的边界
 
-- **无用户明确确认，不实现 C1+。** 进入 C1 后也仅做该阶段范围；C1 是 read-only
-  code copilot，不做写/ shell/测试/浏览器/桌面。
+- **C1 已完成；C2 进行中但只做 C2 范围。** C1 的 6 个只读工具、指令 loader、
+  `code_readonly.v1`、多步 Runner 循环、设置工作区持久化是基线；不得无确认/无任务卡
+  提前实现 C4+ 浏览器/桌面或后置插件。
 - 工具契约 = name/description/typed schema/输出/错误/超时/cancel/permission/
   budget；工具说明与 schema 随工具可用性生灭，不可用/无权限/无平台能力时不注入；
   关闭能力零 prompt/零工具/零调用/零后台（不要假开关/假数据）。
@@ -170,8 +172,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-20）：123 测试（domain 38/contracts 2/adapters 46/UI 26/app 11）、
-格式 84 文件、架构 52 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-20 C1 后）：129 测试（domain 38/contracts 2/adapters 51/UI 26/app 12）、
+格式 90 文件、架构 55 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

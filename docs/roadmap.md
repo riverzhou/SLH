@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**Stage C0 — 代码开发系统规划已完成，等待用户确认进入 C1；C1 尚未实现。**  
+> 当前阶段：**Stage C1 只读代码理解 MVP 已完成并验证；Stage C2 正在推进**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -77,7 +77,7 @@ UI 26、app 11）、`flutter analyze` 无问题、架构 52 文件 0 违规、Wi
 
 ## 3. Stage C — 编程开发系统分阶段计划
 
-### C0. 调研、设计锁定与评测基线（**当前完成规划，待用户确认下一步**）
+### C0. 调研、设计锁定与评测基线（已完成）
 
 **目标**：把“代码开发系统”从愿望变成可执行、可验收、可拒绝的任务。
 
@@ -91,7 +91,18 @@ UI 26、app 11）、`flutter analyze` 无问题、架构 52 文件 0 违规、Wi
 **退出条件**：用户确认 C1 任务卡；无生产代码/依赖被提前改动；权限、安全、预算、失败
 语义、用户需确认项写明。**不通过则继续规划，不进 C1。**
 
-### C1. 只读代码理解 MVP（Read-only code copilot）
+### C1. 只读代码理解 MVP（Read-only code copilot）✅ 已完成（2026-12-20）
+
+**实际已交付**：`packages/slh_adapters/lib/src/code/` 的 `SlhAgentTool` 契约与
+`createReadOnlyWorkspaceTools`：`read_file`、`list_directory`、`glob`、`grep`、
+`git_status`、`git_diff`（canonical path/符号链接检查、忽略目录、行/字节/结果限制、
+只读 git、错误结构化）。经 `HarnessModelGateway` 的多步 Runner 实际调用并回传结果；
+`code_readonly.v1` 版本化提示资产；AGENTS/QWEN/CLAUDE 层级 loader（项目根→cwd，
+内容去重、最大 16KiB、来源路径/digest、快照；通过新建连接/重存工作区刷新）；
+`SLH_WORKSPACE`/`SLH_CODE_READONLY` 与 UI 设置对话框的工作区字段（持久 JSON）；
+`ChatConnection.codeReadOnlyEnabled` 与页脚“代码只读”提示。**没有写/ shell/测试/
+网络/浏览器/桌面工具**。C1 的边界验证、fake-model 多步循环测试、bootstrap 与持久化
+测试通过；总测试 129（见 quality §4.17）。
 
 **目标**：模型能在真实仓库中“找到、读到、看对”，还不能改文件或执行命令。
 
@@ -105,10 +116,11 @@ UI 26、app 11）、`flutter analyze` 无问题、架构 52 文件 0 违规、Wi
 
 **范围外**：写文件、shell、网络、测试执行、子代理、记忆/插件、桌面操作。
 
-**退出条件**：真实 repo 问答/定位任务有记录；只读硬约束和路径边界测试全过；大输出有
-界；prefix hash/R3 稳定测试通过；没有不可用工具出现在 prompt；用户确认后进入 C2。
+**C1 实际退出证据**：工具/指令/boundary/多步 fake-model 循环测试通过；`flutter analyze`、
+架构 55 文件、Windows Release 构建通过；见 `docs/quality.md` §4.17。未做的部分
+（动态热刷新、真实模型 C1 结果、正式权限策略）列入 C2/C3 限制，不冒充已完成。
 
-### C2. 受控编辑 + 统一 bash + 项目验证闭环
+### C2. 受控编辑 + 统一 bash + 项目验证闭环（进行中）
 
 **目标**：首个端到端“代码任务可交付”闭环：改得准、跑得动、结果真实。
 
@@ -296,6 +308,7 @@ manifest/switch/budget 纯 domain 骨架可供接缝，但尚无真实插件安�
 | P2 安全窄版本 | `SLH_PROFILE` profiles、`cloud_strong.v1` prompt asset、capability manifest/switch/ledger | quality §4.14–4.15，commit `903c6f5` |
 | P4 最小版 | 本地设置 JSON、Windows DPAPI、设置/快速选择、消息时间戳 | ADR 0006、quality §4.16、commit `79d1081`/`d55594b` |
 | 调研 | 四家开源 Harness prompt/code 系统报告 | 本表首链接、commit `e2008ef` |
+| C1 | 只读 code copilot 最小闭环：工具层/指令/prompt/多步循环/设置 | 本地 C1 commit、quality §4.17 |
 
 > 旧“五步”细节仍保留在 git 历史和 `docs/quality.md` 历史证据中；今后路线以本页
 > Stage C 为准。旧的 P1–P9 目标架构表已合并为本文 Stage C/C5/C6，避免两套路线漂移。

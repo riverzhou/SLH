@@ -23,6 +23,7 @@ final class ChatConnection {
     this.strategyConfig = const ContextStrategyConfig(),
     this.profileId,
     this.promptProfileId,
+    this.codeReadOnlyEnabled = false,
     this.contextManagerFactory,
     this.applyStrategyConfig,
     this.dispose,
@@ -56,6 +57,9 @@ final class ChatConnection {
 
   /// Versioned prompt profile requested by the selected model profile.
   final String? promptProfileId;
+
+  /// True when this connection exposes the bounded read-only workspace tools.
+  final bool codeReadOnlyEnabled;
 
   /// Composition-root factory for a real context manager. UI stays free of
   /// vendor types; it only passes SLH's [ContextStrategyConfig].

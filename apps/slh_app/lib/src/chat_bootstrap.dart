@@ -48,6 +48,22 @@ ChatConnection? chatConnectionFromEnvironment(
       return null;
     }
   }
+  final workspacePath = value('SLH_WORKSPACE');
+  final codeReadOnlyEnabled =
+      workspacePath != null &&
+      _flag(value('SLH_CODE_READONLY'), fallback: true);
+  WorkspaceInstructions? workspaceInstructions;
+  List<SlhAgentTool> codeTools = const [];
+  if (codeReadOnlyEnabled) {
+    try {
+      codeTools = createReadOnlyWorkspaceTools(workspacePath);
+      workspaceInstructions = WorkspaceInstructionsLoader(workspacePath).load();
+      promptAsset = promptAssets?.byId('code_readonly.v1');
+      if (promptAsset == null) return null;
+    } on Object {
+      return null;
+    }
+  }
   // Explicit SLH_* values override the selected profile; when no profile is
   // selected these expressions are identical to the legacy behavior.
   final providerRaw = (value('SLH_PROVIDER') ?? profile?.gateway ?? 'openai')
@@ -76,10 +92,14 @@ ChatConnection? chatConnectionFromEnvironment(
     // when its private endpoint variable is missing.
     return null;
   }
-  final systemPrompt =
+  final baseSystemPrompt =
       value('SLH_SYSTEM_PROMPT') ??
       promptAsset?.stableInstructions ??
       defaultUiSystemPrompt;
+  final systemPrompt =
+      workspaceInstructions == null || workspaceInstructions.text.isEmpty
+      ? baseSystemPrompt
+      : '$baseSystemPrompt\n\n${workspaceInstructions.text}';
   final contextWindow = _parseInt(
     value('SLH_CONTEXT_WINDOW'),
     // The tested cloud model exposes a 1,000,000-token window (the same
@@ -207,6 +227,7 @@ ChatConnection? chatConnectionFromEnvironment(
         reasoningEffort: reasoningEffort,
         allowPrivateHttp: allowPrivateHttp,
         summaryPromptInstructions: promptAsset?.summaryInstructions,
+        codeTools: codeTools,
         toolOutputTruncationPolicyProvider: () =>
             strategyConfig.toolOutputTruncation,
       );
@@ -222,6 +243,7 @@ ChatConnection? chatConnectionFromEnvironment(
         enableThinking: thinkingEnabled,
         allowPrivateHttp: allowPrivateHttp,
         summaryPromptInstructions: promptAsset?.summaryInstructions,
+        codeTools: codeTools,
         toolOutputTruncationPolicyProvider: () =>
             strategyConfig.toolOutputTruncation,
       );
@@ -245,7 +267,8 @@ ChatConnection? chatConnectionFromEnvironment(
     thinkingEnabled: thinkingEnabled,
     strategyConfig: strategyConfig,
     profileId: profile?.id,
-    promptProfileId: profile?.promptProfile,
+    promptProfileId: promptAsset?.id ?? profile?.promptProfile,
+    codeReadOnlyEnabled: codeReadOnlyEnabled,
     contextManagerFactory: (config) => switch (gatewayToClose) {
       OpenAiResponsesGateway() => gatewayToClose.createContextManager(
         config: config,

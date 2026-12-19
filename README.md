@@ -4,19 +4,19 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：Stage C0 — 编程开发系统调研/规划已完成，等待用户确认进入 C1；
-> C1 只读代码理解尚未实现。** 原始文本 Harness 五步、Stage B 运行时基础、两模型
-> 验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
+> **当前阶段：Stage C1 只读代码理解 MVP 已完成；Stage C2（受控编辑 + 统一 bash +
+> 项目验证闭环）进行中。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
+> Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
 > 第一阶段只围绕两个目标模型：云端 **DeepSeek V4.1 Flash**（`deepseek-v4.1-flash`）
 > 与本地 **Qwen4-35B-A3B**（`qwen4-35b-a3b-ud-iq4_xs`，通过 Strata 的 OpenAI
 > Responses 兼容端点）。云端 normal-v6 与本地 cloud_strong transfer 四 arm × 3 重复
 > 均 `gate_met`；本地摘要默认开启获用户批准（仍可 `SLH_SUMMARY=0`）。
 >
-> 下一阶段目标是把 SLH 做成能可靠完成真实代码任务的 Harness：只读理解 → 受控编辑
-> + 统一 bash + 项目验证 → 自动化测试/证据 → 浏览器/PC 自动化 → 长任务/可选插件。
-> **三 PC 平台统一 bash；Windows 必须安装 MSYS2/Git Bash，缺失时明确失败并给修复指引，
-> 不退回 cmd/PowerShell。**
+> 当前目标是把 SLH 做成能可靠完成真实代码任务的 Harness：C1 只读理解已落地，
+> 接下来是受控编辑 + 统一 bash + 项目验证 → 自动化测试/证据 → 浏览器/PC 自动化 →
+> 长任务/可选插件。**三 PC 平台统一 bash；Windows 必须安装 MSYS2/Git Bash，缺失时
+> 明确失败并给修复指引，不退回 cmd/PowerShell。**
 
 核心文档：
 [路线图](docs/roadmap.md) ·
@@ -66,6 +66,18 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
 不会把明文密钥落盘。会话消息历史仍不持久化（只在内存）。
 
 ## 现在有什么
+
+### 只读代码助手（Stage C1，2026-12-20）
+
+- 环境变量 `SLH_WORKSPACE=<绝对路径>` 或设置对话框“只读代码工作区”开启只读模式；
+  `SLH_CODE_READONLY=0` 可关闭。开启后使用 `code_readonly.v1` prompt，暴露 6 个
+  有界只读工具：`read_file`（行号/offset/limit）、`list_directory`、`glob`、`grep`、
+  `git_status`、`git_diff`；输出经真实 Runner 回到模型，UI 显示真实工具调用行。
+- workspace AGENTS.md/QWEN.md/CLAUDE.md 层级加载（项目根→cwd，去重/预算/来源，
+  连接/重新保存工作区时刷新快照），不执行项目脚本；路径 canonicalize 拒绝越界/
+  symlink 逃逸；无写工具/无 shell/无网络。工作区路径持久化到 settings.json；
+  不把工作区内容上传到任何非模型服务（只作为提示/工具结果发送给已配置模型）。
+- C1 边界/指令/多步循环/持久化测试已通过；真实模型 C1 结果与正式审批策略仍待补。
 
 ### 文本对话 Harness 与模型
 
@@ -120,8 +132,10 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
 
 ### 已知限制（必须如实呈现）
 
-- Stage C1 及以后代码工具（read/edit/bash/test/LSP/browser/desktop）**尚未实现**；
-  当前 Harness 不提供真实文件/命令/测试执行工具；没有一个“通用工具调用”假 demo。
+- **C1 只读工具已实现**：`read_file`、`list_directory`、`glob`、`grep`、`git_status`、
+  `git_diff` 通过真实 Runner 多步循环；要求设置工作区（env `SLH_WORKSPACE` 或 UI 设置
+  的持久路径），不会写/运行命令。**C2 的 edit/write/patch、统一 bash、测试执行以及
+  C4 浏览器/桌面工具尚未实现**；当前不提供写/命令/测试假 demo。
 - 官方 OpenAI 官方端点/Anthropic 端点的 live 验证未做；完成的是云端 DeepSeek
   兼容端点、本地 Qwen/Strata 真实验证与 mock-HTTP 测试。
 - macOS/Linux/Android/iOS 的 shell/路径/构建/安全存储/UI 自动化尚未实测，Windows
@@ -277,8 +291,8 @@ apps/slh_app/                 平台壳 + composition root：
 | Stage A 文本 Harness 地基 | 完成 | 五步基础、真实 provider/UI、摘要/截断/质量门、两模型验证 |
 | Stage B 运行时基础 | 完成最小版 | profiles/prompt asset/capability 骨架；本地设置/DPAPI/设置界面/时间戳 |
 | **C0 code 规划** | **完成，待用户确认 C1** | 调研报告/路线/方法论；C1 prompt/tool/语料/任务卡 |
-| C1 只读代码理解 MVP | 未开始 | read/list/glob/grep/git status/AGENTS 指令加载/code prompt；不写/不 shell |
-| C2 受控编辑 + bash + 验证 | 未开始 | edit/write/patch、read-before-edit、统一 bash、权限、项目检查、事件记录 |
+| C1 只读代码理解 MVP | **完成（2026-12-20）** | 6 个只读工具、AGENTS/QWEN/CLAUDE loader、`code_readonly.v1`、多步 Runner 循环、设置工作区持久化；不写/不 shell |
+| C2 受控编辑 + bash + 验证 | **进行中** | edit/write/patch、read-before-edit、统一 bash、权限、项目检查、事件记录 |
 | C3 自动化测试与证据 | 未开始 | 目标测试选择、结果解析、失败证据、artifact/flaky 策略、同任务质量门 |
 | C4 浏览器/PC 自动化 | 未开始 | 先只读观察后受控输入；Windows UIA、浏览器 snapshot/console/screenshot；授权/隐私/可重放 |
 | C5 长任务/工程深化 | 未开始 | LSP、worktree/checkpoint、working set、可选子代理；逐项确认 |

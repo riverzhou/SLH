@@ -91,6 +91,12 @@ final class _FakeSettingsBackend implements AppSettingsBackend {
     );
     return _state;
   }
+
+  @override
+  Future<AppSettingsState> saveWorkspaceRoot(String root) async {
+    _state = _state.copyWith(workspaceRoot: root.trim(), clearError: true);
+    return _state;
+  }
 }
 
 void main() {
@@ -141,6 +147,10 @@ void main() {
         find.byKey(const Key('settings-api-key-input')),
         'test-only-new-key',
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('settings-save-connection')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-save-connection')));
       await tester.pumpAndSettle();
       expect(backend.savedEndpoint, 'http://192.168.10.21:8080/v1');
@@ -150,10 +160,27 @@ void main() {
       expect(find.textContaining('Windows DPAPI（测试）'), findsWidgets);
 
       final before = backend.themeSaves;
+      await tester.ensureVisible(find.byKey(const Key('settings-dark-mode')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-dark-mode')));
       await tester.pumpAndSettle();
       expect(backend.themeSaves, before + 1);
       expect(backend.initialState.themeMode, ThemeMode.dark);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('settings-workspace-input')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('settings-workspace-input')),
+        r'D:\GitHub\slh',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('settings-save-workspace')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-save-workspace')));
+      await tester.pumpAndSettle();
+      expect(backend.initialState.workspaceRoot, r'D:\GitHub\slh');
     },
   );
 }
