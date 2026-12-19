@@ -266,4 +266,97 @@ void main() {
       }
     },
   );
+
+  test('restore_file reverts first edit, deletes new file and refuses stale external changes', () async {
+    final tools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final target = p.join(workspace.path, 'docs.md');
+    final original = File(target).readAsStringSync();
+    await _call(tools, 'read_file', {'path': 'docs.md'});
+    await _call(tools, 'edit_file', {
+      'path': 'docs.md',
+      'old_string': '# Docs',
+      'new_string': '# Changed',
+    });
+    final restored = await _call(tools, 'restore_file', {'path': 'docs.md'});
+    expect(restored.isError, isFalse);
+    expect(File(target).readAsStringSync(), original);
+
+    await _call(tools, 'edit_file', {
+      'path': 'docs.md',
+      'old_string': '# Docs',
+      'new_string': '# Changed again',
+    });
+    File(target).writeAsStringSync('external edit\n');
+    final stale = await _call(tools, 'restore_file', {'path': 'docs.md'});
+    expect(stale.isError, isTrue);
+    expect(stale.text, contains('external changes'));
+    expect(File(target).readAsStringSync(), 'external edit\n');
+
+    final created = await _call(tools, 'write_file', {
+      'path': 'lib/created.dart',
+      'content': 'final x = 1;\n',
+    });
+    expect(created.isError, isFalse);
+    expect(
+      File(p.join(workspace.path, 'lib', 'created.dart')).existsSync(),
+      isTrue,
+    );
+    final remove = await _call(tools, 'restore_file', {
+      'path': 'lib/created.dart',
+    });
+    expect(remove.isError, isFalse);
+    expect(
+      File(p.join(workspace.path, 'lib', 'created.dart')).existsSync(),
+      isFalse,
+    );
+    final unknown = await _call(tools, 'restore_file', {'path': 'lib/a.dart'});
+    expect(unknown.isError, isTrue);
+  });
+
+  test(
+    'working_set persists structured notes per workspace and validates bounds',
+    () async {
+      final tools = {
+        for (final tool in createCodingWorkspaceTools(workspace.path))
+          tool.spec.name: tool,
+      };
+      final empty = await _call(tools, 'working_set', {'action': 'get'});
+      expect(empty.isError, isFalse);
+      expect(empty.text, contains('"goal": ""'));
+      final set = await _call(tools, 'working_set', {
+        'action': 'set',
+        'goal': 'Fix the parser bug',
+        'decisions': ['Use focused regression test'],
+        'next_steps': ['Run dart analyze', 'Run dart test'],
+        'files': ['lib/a.dart'],
+        'constraints': ['Do not store secrets'],
+      });
+      expect(set.isError, isFalse);
+      expect(set.text, contains('Fix the parser bug'));
+      final freshTools = {
+        for (final tool in createCodingWorkspaceTools(workspace.path))
+          tool.spec.name: tool,
+      };
+      final loaded = await _call(freshTools, 'working_set', {'action': 'get'});
+      expect(loaded.text, contains('Run dart analyze'));
+      expect(loaded.text, contains('lib/a.dart'));
+      final invalid = await _call(freshTools, 'working_set', {
+        'action': 'set',
+        'goal': 'x' * 2001,
+      });
+      expect(invalid.isError, isTrue);
+      final cleared = await _call(freshTools, 'working_set', {
+        'action': 'clear',
+      });
+      expect(cleared.isError, isFalse);
+      final afterClear = await _call(freshTools, 'working_set', {
+        'action': 'get',
+      });
+      expect(afterClear.text, contains('"goal": ""'));
+      expect(afterClear.text, isNot(contains('Fix the parser bug')));
+    },
+  );
 }

@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**Stage C1 只读、C2 受控编辑/统一 bash、C3 自动化检查与证据、C4 只读观察最小切片已完成；C4 输入层/AX/截图待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3/C4 只读观察、C5a 工作台最小切片（working set/restore/持久化模式开关）已完成；C4 输入/AX/截图、C5 worktree/LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -225,7 +225,9 @@ Windows 窗口枚举返回真实窗口；非法 URL 拒绝；测试 137（qualit
 56/Windows Release 通过。输入/AX/完整 CUA 仍待后续明确实现和审批，不把观察层写成
 完整 PC 自动化；OSWorld/其他基准未运行。
 
-### C5. 长任务与工程深化
+### C5. 长任务与工程深化 — C5a 工作台最小切片已完成（2026-12-20）
+
+**实际已交付**：`working_set`（goal/decisions/next_steps/files/constraints 本地状态文件，get/set/clear，workspace hash 隔离、边界校验、不存 secret）；`restore_file`（会话首次 edit/write 原始字节快照，还原/删除本轮新文件，拒绝覆盖外部改动；仅当前连接内存，重启不保留）；设置对话框 `settings-code-edit`/`settings-code-observe` 持久化开关（关闭 edit 会级联关闭 observe；legacy/profile 两路径传 env）；`code_workspace.v4`（非观察）/`v5`（观察）。全量139测试。**未做**：worktree/checkpoint 持久回滚、LSP、子代理、真实模型 C5 验证、C4 输入/AX/截图；以下候选仍需逐项设计/确认。
 
 候选按独立小步确认，不捆绑成“大版本”：
 - **Code intelligence**：LSP diagnostics/定义/引用/符号；结果与文件版本关联；避免全仓

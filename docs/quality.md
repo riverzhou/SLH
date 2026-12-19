@@ -663,6 +663,29 @@ flutter analyze
   network/screenshot、无输入/焦点/输入间隙/应用授权 UI、无移动端、无 Unicode
   PowerShell 全平台验证（仅本地 Windows）；OSWorld 等基准未跑、不引用分数。
 
+### 4.21 Stage C5a 工作台最小闭环：working set / 回滚 / 持久化模式开关（2026-12-20）
+- `working_set` 工具：action get/set/clear；goal/decisions/next_steps/files/constraints
+  结构化本地状态，工作区 canonical path SHA-256 前24 hex 隔离；Windows LOCALAPPDATA
+  \slh_app\working_sets，macOS/Linux 对应用户状态目录；JSON 损坏按空状态，get 返回
+  当前状态，set 要求至少一字段且数组≤20项/每项≤1000字符、总≤16000；clear 删除文件；
+  明确“Never store secrets”，不是 prompt 注入，不把笔记当新用户指令。
+- 会话内 `restore_file`：第一次 edit/write 保存原始字节（新文件记 null）；restore 只允许
+  本轮 edit/write 过的文件、路径 canonical containment、检测外部改动（observation hash
+  不一致拒绝覆盖）、已有文件还原原始字节/新文件删除；不改 git 历史；写失败不丢备份。
+- 设置界面新增 `settings-code-edit`（显式编辑/bash consent，关闭即撤销 edit 与 observe）
+  和 `settings-code-observe`（仅在 edit on 时可开）；`AppSettingsState.codeEditEnabled/
+  codeObserveEnabled` 写入 settings.json，backend `saveCodeToolSettings` 重建连接，
+  legacy/profile 两路径都注入 `SLH_CODE_MODE=edit`/`SLH_OBSERVE=1`；重启恢复并显示
+  prompt `code_workspace.v4`（非观察）/`v5`（观察）。
+- 测试 139（domain38/contracts2/adapters61/UI26/app12）；新增 restore 成功/外部改动拒绝/
+  新建文件删除/未编辑拒绝；working_set set/get 跨工具实例持久/边界校验/clear；
+  backend 保存 codeEdit+observe 后 prompt v5 并重启恢复；UI 开关开启/关闭级联测试。
+  格式93、架构56、analyze无问题、Windows Release 构建通过；无云端调用/0 tokens。
+- 限制：working_set 是本机用户状态文件非加密数据库，不自动注入模型/UI；无工作集
+  diff/历史版本、无会话恢复 UI；restore 仅当前 connection 内存中的首次观察快照，重启后
+  不可恢复，不替代 git/worktree checkpoint；无逐调用审批 UI；C4 输入/AX/截图未做；
+  C5 worktree/LSP/子代理未做；未做真实模型 C5 任务回归。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

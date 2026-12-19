@@ -4,8 +4,8 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：Stage C1/C2/C3 最小闭环与 C4 只读观察最小切片已完成；C4 输入/AX/截图与
-> 后续阶段待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
+> **当前阶段：C1/C2/C3、C4 只读观察、C5a 工作台最小切片（working set/回滚/持久化模式开关）
+> 已完成；C4 输入/AX/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
 > 第一阶段只围绕两个目标模型：云端 **DeepSeek V4.1 Flash**（`deepseek-v4.1-flash`）
@@ -131,15 +131,17 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
 
 ### 已知限制（必须如实呈现）
 
-- **C1/C2/C3 最小闭环已实现**：只读 6 工具 + `edit_file`/`write_file`（read-before-edit、
+- **C1/C2/C3 + C4 只读观察 + C5a 工作台最小切片已实现**：只读 6 工具 + `edit_file`/`write_file`（read-before-edit、
   sha256 陈旧检测、原子替换、路径 containment）+ `bash`（Windows MSYS2/Git for
   Windows 前置、缺则指引、cwd/timeout/exit code/stderr/spill、无 TTY）+ `project_checks`
   （manifest 命令发现：Dart/Flutter、Node scripts、pytest、Cargo、Go）+ `run_check`
   （exit code/timeout/attempts≤2/失败 hints/JSON+stdout/stderr 本机 evidence）。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
   `code_workspace.v2`。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
-  **正式逐调用审批、完整用例级测试解析/coverage、LSP、浏览器/桌面工具与子代理尚未
-  实现**；不提供假 demo。
+  另外 `working_set` 持久化长任务目标/决策/下一步/约束，`restore_file` 可回滚当前会话
+  首次 edit/write（新文件删除、外部改动拒绝）；设置对话框现在持久化 codeEdit/codeObserve
+  开关（不再只靠环境变量）。**正式逐调用审批、完整用例级测试解析/coverage、LSP、
+  键鼠控制/完整 CUA、子代理尚未实现**；不提供假 demo。
 - 官方 OpenAI 官方端点/Anthropic 端点的 live 验证未做；完成的是云端 DeepSeek
   兼容端点、本地 Qwen/Strata 真实验证与 mock-HTTP 测试。
 - macOS/Linux/Android/iOS 的 shell/路径/构建/安全存储/UI 自动化尚未实测，Windows
@@ -173,7 +175,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-20 C4 只读后）：**137 测试通过**（domain 38、contracts 2、adapters 59、
+最近全量验证（2026-12-20 C5a 后）：**139 测试通过**（domain 38、contracts 2、adapters 61、
 UI 26、app 12），格式 93 文件 0 变更、架构 56 库文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 
@@ -299,7 +301,7 @@ apps/slh_app/                 平台壳 + composition root：
 | C2 受控编辑 + bash + 验证 | **最小闭环完成** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill）、显式 edit consent；正式审批/测试 runner 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
 | C4 浏览器/PC 自动化 | **只读观察最小切片完成** | `SLH_OBSERVE=1` 下 headless URL DOM 只读观察 + Windows 窗口标题枚举；无输入/无 AX/无截图/无控制 |
-| C5 长任务/工程深化 | 未开始 | LSP、worktree/checkpoint、working set、可选子代理；逐项确认 |
+| C5 长任务/工程深化 | **C5a 最小切片完成** | `working_set` 本地状态、`restore_file` 会话回滚、设置持久化 edit/observe 开关；worktree/checkpoint/LSP/子代理待做 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 
 每阶段范围/非目标/验收/退出条件以 roadmap 为准；**当前没有授权实现 C1+**。调研参考

@@ -131,6 +131,22 @@ class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
     });
   }
 
+  Future<void> _saveCodeTools({
+    required bool editEnabled,
+    required bool observeEnabled,
+  }) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await ref
+        .read(appSettingsProvider.notifier)
+        .saveCodeToolSettings(
+          editEnabled: editEnabled,
+          observeEnabled: observeEnabled,
+        );
+    if (!mounted) return;
+    setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = SlhColors.of(context);
@@ -284,6 +300,54 @@ class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
                     child: const Text('保存工作区'),
                   ),
                 ],
+              ),
+              SwitchListTile(
+                key: const Key('settings-code-edit'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '允许编辑与 bash（显式同意）',
+                  style: TextStyle(
+                    color: colors.ink,
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  '仅对当前工作区提供 edit_file/write_file/bash/project_checks/run_check',
+                  style: TextStyle(color: colors.inkMuted, fontSize: 10.3),
+                ),
+                value: state.codeEditEnabled,
+                onChanged: streaming || _busy
+                    ? null
+                    : (value) => _saveCodeTools(
+                        editEnabled: value,
+                        observeEnabled: value && state.codeObserveEnabled,
+                      ),
+              ),
+              SwitchListTile(
+                key: const Key('settings-code-observe'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '只读浏览器/桌面观察（SLH_OBSERVE）',
+                  style: TextStyle(
+                    color: colors.ink,
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  '显式 URL 的 headless DOM 与 Windows 窗口标题枚举；无点击/键鼠输入',
+                  style: TextStyle(color: colors.inkMuted, fontSize: 10.3),
+                ),
+                value: state.codeObserveEnabled,
+                onChanged: (!state.codeEditEnabled || streaming || _busy)
+                    ? null
+                    : (value) => _saveCodeTools(
+                        editEnabled: state.codeEditEnabled,
+                        observeEnabled: value,
+                      ),
               ),
               const SizedBox(height: 16),
               if (selected != null) ...[

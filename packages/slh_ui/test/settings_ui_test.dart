@@ -97,6 +97,18 @@ final class _FakeSettingsBackend implements AppSettingsBackend {
     _state = _state.copyWith(workspaceRoot: root.trim(), clearError: true);
     return _state;
   }
+
+  @override
+  Future<AppSettingsState> saveCodeToolSettings({
+    required bool editEnabled,
+    required bool observeEnabled,
+  }) async {
+    _state = _state.copyWith(
+      codeEditEnabled: editEnabled,
+      codeObserveEnabled: editEnabled && observeEnabled,
+    );
+    return _state;
+  }
 }
 
 void main() {
@@ -135,6 +147,10 @@ void main() {
         find.byKey(const Key('settings-api-key-input')),
         'test-only-ui-key',
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('profile-chip-local-profile')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('profile-chip-local-profile')));
       await tester.pumpAndSettle();
       expect(backend.initialState.selectedProfileId, 'local-profile');
@@ -181,6 +197,25 @@ void main() {
       await tester.tap(find.byKey(const Key('settings-save-workspace')));
       await tester.pumpAndSettle();
       expect(backend.initialState.workspaceRoot, r'D:\GitHub\slh');
+
+      await tester.ensureVisible(find.byKey(const Key('settings-code-edit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-code-edit')));
+      await tester.pumpAndSettle();
+      expect(backend.initialState.codeEditEnabled, isTrue);
+      await tester.ensureVisible(
+        find.byKey(const Key('settings-code-observe')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-code-observe')));
+      await tester.pumpAndSettle();
+      expect(backend.initialState.codeObserveEnabled, isTrue);
+      // Turning edit off also turns observation off; no hidden write consent.
+      await tester.ensureVisible(find.byKey(const Key('settings-code-edit')));
+      await tester.tap(find.byKey(const Key('settings-code-edit')));
+      await tester.pumpAndSettle();
+      expect(backend.initialState.codeEditEnabled, isFalse);
+      expect(backend.initialState.codeObserveEnabled, isFalse);
     },
   );
 }

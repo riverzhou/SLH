@@ -135,6 +135,15 @@ void main() {
       expect(withWorkspace.errorMessage, isNull);
       expect(withWorkspace.workspaceRoot, dir.path);
       expect(withWorkspace.connection!.codeReadOnlyEnabled, isTrue);
+      final withCodeTools = await backend.saveCodeToolSettings(
+        editEnabled: true,
+        observeEnabled: true,
+      );
+      expect(withCodeTools.errorMessage, isNull);
+      expect(withCodeTools.codeEditEnabled, isTrue);
+      expect(withCodeTools.codeObserveEnabled, isTrue);
+      expect(withCodeTools.connection!.codeEditEnabled, isTrue);
+      expect(withCodeTools.connection!.promptProfileId, 'code_workspace.v5');
       final serialized = jsonEncode(store.load());
       expect(serialized, isNot(contains('test-only-secret-key')));
       expect(
@@ -158,7 +167,10 @@ void main() {
       );
       expect(reopened.initialState.connection, isNotNull);
       expect(reopened.initialState.workspaceRoot, dir.path);
-      expect(reopened.initialState.connection!.codeReadOnlyEnabled, isTrue);
+      expect(reopened.initialState.connection!.codeReadOnlyEnabled, isFalse);
+      expect(reopened.initialState.codeEditEnabled, isTrue);
+      expect(reopened.initialState.codeObserveEnabled, isTrue);
+      expect(reopened.initialState.connection!.codeEditEnabled, isTrue);
       expect(reopened.initialState.strategyConfig.summaryThresholdRatio, 0.72);
       expect(reopened.initialState.strategyConfig.keepRecentMessages, 4);
       expect(

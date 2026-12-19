@@ -311,6 +311,67 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       ),
       run: (input) => workspace.runCheck(input, bashPath: bashPath),
     ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'restore_file',
+        description:
+            'Restore one file changed in this session to its first observed '
+            'original bytes; a file created in this session is deleted. Only '
+            'files edited/written through this workspace session can be '
+            'restored. Does not touch git history.',
+        displayName: '恢复编辑前文件',
+        readOnly: false,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.restoreFile(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'working_set',
+        description:
+            'Maintain structured long-task notes in a local state file: '
+            'goal, decisions, next_steps, files, constraints. Action get/set/'
+            'clear; set replaces provided fields. Never store secrets.',
+        displayName: '更新工作记忆',
+        readOnly: false,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'action': {
+              'type': 'string',
+              'enum': ['get', 'set', 'clear'],
+            },
+            'goal': {'type': 'string'},
+            'decisions': {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
+            'next_steps': {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
+            'files': {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
+            'constraints': {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
+          },
+          'required': ['action'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.workingSet(input),
+    ),
   ];
 }
 
@@ -474,6 +535,9 @@ final class _Workspace {
   final Directory root;
   late final String canonicalRoot;
   final Map<String, String> _observedHashes = {};
+
+  /// First-edit originals for session-scoped safe undo. Null means new file.
+  final Map<String, List<int>?> _originals = {};
   static const ignoredDirectories = {
     '.git',
     '.dart_tool',
@@ -871,6 +935,7 @@ final class _Workspace {
           ? text.replaceAll(oldString, newString)
           : text.replaceFirst(oldString, newString);
       final encoded = utf8.encode(next);
+      _originals.putIfAbsent(file.path, () => List<int>.of(bytes));
       _atomicWrite(file, encoded);
       _observedHashes[file.path] = _hashBytes(encoded);
       return SlhToolResult(
@@ -910,6 +975,11 @@ final class _Workspace {
         }
       }
       final encoded = utf8.encode(content);
+      final originalBytes = file.existsSync() ? file.readAsBytesSync() : null;
+      _originals.putIfAbsent(
+        file.path,
+        () => originalBytes == null ? null : List<int>.of(originalBytes),
+      );
       _atomicWrite(file, encoded);
       _observedHashes[file.path] = _hashBytes(encoded);
       return SlhToolResult(
@@ -1240,6 +1310,168 @@ final class _Workspace {
     return SlhToolResult(
       text: summary.toString().trimRight(),
       isError: !passed,
+    );
+  }
+
+  Future<SlhToolResult> restoreFile(Map<String, Object?> input) async {
+    try {
+      final raw = input['path'];
+      if (raw is! String || raw.trim().isEmpty) {
+        return _fail('path is required.');
+      }
+      final target = _canonicalTargetForWrite(raw);
+      if (!_originals.containsKey(target)) {
+        return _fail(
+          'No session snapshot exists for $raw; only files edited/written via '
+          'this workspace session can be restored.',
+        );
+      }
+      final file = File(target);
+      final observed = _observedHashes[target];
+      if (file.existsSync() && observed != null) {
+        final current = _hashBytes(file.readAsBytesSync());
+        if (current != observed) {
+          return _fail(
+            'File changed since the last workspace observation; refusing to '
+            'overwrite external changes. Read it and decide explicitly.',
+          );
+        }
+      }
+      final original = _originals[target];
+      if (original == null) {
+        if (file.existsSync()) file.deleteSync();
+        _observedHashes.remove(target);
+        return SlhToolResult(
+          text:
+              'Deleted ${_relative(target)} (created in this session; restored to absent).',
+        );
+      }
+      _atomicWrite(file, original);
+      _observedHashes[target] = _hashBytes(original);
+      return SlhToolResult(
+        text:
+            'Restored ${_relative(target)} to its first observed pre-edit bytes '
+            '(${original.length} bytes). Re-read before the next edit.',
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on FileSystemException catch (e) {
+      return _fail('Cannot restore file: ${e.message}');
+    }
+  }
+
+  File _workingSetFile() {
+    final env = Platform.environment;
+    final String base;
+    if (Platform.isWindows) {
+      base = env['LOCALAPPDATA'] ?? Directory.systemTemp.path;
+    } else if (Platform.isMacOS) {
+      base =
+          '${env['HOME'] ?? Directory.systemTemp.path}/Library/Application Support';
+    } else {
+      base =
+          env['XDG_STATE_HOME'] ??
+          '${env['HOME'] ?? Directory.systemTemp.path}/.local/state';
+    }
+    final dir = Directory(p.join(base, 'slh_app', 'working_sets'))
+      ..createSync(recursive: true);
+    final key = sha256
+        .convert(utf8.encode(canonicalRoot))
+        .toString()
+        .substring(0, 24);
+    return File(p.join(dir.path, '$key.json'));
+  }
+
+  Map<String, Object?> _emptyWorkingSet() => {
+    'goal': '',
+    'decisions': <String>[],
+    'next_steps': <String>[],
+    'files': <String>[],
+    'constraints': <String>[],
+  };
+
+  Map<String, Object?> _loadWorkingSet() {
+    final file = _workingSetFile();
+    if (!file.existsSync()) return _emptyWorkingSet();
+    try {
+      final decoded = jsonDecode(file.readAsStringSync());
+      if (decoded is Map<String, Object?>) {
+        final result = _emptyWorkingSet();
+        final goal = decoded['goal'];
+        if (goal is String) result['goal'] = goal;
+        for (final key in ['decisions', 'next_steps', 'files', 'constraints']) {
+          final raw = decoded[key];
+          if (raw is List<Object?> && raw.every((item) => item is String)) {
+            result[key] = List<String>.unmodifiable(raw.cast<String>());
+          }
+        }
+        return result;
+      }
+    } on Object {
+      // Corrupt state is treated as empty; caller can replace it explicitly.
+    }
+    return _emptyWorkingSet();
+  }
+
+  Future<SlhToolResult> workingSet(Map<String, Object?> input) async {
+    final action = input['action'];
+    if (action is! String || !const {'get', 'set', 'clear'}.contains(action)) {
+      return _fail('action must be get, set, or clear.');
+    }
+    final file = _workingSetFile();
+    if (action == 'clear') {
+      if (file.existsSync()) file.deleteSync();
+      return const SlhToolResult(
+        text: 'Working set cleared for this workspace.',
+      );
+    }
+    var state = _loadWorkingSet();
+    if (action == 'set') {
+      const listKeys = ['decisions', 'next_steps', 'files', 'constraints'];
+      final next = Map<String, Object?>.of(state);
+      var changed = false;
+      if (input.containsKey('goal')) {
+        final goal = input['goal'];
+        if (goal is! String || goal.length > 2000) {
+          return _fail('goal must be a string of at most 2000 chars.');
+        }
+        next['goal'] = goal.trim();
+        changed = true;
+      }
+      for (final key in listKeys) {
+        if (!input.containsKey(key)) continue;
+        final value = input[key];
+        if (value is! List<Object?> ||
+            value.any((item) => item is! String) ||
+            value.length > 20 ||
+            value.any((item) => (item as String).length > 1000)) {
+          return _fail(
+            '$key must be an array of strings (max 20 items, each <=1000 chars).',
+          );
+        }
+        next[key] = List<String>.unmodifiable(
+          value
+              .map((item) => (item as String).trim())
+              .where((item) => item.isNotEmpty),
+        );
+        changed = true;
+      }
+      if (!changed) {
+        return _fail(
+          'set requires at least one of goal/decisions/next_steps/files/constraints.',
+        );
+      }
+      final encoded = const JsonEncoder.withIndent('  ').convert(next);
+      if (encoded.length > 16000) {
+        return _fail('Working set exceeds 16000 characters; keep it concise.');
+      }
+      file.writeAsStringSync(encoded);
+      state = next;
+    }
+    return SlhToolResult(
+      text:
+          'Working set for ${p.basename(canonicalRoot)} (local state: ${file.path}):\n'
+          '${const JsonEncoder.withIndent('  ').convert(state)}',
     );
   }
 

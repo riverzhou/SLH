@@ -49,6 +49,8 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
   String? _theme = 'light';
   String? _selectedProfileId;
   String _workspaceRoot = '';
+  bool _codeEditEnabled = false;
+  bool _codeObserveEnabled = false;
   ContextStrategyConfig? _strategy;
   ChatConnection? _connection;
   String? _lastError;
@@ -81,6 +83,20 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     if (savedWorkspace is String) _workspaceRoot = savedWorkspace.trim();
     if (_workspaceRoot.isEmpty) {
       _workspaceRoot = _baseEnv['SLH_WORKSPACE']?.trim() ?? '';
+    }
+    final savedEdit = saved['codeEditEnabled'];
+    if (savedEdit is bool) {
+      _codeEditEnabled = savedEdit;
+    } else {
+      final mode = (_baseEnv['SLH_CODE_MODE'] ?? '').trim().toLowerCase();
+      _codeEditEnabled = mode == 'edit' || mode == 'write' || mode == 'full';
+    }
+    final savedObserve = saved['codeObserveEnabled'];
+    if (savedObserve is bool) {
+      _codeObserveEnabled = savedObserve && _codeEditEnabled;
+    } else {
+      _codeObserveEnabled =
+          _codeEditEnabled && _envFlag(_baseEnv['SLH_OBSERVE']);
     }
     for (final profile
         in _profiles?.profiles.values ?? const <ModelProfile>[]) {
@@ -150,6 +166,8 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     'theme': _theme,
     'selectedProfileId': _selectedProfileId,
     'workspaceRoot': _workspaceRoot,
+    'codeEditEnabled': _codeEditEnabled,
+    'codeObserveEnabled': _codeObserveEnabled,
     'endpoints': _endpoints,
     if (_strategy != null) 'strategy': _encodeStrategy(_strategy!),
   };
@@ -188,6 +206,10 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       } else {
         env.remove('SLH_WORKSPACE');
       }
+      env.remove('SLH_CODE_MODE');
+      env.remove('SLH_OBSERVE');
+      if (_codeEditEnabled) env['SLH_CODE_MODE'] = 'edit';
+      if (_codeObserveEnabled) env['SLH_OBSERVE'] = '1';
       return chatConnectionFromEnvironment(
         env,
         profiles: _profiles,
@@ -222,12 +244,16 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       'SLH_API_KEY',
       'SLH_WORKSPACE',
       'SLH_CODE_READONLY',
+      'SLH_CODE_MODE',
+      'SLH_OBSERVE',
     ]) {
       env.remove(key);
     }
     env['SLH_PROFILE'] = profileId;
     env[profile.baseUrlEnv] = endpoint;
     if (_workspaceRoot.isNotEmpty) env['SLH_WORKSPACE'] = _workspaceRoot;
+    if (_codeEditEnabled) env['SLH_CODE_MODE'] = 'edit';
+    if (_codeObserveEnabled) env['SLH_OBSERVE'] = '1';
     final storedKey = _apiKeys[profileId];
     if (storedKey != null) {
       env['SLH_API_KEY'] = storedKey;
@@ -284,6 +310,8 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       profiles: profiles,
       selectedProfileId: selected,
       workspaceRoot: _workspaceRoot,
+      codeEditEnabled: _codeEditEnabled,
+      codeObserveEnabled: _codeObserveEnabled,
       errorMessage: _lastError,
       persistenceNote: '设置文件：${store.file.path} · 密钥存储：${vault.storageLabel}',
     );
@@ -391,7 +419,29 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     return _state;
   }
 
+  @override
+  Future<AppSettingsState> saveCodeToolSettings({
+    required bool editEnabled,
+    required bool observeEnabled,
+  }) async {
+    _codeEditEnabled = editEnabled;
+    _codeObserveEnabled = editEnabled && observeEnabled;
+    _lastError = null;
+    _swapConnection(_buildConnection());
+    if (_workspaceRoot.isNotEmpty && _connection == null) {
+      _lastError = '无法应用代码工具设置；请检查工作区、endpoint 与密钥。';
+    }
+    _persist();
+    _refresh();
+    return _state;
+  }
+
   Future<void> dispose() async {
     await _connection?.close();
   }
+}
+
+bool _envFlag(String? raw) {
+  final value = raw?.trim().toLowerCase();
+  return value == '1' || value == 'true' || value == 'on' || value == 'yes';
 }

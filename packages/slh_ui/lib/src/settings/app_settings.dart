@@ -37,6 +37,8 @@ final class AppSettingsState {
     this.profiles = const [],
     this.selectedProfileId,
     this.workspaceRoot = '',
+    this.codeEditEnabled = false,
+    this.codeObserveEnabled = false,
     this.errorMessage,
     this.persistenceNote,
   });
@@ -49,6 +51,8 @@ final class AppSettingsState {
 
   /// Optional workspace path for read-only code mode; persisted locally.
   final String workspaceRoot;
+  final bool codeEditEnabled;
+  final bool codeObserveEnabled;
   final String? errorMessage;
   final String? persistenceNote;
 
@@ -61,6 +65,8 @@ final class AppSettingsState {
     String? selectedProfileId,
     bool clearSelectedProfile = false,
     String? workspaceRoot,
+    bool? codeEditEnabled,
+    bool? codeObserveEnabled,
     String? errorMessage,
     bool clearError = false,
     String? persistenceNote,
@@ -74,6 +80,8 @@ final class AppSettingsState {
           ? null
           : selectedProfileId ?? this.selectedProfileId,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
+      codeEditEnabled: codeEditEnabled ?? this.codeEditEnabled,
+      codeObserveEnabled: codeObserveEnabled ?? this.codeObserveEnabled,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       persistenceNote: persistenceNote ?? this.persistenceNote,
     );
@@ -97,6 +105,10 @@ abstract interface class AppSettingsBackend {
     bool clearStoredCredential = false,
   });
   Future<AppSettingsState> saveWorkspaceRoot(String root);
+  Future<AppSettingsState> saveCodeToolSettings({
+    required bool editEnabled,
+    required bool observeEnabled,
+  });
 }
 
 final appSettingsBackendProvider = Provider<AppSettingsBackend?>((ref) => null);
@@ -153,6 +165,18 @@ final class AppSettingsController extends Notifier<AppSettingsState> {
 
   Future<void> saveWorkspaceRoot(String root) async {
     await _apply((backend) => backend.saveWorkspaceRoot(root));
+  }
+
+  Future<void> saveCodeToolSettings({
+    required bool editEnabled,
+    required bool observeEnabled,
+  }) async {
+    await _apply(
+      (backend) => backend.saveCodeToolSettings(
+        editEnabled: editEnabled,
+        observeEnabled: observeEnabled,
+      ),
+    );
   }
 
   Future<void> _apply(
