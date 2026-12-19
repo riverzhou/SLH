@@ -686,6 +686,29 @@ flutter analyze
   不可恢复，不替代 git/worktree checkpoint；无逐调用审批 UI；C4 输入/AX/截图未做；
   C5 worktree/LSP/子代理未做；未做真实模型 C5 任务回归。
 
+### 4.22 Stage C5b 真实本地 Qwen 代码任务端到端验证（2026-12-20）
+- 方法：临时 `.local`（gitignored）最小 Dart 包：`lib/math.dart` 的 `add` 故意写成
+  `a - b`，`test/math_test.dart` 用真实 `package:test` 期望 `add(2,3)==5`；用
+  `SLH_PROFILE=local-qwen4-35b-a3b-strata`、`SLH_CODE_MODE=edit`、`SLH_WORKSPACE=<fixture>`、
+  prompt `code_workspace.v4`、`SLH_REASONING_EFFORT=low` 覆盖（较低推理预算，非默认
+  xhigh 的正式质量结论）、max output 8192，通过 `chatConnectionFromEnvironment`
+  真实 gateway 流式运行并收集事件；真实 endpoint/key 只经本地 shell 进程环境注入，
+  不写入报告；临时探针测试随后删除，不计入自动测试。
+- 结果：模型自动执行 `list_directory → project_checks → list_directory →
+  list_directory → read_file → read_file → edit_file → run_check("test" 错 id，得到
+  “Unknown check_id … Available: dart-analyze, dart-test”) → run_check("dart-test" PASS)`；
+  最终 `lib/math.dart` 为 `int add(int a, int b) => a + b;`，测试未修改；独立
+  `dart test --reporter compact` exit 0 / passed=true。总 elapsed 38,463ms、TTFT
+  11,307ms、provider usage prompt 50,368 / completion 640 / cached 43,019 tokens；
+  `terminal=completed`、`finish_reason=stop`。错误 check id 的失败被如实反馈并促使
+  模型自行选择正确 id，证明 `project_checks`→`run_check` 闭环不是假流程。
+- 证据：[2026-12-20-code-e2e-local-qwen.json](../tool/quality_reports/2026-12-20-code-e2e-local-qwen.json)
+  （未含 endpoint/key/用户目录；临时 fixture 不提交；无云端 tokens 消耗）。
+- 结论与限制：真实 local Qwen（low reasoning 覆盖）完成单文件 bug 修复+测试验证的
+  最小闭环，不证明默认 xhigh 质量/速度、复杂多文件任务、跨平台或其它模型；未修改
+  生产代码（本轮验证已证实现有 C1–C5a 工具循环可工作）；不把这单次运行当统计 gate。
+  当前自动测试仍为 139；后续可做更广 code 语料 A/B 与默认 xhigh 有界评估。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

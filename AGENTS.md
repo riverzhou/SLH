@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：C1/C2/C3、C4 只读观察、C5a 工作台最小切片已完成。** C2 edit/write/bash
+- **当前：C1/C2/C3、C4 只读观察、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证已完成。** C2 edit/write/bash
   有 read-before-edit/sha256/原子写；C3 `project_checks`/`run_check` 有 manifest 来源、
   exit/timeout/attempts≤2/failure hints/evidence；C4 只读 `browser_snapshot`（http(s)
   URL、headless DOM、无点击/输入）与 Windows `desktop_list_windows`（窗口标题枚举）；
@@ -102,7 +102,8 @@
   只读 6 工具/指令 loader/`code_readonly.v1`，C2 edit/write/bash/`code_workspace.v1`，
   C3 `project_checks`/`run_check`/evidence/`code_workspace.v2`，C4
   `browser_snapshot`/`desktop_list_windows`/`code_workspace.v3`（`SLH_OBSERVE=1`），C5a
-  `working_set`/`restore_file`/设置对话框持久 codeEdit+observe/`code_workspace.v4|v5` 是基线；
+  `working_set`/`restore_file`/设置对话框持久 codeEdit+observe/`code_workspace.v4|v5` 与
+  C5b 真实本地 Qwen 端到端证据（quality §4.22，reasoning low override）是基线；
   不得无确认/无任务卡提前实现输入自动化/子代理/后置插件。
 - 工具契约 = name/description/typed schema/输出/错误/超时/cancel/permission/
   budget；工具说明与 schema 随工具可用性生灭，不可用/无权限/无平台能力时不注入；

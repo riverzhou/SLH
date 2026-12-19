@@ -1,0 +1,420 @@
+{
+  "schema": "slh.code_e2e_live.v1",
+  "timestamp_utc": "2026-12-19T23:40:58.129720Z",
+  "profile": "local-qwen4-35b-a3b-strata",
+  "model": "qwen4-35b-a3b-ud-iq4_xs",
+  "prompt_profile": "code_workspace.v4",
+  "workspace_label": "ephemeral Dart fixture (slh_live_fixture; .local, not committed)",
+  "task": "This is a small Dart package with one failing unit test. Investigate the repository, read the failing test and implementation, find the bug, and fix the implementation with edit_file (do not modify the test). Then call project_checks and run_check for the dart-test check to verify the real result. Finish with a concise summary of what changed and the evidence.",
+  "terminal": "completed",
+  "finish_reason": "stop",
+  "failure_code": null,
+  "failure_message": "",
+  "elapsed_ms": 38463,
+  "ttft_ms": 11307,
+  "usage": {
+    "prompt_tokens": 50368,
+    "completion_tokens": 640,
+    "cached_prompt_tokens": 43019,
+    "prompt_provider_reported": true,
+    "completion_provider_reported": true
+  },
+  "events": [
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 8
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 10
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "tool_started",
+      "name": "list_directory",
+      "label": "列出目录",
+      "detail": "{\"path\":\".\"}"
+    },
+    {
+      "type": "tool_started",
+      "name": "project_checks",
+      "label": "发现项目检查",
+      "detail": ""
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "./ (depth 1)\nlib/\npubspec.lock (12929 B)\npubspec.yaml (95 B)\ntest/"
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "Detected project checks (source-backed; nothing was run):\n- dart-analyze [analyze]: `dart analyze` (source: pubspec.yaml)\n- dart-test [test]: `dart test` (source: pubspec.yaml)"
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 8
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 6
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "tool_started",
+      "name": "list_directory",
+      "label": "列出目录",
+      "detail": "{\"path\":\"lib\"}"
+    },
+    {
+      "type": "tool_started",
+      "name": "list_directory",
+      "label": "列出目录",
+      "detail": "{\"path\":\"test\"}"
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "lib/ (depth 1)\nlib/math.dart (32 B)"
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "test/ (depth 1)\ntest/math_test.dart (162 B)"
+    },
+    {
+      "type": "tool_started",
+      "name": "read_file",
+      "label": "读取文件",
+      "detail": "{\"path\":\"lib/math.dart\"}"
+    },
+    {
+      "type": "tool_started",
+      "name": "read_file",
+      "label": "读取文件",
+      "detail": "{\"path\":\"test/math_test.dart\"}"
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "lib/math.dart · lines 1–1 of 1\n(read-only; line numbers are 1-based)\n1: int add(int a, int b) => a - b;"
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "test/math_test.dart · lines 1–8 of 8\n(read-only; line numbers are 1-based)\n1: import 'package:slh_live_fixture/math.dart';\n2: import 'package:test/test.dart';\n3: \n4: void main() {\n5:   test('add returns the sum', () {\n6:     expect(add(2, 3), 5);\n7:   });\n8: }"
+    },
+    {
+      "type": "thinking",
+      "chars": 6
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 10
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 8
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 6
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "tool_started",
+      "name": "edit_file",
+      "label": "编辑文件",
+      "detail": "{\"path\":\"lib/math.dart\",\"old_string\":\"int add(int a, int b) => a - b;\",\"new_string\":\"int add(int a, int b) => a + b;\"}"
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "Edited lib/math.dart (1 replacement(s), 32 bytes). Read it again to verify the new content."
+    },
+    {
+      "type": "tool_started",
+      "name": "run_check",
+      "label": "运行项目检查",
+      "detail": "{\"check_id\":\"test\",\"attempts\":1}"
+    },
+    {
+      "type": "tool_finished",
+      "failed": true,
+      "output": "Unknown check_id \"test\". Available: dart-analyze, dart-test"
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 6
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "tool_started",
+      "name": "run_check",
+      "label": "运行项目检查",
+      "detail": "{\"check_id\":\"dart-test\",\"attempts\":1}"
+    },
+    {
+      "type": "tool_finished",
+      "failed": false,
+      "output": "check dart-test [test] — PASS\ncommand: dart test (source: pubspec.yaml)\nattempts: 1: exit=0\nlast: exit code 0 · 981ms\nfailure_hints: (none)\nevidence: C:\\Users\\River\\AppData\\Local\\Temp\\slh_code_evidence\\check_dart-test_20261219T234046794156Z.json\n--- stdout ---\n00:00 +0: loading test\\math_test.dart\n00:00 +0: test\\math_test.dart: add returns the sum\n00:00 +1: All tests passed!\n[exit code: 0]"
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 2
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 7
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 3
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 4
+    },
+    {
+      "type": "thinking",
+      "chars": 6
+    },
+    {
+      "type": "thinking",
+      "chars": 7
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "thinking",
+      "chars": 5
+    },
+    {
+      "type": "thinking",
+      "chars": 1
+    },
+    {
+      "type": "completed",
+      "finish_reason": "stop"
+    }
+  ],
+  "visible_text": "The bug is obvious: `add` is performing subtraction instead of addition. I'll fix the implementation (without modifying the tests).Done. Summary:\n\n**Bug found:** In `lib/math.dart`, the `add` function was implemented as subtraction (`a - b`) instead of addition. The test expected `add(2, 3) == 5`.\n\n**Fix applied (implementation only, test untouched):**\n- `lib/math.dart`: changed `int add(int a, int b) => a - b;` → `int add(int a, int b) => a + b;`\n\n**Verification evidence:**\n- Ran `project_checks` — detected `dart-analyze` and `dart-test` from `pubspec.yaml`.\n- Ran the `dart-test` check via `run_check`: **PASS**, exit code 0, ~981 ms, attempts: 1.\n- Test output: `00:00 +1: All tests passed!`\n- Evidence artifact: `C:\\Users\\River\\AppData\\Local\\Temp\\slh_code_evidence\\check_dart-test_20261219T234046794156Z.json`",
+  "final_math_dart": "int add(int a, int b) => a + b;\n",
+  "independent_verify_exit_code": 0,
+  "independent_verify_output_tail": "00:00 +0: loading test\\math_test.dart                                                                                                                                                                  \r00:00 +0: test\\math_test.dart: add returns the sum                                                                                                                                                     \r00:00 +1: test\\math_test.dart: add returns the sum                                                                                                                                                     \r00:00 +1: All tests passed!",
+  "passed": true
+}

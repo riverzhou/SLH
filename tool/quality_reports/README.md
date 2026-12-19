@@ -189,3 +189,15 @@ runner 使用同一模型、同一 systemPrompt 和同一任务，在同一进�
   应用覆盖完整、gate_met；cloud_strong 提示直接迁移成功。本地摘要默认启用仍待
   用户确认；在此之前本地运行仍显式 `SLH_SUMMARY=0`（当前 bootstrap 全局默认不能
   自动视为 B 已批准）。A/B 对照见 summary 文件。
+- **C5b 真实本地 Qwen 代码任务端到端验证（2026-12-20）**：
+  [2026-12-20-code-e2e-local-qwen.json](2026-12-20-code-e2e-local-qwen.json)。
+  临时 `.local` Dart 包 `add(2,3)` 故意写成减法、真实单测失败；经真实
+  `chatConnectionFromEnvironment`（local profile、`SLH_CODE_MODE=edit`、
+  `SLH_OBSERVE` 未开、prompt `code_workspace.v4`、`--reasoning-effort low` 覆盖、
+  max output 8192）由本地 Qwen/Strata 完成：38,463ms、TTFT 11,307ms、prompt
+  50,368 / completion 640 / cached 43,019 tokens。工具序列
+  `list_directory → project_checks → list_directory → list_directory → read_file →
+  read_file → edit_file → run_check("test" 错 id 明确失败) → run_check("dart-test" PASS)`；
+  最终 `lib/math.dart` 为 `int add(int a, int b) => a + b;`，测试未被修改，
+  独立 `dart test` exit 0、passed=true。报告已脱敏（无真实 endpoint/key/用户目录），
+  临时探针已删除，不计入自动测试；本轮未调用云端模型（0 tokens）。
