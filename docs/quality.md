@@ -737,6 +737,28 @@ flutter analyze
   C4 输入/AX/截图、worktree/checkpoint 持久化、LSP、子代理、插件仍未做；未调用云端
   （0 tokens）。
 
+### 4.24 Stage C5d 持久化 checkpoint/restore 最小实现（2026-12-20）
+- 在 `createCodingWorkspaceTools`（仅显式 edit mode）新增 `checkpoint_create` /
+  `checkpoint_list` / `checkpoint_restore`：
+  - create：label（非空≤200字符）+ 显式 `paths`（1–50 个 workspace-relative）；路径
+    canonical/symlink containment，必须 regular file；单文件≤2MiB、总量≤16MiB、重复路径
+    拒绝；SHA-256 manifest；复制字节到本机用户状态目录 `slh_app/checkpoints/<workspace
+    hash>/<id>/files/`（Windows LOCALAPPDATA；macOS/Linux 对应），不写 workspace、不改 git。
+  - list：有界列出最多30条持久元数据（id/label/time/count）；缺省明确无 checkpoint。
+  - restore：校验 id/manifest/blob 列表、路径 containment 与每个 blob 的 SHA-256 后才
+    原子覆盖快照路径；只覆盖快照内的文件，不删除后来新增文件、不触碰 git；恢复后更新
+    观察哈希并要求重新读取。损坏/缺失 manifest/blob → fail-closed，不部分覆盖。
+  - 新 prompt `code_workspace.v6`（非观察）/`code_workspace.v7`（观察），在 v4/v5 基础
+    上加入 checkpoint 指引；app bootstrap、CLI `cli_code_session`、相关测试同步 v6/v7；
+    v4/v5 保留传播历史。
+- 测试：新增 checkpoint create→读/编辑/新增文件→新 tool 实例 list→restore：原快照两
+  文件恢复、后来新增文件保留；未知 id、路径逃逸、重复路径拒绝；app/CLI bootstrap
+  版本期望更新；总 **144 测试通过**（domain38/contracts2/adapters62/UI26/app16），
+  格式95文件、架构57库文件、analyze无问题、Windows Release 构建通过；无云端调用/0 tokens。
+- 限制：仅显式文件路径，不自动整仓/自动 git worktree；checkpoint 文件保存在未加密的
+  本机用户状态目录，不能放 secret；无删除/过期 GC 与 UI 列表；无代码内容 diff；恢复是
+  显式覆盖（可能覆盖外部改动，按用户意图）；C4 输入/AX/截图、LSP、子代理、插件仍未做。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

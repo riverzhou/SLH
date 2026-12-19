@@ -372,6 +372,66 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       ),
       run: (input) => workspace.workingSet(input),
     ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'checkpoint_create',
+        description:
+            'Create a durable local snapshot of explicitly listed workspace '
+            'files (1-50 paths, each <=2 MiB, total <=16 MiB). Stored under '
+            'per-workspace local app state; does not touch git or workspace. '
+            'Never include secrets in checkpoint paths.',
+        displayName: '创建文件检查点',
+        readOnly: false,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'label': {'type': 'string'},
+            'paths': {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
+          },
+          'required': ['label', 'paths'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.checkpointCreate(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'checkpoint_list',
+        description:
+            'List persisted checkpoints for this workspace (id, label, time, '
+            'file count); read-only local state metadata.',
+        displayName: '列出文件检查点',
+        inputSchema: {
+          'type': 'object',
+          'properties': {},
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.checkpointList(),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'checkpoint_restore',
+        description:
+            'Restore the files contained in a persisted checkpoint id for '
+            'this workspace. Only snapshotted paths are overwritten; files '
+            'created later are not deleted; git history is untouched.',
+        displayName: '恢复文件检查点',
+        readOnly: false,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'id': {'type': 'string'},
+          },
+          'required': ['id'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.checkpointRestore(input),
+    ),
   ];
 }
 
@@ -1472,6 +1532,233 @@ final class _Workspace {
       text:
           'Working set for ${p.basename(canonicalRoot)} (local state: ${file.path}):\n'
           '${const JsonEncoder.withIndent('  ').convert(state)}',
+    );
+  }
+
+  Directory _checkpointRoot() {
+    final env = Platform.environment;
+    final String base;
+    if (Platform.isWindows) {
+      base = env['LOCALAPPDATA'] ?? Directory.systemTemp.path;
+    } else if (Platform.isMacOS) {
+      base =
+          '${env['HOME'] ?? Directory.systemTemp.path}/Library/Application Support';
+    } else {
+      base =
+          env['XDG_STATE_HOME'] ??
+          '${env['HOME'] ?? Directory.systemTemp.path}/.local/state';
+    }
+    final key = sha256
+        .convert(utf8.encode(canonicalRoot))
+        .toString()
+        .substring(0, 24);
+    return Directory(p.join(base, 'slh_app', 'checkpoints', key))
+      ..createSync(recursive: true);
+  }
+
+  Future<SlhToolResult> checkpointCreate(Map<String, Object?> input) async {
+    final label = input['label'];
+    final rawPaths = input['paths'];
+    if (label is! String || label.trim().isEmpty || label.length > 200) {
+      return _fail('label is required (non-empty, at most 200 chars).');
+    }
+    if (rawPaths is! List<Object?> ||
+        rawPaths.isEmpty ||
+        rawPaths.length > 50 ||
+        rawPaths.any((path) => path is! String)) {
+      return _fail(
+        'paths must be an array of 1-50 workspace-relative strings.',
+      );
+    }
+    final entries = <Map<String, Object?>>[];
+    final contents = <String, List<int>>{};
+    final seen = <String>{};
+    var totalBytes = 0;
+    try {
+      for (final raw in rawPaths.cast<String>()) {
+        final resolved = _canonicalExisting(raw);
+        final type = FileSystemEntity.typeSync(resolved, followLinks: false);
+        if (type != FileSystemEntityType.file) {
+          return _fail('Not a regular file: $raw');
+        }
+        if (!seen.add(resolved)) {
+          return _fail('Duplicate checkpoint path: $raw');
+        }
+        final file = File(resolved);
+        final size = file.lengthSync();
+        if (size > 2 * 1024 * 1024) {
+          return _fail('File exceeds 2 MiB checkpoint limit: $raw');
+        }
+        totalBytes += size;
+        if (totalBytes > 16 * 1024 * 1024) {
+          return _fail('Checkpoint total exceeds 16 MiB limit.');
+        }
+        final bytes = file.readAsBytesSync();
+        final relative = _relative(resolved);
+        contents[relative] = bytes;
+        entries.add({
+          'path': relative,
+          'size': bytes.length,
+          'sha256': _hashBytes(bytes),
+        });
+      }
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on FileSystemException catch (e) {
+      return _fail('Cannot create checkpoint: ${e.message}');
+    }
+    final root = _checkpointRoot();
+    var id = 'cp_${DateTime.now().toUtc().microsecondsSinceEpoch}';
+    var suffix = 0;
+    while (Directory(p.join(root.path, id)).existsSync()) {
+      id = '${id}_${suffix++}';
+    }
+    final dir = Directory(p.join(root.path, id));
+    final filesDir = Directory(p.join(dir.path, 'files'));
+    try {
+      filesDir.createSync(recursive: true);
+      for (var i = 0; i < entries.length; i++) {
+        final relative = entries[i]['path']! as String;
+        final bytes = contents[relative]!;
+        entries[i]['blob'] = 'files/$i.bin';
+        File(p.join(filesDir.path, '$i.bin'))
+            .writeAsBytesSync(bytes, flush: true);
+      }
+      final manifest = {
+        'schemaVersion': 1,
+        'id': id,
+        'label': label.trim(),
+        'createdAtUtc': DateTime.now().toUtc().toIso8601String(),
+        'files': entries,
+      };
+      File(
+        p.join(dir.path, 'manifest.json'),
+      ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(manifest));
+    } on FileSystemException catch (e) {
+      try {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      } on Object {
+        // Best-effort cleanup of a partial snapshot.
+      }
+      return _fail('Cannot save checkpoint: ${e.message}');
+    }
+    return SlhToolResult(
+      text:
+          'Created checkpoint $id (${entries.length} file(s), $totalBytes bytes): '
+          '${label.trim()}.\nSaved paths:\n'
+          '${entries.map((entry) => '- ${entry['path']}').join('\n')}',
+    );
+  }
+
+  Map<String, Object?>? _readManifest(String id) {
+    try {
+      final file = File(p.join(_checkpointRoot().path, id, 'manifest.json'));
+      if (!file.existsSync()) return null;
+      final decoded = jsonDecode(file.readAsStringSync());
+      if (decoded is! Map<String, Object?> ||
+          decoded['id'] != id ||
+          decoded['files'] is! List<Object?>) {
+        return null;
+      }
+      return decoded;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<SlhToolResult> checkpointList() async {
+    final root = _checkpointRoot();
+    final rows = <Map<String, Object?>>[];
+    for (final entity in root.listSync(followLinks: false)) {
+      if (entity is! Directory) continue;
+      final id = p.basename(entity.path);
+      final manifest = _readManifest(id);
+      if (manifest == null) continue;
+      final files = manifest['files'] as List<Object?>;
+      rows.add({
+        'id': id,
+        'label': manifest['label'],
+        'created': manifest['createdAtUtc'],
+        'files': files.length,
+      });
+    }
+    rows.sort((a, b) => '${b['created']}'.compareTo('${a['created']}'));
+    if (rows.isEmpty) {
+      return const SlhToolResult(
+        text: 'No persisted checkpoints exist for this workspace.',
+      );
+    }
+    final out = StringBuffer('Persisted checkpoints for this workspace:\n');
+    for (final row in rows.take(30)) {
+      out.writeln(
+        '- ${row['id']} · ${row['label']} · ${row['created']} · ${row['files']} file(s)',
+      );
+    }
+    return SlhToolResult(text: out.toString().trimRight());
+  }
+
+  Future<SlhToolResult> checkpointRestore(Map<String, Object?> input) async {
+    final id = input['id'];
+    if (id is! String || !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id)) {
+      return _fail(
+        'id is required and must be a checkpoint id from checkpoint_list.',
+      );
+    }
+    final manifest = _readManifest(id);
+    if (manifest == null) {
+      return _fail('Checkpoint not found or manifest is unreadable: $id');
+    }
+    final rawFiles = manifest['files'];
+    if (rawFiles is! List<Object?> || rawFiles.isEmpty) {
+      return _fail('Checkpoint manifest has no valid files: $id');
+    }
+    final pending = <({String target, List<int> bytes, String relative})>[];
+    try {
+      for (final raw in rawFiles) {
+        if (raw is! Map<String, Object?>) {
+          return _fail('Checkpoint manifest contains an invalid file entry.');
+        }
+        final relative = raw['path'];
+        final blob = raw['blob'];
+        final expectedHash = raw['sha256'];
+        if (relative is! String ||
+            blob is! String ||
+            expectedHash is! String ||
+            relative.contains('\u0000') ||
+            blob.contains('..') ||
+            blob.contains('/') && !blob.startsWith('files/')) {
+          return _fail('Checkpoint manifest contains an invalid path/blob.');
+        }
+        final blobName = p.basename(blob);
+        final bytes = File(
+          p.join(_checkpointRoot().path, id, 'files', blobName),
+        ).readAsBytesSync();
+        if (_hashBytes(bytes) != expectedHash) {
+          return _fail(
+            'Checkpoint blob hash mismatch for $relative; nothing restored.',
+          );
+        }
+        final target = _canonicalTargetForWrite(relative);
+        pending.add((target: target, bytes: bytes, relative: relative));
+      }
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on FileSystemException catch (e) {
+      return _fail('Checkpoint restore preflight failed: ${e.message}');
+    }
+    try {
+      for (final item in pending) {
+        _atomicWrite(File(item.target), item.bytes);
+        _observedHashes[item.target] = _hashBytes(item.bytes);
+      }
+    } on FileSystemException catch (e) {
+      return _fail('Checkpoint restore failed: ${e.message}');
+    }
+    return SlhToolResult(
+      text:
+          'Restored checkpoint $id (${manifest['label']}) — ${pending.length} file(s) overwritten:\n'
+          '${pending.map((item) => '- ${item.relative}').join('\n')}\n'
+          'Files not in this checkpoint were left untouched; re-read changed files before editing.',
     );
   }
 

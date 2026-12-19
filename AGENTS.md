@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：C1/C2/C3、C4 只读观察、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成已完成。** C2 edit/write/bash
+- **当前：C1/C2/C3、C4 只读观察、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore 已完成。** C2 edit/write/bash
   有 read-before-edit/sha256/原子写；C3 `project_checks`/`run_check` 有 manifest 来源、
   exit/timeout/attempts≤2/failure hints/evidence；C4 只读 `browser_snapshot`（http(s)
   URL、headless DOM、无点击/输入）与 Windows `desktop_list_windows`（窗口标题枚举）；
@@ -98,11 +98,11 @@
 
 ## 5. Code 系统（C1+）实施时必须遵守的边界
 
-- **C1/C2/C3、C4 只读观察、C5a 工作台、C5b 真实模型验证、C5c CLI code-mode 已落地；C4 输入/AX/截图与 C5 其余项未实现。** C1
+- **C1/C2/C3、C4 只读观察、C5a 工作台、C5b 真实模型验证、C5c CLI code-mode、C5d 持久化 checkpoint/restore 已落地；C4 输入/AX/截图与 C5 其余项未实现。** C1
   只读 6 工具/指令 loader/`code_readonly.v1`，C2 edit/write/bash/`code_workspace.v1`，
   C3 `project_checks`/`run_check`/evidence/`code_workspace.v2`，C4
   `browser_snapshot`/`desktop_list_windows`/`code_workspace.v3`（`SLH_OBSERVE=1`），C5a
-  `working_set`/`restore_file`/设置对话框持久 codeEdit+observe/`code_workspace.v4|v5` 与
+  `working_set`/`restore_file`/设置对话框持久 codeEdit+observe/`code_workspace.v4|v5`（历史）+`v6|v7`（含 checkpoint）/`checkpoint_create|list|restore` 与
   C5b 真实本地 Qwen 端到端证据（quality §4.22，reasoning low override）、C5c 纯 Dart CLI
   `bin/slh_chat.dart` code-mode（`--workspace`/`--code-mode`/`--observe`、版本化 prompt、
   workspace instructions、同一 gateway codeTools；quality §4.23）是基线；
@@ -181,7 +181,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-20 C5c 后）：143 测试（domain 38/contracts 2/adapters 61/UI 26/app 16）、
+最近基线（2026-12-20 C5d 后）：144 测试（domain 38/contracts 2/adapters 62/UI 26/app 16）、
 格式 95 文件、架构 57 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

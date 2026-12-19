@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察、C5a 工作台、C5b 真实本地 Qwen 验证、C5c 纯 Dart CLI code-mode
+> **当前阶段：C1/C2/C3、C4 只读观察、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint
 > 已完成；C4 输入/AX/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -139,7 +139,8 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
   `code_workspace.v2`。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
   另外 `working_set` 持久化长任务目标/决策/下一步/约束，`restore_file` 可回滚当前会话
-  首次 edit/write（新文件删除、外部改动拒绝）；设置对话框现在持久化 codeEdit/codeObserve
+  首次 edit/write（新文件删除、外部改动拒绝）；`checkpoint_create`/`checkpoint_list`/
+  `checkpoint_restore` 可持久快照显式文件并在新会话恢复（不触碰 git、不删快照外文件）；设置对话框现在持久化 codeEdit/codeObserve
   开关（不再只靠环境变量）。**正式逐调用审批、完整用例级测试解析/coverage、LSP、
   键鼠控制/完整 CUA、子代理尚未实现**；不提供假 demo。
 - 官方 OpenAI 官方端点/Anthropic 端点的 live 验证未做；完成的是云端 DeepSeek
@@ -175,7 +176,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-20 C5c 后）：**143 测试通过**（domain 38、contracts 2、adapters 61、
+最近全量验证（2026-12-20 C5d 后）：**144 测试通过**（domain 38、contracts 2、adapters 62、
 UI 26、app 16），格式 95 文件 0 变更、架构 57 库文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 

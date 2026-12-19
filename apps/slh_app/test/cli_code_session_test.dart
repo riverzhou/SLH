@@ -46,14 +46,14 @@ void main() {
   });
 
   test(
-    'CLI edit and observe modes select v4/v5 tools with explicit gating',
+    'CLI edit and observe modes select v6/v7 tools with explicit gating',
     () {
       final edit = buildCliCodeSession(
         workspace: workspace.path,
         codeMode: 'edit',
         promptAssetPath: promptAssets,
       );
-      expect(edit!.promptProfileId, 'code_workspace.v4');
+      expect(edit!.promptProfileId, 'code_workspace.v6');
       final editNames = edit.codeTools.map((tool) => tool.spec.name).toSet();
       expect(
         editNames,
@@ -76,7 +76,7 @@ void main() {
         observe: true,
         promptAssetPath: promptAssets,
       );
-      expect(observed!.promptProfileId, 'code_workspace.v5');
+      expect(observed!.promptProfileId, 'code_workspace.v7');
       expect(
         observed.codeTools.map((tool) => tool.spec.name),
         containsAll(['browser_snapshot', 'desktop_list_windows']),

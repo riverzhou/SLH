@@ -359,4 +359,83 @@ void main() {
       expect(afterClear.text, isNot(contains('Fix the parser bug')));
     },
   );
+
+  test('checkpoint_create/list/restore is durable across tool instances and scoped to snapshotted paths', () async {
+    final first = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final originalA = File(p.join(workspace.path, 'lib', 'a.dart'))
+        .readAsStringSync();
+    final originalDocs = File(p.join(workspace.path, 'docs.md'))
+        .readAsStringSync();
+    final created = await _call(first, 'checkpoint_create', {
+      'label': 'before edit fixture',
+      'paths': ['lib/a.dart', 'docs.md'],
+    });
+    expect(created.isError, isFalse, reason: created.text);
+    final id = RegExp(r'Created checkpoint (cp_[A-Za-z0-9_]+)')
+        .firstMatch(created.text)!
+        .group(1)!;
+    expect(created.text, contains('2 file(s)'));
+
+    await _call(first, 'read_file', {'path': 'lib/a.dart'});
+    await _call(first, 'edit_file', {
+      'path': 'lib/a.dart',
+      'old_string': 'final a = 1;',
+      'new_string': 'final a = 999;',
+    });
+    await _call(first, 'read_file', {'path': 'docs.md'});
+    await _call(first, 'edit_file', {
+      'path': 'docs.md',
+      'old_string': '# Docs',
+      'new_string': '# Changed',
+    });
+    final added = await _call(first, 'write_file', {
+      'path': 'lib/after_checkpoint.dart',
+      'content': 'final newFile = true;\n',
+    });
+    expect(added.isError, isFalse);
+
+    final second = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final listed = await _call(second, 'checkpoint_list', {});
+    expect(listed.isError, isFalse);
+    expect(listed.text, contains(id));
+    expect(listed.text, contains('before edit fixture'));
+    expect(listed.text, contains('2 file(s)'));
+
+    final restored = await _call(second, 'checkpoint_restore', {'id': id});
+    expect(restored.isError, isFalse, reason: restored.text);
+    expect(
+      File(p.join(workspace.path, 'lib', 'a.dart')).readAsStringSync(),
+      originalA,
+    );
+    expect(
+      File(p.join(workspace.path, 'docs.md')).readAsStringSync(),
+      originalDocs,
+    );
+    expect(
+      File(p.join(workspace.path, 'lib', 'after_checkpoint.dart')).existsSync(),
+      isTrue,
+    );
+    expect(restored.text, contains('2 file(s) overwritten'));
+
+    final unknown = await _call(second, 'checkpoint_restore', {
+      'id': 'cp_missing',
+    });
+    expect(unknown.isError, isTrue);
+    final escape = await _call(second, 'checkpoint_create', {
+      'label': 'bad',
+      'paths': ['../outside.txt'],
+    });
+    expect(escape.isError, isTrue);
+    final duplicate = await _call(second, 'checkpoint_create', {
+      'label': 'bad duplicate',
+      'paths': ['docs.md', 'docs.md'],
+    });
+    expect(duplicate.isError, isTrue);
+  });
 }
