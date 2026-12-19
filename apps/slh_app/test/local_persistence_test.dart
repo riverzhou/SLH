@@ -166,6 +166,25 @@ void main() {
         'http://192.168.10.20:8080/v1',
       );
       await backend.dispose();
+
+      // Environment credentials remain a fallback for a profile when no UI key
+      // was saved; they are never copied into settings.json.
+      final cloudEnvDir = Directory.systemTemp.createTempSync('slh-cloud-env-');
+      addTearDown(() => cloudEnvDir.deleteSync(recursive: true));
+      final cloud = await PersistentAppSettingsBackend.load(
+        store: LocalSettingsStore(File('${cloudEnvDir.path}/settings.json')),
+        vault: _MemoryVault(),
+        profiles: profiles,
+        promptAssets: prompts,
+        environment: const {
+          'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+          'SLH_API_KEY': 'test-only-env-key',
+        },
+      );
+      final cloudState = await cloud.selectProfile('cloud-deepseek-v4.1-flash');
+      expect(cloudState.connection, isNotNull);
+      expect(cloudState.connection!.profileId, 'cloud-deepseek-v4.1-flash');
+      await cloud.dispose();
     },
   );
 }

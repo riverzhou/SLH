@@ -181,6 +181,7 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     if (profile == null || _promptAssets == null) return null;
     final endpoint = _endpointFor(profile);
     if (endpoint.isEmpty) return null;
+    final baseApiKey = _baseEnv['SLH_API_KEY']?.trim();
     final env = <String, String>{..._baseEnv};
     // Once the user chooses a profile in the UI, the profile and persisted
     // overrides define the connection; legacy conflicting env switches do not
@@ -208,7 +209,14 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     env['SLH_PROFILE'] = profileId;
     env[profile.baseUrlEnv] = endpoint;
     final storedKey = _apiKeys[profileId];
-    if (storedKey != null) env['SLH_API_KEY'] = storedKey;
+    if (storedKey != null) {
+      env['SLH_API_KEY'] = storedKey;
+    } else if (profile.credentialEnv == 'SLH_API_KEY' &&
+        baseApiKey != null &&
+        baseApiKey.isNotEmpty) {
+      // Keep the legacy cloud credential env fallback when no UI-saved key.
+      env['SLH_API_KEY'] = baseApiKey;
+    }
     final strategy = _strategy;
     if (strategy != null) {
       env['SLH_SUMMARY'] = strategy.rollingSummaryEnabled ? '1' : '0';
