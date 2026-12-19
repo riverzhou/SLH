@@ -407,6 +407,7 @@ tool/                导入边界检查
 | [docs/config/ab-testing.md](docs/config/ab-testing.md) | 测试 / 评审 | A/B 模型对照与四 arm 策略回归协议、提示档 transfer、独立 gate、报告命名 |
 | [docs/reference-foundations.md](docs/reference-foundations.md) | 所有人 | SLH 的参考地基：运行时依赖 `agentic_harness` 与外部设计参考 `flutter_agent_harness` 并列、快照/许可/边界 |
 | [docs/references/flutter-agent-harness.md](docs/references/flutter-agent-harness.md) | 维护者 / 评审 | 对 IstiN/flutter_agent_harness 的阅读笔记：提示资产、双通道压缩触发、确定性/LLM 分层、来源安全及其对 SLH 的启发 |
+| [docs/references/open-source-harness-prompt-and-code-system-research.md](docs/references/open-source-harness-prompt-and-code-system-research.md) | 维护者 / 设计 / 评审 | 2026-12-20 四家开源 Harness（Qwen Code、DeepSeek Harness、OpenCode、Flutter Agent Harness）提示词系统与代码开发系统系统调研：快照证据、机制对照、SLH prompt 分层设计、统一 bash/MSYS2、代码工具/测试/PC 自动化路线 |
 | [docs/tasks/pluggable-capabilities.md](docs/tasks/pluggable-capabilities.md) | 维护者 / 评审 | 六类未来插拔能力（MCP、ACP、多 agent、后台任务、长期 memory、轨迹）的开关/预算/安全/排期提案 |
 | [ADR 0001](docs/decisions/0001-agentic-harness-distribution.md) | 维护者 | 为什么 `agentic_harness` 使用 pub 精确版本而不是 submodule |
 | [ADR 0002](docs/decisions/0002-async-compaction.md) | 维护者 | 真实异步压缩 API 引起的签名调整与 `refusal` 语义 |
