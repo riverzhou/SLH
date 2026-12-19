@@ -11,6 +11,7 @@ import '../theme/slh_theme.dart';
 import '../theme/theme_toggle_button.dart';
 import 'conversation_message.dart';
 import 'metrics_format.dart';
+import 'settings_dialog.dart';
 import 'workspace_primitives.dart';
 
 const _conversationMaxWidth = 1080.0;
@@ -278,6 +279,8 @@ class _ConversationHeader extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           _ConnectionBadge(state: state, connection: connection),
+          const SizedBox(width: 4),
+          const SlhAppSettingsButton(),
           const SizedBox(width: 4),
           const SlhThemeToggleButton(),
         ],

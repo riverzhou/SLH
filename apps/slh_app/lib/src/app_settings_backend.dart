@@ -1,0 +1,355 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:slh_app/src/chat_bootstrap.dart';
+import 'package:slh_app/src/local_settings_store.dart';
+import 'package:slh_app/src/model_profiles.dart';
+import 'package:slh_app/src/prompt_assets.dart';
+import 'package:slh_app/src/secret_vault.dart';
+import 'package:slh_domain/slh_domain.dart';
+import 'package:slh_ui/slh_ui.dart';
+
+/// Owns persisted preferences, the OS-backed credential vault, and the active
+/// real [ChatConnection]. UI talks only to the [AppSettingsBackend] contract.
+final class PersistentAppSettingsBackend implements AppSettingsBackend {
+  PersistentAppSettingsBackend._({
+    required this.store,
+    required this.vault,
+    required this._profiles,
+    required this._promptAssets,
+    required Map<String, String> environment,
+  }) : _baseEnv = Map<String, String>.of(environment);
+
+  static Future<PersistentAppSettingsBackend> load({
+    required LocalSettingsStore store,
+    required SecretVault vault,
+    ModelProfileRegistry? profiles,
+    PromptAssetRegistry? promptAssets,
+    Map<String, String>? environment,
+  }) async {
+    final backend = PersistentAppSettingsBackend._(
+      store: store,
+      vault: vault,
+      profiles: profiles,
+      promptAssets: promptAssets,
+      environment: environment ?? Platform.environment,
+    );
+    await backend._restore();
+    return backend;
+  }
+
+  final LocalSettingsStore store;
+  final SecretVault vault;
+  final ModelProfileRegistry? _profiles;
+  final PromptAssetRegistry? _promptAssets;
+  final Map<String, String> _baseEnv;
+  final Map<String, String> _endpoints = {};
+  final Map<String, String> _apiKeys = {};
+  String? _theme = 'light';
+  String? _selectedProfileId;
+  ContextStrategyConfig? _strategy;
+  ChatConnection? _connection;
+  String? _lastError;
+  late AppSettingsState _state;
+
+  @override
+  AppSettingsState get initialState => _state;
+
+  Future<void> _restore() async {
+    final saved = store.load();
+    final theme = saved['theme'];
+    _theme = theme == 'dark' ? 'dark' : 'light';
+    final rawStrategy = saved['strategy'];
+    if (rawStrategy is Map<String, Object?>) {
+      _strategy = _decodeStrategy(rawStrategy);
+    }
+    final rawEndpoints = saved['endpoints'];
+    if (rawEndpoints is Map<String, Object?>) {
+      for (final entry in rawEndpoints.entries) {
+        if (entry.value is String) {
+          _endpoints[entry.key] = entry.value! as String;
+        }
+      }
+    }
+    final savedProfile = saved['selectedProfileId'];
+    if (savedProfile is String && _profiles?.byId(savedProfile) != null) {
+      _selectedProfileId = savedProfile;
+    }
+    for (final profile
+        in _profiles?.profiles.values ?? const <ModelProfile>[]) {
+      try {
+        final key = await vault.read(profile.id);
+        if (key != null && key.isNotEmpty) _apiKeys[profile.id] = key;
+      } on Object {
+        // Unreadable vault entries must not crash startup or leak ciphertext.
+        _lastError = '已保存的密钥无法读取；请重新输入。';
+      }
+    }
+    // Environment SLH_PROFILE is only the initial selection when the user has
+    // not explicitly selected and persisted a profile in the UI yet.
+    final envProfile = _baseEnv['SLH_PROFILE']?.trim();
+    if (_selectedProfileId == null &&
+        envProfile != null &&
+        _profiles?.byId(envProfile) != null) {
+      _selectedProfileId = envProfile;
+    }
+    _connection = _buildConnection();
+    _strategy ??= _connection?.strategyConfig ?? const ContextStrategyConfig();
+    _state = _snapshot();
+  }
+
+  ContextStrategyConfig? _decodeStrategy(Map<String, Object?> raw) {
+    final truncation = raw['toolOutputTruncation'];
+    if (truncation is! Map<String, Object?>) return null;
+    final rolling = raw['rollingSummaryEnabled'];
+    final ratio = raw['summaryThresholdRatio'];
+    final keep = raw['keepRecentMessages'];
+    final truncEnabled = truncation['enabled'];
+    final maxChars = truncation['maxCharacters'];
+    if (rolling is! bool ||
+        ratio is! num ||
+        keep is! int ||
+        truncEnabled is! bool ||
+        maxChars is! int) {
+      return null;
+    }
+    try {
+      return ContextStrategyConfig(
+        rollingSummaryEnabled: rolling,
+        summaryThresholdRatio: ratio.toDouble(),
+        keepRecentMessages: keep,
+        toolOutputTruncation: ToolOutputTruncationPolicy(
+          enabled: truncEnabled,
+          maxCharacters: maxChars,
+        ),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Map<String, Object?> _encodeStrategy(ContextStrategyConfig config) => {
+    'rollingSummaryEnabled': config.rollingSummaryEnabled,
+    'summaryThresholdRatio': config.summaryThresholdRatio,
+    'keepRecentMessages': config.keepRecentMessages,
+    'toolOutputTruncation': {
+      'enabled': config.toolOutputTruncation.enabled,
+      'maxCharacters': config.toolOutputTruncation.maxCharacters,
+    },
+  };
+
+  Map<String, Object?> _settingsJson() => {
+    'version': 1,
+    'theme': _theme,
+    'selectedProfileId': _selectedProfileId,
+    'endpoints': _endpoints,
+    if (_strategy != null) 'strategy': _encodeStrategy(_strategy!),
+  };
+
+  void _persist() {
+    try {
+      store.save(_settingsJson());
+    } on Object catch (error) {
+      _lastError = '设置保存失败：$error';
+    }
+  }
+
+  bool _hasEnvCredential(ModelProfile profile) {
+    final raw = _baseEnv[profile.credentialEnv]?.trim();
+    if (raw != null && raw.isNotEmpty) return true;
+    if (profile.gateway == 'openai') {
+      final openAi = _baseEnv['OPENAI_API_KEY']?.trim();
+      if (openAi != null && openAi.isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  String _endpointFor(ModelProfile profile) {
+    final stored = _endpoints[profile.id]?.trim();
+    if (stored != null && stored.isNotEmpty) return stored;
+    return _baseEnv[profile.baseUrlEnv]?.trim() ?? '';
+  }
+
+  ChatConnection? _buildConnection() {
+    final profileId = _selectedProfileId;
+    if (profileId == null) {
+      // Legacy env-only behavior, preserved when no profile has been selected.
+      return chatConnectionFromEnvironment(_baseEnv);
+    }
+    final profile = _profiles?.byId(profileId);
+    if (profile == null || _promptAssets == null) return null;
+    final endpoint = _endpointFor(profile);
+    if (endpoint.isEmpty) return null;
+    final env = <String, String>{..._baseEnv};
+    // Once the user chooses a profile in the UI, the profile and persisted
+    // overrides define the connection; legacy conflicting env switches do not
+    // silently override that choice. Credentials still fall back to env.
+    for (final key in const [
+      'SLH_PROVIDER',
+      'SLH_MODEL',
+      'SLH_BASE_URL',
+      'SLH_CONTEXT_WINDOW',
+      'SLH_MAX_OUTPUT_TOKENS',
+      'SLH_THINKING',
+      'SLH_REASONING_EFFORT',
+      'SLH_SUBAGENTS',
+      'SLH_ALLOW_PRIVATE_HTTP',
+      'SLH_SYSTEM_PROMPT',
+      'SLH_SUMMARY',
+      'SLH_SUMMARY_THRESHOLD',
+      'SLH_SUMMARY_KEEP',
+      'SLH_TOOL_TRUNC',
+      'SLH_TOOL_MAX_CHARS',
+      'SLH_API_KEY',
+    ]) {
+      env.remove(key);
+    }
+    env['SLH_PROFILE'] = profileId;
+    env[profile.baseUrlEnv] = endpoint;
+    final storedKey = _apiKeys[profileId];
+    if (storedKey != null) env['SLH_API_KEY'] = storedKey;
+    final strategy = _strategy;
+    if (strategy != null) {
+      env['SLH_SUMMARY'] = strategy.rollingSummaryEnabled ? '1' : '0';
+      env['SLH_SUMMARY_THRESHOLD'] = '${strategy.summaryThresholdRatio}';
+      env['SLH_SUMMARY_KEEP'] = '${strategy.keepRecentMessages}';
+      env['SLH_TOOL_TRUNC'] = strategy.toolOutputTruncation.enabled ? '1' : '0';
+      env['SLH_TOOL_MAX_CHARS'] =
+          '${strategy.toolOutputTruncation.maxCharacters}';
+    }
+    return chatConnectionFromEnvironment(
+      env,
+      profiles: _profiles,
+      promptAssets: _promptAssets,
+    );
+  }
+
+  AppSettingsState _snapshot() {
+    final selected = _selectedProfileId;
+    final profiles = <AppProfileView>[
+      for (final profile
+          in _profiles?.profiles.values ?? const <ModelProfile>[])
+        AppProfileView(
+          id: profile.id,
+          displayName: profile.displayName,
+          modelName: profile.model,
+          gatewayLabel: profile.gateway == 'anthropic'
+              ? 'Anthropic · Messages'
+              : (profile.allowPrivateHttp
+                    ? 'Strata · Responses'
+                    : 'OpenAI · Responses'),
+          endpoint: _endpointFor(profile),
+          hasCredential:
+              _apiKeys.containsKey(profile.id) || _hasEnvCredential(profile),
+          credentialLabel: _apiKeys.containsKey(profile.id)
+              ? '密钥已保存到 ${vault.storageLabel}'
+              : (_hasEnvCredential(profile)
+                    ? '密钥来自环境变量 ${profile.credentialEnv}'
+                    : (vault.persistent ? '尚未配置密钥' : vault.storageLabel)),
+        ),
+    ];
+    return AppSettingsState(
+      themeMode: _theme == 'dark' ? ThemeMode.dark : ThemeMode.light,
+      strategyConfig: _strategy ?? const ContextStrategyConfig(),
+      connection: _connection,
+      profiles: profiles,
+      selectedProfileId: selected,
+      errorMessage: _lastError,
+      persistenceNote: '设置文件：${store.file.path} · 密钥存储：${vault.storageLabel}',
+    );
+  }
+
+  void _swapConnection(ChatConnection? next) {
+    final old = _connection;
+    _connection = next;
+    if (old != null && !identical(old, next)) {
+      unawaited(old.close());
+    }
+  }
+
+  void _refresh() {
+    _state = _snapshot();
+  }
+
+  @override
+  Future<AppSettingsState> setThemeMode(ThemeMode mode) async {
+    _theme = mode == ThemeMode.dark ? 'dark' : 'light';
+    _lastError = null;
+    _persist();
+    _refresh();
+    return _state;
+  }
+
+  @override
+  Future<AppSettingsState> saveStrategy(ContextStrategyConfig config) async {
+    _strategy = config;
+    _connection?.applyStrategyConfig?.call(config);
+    _lastError = null;
+    _persist();
+    _refresh();
+    return _state;
+  }
+
+  @override
+  Future<AppSettingsState> selectProfile(String profileId) async {
+    if (_profiles?.byId(profileId) == null) {
+      _lastError = '未知的模型档案：$profileId';
+      _refresh();
+      return _state;
+    }
+    _selectedProfileId = profileId;
+    _lastError = null;
+    _swapConnection(_buildConnection());
+    if (_connection == null) {
+      _lastError = '该档案尚未配置可用的 endpoint 或密钥；请在下方填写并保存。';
+    }
+    _persist();
+    _refresh();
+    return _state;
+  }
+
+  @override
+  Future<AppSettingsState> saveProfileConnection(
+    String profileId, {
+    String? endpoint,
+    String? apiKey,
+    bool clearStoredCredential = false,
+  }) async {
+    final profile = _profiles?.byId(profileId);
+    if (profile == null) {
+      _lastError = '未知的模型档案：$profileId';
+      _refresh();
+      return _state;
+    }
+    _lastError = null;
+    try {
+      final cleanEndpoint = endpoint?.trim();
+      if (cleanEndpoint != null && cleanEndpoint.isNotEmpty) {
+        _endpoints[profileId] = cleanEndpoint;
+      }
+      if (clearStoredCredential) {
+        await vault.delete(profileId);
+        _apiKeys.remove(profileId);
+      } else if (apiKey != null && apiKey.trim().isNotEmpty) {
+        await vault.write(profileId, apiKey.trim());
+        _apiKeys[profileId] = apiKey.trim();
+      }
+    } on Object catch (error) {
+      _lastError = '无法保存配置：$error';
+    }
+    if (_selectedProfileId == profileId) {
+      _swapConnection(_buildConnection());
+      if (_connection == null && _lastError == null) {
+        _lastError = '该档案尚未配置可用的 endpoint 或密钥；请检查后重试。';
+      }
+    }
+    _persist();
+    _refresh();
+    return _state;
+  }
+
+  Future<void> dispose() async {
+    await _connection?.close();
+  }
+}

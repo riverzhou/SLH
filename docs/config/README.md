@@ -89,7 +89,7 @@ SLH_PROFILE=local-qwen4-35b-a3b-strata flutter run -d windows
 SLH_PROFILE=cloud-deepseek-v4.1-flash flutter run -d windows
 ```
 
-`SLH_PROFILE` 未设置时走下方 legacy 环境变量；设置后缺失 URL/未知 profile/提示资产版本
+桌面应用也可在界面右上角"模型与密钥设置"对话框中快速选择 profile、输入 endpoint/API key（key 只写、不回显）并持久保存；主题、策略阈值同样写入本机 `settings.json`。Windows 密钥用 DPAPI 加密保险箱（其他平台暂显示安全存储不可用，请用环境变量）。`SLH_PROFILE` 未设置且未在 UI 选过 profile 时走下方 legacy 环境变量；设置后缺失 URL/未知 profile/提示资产版本
 时返回未配置，不静默回退到公网。显式 `SLH_*` 覆盖档案默认；`SLH_STRATA_BASE_URL`
 等 endpoint 值仍在本地私有环境，不在资产/仓库内。façade 见
 [apps/slh_app/lib/src/model_profiles.dart](../../apps/slh_app/lib/src/model_profiles.dart)

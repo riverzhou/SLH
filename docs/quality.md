@@ -522,6 +522,41 @@ flutter analyze
   指令实际用于 compaction；domain 新增 4 个 capability manifest/switch/账本测试。
   未做新的云端/本地质量回归（本轮 0 云端 token，结果不外推到未测语料）。
 
+### 4.16 夜间续做：配置持久化、安全密钥、设置界面与 DSH 时间戳（2026-12-20）
+
+- 用户新授权：**不 push、不打 tag**；持久化和密钥、界面配置/快速选择、DSH 风格含
+  时间戳 UI 校准；150k 云端预算继续有效。本轮未发起真实云端调用，消耗 **0 tokens**。
+- 持久化：`apps/slh_app/lib/src/local_settings_store.dart` 以原子临时文件+重命名保存
+  `settings.json`（Windows `%LOCALAPPDATA%/slh_app`；macOS/Linux 约定目录）；保存主题、
+  selected profile、endpoint 与策略（摘要开关/阈值/保留数/截断开关/最大字符）；损坏
+  JSON 不阻止启动。凭据绝不进入 settings.json。
+- 密钥：`apps/slh_app/lib/src/secret_vault.dart` 的 Windows DPAPI 适配器（`win32`
+  `CryptProtectData`/`CryptUnprotectData`，当前用户）将每个 profile 密钥加密后保存
+  `secrets.vault`；测试断言磁盘不含明文并可跨实例读取；其他平台返回
+  `UnavailableSecretVault`，不落盘也不假装成功，UI 显示不可用并提示环境变量。未采用
+  `shared_preferences`/`flutter_secure_storage` 插件，因为本机未启用 Windows
+  Developer Mode（插件 symlink 被拒）；移除插件后 Windows Release 构建继续通过。
+  新增 app 直接依赖 `ffi ^2.2.0`/`win32 ^6.4.0` 并只允许 app 导入（架构检查 allowlist）。
+- 运行时设置桥：`AppSettingsBackend`（app composition root 实现
+  `PersistentAppSettingsBackend`）持有文件/保险箱/实时连接；`AppSettingsController`
+  是 UI 唯一状态入口。UI 设置对话框（设置按钮 `app-settings-button`）支持 profile
+  快速选择、endpoint 与 API key（write-only，清除选项，不回显）编辑、主题 switch、
+  策略摘要；对话框在流式生成中禁用 profile 切换。选择 profile 后重建真实
+  `ChatConnection`，缺 endpoint/key 时如实未配置而不回退公网；选择过 profile 后
+  持久化设置覆盖冲突 legacy env，未选择时保留 legacy 启动。无 profile 后端时主题/
+  策略控制器仍可供 UI 离线测试使用（不写文件）。
+- DSH 风格 UI：新增 `ChatEntry.createdAt` 与用户/助手条目本地 `HH:mm` 时间戳
+  （key `entry-time-u-1`/`entry-time-a-2`），样式与统一图标时间线、紧凑状态行保持
+  一致；新增 `settings_dialog.dart` 设置界面。未复制 DSH 文案/假任务条，保留 Iris/
+  Midnight Iris 双主题、真实数据与既有折叠交互。
+- 验证（Windows 10，Flutter 3.50.1）：`dart format` 84 个 Dart 文件 0 变更、
+  `flutter analyze` 无问题、架构检查 0 违规；测试合计 domain 38 + contracts 2 +
+  adapters 46 + UI 26 + app 11 = **123** 个通过；`flutter build windows` Release 通过。
+  新增 app 测试覆盖 settings 文件往返/损坏容忍、DPAPI 密文无明文、重启恢复主题/
+  profile/endpoint/策略/密钥读取（fake vault）；UI 测试覆盖设置对话框快速选择/
+  write-only key/保存/主题切换与消息时间戳。未做跨平台 mac/Linux/Android/iOS 的
+  密钥库/文件路径实测，且会话消息本身仍不持久化（只存在内存）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
@@ -549,16 +584,16 @@ flutter analyze
 | 检查 | 结果 |
 | --- | --- |
 | `flutter pub get` | 通过；解析 `agentic_harness 2.2.0`、`highlight_fork 1.1.0`、`flutter_markdown_plus 1.1.0`、`markdown 7.4.0`（均为精确版本/锁定、无 override），lockfile 已更新；fonts 资产已声明 |
-| `dart run tool/check_architecture.dart` | 通过，扫描 47 个库文件，0 违规 |
+| `dart run tool/check_architecture.dart` | 通过，扫描 52 个库文件，0 违规 |
 | 防火墙探针 | 临时在 `slh_ui/lib/src/` 放入 `agentic_harness` import，检查失败并报告该文件；移除后复查通过 |
 | `flutter analyze` | 通过，无问题 |
-| `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，77 个文件无待格式化变更 |
+| `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，84 个文件无待格式化变更 |
 | `(cd packages/slh_domain && dart test)` | 34 个纯 Dart 领域测试通过 |
 | `(cd packages/slh_contracts && dart test)` | 2 个纯 Dart 契约组合测试通过 |
 | `(cd packages/slh_adapters && dart test)` | 45 个纯 Dart adapter 测试通过（29 个 harness 测试，含真实 SubagentTool/思考/截断与摘要 fail-closed、确定性原文 digest；12 个 provider mock-HTTP/推理兼容/manager factory/私有 LAN opt-in 测试；4 个 R4 清理截断测试；无网络） |
 | `(cd packages/slh_ui && flutter test)` | 24 个 UI/状态/高亮/Markdown/策略测试通过（5 个响应式壳 + 9 个 ChatController + 6 个真实 UI/策略交互 + 2 个完整语法引擎 + 1 个 GFM 表格/引用/任务列表/嵌套列表/强调测试 + 1 个主题 bundled Noto 主/回退 family 测试） |
 | `(cd apps/slh_app && flutter test)` | 4 个入口冒烟/策略 bootstrap 测试通过（含私有 LAN opt-in 与 reasoning/key env） |
-| 第 5 步策略/仪表盘自动测试 | 覆盖真实 `ContextManager` 接线（可控假实现替代模型调用）、压缩历史提交、校准 usage 传入、配置重建 manager、策略开关/阈值对话框、真实分项构成、R4 截断、摘要 fail-closed 与确定性原文 digest；另增 Mature Markdown GFM/字体主题测试与 P2 profile/prompt/capability 测试；合计 domain 38 + contracts 2 + adapters 46 + UI 24 + app 8 = **118** 个测试通过。真实质量回归见 §4.4–4.15；用户批准零硬回退 + 总体下降 ≤3%（30 条观察下允许 0 条失败），normal-v6/r2 gate_met；用户确认后 app bootstrap 已默认开启滚动摘要与工具输出截断，低层配置仍安全默认关闭；本地 B baseline 冒烟10/10、cloud_strong transfer 四 arm×3重复 gate_met |
+| 第 5 步策略/仪表盘自动测试 | 覆盖真实 `ContextManager` 接线（可控假实现替代模型调用）、压缩历史提交、校准 usage 传入、配置重建 manager、策略开关/阈值对话框、真实分项构成、R4 截断、摘要 fail-closed 与确定性原文 digest；另增 Mature Markdown GFM/字体主题测试、P2 profile/prompt/capability 测试与持久化/密钥/设置 UI/时间戳测试；合计 domain 38 + contracts 2 + adapters 46 + UI 26 + app 11 = **123** 个测试通过。真实质量回归见 §4.4–4.16；用户批准零硬回退 + 总体下降 ≤3%（30 条观察下允许 0 条失败），normal-v6/r2 gate_met；用户确认后 app bootstrap 已默认开启滚动摘要与工具输出截断，低层配置仍安全默认关闭；本地 B baseline 冒烟10/10、cloud_strong transfer 四 arm×3重复 gate_met |
 | `(cd apps/slh_app && flutter build windows)` | 通过（Release），产物 `build/windows/x64/runner/Release/slh_app.exe` |
 | 界面渲染检查 | 通过 Flutter 测试渲染器生成并查看浅色/深色各三张快照（PC 16:9 3840×2160、PC 16:10 3840×2400、手机 1:2 1080×2160）；无真实窗口/真机交互式走查 |
 | 名称与平台范围复查 | 源码、配置和文档无旧名称；`apps/slh_app` 仅保留五个受支持平台壳；`.metadata` 与分析排除项无 Web，旧名快照已替换 |

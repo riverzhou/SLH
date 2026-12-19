@@ -1,0 +1,159 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:slh_domain/slh_domain.dart';
+import 'package:slh_ui/slh_ui.dart';
+
+final class _FakeSettingsBackend implements AppSettingsBackend {
+  _FakeSettingsBackend()
+    : _state = const AppSettingsState(
+        profiles: [
+          AppProfileView(
+            id: 'cloud-profile',
+            displayName: '云端 DeepSeek',
+            modelName: 'deepseek-v4.1-flash',
+            gatewayLabel: 'OpenAI · Responses',
+            endpoint: '',
+            hasCredential: false,
+            credentialLabel: '尚未配置密钥',
+          ),
+          AppProfileView(
+            id: 'local-profile',
+            displayName: '本地 Qwen',
+            modelName: 'qwen4-35b-a3b-ud-iq4_xs',
+            gatewayLabel: 'Strata · Responses',
+            endpoint: 'http://192.168.10.20:8080/v1',
+            hasCredential: true,
+            credentialLabel: '密钥已保存到测试安全存储',
+          ),
+        ],
+      );
+
+  AppSettingsState _state;
+
+  String? savedEndpoint;
+  String? savedApiKey;
+  int themeSaves = 0;
+
+  @override
+  AppSettingsState get initialState => _state;
+
+  @override
+  Future<AppSettingsState> setThemeMode(ThemeMode mode) async {
+    themeSaves++;
+    _state = _state.copyWith(themeMode: mode);
+    return _state;
+  }
+
+  @override
+  Future<AppSettingsState> saveStrategy(ContextStrategyConfig config) async {
+    _state = _state.copyWith(strategyConfig: config);
+    return _state;
+  }
+
+  @override
+  Future<AppSettingsState> selectProfile(String profileId) async {
+    _state = _state.copyWith(selectedProfileId: profileId, clearError: true);
+    return _state;
+  }
+
+  @override
+  Future<AppSettingsState> saveProfileConnection(
+    String profileId, {
+    String? endpoint,
+    String? apiKey,
+    bool clearStoredCredential = false,
+  }) async {
+    savedEndpoint = endpoint;
+    savedApiKey = apiKey;
+    final updated = [
+      for (final profile in _state.profiles)
+        if (profile.id == profileId)
+          AppProfileView(
+            id: profile.id,
+            displayName: profile.displayName,
+            modelName: profile.modelName,
+            gatewayLabel: profile.gatewayLabel,
+            endpoint: endpoint ?? profile.endpoint,
+            hasCredential: apiKey != null || profile.hasCredential,
+            credentialLabel: apiKey != null
+                ? '密钥已保存到测试安全存储'
+                : profile.credentialLabel,
+          )
+        else
+          profile,
+    ];
+    _state = _state.copyWith(
+      profiles: updated,
+      selectedProfileId: profileId,
+      clearError: true,
+      persistenceNote: 'settings.json · Windows DPAPI（测试）',
+    );
+    return _state;
+  }
+}
+
+void main() {
+  testWidgets(
+    'settings dialog selects profile and saves endpoint/key write-only',
+    (tester) async {
+      final backend = _FakeSettingsBackend();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appSettingsBackendProvider.overrideWithValue(backend)],
+          child: const SlhApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('模型与本地设置'), findsOneWidget);
+      expect(
+        find.byKey(const Key('profile-chip-cloud-profile')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('profile-chip-local-profile')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('profile-chip-cloud-profile')));
+      await tester.pumpAndSettle();
+      expect(backend.initialState.selectedProfileId, 'cloud-profile');
+
+      await tester.enterText(
+        find.byKey(const Key('settings-endpoint-input')),
+        'https://example.invalid/v1',
+      );
+      await tester.enterText(
+        find.byKey(const Key('settings-api-key-input')),
+        'test-only-ui-key',
+      );
+      await tester.tap(find.byKey(const Key('profile-chip-local-profile')));
+      await tester.pumpAndSettle();
+      expect(backend.initialState.selectedProfileId, 'local-profile');
+      expect(find.text('密钥已保存到测试安全存储'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('settings-endpoint-input')),
+        'http://192.168.10.21:8080/v1',
+      );
+      await tester.enterText(
+        find.byKey(const Key('settings-api-key-input')),
+        'test-only-new-key',
+      );
+      await tester.tap(find.byKey(const Key('settings-save-connection')));
+      await tester.pumpAndSettle();
+      expect(backend.savedEndpoint, 'http://192.168.10.21:8080/v1');
+      expect(backend.savedApiKey, 'test-only-new-key');
+      // The entered key is cleared after save and never rendered as text.
+      expect(find.text('test-only-new-key'), findsNothing);
+      expect(find.textContaining('Windows DPAPI（测试）'), findsWidgets);
+
+      final before = backend.themeSaves;
+      await tester.tap(find.byKey(const Key('settings-dark-mode')));
+      await tester.pumpAndSettle();
+      expect(backend.themeSaves, before + 1);
+      expect(backend.initialState.themeMode, ThemeMode.dark);
+    },
+  );
+}

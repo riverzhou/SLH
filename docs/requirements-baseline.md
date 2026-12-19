@@ -37,7 +37,8 @@
   越过 firewall；UI/domain 不引 vendor/网络/数据库。
 - 保留本地 loopback 单会话/单 agent、云端仅用户显式开启的前台有界 `delegate_task`
   （ADR 0004）；在用户确认新步骤前不实现后台常驻、额外工具/MCP/ACP/多 agent 等。
-- 不引入新依赖/抽象层/数据表只因为“以后可能用”；持久化/Keychain 仍未开始。
+- 不引入新依赖/抽象层/数据表只因为“以后可能用”；配置 JSON 持久化与 Windows DPAPI
+  密钥保险箱已实现（P4 最小版），其他平台系统密钥库和会话持久化仍未开始。
 - 稳定 system prompt 同会话逐字节不变（R3）；不按轮次偷偷改提示/加系统文本。
 - API key/token 只来自用户提供的环境/未来 keychain；不写进文档、配置、日志、prompt、
   质量报告或提交。
@@ -47,7 +48,7 @@
 | 方面 | 已落地事实 | 证据/限制 |
 | --- | --- | --- |
 | Gateway/模型调用 | OpenAI Responses、Anthropic Messages；本地 Strata 兼容；流式 `ModelEvent`、思考/工具/子代理事件、取消/错误 | 真实 live 只验证过用户临时云端 DeepSeek 兼容端点；官方 OpenAI/Anthropic 与本地 Strata 尚未 live 验证 |
-| UI | 三栏/窄屏底部导航、Iris/Midnight Iris、真实流式对话、时间线折叠、完整 GFM Markdown（`flutter_markdown_plus 1.1.0`）+ `highlight_fork` 代码高亮、随包 Noto Sans/SC/TC/JP/KR + JetBrains Mono 多语言字体、上下文仪表盘与策略控件、错误/子代理/后台空态诚实呈现 | 截图是当时版本，旧图右侧占位说明已标注；无配置持久化；字体的 SIL OFL 许可全文随包/第三方声明保留 |
+| UI | 三栏/窄屏底部导航、Iris/Midnight Iris、真实流式对话、时间线折叠+消息时间戳、完整 GFM Markdown（`flutter_markdown_plus 1.1.0`）+ `highlight_fork` 代码高亮、随包 Noto Sans/SC/TC/JP/KR + JetBrains Mono 多语言字体、上下文仪表盘与策略控件、设置对话框/快速选 profile/本地配置持久化、错误/子代理/后台空态诚实呈现 | 截图是当时版本，旧图右侧占位说明已标注；其他平台安全存储/会话恢复未适配；字体的 SIL OFL 许可全文随包/第三方声明保留 |
 | Token 事实 | provider-reported usage 与本地估算分开显示，未知不填假零；TTFT/耗时/速度/上下文分项真实 | chars/4 只作内部参考 |
 | 上下文策略 | 稳定前缀固定；真实 `ContextManager.maybeCompress`；滚动摘要（同模型保真提示 + 256 输出上限 + 本地确定性原文 digest + 回答保真提醒 + fail-closed）；R4 工具输出头尾截断 | 摘要/截断质量证据见下；摘要调用 usage 未并入主 usage；digest 是正则技术 token 抽取，未证明所有语言/工具注入安全 |
 | 模型窗口 | app bootstrap 默认 1,000,000 窗口、1024 输出预留，可用 prompt=998,976；只用最大窗口−最后一轮输出空间 | 1M 来自已测模型/DSH 显示；其他模型必须显式真实窗口；本地 Qwen 不继承 |

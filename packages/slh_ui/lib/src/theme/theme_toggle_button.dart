@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'slh_theme.dart';
+import '../settings/app_settings.dart';
 import 'theme_mode_controller.dart';
 
 /// A real, dismissible-free theme switch for the current app session.
@@ -17,7 +18,7 @@ class SlhThemeToggleButton extends ConsumerWidget {
     return IconButton(
       key: const Key('theme-toggle'),
       tooltip: tooltip,
-      onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+      onPressed: () => ref.read(appSettingsProvider.notifier).toggleTheme(),
       icon: Icon(
         isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
         size: 18,

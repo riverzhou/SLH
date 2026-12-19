@@ -46,6 +46,38 @@ Future<ProviderContainer> _pumpChat(
 }
 
 void main() {
+  testWidgets('shows local timestamps on user and assistant entries', (
+    tester,
+  ) async {
+    final gateway = ControllableGateway();
+    addTearDown(gateway.closeAll);
+    final container = await _pumpChat(
+      tester,
+      gateway: gateway,
+      now: () => DateTime(2026, 12, 20, 6, 35),
+    );
+    await tester.enterText(find.byKey(const Key('composer-input')), '你好');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('composer-send')));
+    await tester.pump();
+    gateway.latest.add(ModelTextDelta('你好。'));
+    gateway.latest.add(
+      ModelCompleted(
+        finishReason: FinishReason.stop,
+        usage: reportedUsage(prompt: 8, completion: 2),
+      ),
+    );
+    await gateway.latest.close();
+    await tester.pumpAndSettle();
+    expect(find.text('06:35'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('entry-time-u-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('entry-time-a-2')), findsOneWidget);
+    expect(
+      container.read(chatControllerProvider).entries.last.createdAt,
+      isNotNull,
+    );
+  });
+
   testWidgets('streams a real turn and shows real usage and subagent state', (
     tester,
   ) async {

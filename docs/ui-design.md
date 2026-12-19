@@ -64,6 +64,13 @@
 >   统一左图标时间线、低噪声右侧信息卡、独立清晰用户块”的方向与现有 v1.8 实现
 >   一致；保留现有 Iris/Midnight Iris 主题、交互与诚实空态，不照抄 DSH 文案，也
 >   不加入假任务卡/假后台开关。P2 运行时 profile/提示资产不改现有对话版式。
+> - v1.13（2026-12-20 夜间续做）：DSH 时间戳样式——用户与助手条目在本地时间显示
+>   `HH:mm`（`entry-time-*` key；`ChatEntry.createdAt` 为本地实际创建时间，不伪造
+>   时间线）；顶栏加入设置按钮 `app-settings-button`，对话框提供模型 profile 快速
+>   选择、endpoint 与 write-only API key 编辑、主题切换、策略状态说明。设置/主题/
+>   策略/非敏感 endpoint 持久化为本机 JSON，密钥保存在 Windows DPAPI 保险箱；其他
+>   平台诚实显示安全存储不可用并要求环境变量。用户提供的新 DSH 截图为参考，保留
+>   既有 Iris/Midnight Iris 和统一图标时间线；未复制其任务条或文案。
 
 ## 1. 这次要解决的问题
 
@@ -466,8 +473,8 @@ overline 是装饰性路标，不承载唯一信息；与中文主标签成对�
   (`strategy-settings-button`) 打开响应式 `AlertDialog`：开关、摘要阈值
   Slider（50–100%）、保留最近消息数 stepper（2–20）、工具上限 Slider（1k–24k）
   均有 key，取消不生效，应用调 `ChatController.updateStrategyConfig`。请求进行中
-  禁用开关/按钮；所有配置仅内存、重启恢复默认。切换策略会重建 ContextManager 并
-  清空上一轮压缩显示。
+  禁用开关/按钮；策略配置保存到本机设置（ADR 0006），重启保留；低层构造默认仍
+  安全关闭。切换策略会重建 ContextManager 并清空上一轮压缩显示。
 - **真实压缩反馈**：`compression-outcome` 在未触发时明确写“未触发压缩（阈值…）”，
   启用但尚未请求写“发送后判断”，压缩后显示 `before → after tok · 省 N tok
   （本地估算）`；前后计数相等不冒充节省，增长时写“增加”。关闭摘要不调用
@@ -530,9 +537,9 @@ overline 是装饰性路标，不承载唯一信息；与中文主标签成对�
   48 px，满足可访问的触控目标要求。
 - 桌面三栏只有对话页 Header 放一个按钮；手机/窄窗口的会话品牌行、对话 Header、
   上下文标题行各一个（同一时刻只有当前面板的一个可见）。切换主题保留当前面板。
-- 主题选择目前只保存在 Riverpod 内存状态，重启回到浅色；持久化在后续配置/存储步骤
-  接入，不在本文中声称已经保存。v1 只有用户显式选择的两种主题，不新增自动/跟随系统
-  第三状态。
+- 主题选择由 `appSettingsProvider` 持久化到本机设置 JSON（重启保留），通过
+  `themeModeProvider` 读取；只有用户显式选择的两种主题，不新增自动/跟随系统第三
+  状态。仍可在顶栏按钮或设置对话框的深色开关切换。
 
 ## 9. 数据与透明性表达
 
@@ -783,8 +790,8 @@ apps/slh_app/lib/
   - Iris PC 16:10：`docs/assets/workspace-pc-16x10.png`；Midnight Iris：`docs/assets/workspace-pc-16x10-dark.png`（逻辑 1920×1200、2×，3840×2400）；
   - Iris 手机 1:2：`docs/assets/workspace-phone.png`；Midnight Iris：`docs/assets/workspace-phone-dark.png`（逻辑 360×720、3×，1080×2160）。
 - 不提供中屏/平板参考图；低于 1200 逻辑宽度的窗口与手机一样使用单面板底部导航。
-- 主题状态：`themeModeProvider` 初始为浅色，可在本会话内切到深色并切回；重启后
-  回到浅色，持久化尚未实现（随后续配置/存储步骤接入）。
+- 主题状态：`AppSettingsBackend` 恢复本机保存的浅/深主题；首次默认浅色，切换后重启
+  保留。Windows 密钥写 OS 加密保险箱；其他平台未接入系统密钥库时诚实显示不可用。
 - 后台任务列表卡当前只有 UI 空态（“尚无任务 / 待接入”）；真实任务调度、取消、
   重试和持久化不在第 1 步实现，也不在第 1 步声称已经可用。
 - 当前快照都是**设计快照**，由 Flutter 测试渲染器生成并人工检查，不是对其他平台的

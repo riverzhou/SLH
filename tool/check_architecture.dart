@@ -236,7 +236,14 @@ List<_Layer> _layers() {
         'slh_domain',
         'slh_adapters',
       },
-      allowedExternalPackages: {'flutter', 'flutter_riverpod', 'material_ui'},
+      allowedExternalPackages: {
+        'flutter',
+        'flutter_riverpod',
+        'material_ui',
+        // Composition-root OS adapters only: Windows DPAPI vault via FFI.
+        'ffi',
+        'win32',
+      },
       forbiddenSdkLibraries: {},
     ),
   ];

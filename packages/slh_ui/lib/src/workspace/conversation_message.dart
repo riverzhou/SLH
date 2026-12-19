@@ -6,6 +6,12 @@ import '../theme/slh_theme.dart';
 import 'markdown_content.dart';
 import 'metrics_format.dart';
 
+String _entryTimeLabel(DateTime? value) {
+  if (value == null) return '';
+  return '${value.hour.toString().padLeft(2, '0')}:'
+      '${value.minute.toString().padLeft(2, '0')}';
+}
+
 /// One DSH-style conversation timeline entry: every row shares a fixed icon
 /// gutter on the left, with its content aligned to the same second column.
 class ConversationMessageTile extends StatelessWidget {
@@ -69,15 +75,31 @@ class _UserMessage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '你',
-            style: TextStyle(
-              color: colors.accent,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.4,
-              height: 1.1,
-            ),
+          Row(
+            children: [
+              Text(
+                '你',
+                style: TextStyle(
+                  color: colors.accent,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4,
+                  height: 1.1,
+                ),
+              ),
+              const Spacer(),
+              if (entry.createdAt != null)
+                Text(
+                  _entryTimeLabel(entry.createdAt),
+                  key: ValueKey('entry-time-${entry.id}'),
+                  style: TextStyle(
+                    color: colors.inkMuted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    height: 1.1,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 5),
           Container(
@@ -171,6 +193,19 @@ class _AssistantMessage extends StatelessWidget {
               ),
             ),
             const Spacer(),
+            if (entry.createdAt != null) ...[
+              Text(
+                _entryTimeLabel(entry.createdAt),
+                key: ValueKey('entry-time-${entry.id}'),
+                style: TextStyle(
+                  color: colors.inkMuted,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
             _AssistantStatePill(status: status, entry: entry),
           ],
         ),

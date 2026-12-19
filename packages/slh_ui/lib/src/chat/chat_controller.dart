@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
 import 'chat_connection.dart';
+import '../settings/app_settings.dart';
 
 enum ChatEntryStatus { complete, streaming, failed, cancelled }
 
@@ -24,6 +26,7 @@ final class ChatEntry {
     this.toolCalls = const [],
     this.errorCode,
     this.errorMessage,
+    this.createdAt,
   });
 
   final String id;
@@ -47,6 +50,9 @@ final class ChatEntry {
   final List<ChatToolCall> toolCalls;
   final String? errorCode;
   final String? errorMessage;
+
+  /// Local wall-clock time when this visible entry was created.
+  final DateTime? createdAt;
 
   bool get isUser => role == MessageRole.user;
   bool get isAssistant => role == MessageRole.assistant;
@@ -80,6 +86,7 @@ final class ChatEntry {
     List<ChatToolCall>? toolCalls,
     String? errorCode,
     String? errorMessage,
+    DateTime? createdAt,
   }) {
     return ChatEntry(
       id: id,
@@ -94,6 +101,7 @@ final class ChatEntry {
       toolCalls: toolCalls ?? this.toolCalls,
       errorCode: errorCode ?? this.errorCode,
       errorMessage: errorMessage ?? this.errorMessage,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 }
@@ -403,6 +411,7 @@ class ChatController extends Notifier<ChatState> {
     _contextManager = null;
     _contextManagerConfig = null;
     state = state.copyWith(strategyConfig: config, lastCompression: null);
+    unawaited(ref.read(appSettingsProvider.notifier).saveStrategy(config));
   }
 
   Future<void> send(String rawText) async {
@@ -414,6 +423,7 @@ class ChatController extends Notifier<ChatState> {
 
     final userId = 'u-${_nextId++}';
     final assistantId = 'a-${_nextId++}';
+    final entryTime = ref.read(clockProvider)();
     final userMessage = Message(
       id: userId,
       role: MessageRole.user,
@@ -428,12 +438,14 @@ class ChatController extends Notifier<ChatState> {
           role: MessageRole.user,
           text: text,
           status: ChatEntryStatus.complete,
+          createdAt: entryTime,
         ),
         ChatEntry(
           id: assistantId,
           role: MessageRole.assistant,
           text: '',
           status: ChatEntryStatus.streaming,
+          createdAt: entryTime,
         ),
       ]),
       isStreaming: true,

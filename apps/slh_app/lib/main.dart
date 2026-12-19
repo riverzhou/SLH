@@ -5,11 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:slh_ui/slh_ui.dart';
 
+import 'src/app_settings_backend.dart';
 import 'src/chat_bootstrap.dart';
+import 'src/local_settings_store.dart';
 import 'src/model_profiles.dart';
 import 'src/prompt_assets.dart';
+import 'src/secret_vault.dart';
 
-Future<void> main() async {
+Future<void> main({bool enablePersistence = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
   ModelProfileRegistry? profiles;
   PromptAssetRegistry? promptAssets;
@@ -27,6 +30,28 @@ Future<void> main() async {
     );
   } on Object {
     promptAssets = null;
+  }
+  if (enablePersistence) {
+    try {
+      final store = LocalSettingsStore.forPlatform();
+      final backend = await PersistentAppSettingsBackend.load(
+        store: store,
+        vault: createPlatformSecretVault(store.file.parent),
+        profiles: profiles,
+        promptAssets: promptAssets,
+        environment: Platform.environment,
+      );
+      runApp(
+        ProviderScope(
+          overrides: [appSettingsBackendProvider.overrideWithValue(backend)],
+          child: const SlhApp(),
+        ),
+      );
+      return;
+    } on Object {
+      // Desktops with an unwritable data directory still open in legacy env
+      // mode below; no plaintext fallback persistence is invented.
+    }
   }
   final connection = chatConnectionFromEnvironment(
     Platform.environment,

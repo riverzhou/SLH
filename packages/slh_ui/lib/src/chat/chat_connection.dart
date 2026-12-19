@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
+import '../settings/app_settings.dart';
+
 /// Everything the presentation layer needs to run one real model connection.
 ///
 /// The composition root owns construction: it builds the gateway from
@@ -73,6 +75,11 @@ final class ChatConnection {
   }
 }
 
-/// Injected by the app composition root. `null` means no real model is
-/// configured; the shell then stays in its honest unconfigured state.
-final chatConnectionProvider = Provider<ChatConnection?>((ref) => null);
+/// Active connection from the persistent app-settings bridge.
+///
+/// Tests may override this provider directly with a fake connection; the app
+/// composition root supplies an [AppSettingsBackend] whose state owns the real
+/// connection. `null` means no real model is configured.
+final chatConnectionProvider = Provider<ChatConnection?>(
+  (ref) => ref.watch(appSettingsProvider.select((state) => state.connection)),
+);
