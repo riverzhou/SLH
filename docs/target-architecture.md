@@ -273,23 +273,26 @@ main `66b206ad8baeaa9f39b064eb8475b6da2fb5a5b1`（详见
 参考仓库自身 README 基准是自报/引用，不是 SLH 实测；我们不复制其源码或依赖；若未来
 复制任何 MIT 代码/文本，需按许可保留版权并更新 `docs/third-party-notices.md`。
 
-## 8. 分阶段落地路线（建议，需逐项确认）
+## 8. 分阶段落地路线
 
-| 阶段 | 内容 | 退出/验收要点 | 依赖/不做什么 |
-| --- | --- | --- | --- |
-| **P0 已完成(文档)** | 需求基线、配置系统、参考地基、可插拔候选、目标架构 | 文档一致/链接/秘密检查 | 不改代码/默认 |
-| **P1 当前进行** | 云端 DeepSeek、本地 Qwen/Strata 两模型 A/B 与质量验证；profile 配置补齐 | 用户提供 B 信息；A 现有 gate；B 独立四 arm/gate；未过摘要关 | 不扩模型、不引入插件 |
-| **P2 运行时 profile/提示资产/开关骨架** | 文档配置→运行时 profile；提示资产版本化/漂移测试；能力 manifest/真实开关/预算账本最小宿主 | 默认 off、关闭零影响；同会话前缀不变；不破坏 105 tests；有 ADR/代码/回归 | 不接外部协议/server；不预建空包/表 |
-| **P3 本地轨迹/观测** | append-only 本地事件、成本/质量证据、可选导出；默认本地 | 关闭零开销；脱敏/保留/损坏诚实；有助于 P1/P2 回归 | 不上传、不进 prompt；存储仅必要最小步骤 |
-| **P4 持久化/密钥基础** | 配置/会话可选恢复，keychain（如用户要求）；schema/迁移/等价测试 | 可撤销/删除/清理；无 secret 明文；跨重启语义确认 | 不提前做 memory/后台表 |
-| **P5 长期 memory** | 可替换 store/retriever、显式工具、作用域/来源/删除/预算 | 显式写入/检索、默认关、token/来源可见、安全/质量门 | 不自动全量注入；不存 secret |
-| **P6 MCP connector** | adapter 插件、server allowlist、懒发现、权限审批、失败隔离 | 先只读/小范围；schema token 上限/关零影响；安全测试 | 不全部工具常驻；不改模型 gateway |
-| **P7 后台任务执行器** | 显式任务队列/取消/超时/通知/资源费用 | UI 空态变真实；不自动后台常驻 agent；重启语义确认 | 不用 agentic_harness 后台能力未确认；需 storage |
-| **P8 多 agent 插件** | 有界 orchestrator、显式角色/预算/结构化结果 | 默认关；收益/成本 A/B；取消/回收/来源标注 | 不默认 fan-out；不替代单 agent |
-| **P9 ACP adapter** | Agent Communication Protocol 协议 adapter；先确认版本/A2A 迁移 | manifest/run/message/await/sessions 边界、安全与取消 | 不猜协议/不新建模型 provider；间隔较长 |
+**唯一阶段顺序与确认门已迁移到 [docs/roadmap.md](roadmap.md)。** 本文件只规定目标
+架构与边界，不再维护第二套 P1–P9 排期，避免两处漂移。
 
-顺序可调；每项先写任务+配置卡/权限说明+质量/成本验收，涉及边界/依赖/存储/协议
-先 ADR；用户确认后才进入实现。禁止“一边等确认一边先做下一阶段”。
+当前（2026-12-20）阶段为 **Stage C0：代码开发系统调研/规划完成，待用户确认 C1**。
+Code 系统的顺序是：C1 只读代码理解 → C2 受控编辑 + 统一 bash + 项目验证 →
+C3 自动化测试与证据 → C4 浏览器/PC 自动化 → C5 长任务/工程深化 →
+C6 可选插件能力。每阶段的范围、非目标、依赖与退出条件以路线图为准。
+
+架构落地遵循：
+
+- 先让唯一的 read/edit/bash/test 窄闭环经过真实仓库验证，再扩展第二能力；不因参考
+  项目有 MCP/多 agent/后台/记忆就先搭空壳。
+- Prompt Registry / Model Profile / Budget / Capability Host 的接缝按本文 §3 演进；
+  只有当前阶段需要的部分进入默认请求，其余默认关闭/零 prompt/零 schema/零后台。
+- 安全/隐私/权限/预算/可观测性与测试门是横切约束，不是最后一个阶段补票；方法论见
+  [methodology.md](methodology.md)，参考证据见
+  [references/open-source-harness-prompt-and-code-system-research.md](references/open-source-harness-prompt-and-code-system-research.md)。
+- 各阶段先写任务卡/ADR/验收（涉及边界/依赖/存储/协议必先 ADR），用户确认后实施。
 
 ## 9. 需要先确认/待解决
 

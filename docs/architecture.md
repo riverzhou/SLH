@@ -1,11 +1,12 @@
 # 架构
 
-> 当前状态：第 1–4 步已确认；第 5 步 **已完成，待用户确认**。已落地真实可配置的
-> 滚动摘要、R4 工具输出截断、真实分项 prompt 构成与压缩统计、策略设置 UI。用户
-> 已确认零硬回退 + 总体通过率下降 ≤3% 的门槛；normal-v6 中 summary/combined
-> 30/30、覆盖 6/6、硬回退 0、gate_met，用户已确认启用滚动摘要；app bootstrap
-> 默认开启滚动摘要与 R4 截断（环境变量可关闭），低层配置仍安全默认关闭。
-> 已开始：非敏感配置 JSON 持久化、Windows DPAPI 密钥保险箱与界面设置（见 ADR 0006）。
+> 当前阶段：**Stage C0 — code 编程开发系统规划完成，等待用户确认 C1；C1 尚未实现。**
+> 原始五步与 Stage B 基础已落地：三个 gateway/契约、真实流式 UI、摘要/截断/质量门、
+> model profile/提示资产/capability 预算骨架、本地设置 JSON/Windows DPAPI 密钥库/
+> 设置界面/时间戳（ADR 0006）。完整阶段/验收/非目标以 [roadmap.md](roadmap.md) 为
+> 唯一真源，详见 [methodology.md](methodology.md) 与
+> [四家 Harness 调研](references/open-source-harness-prompt-and-code-system-research.md)。
+> 当前 code 工具/工作区 loader/统一 bash/测试自动化/PC CUA 均为规划，不是已实现。
 
 ## 1. 要保护的不变量
 

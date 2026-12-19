@@ -3,8 +3,10 @@
 > 定位：把用户到目前为止提出的产品、架构、质量与范围要求收束成一份可追溯基线。  
 > 规则权威：[docs/design-principles.md](design-principles.md)；
 > 状态/确认门：[docs/roadmap.md](roadmap.md)；
+> 工作方法：[docs/methodology.md](methodology.md)；
 > 目标设计：[docs/target-architecture.md](target-architecture.md)。
-> 本文件不是新功能的实施授权；实现仍须按已确认步骤与确认门。
+> 本文件不是新功能的实施授权；实现仍须按已确认步骤与确认门。当前路线阶段为
+> **Stage C0（code 开发系统规划完成，等待用户确认 C1）**，见 [roadmap.md](roadmap.md)。
 
 ## 1. 最高目标：效率、效能、快速、节省
 
@@ -20,14 +22,20 @@
 
 ## 2. 产品定位、平台与不可变边界
 
-- 本地优先的六平台大模型 harness 客户端；目标平台见 [docs/design-principles.md](design-principles.md)（Windows、
-  macOS Apple Silicon 27+、Ubuntu 26.04+、Android、iOS；HarmonyOS 暂缓，Web 不支持）。
+- 本地优先的六平台多模型 harness 客户端与**编程开发系统**（当前首个阶段性产品目标）；
+  目标平台见 [docs/design-principles.md](design-principles.md)（Windows、macOS Apple Silicon 27+、
+  Ubuntu 26.04+、Android、iOS；HarmonyOS 暂缓，Web 不支持）。三 PC 平台统一 bash，
+  Windows 必须安装 MSYS2/Git Bash，缺失时 fail-closed 并给修复指引，不退回 cmd/PowerShell。
+- 代码开发系统 Stage C0–C6、范围/非目标/验收门以 [roadmap.md](roadmap.md) 为唯一真源：
+  只读 code copilot → 受控 edit+统一 bash+验证 → 自动化测试/证据 → 浏览器/PC 自动化 →
+  长任务/工程深化 → 可选插件。调研见
+  [四家开源 Harness 报告](references/open-source-harness-prompt-and-code-system-research.md)。
 - 项目原创代码/文档采用 **GNU GPL v3.0 only（GPL-3.0-only）**，完整文本见根 `LICENSE`；
   第三方依赖与随包字体保留各自 MIT/BSD/OFL 许可并在 `docs/third-party-notices.md` 列明。
 - P2 夜间安全窄版本已落地最小骨架（2026-12-20）：运行时 `SLH_PROFILE` model profile、
   `cloud_strong.v1` 版本化提示/摘要资产、domain capability manifest/分层 switch/
   硬预算账本；**不安装/不启用任何 MCP/ACP/后台/多 agent/长期记忆/轨迹能力**。
-  B 本地摘要默认开启获用户批准（仍可 `SLH_SUMMARY=0`）；显式 `SLH_*` 覆盖 profile；
+  **用户已批准 B 本地摘要默认开启**（仍可 `SLH_SUMMARY=0`）；显式 `SLH_*` 覆盖 profile；
   push/tag 仍须用户逐次明确指令（允许里程碑自动 commit）。
 - 推理交给现成引擎；SLH 负责上下文编排、透明 UI、质量/成本/开关治理。
 - 只支持 OpenAI Responses 与 Anthropic Messages 两种模型 gateway；本地 Strata 走
@@ -47,13 +55,13 @@
 
 | 方面 | 已落地事实 | 证据/限制 |
 | --- | --- | --- |
-| Gateway/模型调用 | OpenAI Responses、Anthropic Messages；本地 Strata 兼容；流式 `ModelEvent`、思考/工具/子代理事件、取消/错误 | 真实 live 只验证过用户临时云端 DeepSeek 兼容端点；官方 OpenAI/Anthropic 与本地 Strata 尚未 live 验证 |
+| Gateway/模型调用 | OpenAI Responses、Anthropic Messages；本地 Strata 兼容；流式 `ModelEvent`、思考/工具/子代理事件、取消/错误 | 真实 live 已分别验证用户临时云端 DeepSeek 兼容端点与本地 Qwen/Strata（baseline 10/10、transfer 四 arm gate_met）；官方 OpenAI/Anthropic 端点未 live 验证；其他平台未实测 |
 | UI | 三栏/窄屏底部导航、Iris/Midnight Iris、真实流式对话、时间线折叠+消息时间戳、完整 GFM Markdown（`flutter_markdown_plus 1.1.0`）+ `highlight_fork` 代码高亮、随包 Noto Sans/SC/TC/JP/KR + JetBrains Mono 多语言字体、上下文仪表盘与策略控件、设置对话框/快速选 profile/本地配置持久化、错误/子代理/后台空态诚实呈现 | 截图是当时版本，旧图右侧占位说明已标注；其他平台安全存储/会话恢复未适配；字体的 SIL OFL 许可全文随包/第三方声明保留 |
 | Token 事实 | provider-reported usage 与本地估算分开显示，未知不填假零；TTFT/耗时/速度/上下文分项真实 | chars/4 只作内部参考 |
 | 上下文策略 | 稳定前缀固定；真实 `ContextManager.maybeCompress`；滚动摘要（同模型保真提示 + 256 输出上限 + 本地确定性原文 digest + 回答保真提醒 + fail-closed）；R4 工具输出头尾截断 | 摘要/截断质量证据见下；摘要调用 usage 未并入主 usage；digest 是正则技术 token 抽取，未证明所有语言/工具注入安全 |
 | 模型窗口 | app bootstrap 默认 1,000,000 窗口、1024 输出预留，可用 prompt=998,976；只用最大窗口−最后一轮输出空间 | 1M 来自已测模型/DSH 显示；其他模型必须显式真实窗口；本地 Qwen 不继承 |
 | 质量工具 | 固定语料、四 arm（baseline/summary/truncation/combined）、多重复、报告 JSON、整数 `allowedOverallFailures`、hard regression=0、策略应用覆盖校验；历史失败报告保留 | normal-v6 是一次 3 重复运行，无 seed，baseline 有一次自身波动，不是统计保证 |
-| A 云端配置 | [cloud-deepseek-v4.1-flash 配置卡](config/models/cloud-deepseek-v4.1-flash.md)、配置系统、A/B 协议 | normal-v6 gate_met 后用户确认默认启用摘要/截断；本地未验证 |
+| A 云端配置 | [cloud-deepseek-v4.1-flash 配置卡](config/models/cloud-deepseek-v4.1-flash.md)、配置系统、A/B 协议 | normal-v6 gate_met 后用户确认默认启用摘要/截断；本地 B transfer 亦 gate_met 且用户批准本地摘要默认开启；两模型仅指初始阶段范围，code 系统阶段仍只用这两个目标模型 |
 
 ### 3.1 质量门槛（用户确认）
 
@@ -76,15 +84,15 @@
 - 摘要已从纯模型摘要演变为“模型保真摘要 + 确定性本地 digest + 回答提醒 + fail-closed”；
   不能把本地 digest 冒充模型摘要，也不能说对任意模型/语言都有效。
 
-## 4. 第一阶段（当前进行中的模型工作流）
+## 4. 第一阶段（已完成模型接入/验证；当前主线进入 code 系统 C0 规划）
 
 用户 2026-12-20 指示：**只集中验证两个模型**，不扩到其他模型；必须能做 A/B 切换
 对照。
 
 | 角色 | 模型 | 配置/状态 |
 | --- | --- | --- |
-| A 云端基准 | `deepseek-v4.1-flash` @ `$SLH_CLOUD_BASE_URL`，gateway openai | 已落配置卡/质量证据；凭据只记录环境变量 `SLH_API_KEY`，不保存值 |
-| B 本地 transfer 已验证 | `qwen4-35b-a3b-ud-iq4_xs` @ `$SLH_STRATA_BASE_URL`（OpenAI Responses/Strata） | 用户已提供：窗口262144、模型 maxTokens65536、reasoning max→xhigh、credentialEnv `STRATA_API_KEY`（值不入库）；2026-12-20 baseline 冒烟10/10；**cloud_strong transfer 四 arm×3重复均30/30、硬回退0、应用6/6、gate_met**；私有 LAN HTTP 需显式 opt-in；本地摘要默认启用待用户确认，确认前仍显式 `SLH_SUMMARY=0` |
+| A 云端基准 | `deepseek-v4.1-flash` @ `$SLH_CLOUD_BASE_URL`，gateway openai | 已落配置卡/质量证据；凭据只记录环境变量 `SLH_API_KEY`（或 UI 写入的 DPAPI vault），不保存值到设置；runtime profile `cloud-deepseek-v4.1-flash` |
+| B 本地 transfer 已验证 | `qwen4-35b-a3b-ud-iq4_xs` @ `$SLH_STRATA_BASE_URL`（OpenAI Responses/Strata） | 用户已提供：窗口262144、模型 maxTokens65536、reasoning max→xhigh、credentialEnv `STRATA_API_KEY`（值不入库）；2026-12-20 baseline 冒烟10/10；**cloud_strong transfer 四 arm×3重复均30/30、硬回退0、应用6/6、gate_met**；私有 LAN HTTP 对本地 profile 显式 opt-in；用户已批准本地摘要默认开启（`SLH_SUMMARY=0` 可关）；runtime profile `local-qwen4-35b-a3b-strata` |
 
 要求：
 
@@ -94,13 +102,16 @@
    50%–100%（默认 100%）。本地小模型必须设置真实窗口，不继承 1M。
 3. 云端/本地各自跑同语料四 arm 配对回归；B 先做 cloud prompt transfer，再测本地
    保守档，结果分开。A 通过不继承给 B；B 未过 gate 前 `SLH_SUMMARY=0`。
-4. A/B 用独立进程/profile，同会话不切模型；记录窗口、条件、提示档、报告路径；
-   切换只通过可复现配置/环境变量，不写凭据。
+4. A/B 评测用独立进程/profile，避免同会话历史污染；运行时已在设置界面支持显式
+   profile 切换（会在下一轮重建连接）。评测记录窗口/条件/提示档/报告路径/模型设置，
+   不写凭据。
 5. 配置文档系统见 [docs/config/README.md](config/README.md)；A/B 协议见
    [docs/config/ab-testing.md](config/ab-testing.md)；本地卡见
    [local-qwen4-35b-a3b-strata.md](config/models/local-qwen4-35b-a3b-strata.md)。
-6. 当前运行时尚未实现按 profile 分支/加载器；当前提示实现与 bootstrap 默认是
-   云端 v6 的全局结果。这是目标设计要补的部分，不假称已实现。
+6. 运行时 profile/版本化提示已落地：`apps/slh_app/assets/model_profiles.json` +
+   `prompt_profiles.json`（`cloud_strong.v1`）+ `SLH_PROFILE`；无 profile 时保留 legacy。
+   `cloud_strong.v1` 只覆盖当前聊天/保真摘要，不是 code 工具提示包；code 系统的
+   prompt/tool/budget/权限尚待 Stage C1 实现。
 
 ## 5. 未来可插拔能力（已要求考虑，未实现）
 

@@ -3,33 +3,29 @@
 一个本地优先的大模型 harness 客户端：推理交给现成引擎，SLH 把力气花在
 **用刚好够用的上下文让本地模型有效工作**，并把这笔有限的注意力预算变得可见、可控。
 
-> **当前进度：第 1–4 步已确认；第 5 步进行中。** 远端只接 OpenAI 标准 Responses
-> API 与 Anthropic 标准 Messages API，本地 Strata 使用同一对 gateway 的兼容端点。
-> 第 5 步已接入真实可配置的滚动摘要、R4 工具输出截断、真实分项上下文仪表盘与
-> 策略设置 UI。用户已确认总体通过率下降门槛 3%（关键约束/路径/参数/格式零回退）；
-> R4 工具输出截断通过 30/30 配对后已在应用默认启用；滚动摘要最新 normal-v6 达到
-> 30/30、覆盖 6/6、0 硬回退、gate_met（一次运行、无 seed，统计上不宣称绝对稳定），
-> 已获用户确认并在 app bootstrap 默认开启（`SLH_SUMMARY=0` 可关闭）。
-> 已有本地设置持久化（JSON）与 Windows DPAPI 密钥保险箱；其他平台的系统密钥库适配器
-> 尚未实现，会诚实显示环境变量可用/安全存储不可用。
->
-> 2026-12-20 用户另立第一阶段模型工作流：只验证云端 `deepseek-v4.1-flash` 与本地
-> `qwen4-35B-A3B`（Strata）。思考/任务范围见
-> [docs/tasks/model-capability-profiles.md](docs/tasks/model-capability-profiles.md)；
-> 配置卡与秘密边界见 [docs/config/README.md](docs/config/README.md)，A/B 协议见
-> [docs/config/ab-testing.md](docs/config/ab-testing.md)。本地 Qwen/Strata 接口、
-> 模型/窗口/凭据环境变量名已收到（配置卡 `testing`）；真实 gateway baseline 冒烟
-> 10/10（1 重复），完整四 arm×3 重复与 A/B 待跑。分模型 profile 运行时分支/提示资产
-> 尚未实现，本地验证前摘要仍须显式 `SLH_SUMMARY=0`；私有 LAN 明文 HTTP 需显式
-> `SLH_ALLOW_PRIVATE_HTTP=1` opt-in。
-> 需求总账见 [docs/requirements-baseline.md](docs/requirements-baseline.md)，未来整体
-> 架构/预算/插件边界/分阶段设计见 [docs/target-architecture.md](docs/target-architecture.md)；
-> 核心总宗旨是 **[效率、效能、快速、节省](docs/design-principles.md#0-总宗旨与总目标不可动摇)**。
+> **当前阶段：Stage C0 — 编程开发系统调研/规划已完成，等待用户确认进入 C1；C1 尚未实现。**
+> 原始五步（界面/分层、契约/领域、真实 provider gateway、流式 UI、上下文策略/质量门）
+> 与 Stage B 运行时基础（模型 profile、版本化提示资产、capability 预算骨架、本地设置
+> JSON、Windows DPAPI 密钥库、设置/快速选 profile、消息时间戳）已落地。两个目标模型
+> 仍只有云端 `deepseek-v4.1-flash` 与本地 `qwen4-35B-A3B`（Strata）：云端 normal-v6
+> 与本地 cloud_strong transfer 四 arm×3 重复均 gate_met，本地摘要默认开启已获批准。
+> 当前首阶段产品目标是 **code 编程开发系统**：
+> 只读代码理解 → 受控 edit+统一 bash+项目验证 → 自动化测试/证据 → 浏览器/PC 自动化 →
+> 长任务/工程深化 → 可选插件。**Windows 必须 MSYS2/Git Bash，三 PC 平台统一 bash。**
+> 完整计划见 [docs/roadmap.md](docs/roadmap.md)，工作方法见
+> [docs/methodology.md](docs/methodology.md)，调研见
+> [四家开源 Harness 报告](docs/references/open-source-harness-prompt-and-code-system-research.md)。
+> 模型配置见 [docs/config/README.md](docs/config/README.md)，需求总账
+> [docs/requirements-baseline.md](docs/requirements-baseline.md)，目标架构
+> [docs/target-architecture.md](docs/target-architecture.md)，核心宗旨
+> **[效率、效能、快速、节省](docs/design-principles.md#0-总宗旨与总目标不可动摇)**。
+> 本地设置与密钥仅 Windows DPAPI 路径已实测；其他平台系统安全存储/会话恢复未适配，
+> 以环境变量或诚实不可用状态呈现，不写明文密钥。
 
 ## 为什么是 SLH
 
-本地 3B–7B 模型跑得慢，瓶颈是算力，不是 API 账单。每多塞一段无关上下文，都可能让
-首 token 更慢、召回更差。SLH 不造模型、不做推理引擎，只做两件承重的事：
+本地模型与云端模型各有速度/成本/质量约束。每多塞一段无关上下文，都可能让首 token
+更慢、召回更差。SLH 不造模型、不做推理引擎，专注两件承重的事：
 
 1. **精简 harness**：稳定的 system 前缀、滚动摘要、工具输出截断、按预算决定发送什么。
 2. **透明的 UI**：显示本轮 prompt、压缩省下的 token、真实缓存命中与上下文构成；
@@ -395,11 +391,12 @@ tool/                导入边界检查
 | --- | --- | --- |
 | [AGENTS.md](AGENTS.md) | 编码代理 / 贡献者 | 工作前读什么、不能碰什么、命令、步骤纪律、完成定义 |
 | [docs/design-principles.md](docs/design-principles.md) | 所有人 | 产品优先级、R1–R6 上下文规则、防火墙、UI 事实、目录命名骨架、工程纪律 |
+| [docs/methodology.md](docs/methodology.md) | 所有人 | 从哲学到原则到方法的完整工作法：证据等级、提示/工具/安全/测试/设计/UI 方法、阶段门、反模式与验收 checklist |
 | [docs/architecture.md](docs/architecture.md) | 开发者 / 评审 | 分层职责、依赖图、导入规则、当前目录、未来扩展位置 |
 | [docs/ui-design.md](docs/ui-design.md) | 设计 / 前端 / 评审 | Prism / Lightfield 设计哲学、原则、方法论、视觉系统、响应式、组件、动效、实施与验收 |
 | [docs/conventions.md](docs/conventions.md) | 开发者 | 命名、目录归属、Dart/Riverpod、依赖、文档、测试布局 |
 | [docs/quality.md](docs/quality.md) | 开发者 / 评审 | 自动检查、分层验证、token 数据口径、压缩质量回归、完成定义 |
-| [docs/roadmap.md](docs/roadmap.md) | 所有人 | 五步状态、确认门、尚未排入的 MVP 项、待确认事项 |
+| [docs/roadmap.md](docs/roadmap.md) | 所有人 | 唯一路线真源：已完成基线、代码开发系统 Stage C0–C6（只读→编辑/bash/验证→测试证据→浏览器/PC 自动化→长任务→插件）、每阶段范围与确认门 |
 | [docs/requirements-baseline.md](docs/requirements-baseline.md) | 所有人 | 截至 2026-12-20 的需求总账：总宗旨、已实现基线、第一阶段模型验证、未来插拔能力、质量/安全/开放决定 |
 | [docs/target-architecture.md](docs/target-architecture.md) | 架构 / 评审 | 未来整体架构：薄内核+可插拔外环、模型 profile/提示资产、上下文与预算引擎、六类能力、存储/安全、阶段路线与参考取舍 |
 | [docs/tasks/model-capability-profiles.md](docs/tasks/model-capability-profiles.md) | 维护者 / 评审 | 第一阶段两模型（云端 DeepSeek / 本地 Qwen-Strata）能力档案、分档提示与 A/B 验证任务分析 |

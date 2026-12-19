@@ -23,41 +23,42 @@ if a rule changes, update its authoritative document first.
 
 ## Current phase and step discipline
 
-- The project is delivered in the five steps listed in `docs/roadmap.md`.
+- The five original delivery steps are complete; the current plan is Stage C (code development system) in `docs/roadmap.md`.
 - The user's unchanging top-level goal is written in `docs/design-principles.md` §0:
   **效率、效能、快速、节省** (efficiency, effectiveness, speed, saving). Effectiveness/
   safety is the floor; never trade required correctness or truth for fewer tokens or
   speed; every add-on must justify its token/call/waiting cost and default off if not
   proven. The consolidated requirement ledger is `docs/requirements-baseline.md`; the
   future architecture (thin core + pluggable capabilities, model profiles, prompt
-  assets, budget engine, capability host, storage/security, P0–P9 proposal) is
+  assets, budget engine, capability host, storage/security) is
   `docs/target-architecture.md`. These are design baselines, not implementation claims;
   follow the roadmap's confirmation gates before code/dependencies.
 - Work on **only** the current step that the user has confirmed. Finish its code, tests,
   and docs, verify, report, then stop and ask for confirmation. Do not start the next
   step “while waiting”.
-- When this file was written, step 5 was complete pending user confirmation: normal-v6
-  passed the user-approved zero-hard-regression / ≤3% overall-drop gate for summary,
-  truncation and combined (30/30 each, full strategy application coverage); the user
-  then approved enabling rolling summary. App bootstrap now defaults both rolling
-  summary and R4 tool-output truncation on (`SLH_SUMMARY=0`/`SLH_TOOL_TRUNC=0` disable),
-  while low-level `ContextStrategyConfig` remains safe-by-default off. The v6 evidence
-  is a single 3-repeat run without seed control; don't claim statistical certainty.
-  Always trust `docs/roadmap.md` for the latest status.
-- On 2026-12-20 the user also directed a phase-one model workstream: only cloud
-  `deepseek-v4.1-flash` and local `qwen4-35B-A3B` via Strata; prompts/profiles must be
-  distinguished and A/B switched; all analysis/configuration must be on disk. The task
-  doc is `docs/tasks/model-capability-profiles.md`, the config system starts at
-  `docs/config/README.md`, and A/B protocol is `docs/config/ab-testing.md`.
-  Local interface/model/window info was provided on 2026-12-20: Strata OpenAI Responses
-  `$SLH_STRATA_BASE_URL`, model `qwen4-35b-a3b-ud-iq4_xs`, contextWindow
-  262144, model maxTokens 65536, reasoning max→xhigh, credential env name
-  `STRATA_API_KEY` (never store its value). Baseline-only SLH gateway smoke passed
-  10/10 (1 repeat); full four-arm×3-repeat local gate/A-B is still pending. LAN plain
-  HTTP requires explicit `SLH_ALLOW_PRIVATE_HTTP=1` / `--allow-private-http` (ADR 0005).
-  No per-profile runtime branch yet; current `_PreservingSummaryModelClient`/bootstrap
-  defaults are global (cloud v6 evidence); local still uses `SLH_SUMMARY=0` until its
-  own gate passes.
+- **Current phase (2026-12-20): Stage C0 — code-development-system planning
+  completed, awaiting explicit user confirmation before C1.** The five original steps
+  and Stage B runtime foundation (model profiles, prompt assets, capability
+  manifest/switch/ledger skeleton, local JSON settings, Windows DPAPI vault,
+  settings dialog, DSH-style timestamps) are implemented. Read `docs/roadmap.md`
+  for the sole authoritative Stage C0–C6 plan and exit gates; do not implement C1+
+  code tools (read/edit/bash/test/browser/desktop) until the user confirms that
+  stage. `docs/methodology.md` is the working method; the four-repo prompt/code
+  research is `docs/references/open-source-harness-prompt-and-code-system-research.md`.
+- Model/code-phase framing: only cloud `deepseek-v4.1-flash` and local
+  `qwen4-35B-A3B` via Strata are the first-phase targets. Runtime `SLH_PROFILE`
+  profiles and versioned prompt asset `cloud_strong.v1` now exist; local Qwen
+  summary default-on was approved by the user on 2026-12-20 (still `SLH_SUMMARY=0`).
+  Both A/B local transfer and cloud v6 gates met; do not treat these as a new
+  code-system quality gate. The first-stage product goal is a **code programming
+  development system**, with three PC platforms using one bash contract (Windows
+  requires MSYS2/Git Bash, fail-closed if absent). C0 research is done; C1 needs
+  explicit user approval.
+- Night-session authorization (user, 2026-12-20): automatic **local commits** of
+  verified milestones are allowed, but **push, creating/moving/deleting tags**
+  remain forbidden unless the user explicitly instructs them for the specific
+  change. Never rewrite published commits/tags. Current un-pushed local commits
+  are normal; don't push them automatically.
 - External design reference `https://github.com/IstiN/flutter_agent_harness` is registered
   alongside the runtime `agentic_harness` dependency in `docs/reference-foundations.md`;
   see `docs/references/flutter-agent-harness.md` for the pinned snapshot and notes. It is
@@ -74,7 +75,7 @@ if a rule changes, update its authoritative document first.
 - If the user's request conflicts with the design principles, architecture, or scope,
   stop and explain the conflict and tradeoff. Do not silently deviate or invent a
   compromise.
-- Keep the current five-step runtime lean: no background agent/subagent, unrestricted
+- Keep the current runtime lean: no background agent/subagent, unrestricted
   multi-agent orchestration, MCP/ACP, long-term memory, trajectory storage or unrelated
   dependencies without a newly confirmed step and task/ADR. MCP, ACP, multi-agent,
   background tasks, long-term memory and trajectory are now registered as pluggable
@@ -115,8 +116,9 @@ These are the highest-priority code constraints. Details and examples are in
   by ADR 0004. Do not enable unused heavy features. Local/loopback connections must
   keep subagents disabled; background subagents, handoff and unrestricted tools remain
   out of scope.
-- Secrets never enter drift, logs, prompts, fixtures, or commits. API keys belong in
-  system keychain storage via `flutter_secure_storage` when that step is in scope.
+- Secrets never enter drift, logs, prompts, fixtures, or commits. API keys currently use
+  the Windows DPAPI vault adapter (`apps/slh_app/lib/src/secret_vault.dart`); other
+  platforms must report the OS vault as unavailable rather than writing plaintext.
 - Token UI must be truthful: distinguish provider-reported usage from local estimates;
   show unknown instead of fake zero. Never fabricate savings or cache hits.
 
@@ -269,7 +271,7 @@ new token buy? Record the expected behavior change, verification, and rollback.
   `MaterialApp.themeMode`; `SlhColors` is a `ThemeExtension` read with
   `SlhColors.of(context)`. Do not reintroduce static color references. The theme toggle
   is shown in the desktop conversation header and in all three compact pane headers.
-  Theme choice is in-memory until the persistence step; don't claim it survives restart.
+  Theme choice is persisted in the local settings JSON (ADR 0006); do not revert it to in-memory-only.
 - Preserve the three-pane information architecture: sessions, conversation, context/files.
   Current breakpoints: >= 1200 desktop shows all three panes; < 1200 falls back to one
   pane with a bottom NavigationBar. PC references are 16:9 / 16:10 and phone reference
