@@ -341,6 +341,23 @@ Anthropic 的标准 SSE 与 HTTP 错误，验证公开 gateway 构造出的 URL�
 流式文本、usage 与错误映射。真实请求只在显式的手动冒烟中发生；结果记录与未验证项
 见 [docs/quality.md](quality.md)。第 4 步未改动 `slh_domain` / `slh_contracts` 接口。
 
+### 3.8 夜间 P2 安全窄版本（2026-12-20 进行中）
+
+- `apps/slh_app`（composition root）新增 `assets/model_profiles.json`、
+  `assets/prompts/prompt_profiles.json`、`lib/src/model_profiles.dart` 与
+  `lib/src/prompt_assets.dart`：只解析公开模型 id/窗口/开关编码和环境变量名。
+  `SLH_PROFILE` 选择档案，显式 `SLH_*` 覆盖；缺少 endpoint/版本化 prompt 返回未配置，
+  不会回退到公网；无 profile 保留 legacy。真实 URL/key 仍只在本地环境变量；这两个
+  资产不放 adapter/vendor 类型。
+- `HarnessPromptAssembler`/`HarnessContextManager`/gateway 只新增字符串参数
+  `summaryPromptInstructions`，用于把版本化摘要提示传过 firewall；没有 vendor 类型
+  暴露。稳定系统前缀与摘要动态区仍由既有 `AssembledPrompt`/R3 契约分离；模型 profile
+  的 `promptProfile=cloud_strong.v1` 固定版本，default 稳定文本/摘要文本与原实现相同。
+- `slh_domain` 新增纯 `src/capabilities/capability_skeleton.dart`（无 IO/Flutter/vendor）：
+  manifest 强制默认关闭、分层 switch resolver 与硬预算账本 `CapabilityBudgetLedger`；
+  当前无 capability 安装、无协议依赖、无 UI 开关。真实连接、工具或后台执行仍必须等
+  后续单独确认；此处只是最小安全模型，不为假想扩展提高 UI/依赖成本。
+
 ## 4. 目录结构
 
 当前已存在的文件如下；标为“后续”的目录只约定归属，不提前创建空壳。

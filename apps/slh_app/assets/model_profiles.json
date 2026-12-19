@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "id": "cloud-deepseek-v4.1-flash",
+      "displayName": "DeepSeek V4.1 Flash · 云端",
+      "gateway": "openai",
+      "baseUrlEnv": "SLH_CLOUD_BASE_URL",
+      "model": "deepseek-v4.1-flash",
+      "credentialEnv": "SLH_API_KEY",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 1024,
+      "promptProfile": "cloud_strong.v1",
+      "reasoningEffort": null,
+      "thinkingEnabled": true,
+      "subagentsEnabled": true,
+      "allowPrivateHttp": false,
+      "strategyDefaults": {
+        "rollingSummaryEnabled": true,
+        "summaryThresholdRatio": 1.0,
+        "keepRecentMessages": 6,
+        "toolOutputTruncation": {
+          "enabled": true,
+          "maxCharacters": 8000
+        }
+      }
+    },
+    {
+      "id": "local-qwen4-35b-a3b-strata",
+      "displayName": "Qwen4 35B-A3B · 本地 Strata",
+      "gateway": "openai",
+      "baseUrlEnv": "SLH_STRATA_BASE_URL",
+      "model": "qwen4-35b-a3b-ud-iq4_xs",
+      "credentialEnv": "STRATA_API_KEY",
+      "contextWindow": 262144,
+      "maxOutputTokens": 1024,
+      "promptProfile": "cloud_strong.v1",
+      "reasoningEffort": "xhigh",
+      "thinkingEnabled": true,
+      "subagentsEnabled": false,
+      "allowPrivateHttp": true,
+      "strategyDefaults": {
+        "rollingSummaryEnabled": true,
+        "summaryThresholdRatio": 1.0,
+        "keepRecentMessages": 6,
+        "toolOutputTruncation": {
+          "enabled": true,
+          "maxCharacters": 8000
+        }
+      }
+    }
+  ]
+}

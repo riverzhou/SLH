@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "id": "cloud_strong.v1",
+      "version": 1,
+      "stableInstructions": "You are a helpful assistant.",
+      "summaryInstructions": "You compress conversations. Write a concise summary of the conversation below. Preserve every user goal, decision, fact, identifier, file path, parameter assignment, JSON field name, value, error code, forbidden action, and open task exactly. Copy such identifiers, assignments, field names, error codes, and forbidden-action wording VERBATIM: never normalize, translate, abbreviate, re-case, reorder words, rename fields, or paraphrase them. Keep any required output format and exact field names. Begin with a section titled \"Exact constraints (verbatim)\" and keep those constraints unchanged. Then add only a few brief bullets for decisions, current state, and open tasks. Omit small talk and unresolved preferences. Keep the whole summary compact, within 320 tokens. Output only the summary."
+    }
+  ]
+}

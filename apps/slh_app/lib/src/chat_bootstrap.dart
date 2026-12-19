@@ -3,6 +3,9 @@ import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 import 'package:slh_ui/slh_ui.dart';
 
+import 'model_profiles.dart';
+import 'prompt_assets.dart';
+
 /// Default stable system instruction for the UI chat. It only establishes the
 /// assistant baseline; no token strategies or tool policies are hidden here.
 const defaultUiSystemPrompt = 'You are a helpful assistant.';
@@ -16,13 +19,39 @@ const defaultUiSystemPrompt = 'You are a helpful assistant.';
 ///
 /// Returns null when required configuration is absent/invalid. API keys are
 /// read only from the supplied environment map and never logged.
-ChatConnection? chatConnectionFromEnvironment(Map<String, String> env) {
+ChatConnection? chatConnectionFromEnvironment(
+  Map<String, String> env, {
+  ModelProfileRegistry? profiles,
+  PromptAssetRegistry? promptAssets,
+}) {
   String? value(String name) {
     final raw = env[name]?.trim();
     return raw == null || raw.isEmpty ? null : raw;
   }
 
-  final providerRaw = (value('SLH_PROVIDER') ?? 'openai').toLowerCase();
+  final profileId = value('SLH_PROFILE');
+  final ModelProfile? profile;
+  if (profileId == null) {
+    profile = null;
+  } else {
+    profile = profiles?.byId(profileId);
+    if (profile == null) {
+      return null;
+    }
+  }
+  PromptAssetProfile? promptAsset;
+  if (profile != null) {
+    promptAsset = promptAssets?.byId(profile.promptProfile);
+    if (promptAsset == null) {
+      // A selected profile pins a versioned prompt asset; do not silently
+      // fall back to a different prompt version.
+      return null;
+    }
+  }
+  // Explicit SLH_* values override the selected profile; when no profile is
+  // selected these expressions are identical to the legacy behavior.
+  final providerRaw = (value('SLH_PROVIDER') ?? profile?.gateway ?? 'openai')
+      .toLowerCase();
   final String provider;
   switch (providerRaw) {
     case 'openai':
@@ -36,24 +65,33 @@ ChatConnection? chatConnectionFromEnvironment(Map<String, String> env) {
       return null;
   }
 
-  final model = value('SLH_MODEL');
+  final model = value('SLH_MODEL') ?? profile?.model;
   if (model == null) {
     return null;
   }
-  final baseUrl = value('SLH_BASE_URL');
-  final systemPrompt = value('SLH_SYSTEM_PROMPT') ?? defaultUiSystemPrompt;
+  final profileBaseUrl = profile == null ? null : value(profile.baseUrlEnv);
+  final baseUrl = value('SLH_BASE_URL') ?? profileBaseUrl;
+  if (profile != null && baseUrl == null) {
+    // A selected profile never silently falls back to a public provider URL
+    // when its private endpoint variable is missing.
+    return null;
+  }
+  final systemPrompt =
+      value('SLH_SYSTEM_PROMPT') ??
+      promptAsset?.stableInstructions ??
+      defaultUiSystemPrompt;
   final contextWindow = _parseInt(
     value('SLH_CONTEXT_WINDOW'),
     // The tested cloud model exposes a 1,000,000-token window (the same
     // window shown by the reference DSH client). Other models must override
     // SLH_CONTEXT_WINDOW with their real maximum; the reservation below keeps
     // room only for this turn's output.
-    fallback: 1000000,
+    fallback: profile?.contextWindow ?? 1000000,
     minimum: 1,
   );
   final maxOutputTokens = _parseInt(
     value('SLH_MAX_OUTPUT_TOKENS'),
-    fallback: 1024,
+    fallback: profile?.maxOutputTokens ?? 1024,
     minimum: 0,
   );
   final Budget budget;
@@ -77,13 +115,14 @@ ChatConnection? chatConnectionFromEnvironment(Map<String, String> env) {
   }
   final allowPrivateHttp = _flag(
     value('SLH_ALLOW_PRIVATE_HTTP'),
-    fallback: false,
+    fallback: profile?.allowPrivateHttp ?? false,
   );
   final localEndpoint =
       _isLoopbackHost(parsedBase.host) ||
       (allowPrivateHttp && _isPrivateNetworkHost(parsedBase.host));
   final apiKey =
       value('SLH_API_KEY') ??
+      (profile == null ? null : value(profile.credentialEnv)) ??
       (localEndpoint ? value('STRATA_API_KEY') : null) ??
       value(provider == 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY');
   if (apiKey == null && !localEndpoint) {
@@ -94,41 +133,62 @@ ChatConnection? chatConnectionFromEnvironment(Map<String, String> env) {
   }
 
   final subagentFlag = value('SLH_SUBAGENTS')?.toLowerCase();
-  final subagentsEnabled =
-      !localEndpoint &&
-      !(subagentFlag == '0' ||
-          subagentFlag == 'false' ||
-          subagentFlag == 'off');
+  final subagentsRequested = subagentFlag == null
+      ? (profile?.subagentsEnabled ?? true)
+      : !(subagentFlag == '0' ||
+            subagentFlag == 'false' ||
+            subagentFlag == 'off');
+  final subagentsEnabled = !localEndpoint && subagentsRequested;
   final thinkingFlag = value('SLH_THINKING')?.toLowerCase();
-  final reasoningEffort = _reasoningEffort(value('SLH_REASONING_EFFORT'));
+  final reasoningEffort = _reasoningEffort(
+    value('SLH_REASONING_EFFORT') ?? profile?.reasoningEffort,
+  );
+  final defaultThinking =
+      profile?.thinkingEnabled ??
+      ((reasoningEffort != null && reasoningEffort != 'none')
+          ? true
+          : !localEndpoint);
   final thinkingEnabled = thinkingFlag == null
-      ? ((reasoningEffort != null && reasoningEffort != 'none')
-            ? true
-            : !localEndpoint)
+      ? defaultThinking
       : !(thinkingFlag == '0' ||
             thinkingFlag == 'false' ||
             thinkingFlag == 'off');
+  final strategyDefaults =
+      profile?.strategyDefaults ??
+      const ContextStrategyConfig(
+        rollingSummaryEnabled: true,
+        toolOutputTruncation: ToolOutputTruncationPolicy(
+          enabled: true,
+          maxCharacters: 8000,
+        ),
+      );
   var strategyConfig = ContextStrategyConfig(
     // User-approved on 2026-12-20 after normal-v6 met the gate (summary
     // 30/30, 6/6 actual applications, zero hard regressions). SLH_SUMMARY=0
     // opts out; low-level ContextStrategyConfig remains safe-by-default off.
-    rollingSummaryEnabled: _flag(value('SLH_SUMMARY'), fallback: true),
+    rollingSummaryEnabled: _flag(
+      value('SLH_SUMMARY'),
+      fallback: strategyDefaults.rollingSummaryEnabled,
+    ),
     summaryThresholdRatio: _ratio(
       value('SLH_SUMMARY_THRESHOLD'),
-      fallback: 1.0,
+      fallback: strategyDefaults.summaryThresholdRatio,
     ),
     keepRecentMessages: _parseInt(
       value('SLH_SUMMARY_KEEP'),
-      fallback: 6,
+      fallback: strategyDefaults.keepRecentMessages,
       minimum: 1,
     ).clamp(1, 1000),
     toolOutputTruncation: ToolOutputTruncationPolicy(
       // User-approved on 2026-12-20 after R4 passed 30/30 paired quality
       // comparisons with zero hard regressions (threshold: <=3% overall drop).
-      enabled: _flag(value('SLH_TOOL_TRUNC'), fallback: true),
+      enabled: _flag(
+        value('SLH_TOOL_TRUNC'),
+        fallback: strategyDefaults.toolOutputTruncation.enabled,
+      ),
       maxCharacters: _parseInt(
         value('SLH_TOOL_MAX_CHARS'),
-        fallback: 8000,
+        fallback: strategyDefaults.toolOutputTruncation.maxCharacters,
         minimum: 256,
       ).clamp(256, 24000),
     ),
@@ -146,6 +206,7 @@ ChatConnection? chatConnectionFromEnvironment(Map<String, String> env) {
         enableThinking: thinkingEnabled,
         reasoningEffort: reasoningEffort,
         allowPrivateHttp: allowPrivateHttp,
+        summaryPromptInstructions: promptAsset?.summaryInstructions,
         toolOutputTruncationPolicyProvider: () =>
             strategyConfig.toolOutputTruncation,
       );
@@ -160,6 +221,7 @@ ChatConnection? chatConnectionFromEnvironment(Map<String, String> env) {
         enableSubagents: subagentsEnabled,
         enableThinking: thinkingEnabled,
         allowPrivateHttp: allowPrivateHttp,
+        summaryPromptInstructions: promptAsset?.summaryInstructions,
         toolOutputTruncationPolicyProvider: () =>
             strategyConfig.toolOutputTruncation,
       );
@@ -182,6 +244,8 @@ ChatConnection? chatConnectionFromEnvironment(Map<String, String> env) {
     subagentsEnabled: subagentsEnabled,
     thinkingEnabled: thinkingEnabled,
     strategyConfig: strategyConfig,
+    profileId: profile?.id,
+    promptProfileId: profile?.promptProfile,
     contextManagerFactory: (config) => switch (gatewayToClose) {
       OpenAiResponsesGateway() => gatewayToClose.createContextManager(
         config: config,

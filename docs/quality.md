@@ -474,6 +474,54 @@ flutter analyze
   widget-test 默认 Ahem 无中文字形，重建探针时出现方块。当前已改为随包 OFL 字体，
   跨平台不依赖系统字体；无需 fork Markdown 渲染库。
 
+### 4.15 夜间 P2 安全窄版本：运行时 profile、提示资产、能力骨架（2026-12-20）
+
+- 用户夜间授权目标与边界：P2 安全窄版本；B 本地摘要默认开启；云端真实回归总预算
+  ≤150k tokens；**允许自动 commit，但 push 和 tag 必须等用户明确指令**（已写入
+  design-principles/AGENTS）。本轮未发起云端真实调用，消耗 **0 tokens**；未使用/打印/
+  落盘任何真实 endpoint 或 key。
+- 运行时 model profile：新增 `apps/slh_app/assets/model_profiles.json` +
+  `lib/src/model_profiles.dart`；`SLH_PROFILE` 可选 `cloud-deepseek-v4.1-flash` 或
+  `local-qwen4-35b-a3b-strata`。资产只有模型 public id、窗口/预算、开关/scope 与
+  环境变量**名字**（`SLH_CLOUD_BASE_URL`/`SLH_STRATA_BASE_URL`/`SLH_API_KEY`/
+  `STRATA_API_KEY`），没有真实 URL/key。显式 `SLH_*` 覆盖 profile 默认；未知/缺失
+  profile、缺失 endpoint 或提示版本返回未配置，不静默回退公网；未设置 `SLH_PROFILE`
+  时保持 legacy 行为不变。
+- 用户批准的 B 默认：`local-qwen4-35b-a3b-strata` 的 strategyDefaults
+  `rollingSummaryEnabled=true`、`summaryThresholdRatio=1.0`、keep=6、tool truncation
+  enabled/max8000；contextWindow262144、maxOutputTokens1024、reasoningEffort=xhigh、
+  thinking=true、subagents=false、allowPrivateHttp=true（只作用于该本地可信档案，
+  资产不保存私网 IP）；`SLH_SUMMARY=0` 仍可覆盖。A 云端 profile 保持子代理
+  enabled（仅云端网关仍受真实限制）、private HTTP off、thinking on、摘要/截断 on。
+- 版本化提示资产：`apps/slh_app/assets/prompts/prompt_profiles.json` 含
+  `cloud_strong.v1`（version1）稳定指令与摘要指令；profile 通过 `promptProfile` 固定
+  版本，缺失/不匹配则未配置。`chat_bootstrap` 把稳定指令交给
+  `HarnessPromptAssembler`（保持 R3 字节稳定前缀与摘要动态区分离），把摘要指令交给
+  `HarnessContextManager`/`_PreservingSummaryModelClient`；默认的 stable instructions
+  仍为 `You are a helpful assistant.`，摘要指令与既有保真摘要一致（零新增模型上下文
+  token；R1）。注入非 compaction 前缀的摘要资产会抛出 `ArgumentError`，不会静默
+  失效。
+- capability 最小骨架（纯 domain，无实际能力安装）：`CapabilityManifest`（稳定 id、
+  版本、类型、允许 scope、所需权限、最大 prompt/tool schema/turn calls/concurrency/
+  output tokens、版本化 prompt fragments 与声明成本、quality evidence/limitations），
+  强制 `defaultEnabled=false`；`CapabilitySwitchLayers` 按
+  task > session > profile > global 解析且只认可 manifest 允许的 scope；
+  `CapabilityBudgetLedger` 对 manifest/整体 prompt/tool schema/calls/output 硬限制，
+  拒绝时原子不扣账，`resetTurn()` 清 turn 用量。当前没有安装任何 MCP/ACP/后台/
+  多 agent/记忆/轨迹 capability，因此 UI 不加入假开关、不发送任何能力 prompt/工具
+  schema、零后台活动；宿主骨架只供后续确认步骤使用。
+- DSH 参考截图 UI 复核：用户提供的新 DSH 截图确认“统一单行思考/工具/状态行、紧凑
+  对齐、低噪声右侧卡、独立用户输入块”的方向；现有 v1.8 统一时间线（22px 图标栏 +
+  7px 间距）、右侧七卡与折叠披露已保持该结构，本轮未照抄 DSH 文案/任务，不引入假
+  后台/假任务，保留 Iris/Midnight Iris 主题与既有交互测试；仅记录参考清单，不做
+  无根据的大改。
+- 验证结果（本机）：格式 77 Dart 文件无变更；analyze 无问题；架构扫描 47 个库文件、
+  0 违规；合计 domain 38 + contracts 2 + adapters 46 + UI 24 + app 8 = **118 个测试
+  通过**。新增 profile/prompt 测试验证资产解析、未知版本/重复 id、profile 选择、
+  env override、B 默认、云端私网拒绝与 legacy 兼容；adapter 验证注入的版本化摘要
+  指令实际用于 compaction；domain 新增 4 个 capability manifest/switch/账本测试。
+  未做新的云端/本地质量回归（本轮 0 云端 token，结果不外推到未测语料）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
@@ -501,16 +549,16 @@ flutter analyze
 | 检查 | 结果 |
 | --- | --- |
 | `flutter pub get` | 通过；解析 `agentic_harness 2.2.0`、`highlight_fork 1.1.0`、`flutter_markdown_plus 1.1.0`、`markdown 7.4.0`（均为精确版本/锁定、无 override），lockfile 已更新；fonts 资产已声明 |
-| `dart run tool/check_architecture.dart` | 通过，扫描 44 个库文件，0 违规 |
+| `dart run tool/check_architecture.dart` | 通过，扫描 47 个库文件，0 违规 |
 | 防火墙探针 | 临时在 `slh_ui/lib/src/` 放入 `agentic_harness` import，检查失败并报告该文件；移除后复查通过 |
 | `flutter analyze` | 通过，无问题 |
-| `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，72 个文件无待格式化变更 |
+| `dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bin apps/slh_app/test packages tool` | 通过，77 个文件无待格式化变更 |
 | `(cd packages/slh_domain && dart test)` | 34 个纯 Dart 领域测试通过 |
 | `(cd packages/slh_contracts && dart test)` | 2 个纯 Dart 契约组合测试通过 |
 | `(cd packages/slh_adapters && dart test)` | 45 个纯 Dart adapter 测试通过（29 个 harness 测试，含真实 SubagentTool/思考/截断与摘要 fail-closed、确定性原文 digest；12 个 provider mock-HTTP/推理兼容/manager factory/私有 LAN opt-in 测试；4 个 R4 清理截断测试；无网络） |
 | `(cd packages/slh_ui && flutter test)` | 24 个 UI/状态/高亮/Markdown/策略测试通过（5 个响应式壳 + 9 个 ChatController + 6 个真实 UI/策略交互 + 2 个完整语法引擎 + 1 个 GFM 表格/引用/任务列表/嵌套列表/强调测试 + 1 个主题 bundled Noto 主/回退 family 测试） |
 | `(cd apps/slh_app && flutter test)` | 4 个入口冒烟/策略 bootstrap 测试通过（含私有 LAN opt-in 与 reasoning/key env） |
-| 第 5 步策略/仪表盘自动测试 | 覆盖真实 `ContextManager` 接线（可控假实现替代模型调用）、压缩历史提交、校准 usage 传入、配置重建 manager、策略开关/阈值对话框、真实分项构成、R4 截断、摘要 fail-closed 与确定性原文 digest；另增 Mature Markdown GFM/字体主题测试；合计 domain 34 + contracts 2 + adapters 45 + UI 24 + app 4 = **109** 个测试通过。真实质量回归见 §4.4–4.14；用户批准零硬回退 + 总体下降 ≤3%（30 条观察下允许 0 条失败），normal-v6/r2 gate_met；用户确认后 app bootstrap 已默认开启滚动摘要与工具输出截断，低层配置仍安全默认关闭；本地 B baseline 冒烟10/10、cloud_strong transfer 四 arm×3重复 gate_met |
+| 第 5 步策略/仪表盘自动测试 | 覆盖真实 `ContextManager` 接线（可控假实现替代模型调用）、压缩历史提交、校准 usage 传入、配置重建 manager、策略开关/阈值对话框、真实分项构成、R4 截断、摘要 fail-closed 与确定性原文 digest；另增 Mature Markdown GFM/字体主题测试与 P2 profile/prompt/capability 测试；合计 domain 38 + contracts 2 + adapters 46 + UI 24 + app 8 = **118** 个测试通过。真实质量回归见 §4.4–4.15；用户批准零硬回退 + 总体下降 ≤3%（30 条观察下允许 0 条失败），normal-v6/r2 gate_met；用户确认后 app bootstrap 已默认开启滚动摘要与工具输出截断，低层配置仍安全默认关闭；本地 B baseline 冒烟10/10、cloud_strong transfer 四 arm×3重复 gate_met |
 | `(cd apps/slh_app && flutter build windows)` | 通过（Release），产物 `build/windows/x64/runner/Release/slh_app.exe` |
 | 界面渲染检查 | 通过 Flutter 测试渲染器生成并查看浅色/深色各三张快照（PC 16:9 3840×2160、PC 16:10 3840×2400、手机 1:2 1080×2160）；无真实窗口/真机交互式走查 |
 | 名称与平台范围复查 | 源码、配置和文档无旧名称；`apps/slh_app` 仅保留五个受支持平台壳；`.metadata` 与分析排除项无 Web，旧名快照已替换 |

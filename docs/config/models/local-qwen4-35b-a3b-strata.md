@@ -2,7 +2,7 @@
 
 > profileId：`local-qwen4-35b-a3b-strata`  
 > 状态：`testing`（接口、baseline 冒烟、cloud_strong transfer 四 arm×3重复
-> gate_met 通过；本地摘要默认正式启用待用户确认）  
+> gate_met 通过；**用户 2026-12-20 夜间批准本地摘要默认开启**）  
 > 第一阶段角色：**B（本地待验证）**  
 > 更新：2026-12-20（用户提供接口信息后）
 
@@ -88,7 +88,7 @@ export SLH_MAX_OUTPUT_TOKENS=1024
 export SLH_REASONING_EFFORT=max
 export SLH_THINKING=1
 export SLH_ALLOW_PRIVATE_HTTP=1
-export SLH_SUMMARY=0                # 本地质量门通过前保守关闭
+export SLH_SUMMARY=1                # 用户已批准默认开启，可设 0 关闭
 export SLH_TOOL_TRUNC=1
 # 从环境/安全存储提供 STRATA_API_KEY；不要写入脚本/文档/仓库。
 cd apps/slh_app && flutter run -d windows
@@ -111,16 +111,16 @@ STRATA_API_KEY=<由环境提供> dart run apps/slh_app/bin/slh_quality.dart \
   --report tool/quality_reports/phase1-B-qwen4-35b-a3b-baseline-smoke.json
 ```
 
-完整四 arm ×3 重复的 B 回归是下一步（需新报告、不要覆盖 smoke）。届时先做
-cloud prompt transfer（云端保真提示/digest/回答提醒直接用于本地），不行再测
-`local_small` 保守提示档；两档分别记录，不合并平均。设定 `SLH_SUMMARY=0` 仍是本地
-默认安全值，直到本地独立 gate_met 且用户确认。
+完整四 arm ×3 重复的 B 回归已完成（cloud_strong transfer，报告
+`phase1-B-qwen4-35b-a3b-transfer-2026-12-20.json`）；云端保真提示/digest/回答提醒
+直接用于本地，四 arm 均通过，未另测 `local_small` 保守档。用户据此在 2026-12-20
+夜间批准本地摘要默认开启，同时保留 `SLH_SUMMARY=0` 退出开关。
 
 ## 3. 尚待验证/风险
 
 - **完整 transfer 已通过**（四 arm 各30/30、0硬回退、摘要/截断应用完整、gate_met）；
   早先 baseline-only smoke 10/10 仍保留为接入测试记录，其 gate 仍是
-  `evidence_insufficient`，不代表完整门。待确认本地摘要默认。
+  `evidence_insufficient`，不代表完整门。摘要默认开启已获用户批准。
 - 本地 `xhigh` reasoning 的延迟明显高于云端（四 arm 平均约4.58–5.91s、TTFT约
   3.96–5.34s；A端 r2约1.0–1.1s）；长输出可能更慢。质量门代价/每轮超时需实测；
   不能把云端速度写成本地预期。
@@ -130,10 +130,12 @@ cloud prompt transfer（云端保真提示/digest/回答提醒直接用于本地
   TLS/隧道，不用未加密公网端点。
 - `OpenAiResponsesGateway` 当前是否完整映射本地 `reasoningEffort=xhigh` 见冒烟；
   更复杂思考/长上下文/中文代码语料待独立验证。
-- 本地默认状态：当前 app bootstrap 是全局默认（云端确认后摘要/截断默认开启，
-  尚未按 profile 分支）；所以在正式确认前本地启动仍需显式 `SLH_SUMMARY=0`。
-  B transfer 四 arm 已 gate_met，是否批准 B 摘要默认启用待用户确认；确认前不宣称
-  本地默认已切换。
+- 运行时 profile 默认（P2，2026-12-20）：`SLH_PROFILE=local-qwen4-35b-a3b-strata`
+  使用 `contextWindow=262144`、`maxOutputTokens=1024`、`reasoningEffort=xhigh`、
+  `allowPrivateHttp=true`、子代理关闭、`rollingSummaryEnabled=true`（用户批准）、
+  `toolOutputTruncation=true`；profile 版本化提示为 `cloud_strong.v1`。
+  仍可用 `SLH_SUMMARY=0`、`SLH_MAX_OUTPUT_TOKENS`、`SLH_THINKING` 等显式覆盖。
+  legacy（未设 `SLH_PROFILE`）默认行为保持兼容。
 
 ## 4. 参考
 

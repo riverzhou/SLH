@@ -36,6 +36,7 @@ final class OpenAiResponsesGateway implements ModelGateway {
     bool enableThinking = false,
     bool allowPrivateHttp = false,
     ToolOutputTruncationPolicy Function()? toolOutputTruncationPolicyProvider,
+    String? summaryPromptInstructions,
     http.Client? httpClient,
   }) {
     final trimmedKey = apiKey?.trim();
@@ -66,13 +67,19 @@ final class OpenAiResponsesGateway implements ModelGateway {
         enableThinking: enableThinking,
         toolOutputPolicyProvider: toolOutputTruncationPolicyProvider,
       ),
+      summaryPromptInstructions,
       httpClient == null ? baseClient : null,
     );
   }
 
-  OpenAiResponsesGateway._(this._delegate, this._ownedHttpClient);
+  OpenAiResponsesGateway._(
+    this._delegate,
+    this._summaryPromptInstructions,
+    this._ownedHttpClient,
+  );
 
   final HarnessModelGateway _delegate;
+  final String? _summaryPromptInstructions;
   final http.Client? _ownedHttpClient;
 
   @override
@@ -102,6 +109,7 @@ final class OpenAiResponsesGateway implements ModelGateway {
       budget: budget,
       systemPrompt: systemPrompt,
       summarizer: enabled ? _delegate.modelClient : null,
+      summaryPromptInstructions: _summaryPromptInstructions,
     );
   }
 

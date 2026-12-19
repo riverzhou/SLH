@@ -28,3 +28,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/model_profiles.json
+    - assets/prompts/prompt_profiles.json

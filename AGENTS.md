@@ -230,7 +230,10 @@ SLH_API_KEY=... dart run apps/slh_app/bin/slh_chat.dart --provider openai --mode
    the next confirmation gate. Then stop.
 
 Do not commit, push, rewrite history, or create releases unless the user explicitly asks.
-Never discard uncommitted work.
+Never discard uncommitted work. Night-session authorization (user, 2026-12-20):
+automatic local `git commit` of verified milestones is allowed, but **push and
+creating/moving/deleting tags remain forbidden unless the user explicitly instructs
+them for that change**, even if they requested earlier pushes/tags.
 
 ## Prompt, context, and token changes
 

@@ -1,8 +1,10 @@
 # SLH 模型配置文档系统
 
 本目录是 SLH 的**模型配置权威文档**：每个模型/部署一份配置卡，记录可复现的
-接口、窗口、凭据环境变量名、策略默认、质量证据和限制。它先于运行时代码配置而存在；
-等 profile 加载器实现后，配置卡字段应迁移为代码配置并在实现文档同步。
+接口、窗口、凭据环境变量名、策略默认、质量证据和限制。运行时已加入
+`ModelProfileRegistry`（`apps/slh_app/assets/model_profiles.json`）和版本化提示资产
+`PromptAssetRegistry`（`apps/slh_app/assets/prompts/prompt_profiles.json`）；环境变量
+`SLH_PROFILE` 可选择档案，显式 `SLH_*` 仍可覆盖档案默认值。
 
 > 建立日期：2026-12-20。当前第一阶段只登记两个模型：
 > `cloud-deepseek-v4.1-flash` 与 `local-qwen4-35b-a3b-strata`。
@@ -30,6 +32,9 @@ docs/config/
   `tool/quality_reports/`，默认值以本目录卡与 `apps/slh_app/lib/src/chat_bootstrap.dart`
   当前实现互相核对为准。
 - 报告是历史证据，不覆盖旧报告；配置变更要新建报告，不能用旧 gate 给新配置背书。
+- 运行时资产在 `apps/slh_app/assets/model_profiles.json`（模型/窗口/开关/环境变量名）
+  与 `apps/slh_app/assets/prompts/prompt_profiles.json`（版本化稳定指令/摘要指令）；
+  资产只允许环境变量**名字**，不得写真实 URL/key，配置卡与资产改动需互相核对。
 
 ## 2. 配置卡固定字段
 
@@ -67,12 +72,28 @@ docs/config/
 | 角色 | profileId | 模型 | 状态 |
 | --- | --- | --- | --- |
 | A | [cloud-deepseek-v4.1-flash](models/cloud-deepseek-v4.1-flash.md) | DeepSeek `deepseek-v4.1-flash` @ `$SLH_CLOUD_BASE_URL` | 已有 normal-v6 `gate_met`，当前云端默认策略已验证 |
-| B | [local-qwen4-35b-a3b-strata](models/local-qwen4-35b-a3b-strata.md) | `qwen4-35b-a3b-ud-iq4_xs` @ `$SLH_STRATA_BASE_URL`（Strata/OpenAI Responses） | `testing`：接口/baseline 冒烟10/10；**cloud_strong transfer 四 arm×3重复均30/30、应用6/6、gate_met**；本地摘要默认启用待用户确认，确认前仍显式 `SLH_SUMMARY=0`；明文 LAN HTTP 需显式 opt-in，凭据只引用 `STRATA_API_KEY` |
+| B | [local-qwen4-35b-a3b-strata](models/local-qwen4-35b-a3b-strata.md) | `qwen4-35b-a3b-ud-iq4_xs` @ `$SLH_STRATA_BASE_URL`（Strata/OpenAI Responses） | `testing`：接口/baseline 冒烟10/10；**cloud_strong transfer 四 arm×3重复均30/30、应用6/6、gate_met**；**用户 2026-12-20 夜间批准 B 摘要默认开启**（仍可 `SLH_SUMMARY=0`）；profile 默认 `allowPrivateHttp=true`、`reasoning=xhigh`、子代理关闭，凭据引用 `STRATA_API_KEY` |
 
 ## 5. 当前可用的切换方式（环境变量）
 
 应用一次进程只连接一个模型；切换 A/B 用独立进程，不在同一会话中切换。
 凭据先由你们的 shell/安全存储导出为环境变量，以下命令不包含真实 key。
+
+### 运行时 profile（推荐，2026-12-20 P2）
+
+```bash
+# 本地 Qwen（需本地 shell 已有 SLH_STRATA_BASE_URL / STRATA_API_KEY）
+SLH_PROFILE=local-qwen4-35b-a3b-strata flutter run -d windows
+
+# 云端 DeepSeek（需本地 shell 已有 SLH_CLOUD_BASE_URL / SLH_API_KEY）
+SLH_PROFILE=cloud-deepseek-v4.1-flash flutter run -d windows
+```
+
+`SLH_PROFILE` 未设置时走下方 legacy 环境变量；设置后缺失 URL/未知 profile/提示资产版本
+时返回未配置，不静默回退到公网。显式 `SLH_*` 覆盖档案默认；`SLH_STRATA_BASE_URL`
+等 endpoint 值仍在本地私有环境，不在资产/仓库内。façade 见
+[apps/slh_app/lib/src/model_profiles.dart](../../apps/slh_app/lib/src/model_profiles.dart)
+与 [apps/slh_app/lib/src/prompt_assets.dart](../../apps/slh_app/lib/src/prompt_assets.dart)。
 
 ### A：云端 DeepSeek
 
@@ -93,7 +114,7 @@ export SLH_MAX_OUTPUT_TOKENS=1024
 cd apps/slh_app && flutter run -d windows
 ```
 
-### B：本地 Qwen/Strata（baseline 冒烟已验证，完整质量门待跑）
+### B：本地 Qwen/Strata（transfer gate_met；用户已批准摘要默认开启）
 
 ```bash
 export SLH_PROVIDER=openai            # 走 Strata 的 OpenAI Responses 兼容端点
@@ -101,7 +122,7 @@ export SLH_BASE_URL=$SLH_STRATA_BASE_URL
 export SLH_MODEL=qwen4-35b-a3b-ud-iq4_xs
 export SLH_CONTEXT_WINDOW=262144
 export SLH_MAX_OUTPUT_TOKENS=1024     # 与 A 统一 A/B 条件；模型 maxTokens 能力上限 65536
-export SLH_SUMMARY=0                  # 本地质量门通过前，保守默认关闭摘要
+export SLH_SUMMARY=1                  # 用户 2026-12-20 批准本地摘要默认开启（可设 0 关闭）
 export SLH_REASONING_EFFORT=max       # 归一 provider xhigh；非 none effort 默认启用 thinking
 export SLH_THINKING=1
 export SLH_ALLOW_PRIVATE_HTTP=1       # 私有网段 HTTP 的显式 opt-in（可信 LAN）
@@ -109,8 +130,9 @@ export SLH_ALLOW_PRIVATE_HTTP=1       # 私有网段 HTTP 的显式 opt-in（可
 cd apps/slh_app && flutter run -d windows
 ```
 
-说明：当前 app bootstrap 默认 `SLH_SUMMARY=1` 是云端 normal-v6/v6-r2 用户确认的
-结果；本地 profile 完整质量门通过前必须显式 `SLH_SUMMARY=0`。`STRATA_API_KEY`
+说明：当前 app bootstrap legacy 默认 `SLH_SUMMARY=1` 是云端 normal-v6/v6-r2 用户确认的
+结果；本地于 2026-12-20 夜间由用户批准摘要默认开启（基于 cloud_strong transfer
+四 arm×3 重复 gate_met），仍可用 `SLH_SUMMARY=0` 关闭。`STRATA_API_KEY`
 只在本地端点（loopback 或显式 opt-in 的私有网段）作为回退凭据读取，不会用于云端。
 `SLH_THINKING` 对 loopback 默认关闭（可 `SLH_THINKING=1`）；`SLH_SUBAGENTS`
 对 loopback 强制关闭。`SLH_TOOL_TRUNC` 是确定性截断，本地是否有效仍按 profile

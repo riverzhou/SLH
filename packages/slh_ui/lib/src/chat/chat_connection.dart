@@ -19,6 +19,8 @@ final class ChatConnection {
     this.subagentsEnabled = false,
     this.thinkingEnabled = false,
     this.strategyConfig = const ContextStrategyConfig(),
+    this.profileId,
+    this.promptProfileId,
     this.contextManagerFactory,
     this.applyStrategyConfig,
     this.dispose,
@@ -46,6 +48,12 @@ final class ChatConnection {
 
   /// In-memory strategy switches/thresholds for this connection.
   final ContextStrategyConfig strategyConfig;
+
+  /// Selected registry profile id, or null for legacy environment-only setup.
+  final String? profileId;
+
+  /// Versioned prompt profile requested by the selected model profile.
+  final String? promptProfileId;
 
   /// Composition-root factory for a real context manager. UI stays free of
   /// vendor types; it only passes SLH's [ContextStrategyConfig].

@@ -25,6 +25,7 @@ final class AnthropicGateway implements ModelGateway {
     bool enableThinking = false,
     bool allowPrivateHttp = false,
     ToolOutputTruncationPolicy Function()? toolOutputTruncationPolicyProvider,
+    String? summaryPromptInstructions,
     http.Client? httpClient,
   }) {
     if (apiVersion.trim().isEmpty) {
@@ -58,12 +59,14 @@ final class AnthropicGateway implements ModelGateway {
         enableThinking: enableThinking,
         toolOutputPolicyProvider: toolOutputTruncationPolicyProvider,
       ),
+      summaryPromptInstructions,
     );
   }
 
-  AnthropicGateway._(this._delegate);
+  AnthropicGateway._(this._delegate, this._summaryPromptInstructions);
 
   final HarnessModelGateway _delegate;
+  final String? _summaryPromptInstructions;
 
   @override
   Stream<ModelEvent> stream(AssembledPrompt prompt, CancelToken? cancel) =>
@@ -92,6 +95,7 @@ final class AnthropicGateway implements ModelGateway {
       budget: budget,
       systemPrompt: systemPrompt,
       summarizer: enabled ? _delegate.modelClient : null,
+      summaryPromptInstructions: _summaryPromptInstructions,
     );
   }
 

@@ -183,6 +183,45 @@ void main() {
       },
     );
 
+    test('uses an injected versioned summary prompt asset', () async {
+      final summarizer = FakeModelClient([FakeTurn.text('Asset summary.')]);
+      final manager = HarnessContextManager(
+        policy: const harness.ContextPolicy(
+          compactAt: 0.05,
+          keepRecentMessages: 1,
+          summarize: true,
+        ),
+        budget: Budget(contextWindow: 1000, maxOutputTokens: 0),
+        summaryPromptInstructions:
+            'You compress conversations. Asset v1 fidelity instructions.',
+        summarizer: summarizer,
+      );
+
+      final result = await manager.maybeCompress(
+        fourLongMessages(),
+        localUsage(),
+      );
+
+      expect(
+        summarizer.requests.single.system,
+        'You compress conversations. Asset v1 fidelity instructions.',
+      );
+      expect(result.wasCompressed, isTrue);
+      expect(
+        result.messages.first.content,
+        contains('[Summary of the earlier conversation]\nAsset summary.'),
+      );
+      expect(
+        () => HarnessContextManager(
+          policy: const harness.ContextPolicy(compactAt: 0.05, summarize: true),
+          budget: Budget(contextWindow: 1000, maxOutputTokens: 0),
+          summaryPromptInstructions: 'Missing upstream prefix.',
+          summarizer: summarizer,
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('appends a deterministic verbatim digest to the model summary', () async {
       final summarizer = FakeModelClient([FakeTurn.text('Short summary.')]);
       final manager = HarnessContextManager(

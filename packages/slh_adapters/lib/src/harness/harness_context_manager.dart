@@ -27,15 +27,20 @@ final class HarnessContextManager implements ContextManager {
     required harness.ContextPolicy policy,
     required this.budget,
     this.systemPrompt,
+    this.summaryPromptInstructions,
     harness.ModelClient? summarizer,
   }) : _upstream = harness.ContextManager(policy),
        summarizer = summarizer == null
            ? null
-           : _PreservingSummaryModelClient(summarizer);
+           : _PreservingSummaryModelClient(
+               summarizer,
+               instructions: summaryPromptInstructions,
+             );
 
   final harness.ContextManager _upstream;
   final Budget budget;
   final String? systemPrompt;
+  final String? summaryPromptInstructions;
   final harness.ModelClient? summarizer;
   bool _hasRequestEstimate = false;
 
@@ -192,13 +197,17 @@ final class HarnessContextManager implements ContextManager {
 /// the pinned vendor package. Only the upstream "compress conversations"
 /// request is rewritten; ordinary model requests are untouched.
 final class _PreservingSummaryModelClient implements harness.ModelClient {
-  _PreservingSummaryModelClient(this._inner);
+  _PreservingSummaryModelClient(this._inner, {String? instructions})
+    : _fidelitySystem = _validateFidelitySystem(
+        instructions ?? _defaultFidelitySystem,
+      );
 
   final harness.ModelClient _inner;
+  final String _fidelitySystem;
 
   static const _prefix = 'You compress conversations.';
   static const _summaryMaxOutputTokens = 256;
-  static const _fidelitySystem =
+  static const _defaultFidelitySystem =
       'You compress conversations. Write a concise summary of the '
       'conversation below. Preserve every user goal, decision, fact, '
       'identifier, file path, parameter assignment, JSON field name, value, '
@@ -211,6 +220,18 @@ final class _PreservingSummaryModelClient implements harness.ModelClient {
       'Then add only a few brief bullets for decisions, current state, and '
       'open tasks. Omit small talk and unresolved preferences. Keep the whole '
       'summary compact, within 320 tokens. Output only the summary.';
+
+  static String _validateFidelitySystem(String value) {
+    if (!value.trimLeft().startsWith(_prefix)) {
+      throw ArgumentError.value(
+        value,
+        'summaryPromptInstructions',
+        'A summary prompt asset must begin with "$_prefix" so the upstream '
+            'compaction request can be recognized.',
+      );
+    }
+    return value;
+  }
 
   @override
   String get id => _inner.id;

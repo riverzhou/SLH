@@ -24,6 +24,11 @@
   macOS Apple Silicon 27+、Ubuntu 26.04+、Android、iOS；HarmonyOS 暂缓，Web 不支持）。
 - 项目原创代码/文档采用 **GNU GPL v3.0 only（GPL-3.0-only）**，完整文本见根 `LICENSE`；
   第三方依赖与随包字体保留各自 MIT/BSD/OFL 许可并在 `docs/third-party-notices.md` 列明。
+- P2 夜间安全窄版本已落地最小骨架（2026-12-20）：运行时 `SLH_PROFILE` model profile、
+  `cloud_strong.v1` 版本化提示/摘要资产、domain capability manifest/分层 switch/
+  硬预算账本；**不安装/不启用任何 MCP/ACP/后台/多 agent/长期记忆/轨迹能力**。
+  B 本地摘要默认开启获用户批准（仍可 `SLH_SUMMARY=0`）；显式 `SLH_*` 覆盖 profile；
+  push/tag 仍须用户逐次明确指令（允许里程碑自动 commit）。
 - 推理交给现成引擎；SLH 负责上下文编排、透明 UI、质量/成本/开关治理。
 - 只支持 OpenAI Responses 与 Anthropic Messages 两种模型 gateway；本地 Strata 走
   OpenAI Responses 兼容端点，不新增第三种 provider/协议。

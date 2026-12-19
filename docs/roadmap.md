@@ -362,6 +362,17 @@ M 系列、Ubuntu 26.04+ 等版本与架构约束目前写入文档及打包要�
 - 这两份文档是需求/设计基线，不代表新代码或新能力已实现；后续实现仍按本路线图
   逐项确认，先文档/ADR/质量门。
 
+### 8.1 用户夜间自动目标：P2 安全窄版本（2026-12-20 进行中）
+
+- 用户授权自动执行并给定边界：runtime model profile（`SLH_PROFILE` +
+  `apps/slh_app/assets/model_profiles.json`）、版本化提示资产
+  `cloud_strong.v1`、capability manifest/开关层级/预算账本纯 domain 骨架；
+  本地 Qwen 摘要默认开启已获批准；云端真实回归总上限 150k tokens（本轮未调用）；
+  可自动 commit，**push/tag 必须等用户明确指令**（写入 design-principles/AGENTS）。
+- 当前进展/验证记录见 `docs/quality.md` §4.15；配置用法与覆盖优先级见
+  `docs/config/README.md`。未安装 MCP/ACP/后台/多 agent/记忆/轨迹能力，无假 UI
+  开关、无新增外部依赖；未作新的质量回归结论。
+
 ## 9. 变更本页的规则
 
 - 开始某步时把状态改为“进行中”；完成验证后改为“已完成，待确认”；只有用户明确确认

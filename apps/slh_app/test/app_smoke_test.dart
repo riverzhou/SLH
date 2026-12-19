@@ -4,7 +4,7 @@ import 'package:slh_ui/slh_ui.dart';
 
 void main() {
   testWidgets('entry point mounts the SLH workspace shell', (tester) async {
-    app.main();
+    await app.main();
     await tester.pumpAndSettle();
 
     expect(find.byType(SlhWorkspaceShell), findsOneWidget);

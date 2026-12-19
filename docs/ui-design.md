@@ -60,6 +60,10 @@
 >   高亮。随包发布 SIL OFL 字体：Noto Sans（主要西方语言）+ Noto Sans SC/TC/JP/KR
 >   （简中/台繁/日/韩）+ JetBrains Mono（代码），不再依赖系统字体。深色 4K 本地
 >   Qwen 实拍见 `docs/assets/local-qwen-*-dark-16x9.png`（3840×2160）。
+> - v1.12：夜间复核用户新的 DSH 对话参考截图：确认其“紧凑单行思考/工具/状态行、
+>   统一左图标时间线、低噪声右侧信息卡、独立清晰用户块”的方向与现有 v1.8 实现
+>   一致；保留现有 Iris/Midnight Iris 主题、交互与诚实空态，不照抄 DSH 文案，也
+>   不加入假任务卡/假后台开关。P2 运行时 profile/提示资产不改现有对话版式。
 
 ## 1. 这次要解决的问题
 
@@ -727,7 +731,7 @@ apps/slh_app/lib/
   以已加载 CJK 的 monospace 字体重渲染，中文注释“计算订单总价的示例函数”与中文字符串
   “订单”清晰可见，无方块字。
 - [x] 真实图片由 UI 控制器从云端模型获取的内容渲染，临时探针未进入自动测试；标准
-  测试全部离线：domain 34、contracts 2、adapters 45、UI 24、app 4。
+  测试全部离线：domain 38、contracts 2、adapters 46、UI 24、app 8。
 - [x] Composer 输入区和系统状态区之间有 `composer-divider` 1px 主题淡线；浅/深
   主题测试渲染均人工查看，能看见细分隔线且不挤动输入文字、模型/状态与发送按钮。
 - [x] 第 5 步策略 UI：滚动摘要与工具输出截断有真实 Switch、阈值/保留条数/字符上限
