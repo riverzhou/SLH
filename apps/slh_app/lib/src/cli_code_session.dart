@@ -1,0 +1,143 @@
+import 'dart:io';
+
+import 'package:slh_adapters/slh_adapters.dart';
+
+import 'prompt_assets.dart';
+
+/// Pure-Dart code-mode composition for `bin/slh_chat.dart`.
+///
+/// The Flutter app builds its own connection through `chatConnectionFromEnvironment`;
+/// this helper gives the CLI the same tool set, prompt asset ids, workspace
+/// instructions and explicit opt-in rules without importing Flutter libraries.
+final class CliCodeSession {
+  const CliCodeSession({
+    required this.workspaceRoot,
+    required this.promptProfileId,
+    required this.systemPrompt,
+    required this.codeTools,
+  });
+
+  final String workspaceRoot;
+  final String promptProfileId;
+  final String systemPrompt;
+  final List<SlhAgentTool> codeTools;
+}
+
+/// Returns null for ordinary chat (no workspace/code flags).
+///
+/// Throws [FormatException] for invalid combinations or missing assets.
+CliCodeSession? buildCliCodeSession({
+  required String? workspace,
+  String? codeMode,
+  bool observe = false,
+  String? bashPath,
+  String? browserPath,
+  String? systemOverride,
+  String? promptAssetPath,
+}) {
+  final workspacePath = workspace?.trim();
+  final mode = (codeMode ?? '').trim().toLowerCase();
+  if (workspacePath == null || workspacePath.isEmpty) {
+    if (mode.isNotEmpty || observe) {
+      throw const FormatException(
+        '--code-mode and --observe require --workspace (or SLH_WORKSPACE).',
+      );
+    }
+    return null;
+  }
+  if (!Directory(workspacePath).existsSync()) {
+    throw FormatException('Workspace does not exist: $workspacePath');
+  }
+  final effectiveMode = mode.isEmpty ? 'readonly' : mode;
+  if (effectiveMode != 'readonly' && effectiveMode != 'edit') {
+    throw FormatException(
+      '--code-mode must be "readonly" or "edit" (got "$effectiveMode").',
+    );
+  }
+  if (observe && effectiveMode != 'edit') {
+    throw const FormatException('--observe requires --code-mode edit.');
+  }
+  final promptId = effectiveMode == 'readonly'
+      ? 'code_readonly.v1'
+      : (observe ? 'code_workspace.v5' : 'code_workspace.v4');
+  final registry = PromptAssetRegistry.parse(
+    _resolvePromptFile(promptAssetPath).readAsStringSync(),
+  );
+  final prompt = registry.byId(promptId);
+  if (prompt == null) {
+    throw FormatException('Prompt asset registry does not contain $promptId.');
+  }
+  final override = systemOverride?.trim();
+  if (systemOverride != null && (override == null || override.isEmpty)) {
+    throw const FormatException('--system cannot be empty.');
+  }
+  final base = override ?? prompt.stableInstructions;
+  final instructions = WorkspaceInstructionsLoader(workspacePath).load();
+  final systemPrompt = instructions.text.isEmpty
+      ? base
+      : '$base\n\n${instructions.text}';
+  final List<SlhAgentTool> tools;
+  if (effectiveMode == 'readonly') {
+    tools = createReadOnlyWorkspaceTools(workspacePath);
+  } else {
+    tools = [
+      ...createCodingWorkspaceTools(workspacePath, bashPath: bashPath),
+      if (observe)
+        ...createObservationTools(workspacePath, browserPath: browserPath),
+    ];
+  }
+  return CliCodeSession(
+    workspaceRoot: workspacePath,
+    promptProfileId: promptId,
+    systemPrompt: systemPrompt,
+    codeTools: tools,
+  );
+}
+
+File _resolvePromptFile(String? explicit) {
+  if (explicit != null && explicit.trim().isNotEmpty) {
+    final file = File(explicit.trim());
+    if (!file.existsSync()) {
+      throw FormatException('Prompt asset file does not exist: ${file.path}');
+    }
+    return file;
+  }
+  final envPath = Platform.environment['SLH_PROMPT_ASSETS']?.trim();
+  if (envPath != null && envPath.isNotEmpty) {
+    final file = File(envPath);
+    if (!file.existsSync()) {
+      throw FormatException('SLH_PROMPT_ASSETS does not exist: ${file.path}');
+    }
+    return file;
+  }
+  final candidates = <File>[
+    File(
+      '${Directory.current.path}${Platform.pathSeparator}apps'
+      '${Platform.pathSeparator}slh_app${Platform.pathSeparator}assets'
+      '${Platform.pathSeparator}prompts${Platform.pathSeparator}prompt_profiles.json',
+    ),
+    File(
+      '${Directory.current.path}${Platform.pathSeparator}assets'
+      '${Platform.pathSeparator}prompts${Platform.pathSeparator}prompt_profiles.json',
+    ),
+  ];
+  try {
+    final script = File.fromUri(Platform.script);
+    final appRoot = script.parent.parent.path;
+    candidates.add(
+      File(
+        '$appRoot${Platform.pathSeparator}assets${Platform.pathSeparator}'
+        'prompts${Platform.pathSeparator}prompt_profiles.json',
+      ),
+    );
+  } on Object {
+    // Platform.script can be a non-file URI (for example in an embedding).
+  }
+  for (final candidate in candidates) {
+    if (candidate.existsSync()) return candidate;
+  }
+  throw const FormatException(
+    'Prompt asset registry not found; set SLH_PROMPT_ASSETS or pass '
+    '--prompt-assets pointing at apps/slh_app/assets/prompts/prompt_profiles.json.',
+  );
+}

@@ -201,3 +201,11 @@ runner 使用同一模型、同一 systemPrompt 和同一任务，在同一进�
   最终 `lib/math.dart` 为 `int add(int a, int b) => a + b;`，测试未被修改，
   独立 `dart test` exit 0、passed=true。报告已脱敏（无真实 endpoint/key/用户目录），
   临时探针已删除，不计入自动测试；本轮未调用云端模型（0 tokens）。
+- **C5c 纯 Dart CLI 真实 code-mode 端到端验证（2026-12-20）**：
+  [2026-12-20-code-e2e-local-qwen-cli.json](2026-12-20-code-e2e-local-qwen-cli.json)。
+  通过 `dart run apps/slh_app/bin/slh_chat.dart --workspace <fixture> --code-mode edit
+  --allow-private-http --thinking --reasoning-effort low ...` 真实运行本地 Qwen；工具序列
+  `list_directory → project_checks → glob → read_file ×2 → edit_file →
+  run_check(错 id 失败) → run_check(dart-test PASS)`，CLI exit 0，修复结果独立
+  `dart test` 通过；usage prompt 18,673 / completion 628 / cached 15,896；报告脱敏，
+  真实 endpoint/key 未写入，本地 logs 仅 `.local` 不提交。单次 low reasoning smoke。

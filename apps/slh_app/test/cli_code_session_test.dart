@@ -1,0 +1,127 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slh_app/src/cli_code_session.dart';
+
+void main() {
+  final promptAssets = File('assets/prompts/prompt_profiles.json').path;
+  late Directory workspace;
+
+  setUp(() {
+    workspace = Directory.systemTemp.createTempSync('slh-cli-code-');
+    File('${workspace.path}${Platform.pathSeparator}AGENTS.md')
+        .writeAsStringSync('# CLI Fixture\nUse real tests.\n');
+  });
+
+  tearDown(() {
+    if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+  });
+
+  test('ordinary CLI chat stays unconfigured without workspace', () {
+    expect(buildCliCodeSession(workspace: null), isNull);
+    expect(
+      () => buildCliCodeSession(workspace: null, codeMode: 'readonly'),
+      throwsFormatException,
+    );
+    expect(
+      () => buildCliCodeSession(workspace: null, observe: true),
+      throwsFormatException,
+    );
+  });
+
+  test('CLI readonly mode uses code_readonly.v1, hierarchy and bounded read-only tools', () {
+    final session = buildCliCodeSession(
+      workspace: workspace.path,
+      promptAssetPath: promptAssets,
+    );
+    expect(session, isNotNull);
+    expect(session!.promptProfileId, 'code_readonly.v1');
+    expect(session.systemPrompt, contains('# CLI Fixture'));
+    expect(session.systemPrompt, contains('READ-ONLY code workspace'));
+    final names = session.codeTools.map((tool) => tool.spec.name).toSet();
+    expect(names, containsAll(['read_file', 'glob', 'grep', 'git_status']));
+    expect(names, isNot(contains('edit_file')));
+    expect(names, isNot(contains('bash')));
+    expect(names, isNot(contains('browser_snapshot')));
+  });
+
+  test(
+    'CLI edit and observe modes select v4/v5 tools with explicit gating',
+    () {
+      final edit = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        promptAssetPath: promptAssets,
+      );
+      expect(edit!.promptProfileId, 'code_workspace.v4');
+      final editNames = edit.codeTools.map((tool) => tool.spec.name).toSet();
+      expect(
+        editNames,
+        containsAll([
+          'edit_file',
+          'write_file',
+          'bash',
+          'project_checks',
+          'run_check',
+          'restore_file',
+          'working_set',
+        ]),
+      );
+      expect(editNames, isNot(contains('browser_snapshot')));
+      expect(edit.systemPrompt, contains('working_set'));
+
+      final observed = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        observe: true,
+        promptAssetPath: promptAssets,
+      );
+      expect(observed!.promptProfileId, 'code_workspace.v5');
+      expect(
+        observed.codeTools.map((tool) => tool.spec.name),
+        containsAll(['browser_snapshot', 'desktop_list_windows']),
+      );
+      expect(observed.systemPrompt, contains('browser_snapshot'));
+
+      expect(
+        () => buildCliCodeSession(
+          workspace: workspace.path,
+          codeMode: 'readonly',
+          observe: true,
+          promptAssetPath: promptAssets,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildCliCodeSession(
+          workspace: '${workspace.path}${Platform.pathSeparator}missing',
+          promptAssetPath: promptAssets,
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test('explicit --system replaces code prompt base but keeps workspace instructions', () {
+    final session = buildCliCodeSession(
+      workspace: workspace.path,
+      codeMode: 'edit',
+      systemOverride: 'Custom CLI instruction.',
+      promptAssetPath: promptAssets,
+    );
+    expect(session!.systemPrompt, startsWith('Custom CLI instruction.'));
+    expect(session.systemPrompt, contains('# CLI Fixture'));
+    expect(
+      session.systemPrompt,
+      isNot(contains('explicitly authorized coding workspace')),
+    );
+    expect(
+      () => buildCliCodeSession(
+        workspace: workspace.path,
+        systemOverride: '  ',
+        promptAssetPath: promptAssets,
+      ),
+      throwsFormatException,
+    );
+  });
+}

@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_app/src/cli_code_session.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
 const _defaultSystemPrompt = 'You are a helpful assistant.';
 
-const _usage =
-    '''
+const _usage = '''
 Super Light Harness · 最小流式命令行
 
 用法:
@@ -33,12 +33,23 @@ Super Light Harness · 最小流式命令行
   --max-output-tokens <N> 输出预留，默认 1024
   --subagents           云端模型允许调用真实 delegate_task 子代理；本地 loopback 始终关闭
   --thinking            请求模型返回思考内容（上游标准 reasoning / thinking）；默认关闭
-  --system <text>       稳定 system 指令，默认 "$_defaultSystemPrompt"
+  --reasoning-effort <level>  上游 reasoning effort（如 low、medium、xhigh；仅 openai）
+  --allow-private-http  显式允许私有 LAN/本机明文 HTTP 兼容端点（本地 Strata 用）
+  --system <text>       稳定 system 指令；代码模式默认使用版本化 code prompt
+  --workspace <path>    启用代码工具的工作区（也可 SLH_WORKSPACE）
+  --code-mode <readonly|edit>
+                        默认 readonly；edit 显式允许编辑/bash/check（SLH_CODE_MODE）
+  --observe             只在 edit 模式追加只读观察工具（SLH_OBSERVE=1 可等义开启）
+  --bash-path <path>    bash.exe/路径（SLH_BASH_PATH）；Windows 必须 MSYS2/Git Bash
+  --browser-path <path> headless Chrome/Edge 路径（SLH_BROWSER_PATH）
+  --prompt-assets <path> prompt profile JSON（默认 apps/slh_app/assets/prompts/...）
   -h, --help            显示帮助
 
 环境变量:
   SLH_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY
   后两个是 provider 专用备选。loopback 上的 Strata 兼容端点可无 key。
+  SLH_WORKSPACE / SLH_CODE_MODE / SLH_OBSERVE / SLH_BASH_PATH / SLH_BROWSER_PATH
+  SLH_PROMPT_ASSETS
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -80,9 +91,32 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
+  final workspace = options.workspace ?? _env('SLH_WORKSPACE');
+  final CliCodeSession? codeSession;
+  try {
+    codeSession = buildCliCodeSession(
+      workspace: workspace,
+      codeMode: options.codeMode ?? _env('SLH_CODE_MODE'),
+      observe:
+          options.observe || (workspace != null && _envFlag('SLH_OBSERVE')),
+      bashPath: options.bashPath ?? _env('SLH_BASH_PATH'),
+      browserPath: options.browserPath ?? _env('SLH_BROWSER_PATH'),
+      systemOverride: options.systemPrompt,
+      promptAssetPath: options.promptAssetPath ?? _env('SLH_PROMPT_ASSETS'),
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('代码模式配置错误: ${error.message}');
+    return 64;
+  }
+
   final ModelGateway gateway;
   try {
-    gateway = _createGateway(options, model, apiKey);
+    gateway = _createGateway(
+      options,
+      model,
+      apiKey,
+      codeTools: codeSession?.codeTools ?? const [],
+    );
   } on ArgumentError catch (error) {
     stderr.writeln('配置错误: ${error.message ?? error}');
     return 64;
@@ -90,7 +124,10 @@ Future<int> _run(List<String> arguments) async {
 
   final session = _ChatSession(
     gateway: gateway,
-    systemPrompt: options.systemPrompt,
+    systemPrompt:
+        codeSession?.systemPrompt ??
+        options.systemPrompt ??
+        _defaultSystemPrompt,
     budget: Budget(
       contextWindow: options.contextWindow,
       maxOutputTokens: options.maxOutputTokens,
@@ -165,7 +202,17 @@ String? _env(String name) {
   return value == null || value.isEmpty ? null : value;
 }
 
-ModelGateway _createGateway(_Options options, String model, String? apiKey) {
+bool _envFlag(String name) {
+  final value = _env(name)?.toLowerCase();
+  return value == '1' || value == 'true' || value == 'on' || value == 'yes';
+}
+
+ModelGateway _createGateway(
+  _Options options,
+  String model,
+  String? apiKey, {
+  List<SlhAgentTool> codeTools = const [],
+}) {
   final baseUrl = options.baseUrl;
   return switch (options.provider) {
     'openai' => OpenAiResponsesGateway(
@@ -174,8 +221,12 @@ ModelGateway _createGateway(_Options options, String model, String? apiKey) {
       baseUrl: baseUrl ?? 'https://api.openai.com/v1',
       enableSubagents:
           options.enableSubagents &&
+          !options.allowPrivateHttp &&
           !_isLoopbackHost(baseUrl ?? 'https://api.openai.com/v1'),
       enableThinking: options.enableThinking,
+      reasoningEffort: options.reasoningEffort,
+      allowPrivateHttp: options.allowPrivateHttp,
+      codeTools: codeTools,
     ),
     'anthropic' => AnthropicGateway(
       model: model,
@@ -183,8 +234,11 @@ ModelGateway _createGateway(_Options options, String model, String? apiKey) {
       baseUrl: baseUrl ?? 'https://api.anthropic.com',
       enableSubagents:
           options.enableSubagents &&
+          !options.allowPrivateHttp &&
           !_isLoopbackHost(baseUrl ?? 'https://api.anthropic.com'),
       enableThinking: options.enableThinking,
+      allowPrivateHttp: options.allowPrivateHttp,
+      codeTools: codeTools,
     ),
     _ => throw StateError('Unknown provider: ${options.provider}'),
   };
@@ -376,8 +430,16 @@ final class _Options {
     required this.contextWindow,
     required this.maxOutputTokens,
     required this.enableSubagents,
+    required this.allowPrivateHttp,
     required this.enableThinking,
+    required this.reasoningEffort,
     required this.systemPrompt,
+    required this.workspace,
+    required this.codeMode,
+    required this.observe,
+    required this.bashPath,
+    required this.browserPath,
+    required this.promptAssetPath,
     required this.prompt,
     required this.help,
   });
@@ -389,8 +451,16 @@ final class _Options {
   final int contextWindow;
   final int maxOutputTokens;
   final bool enableSubagents;
+  final bool allowPrivateHttp;
   final bool enableThinking;
-  final String systemPrompt;
+  final String? reasoningEffort;
+  final String? systemPrompt;
+  final String? workspace;
+  final String? codeMode;
+  final bool observe;
+  final String? bashPath;
+  final String? browserPath;
+  final String? promptAssetPath;
   final String? prompt;
   final bool help;
 
@@ -402,8 +472,16 @@ final class _Options {
     var contextWindow = 1000000;
     var maxOutputTokens = 1024;
     var enableSubagents = false;
+    var allowPrivateHttp = false;
     var enableThinking = false;
-    var systemPrompt = _defaultSystemPrompt;
+    String? reasoningEffort;
+    String? systemPrompt;
+    String? workspace;
+    String? codeMode;
+    var observe = false;
+    String? bashPath;
+    String? browserPath;
+    String? promptAssetPath;
     var help = false;
     final promptParts = <String>[];
 
@@ -419,6 +497,14 @@ final class _Options {
       }
       if (argument == '--thinking') {
         enableThinking = true;
+        continue;
+      }
+      if (argument == '--observe') {
+        observe = true;
+        continue;
+      }
+      if (argument == '--allow-private-http') {
+        allowPrivateHttp = true;
         continue;
       }
       if (!argument.startsWith('--')) {
@@ -458,6 +544,36 @@ final class _Options {
           apiKeyEnv = takeValue();
         case 'system':
           systemPrompt = takeValue();
+        case 'reasoning-effort':
+          reasoningEffort = takeValue().trim();
+          if (reasoningEffort.isEmpty) {
+            throw const FormatException('--reasoning-effort 不能为空。');
+          }
+        case 'workspace':
+          workspace = takeValue().trim();
+          if (workspace.isEmpty) {
+            throw const FormatException('--workspace 不能为空。');
+          }
+        case 'code-mode':
+          codeMode = takeValue().trim().toLowerCase();
+          if (codeMode != 'readonly' && codeMode != 'edit') {
+            throw const FormatException('--code-mode 只能是 readonly 或 edit。');
+          }
+        case 'bash-path':
+          bashPath = takeValue().trim();
+          if (bashPath.isEmpty) {
+            throw const FormatException('--bash-path 不能为空。');
+          }
+        case 'browser-path':
+          browserPath = takeValue().trim();
+          if (browserPath.isEmpty) {
+            throw const FormatException('--browser-path 不能为空。');
+          }
+        case 'prompt-assets':
+          promptAssetPath = takeValue().trim();
+          if (promptAssetPath.isEmpty) {
+            throw const FormatException('--prompt-assets 不能为空。');
+          }
         case 'context-window':
           contextWindow = _parsePositiveInt(name, takeValue());
         case 'max-output-tokens':
@@ -470,7 +586,7 @@ final class _Options {
     if (model != null && model.trim().isEmpty) {
       throw const FormatException('--model 不能为空。');
     }
-    if (systemPrompt.trim().isEmpty) {
+    if (systemPrompt != null && systemPrompt.trim().isEmpty) {
       throw const FormatException('--system 不能为空。');
     }
     return _Options(
@@ -481,8 +597,16 @@ final class _Options {
       contextWindow: contextWindow,
       maxOutputTokens: maxOutputTokens,
       enableSubagents: enableSubagents,
+      allowPrivateHttp: allowPrivateHttp,
       enableThinking: enableThinking,
+      reasoningEffort: reasoningEffort,
       systemPrompt: systemPrompt,
+      workspace: workspace,
+      codeMode: codeMode,
+      observe: observe,
+      bashPath: bashPath,
+      browserPath: browserPath,
+      promptAssetPath: promptAssetPath,
       prompt: promptParts.isEmpty ? null : promptParts.join(' '),
       help: help,
     );

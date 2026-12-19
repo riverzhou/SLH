@@ -709,6 +709,34 @@ flutter analyze
   生产代码（本轮验证已证实现有 C1–C5a 工具循环可工作）；不把这单次运行当统计 gate。
   当前自动测试仍为 139；后续可做更广 code 语料 A/B 与默认 xhigh 有界评估。
 
+### 4.23 Stage C5c 纯 Dart CLI code-mode 集成与真实端到端验证（2026-12-20）
+- 新增 `apps/slh_app/lib/src/cli_code_session.dart`（纯 Dart，不 import Flutter）：
+  `--workspace`/`SLH_WORKSPACE` 启用代码模式；默认 readonly 使用
+  `code_readonly.v1` + 6 个只读工具 + AGENTS/QWEN/CLAUDE loader；
+  `--code-mode edit` 使用 `code_workspace.v4` + edit/write/bash/project_checks/
+  run_check/restore_file/working_set；`--observe`（仅 edit）用 `code_workspace.v5`
+  + headless DOM/Windows 窗口枚举；非法组合/不存在 workspace/缺 prompt 资产返回
+  FormatException→CLI exit64。`--system` 覆盖稳定 base 仍保留 workspace instructions；
+  `--prompt-assets`/`SLH_PROMPT_ASSETS` 可指定 prompt registry，默认在 repo/app 路径
+  查找; 找不到明确报错。`bin/slh_chat.dart` 网关传递 codeTools，现有事件循环打印真实
+  工具调用/结果并支持 multi-step；新增 `--reasoning-effort`（OpenAI）和
+  `--allow-private-http`（显式允许私有 LAN，另显式关闭 subagents 防误开）。
+- 测试：纯 Dart helper 新增 4 个测试（无 workspace 保持普通 chat、readonly 工具/prompt/
+  instructions、edit/observe 版本与工具 gating、system override 与非法路径）；全量
+  **143 测试通过**（domain38/contracts2/adapters61/UI26/app16），格式95文件、架构57
+  库文件、analyze无问题、Windows Release 构建通过（C5c 后重建）。
+- 真实 CLI 本地 Qwen（low reasoning 覆盖/8192 output/private HTTP opt-in）临时
+  gitignored Dart fixture：真实 `dart run .../slh_chat.dart --workspace ... --code-mode
+  edit` exit0，工具序列 list_directory→project_checks→glob→read_file×2→edit_file→
+  run_check("test" 错 id→明确错误) →run_check("dart-test" PASS)，最后独立 `dart test`
+  pass；usage prompt18,673/completion628/cached15,896 providerReported；
+  endpoint/key 不在报告/提交文件，临时 logs 在 `.local` 未提交。证据见
+  tool/quality_reports/2026-12-20-code-e2e-local-qwen-cli.json。
+- 限制：CLI 仍是显式 provider/model/baseUrl 参数（不加载 Flutter settings/profile
+  选择），单次 low reasoning 小任务 smoke 不构成统计质量 gate；无逐调用审批 UI；
+  C4 输入/AX/截图、worktree/checkpoint 持久化、LSP、子代理、插件仍未做；未调用云端
+  （0 tokens）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

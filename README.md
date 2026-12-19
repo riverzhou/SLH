@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证
+> **当前阶段：C1/C2/C3、C4 只读观察、C5a 工作台、C5b 真实本地 Qwen 验证、C5c 纯 Dart CLI code-mode
 > 已完成；C4 输入/AX/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -175,8 +175,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-20 C5a 后）：**139 测试通过**（domain 38、contracts 2、adapters 61、
-UI 26、app 12），格式 93 文件 0 变更、架构 56 库文件 0 违规、analyze 无问题、
+最近全量验证（2026-12-20 C5c 后）：**143 测试通过**（domain 38、contracts 2、adapters 61、
+UI 26、app 16），格式 95 文件 0 变更、架构 57 库文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 
 ### 通过界面配置模型（推荐）
@@ -218,9 +218,25 @@ dart run apps/slh_app/bin/slh_chat.dart --provider openai \
 # 质量 runner 与报告规则见 docs/config/ab-testing.md 和 tool/quality_reports/
 ```
 
-CLI 默认稳定 system 指令 `You are a helpful assistant.`，无文件/工具指令，可用
-`--system` 替换；`--context-window`/`--max-output-tokens` 是预算输入，不冒充精确
-tokenizer。本地 Strata 目标是 OpenAI Responses 兼容端点；不新增第三 provider。
+没有 workspace 时 CLI 默认稳定 system 指令 `You are a helpful assistant.`、无代码工具；
+代码模式改用版本化 prompt 并附加 workspace 指令，`--system` 可替换 base（仍保留 workspace
+instructions）；`--context-window`/`--max-output-tokens` 是预算输入，不冒充精确 tokenizer。本地 Strata 目标是 OpenAI Responses 兼容端点；不新增第三 provider。
+
+CLI 代码模式（与桌面使用同一套工具/prompt/workspace 指令）：
+
+```bash
+# 只读代码模式（默认；不会提供编辑/bash/check 工具）
+dart run apps/slh_app/bin/slh_chat.dart --provider openai --model <model-id>   --workspace D:/path/to/repo --base-url http://127.0.0.1:8080/v1   'Explain the failing test without changing files.'
+
+# 显式编辑/bash/check（以及可选只读观察）
+dart run apps/slh_app/bin/slh_chat.dart --provider openai --model <model-id>   --workspace D:/path/to/repo --code-mode edit --observe   --base-url http://127.0.0.1:8080/v1   'Fix the bug using read/edit tools and verify with project tests.'
+```
+
+`--code-mode edit` 是显式同意；`--observe` 只在 edit 下有效。`--allow-private-http` 必须
+显式用于私网明文端点（且强制关闭 subagents）；`--reasoning-effort <level>` 用于
+OpenAI Responses。没有 `--workspace` 时 CLI 保持原普通聊天行为与默认 system prompt。
+真实本地 CLI 验证报告见
+`tool/quality_reports/2026-12-20-code-e2e-local-qwen-cli.json`（单次 low reasoning smoke）。
 
 ## 界面截图
 

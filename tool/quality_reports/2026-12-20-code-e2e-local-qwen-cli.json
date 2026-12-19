@@ -1,0 +1,41 @@
+{
+  "schema": "slh.code_e2e_cli_live.v1",
+  "timestamp_utc": "2026-12-19T23:52:56.113519Z",
+  "profile": "local-qwen4-35b-a3b-strata (explicit CLI flags; --provider openai)",
+  "model": "qwen4-35b-a3b-ud-iq4_xs",
+  "prompt_profile": "code_workspace.v4",
+  "workspace_label": "ephemeral gitignored .local Dart fixture (slh_live_fixture)",
+  "cli_exit_code": 0,
+  "terminal": "completed",
+  "finish_reason": "stop",
+  "tool_sequence": [
+    "list_directory",
+    "project_checks",
+    "glob",
+    "read_file",
+    "read_file",
+    "edit_file",
+    "run_check",
+    "run_check"
+  ],
+  "failed_tool_events": 1,
+  "final_math_dart": "int add(int a, int b) => a + b;\n",
+  "independent_verify_exit_code": 0,
+  "independent_verify_summary": "dart test --reporter compact: All tests passed (add returns the sum)",
+  "usage": {
+    "prompt_tokens": 18673,
+    "completion_tokens": 628,
+    "cached_prompt_tokens": 15896
+  },
+  "reasoning_effort": "low (explicit --reasoning-effort override)",
+  "flags": [
+    "--workspace",
+    "--code-mode edit",
+    "--thinking",
+    "--reasoning-effort low",
+    "--max-output-tokens 8192",
+    "--allow-private-http"
+  ],
+  "transport": "pure Dart bin/slh_chat.dart; endpoint/key injected via local shell env only, not recorded",
+  "limitations": "single low-reasoning smoke, one-file bug fix, Windows only; not a statistical gate; elapsed not captured"
+}
