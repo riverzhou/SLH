@@ -62,11 +62,21 @@ ChatConnection? chatConnectionFromEnvironment(
   if (codeEditEnabled || codeReadOnlyEnabled) {
     try {
       if (codeEditEnabled) {
-        codeTools = createCodingWorkspaceTools(
-          workspacePath,
-          bashPath: value('SLH_BASH_PATH'),
+        final observe = _flag(value('SLH_OBSERVE'), fallback: false);
+        codeTools = [
+          ...createCodingWorkspaceTools(
+            workspacePath,
+            bashPath: value('SLH_BASH_PATH'),
+          ),
+          if (observe)
+            ...createObservationTools(
+              workspacePath,
+              browserPath: value('SLH_BROWSER_PATH'),
+            ),
+        ];
+        promptAsset = promptAssets?.byId(
+          observe ? 'code_workspace.v3' : 'code_workspace.v2',
         );
-        promptAsset = promptAssets?.byId('code_workspace.v2');
       } else {
         codeTools = createReadOnlyWorkspaceTools(workspacePath);
         promptAsset = promptAssets?.byId('code_readonly.v1');

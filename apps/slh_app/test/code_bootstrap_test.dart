@@ -82,6 +82,28 @@ void main() {
         contains('explicitly authorized coding workspace'),
       );
 
+      final observing = chatConnectionFromEnvironment(
+        {
+          'SLH_PROFILE': 'cloud-deepseek-v4.1-flash',
+          'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+          'SLH_API_KEY': 'test-only-key',
+          'SLH_WORKSPACE': dir.path,
+          'SLH_CODE_MODE': 'edit',
+          'SLH_OBSERVE': '1',
+        },
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(observing, isNotNull);
+      addTearDown(observing!.close);
+      expect(observing.codeEditEnabled, isTrue);
+      expect(observing.promptProfileId, 'code_workspace.v3');
+      expect(
+        (observing.promptAssembler as HarnessPromptAssembler)
+            .stableInstructions,
+        contains('browser_snapshot'),
+      );
+
       expect(
         chatConnectionFromEnvironment(
           {

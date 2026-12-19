@@ -640,6 +640,29 @@ flutter analyze
   （Windows Job Object/完整进程树待做）；未实际跑真实模型 C3 任务（无云端 tokens 消耗）；
   C4 浏览器/PC 自动化未开始。
 
+### 4.20 Stage C4 只读观察最小切片（2026-12-20）
+- `packages/slh_adapters/lib/src/code/observation_tools.dart`：`browser_snapshot` 只接受
+  显式 http/https URL，隔离临时 user-data Chrome/Edge `--headless=new --dump-dom`
+  （禁用扩展/同步/后台网络/GPU；20s timeout、DOM 以 12000 默认/最多16000字符截断；
+  不点击/输入、不读 file://；页面内容标记 untrusted、不执行网页文本指令）；
+  `desktop_list_windows` 在 Windows 通过 PowerShell 只读枚举有窗口标题的进程
+  `pid/process/title`（12000字符/最多80项、12s timeout；无键盘鼠标、无激活、无截图）；
+  非 Windows 明确 unavailable。
+- 显式 opt-in：只有 `SLH_CODE_MODE=edit` + `SLH_WORKSPACE` + `SLH_OBSERVE=1` 才把
+  observation tools 加入 gateway list 并切 `code_workspace.v3`；`SLH_OBSERVE` 未设/
+  false 时不暴露、不出现 prompt 指引。`SLH_BROWSER_PATH` 可覆盖浏览器路径；无浏览器
+  时工具返回安装/路径指引，不伪成功。未实现输入动作、AX/UIA、截图、console/network
+  或跨平台/持久会话；真实 smoke 不涉及任何点击/键鼠输入。
+- 验证：真实 headless Chrome/Edge 由本地 HttpServer 页面观察到 `<h1>Observation heading`
+  与中文正文，非 http(s) URL/file URL 被明确拒绝；真实 Windows desktop_list_windows
+  返回窗口标题行（read-only对非Windows分支测试断言 unavailable）；启动 bootstrap 测试
+  覆盖 observe flag 选 `code_workspace.v3`、未设 flag 仍 `code_workspace.v2`。全量
+  **137 测试通过**（domain38、contracts2、adapters59、UI26、app12），格式93文件、
+  架构56库文件、analyze无问题、Windows Release 通过；无云端调用/0 tokens。
+- 限制：只读观察层非完整 C4；无 Windows UIA tree、无浏览器 accessibility/console/
+  network/screenshot、无输入/焦点/输入间隙/应用授权 UI、无移动端、无 Unicode
+  PowerShell 全平台验证（仅本地 Windows）；OSWorld 等基准未跑、不引用分数。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -4,8 +4,8 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：Stage C1 只读、C2 受控编辑/统一 bash、C3 自动化测试与证据最小闭环
-> 已完成；Stage C4（浏览器/PC 自动化）待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
+> **当前阶段：Stage C1/C2/C3 最小闭环与 C4 只读观察最小切片已完成；C4 输入/AX/截图与
+> 后续阶段待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
 > 第一阶段只围绕两个目标模型：云端 **DeepSeek V4.1 Flash**（`deepseek-v4.1-flash`）
@@ -13,8 +13,8 @@ engine，SLH 负责上下文、提示资产、工具、安全边界、可观测�
 > Responses 兼容端点）。云端 normal-v6 与本地 cloud_strong transfer 四 arm × 3 重复
 > 均 `gate_met`；本地摘要默认开启获用户批准（仍可 `SLH_SUMMARY=0`）。
 >
-> 当前目标是把 SLH 做成能可靠完成真实代码任务的 Harness：C1 只读理解 + C2 受控编辑/统一 bash + C3 项目检查/证据已落地，
-> 接下来是浏览器/PC 自动化 → 长任务/可选插件。**三 PC 平台统一 bash；Windows 必须安装 MSYS2/Git Bash，缺失时
+> 当前目标是 SLH 编程 Harness：C1 只读理解 + C2 受控编辑/统一 bash + C3 项目检查/证据 + C4 只读观察（headless DOM/Windows 窗口枚举）已落地；
+> 接下来是受控输入/AX/截图、长任务/可选插件。**三 PC 平台统一 bash；Windows 必须安装 MSYS2/Git Bash，缺失时
 > 明确失败并给修复指引，不退回 cmd/PowerShell。**
 
 核心文档：
@@ -173,8 +173,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-20 C3 后）：**134 测试通过**（domain 38、contracts 2、adapters 56、
-UI 26、app 12），格式 91 文件 0 变更、架构 55 库文件 0 违规、analyze 无问题、
+最近全量验证（2026-12-20 C4 只读后）：**137 测试通过**（domain 38、contracts 2、adapters 59、
+UI 26、app 12），格式 93 文件 0 变更、架构 56 库文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 
 ### 通过界面配置模型（推荐）
@@ -298,7 +298,7 @@ apps/slh_app/                 平台壳 + composition root：
 | C1 只读代码理解 MVP | **完成（2026-12-20）** | 6 个只读工具、AGENTS/QWEN/CLAUDE loader、`code_readonly.v1`、多步 Runner 循环、设置工作区持久化；不写/不 shell |
 | C2 受控编辑 + bash + 验证 | **最小闭环完成** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill）、显式 edit consent；正式审批/测试 runner 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
-| C4 浏览器/PC 自动化 | 未开始 | 先只读观察后受控输入；Windows UIA、浏览器 snapshot/console/screenshot；授权/隐私/可重放 |
+| C4 浏览器/PC 自动化 | **只读观察最小切片完成** | `SLH_OBSERVE=1` 下 headless URL DOM 只读观察 + Windows 窗口标题枚举；无输入/无 AX/无截图/无控制 |
 | C5 长任务/工程深化 | 未开始 | LSP、worktree/checkpoint、working set、可选子代理；逐项确认 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 

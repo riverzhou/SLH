@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**Stage C1 只读、C2 受控编辑/统一 bash、C3 自动化检查与证据最小闭环已完成；C4 浏览器/PC 自动化待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**Stage C1 只读、C2 受控编辑/统一 bash、C3 自动化检查与证据、C4 只读观察最小切片已完成；C4 输入层/AX/截图待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -192,9 +192,19 @@ manifest 检测覆盖 Dart/Node/pytest/Cargo/Go 及来源标签、无脚本不�
 `code_workspace.v2` 选择与全量测试/构建通过。总测试 134（quality §4.19）。**未做**：
 README 中命令提取（目前由 read_file 阅读）、专用测试用例级解析器（当前为启发式
 摘要）、目标测试筛 selecting/coverage/完整 flaky 统计、真实多语言项目质量回归；
-这些不冒充完成。C4 浏览器/PC 自动化未开始。
+这些不冒充完成。C4 只读观察切片（§4.20）已完成；输入/AX/完整 CUA 未开始。
 
-### C4. 浏览器与 PC 自动化测试（重点）
+### C4. 浏览器与 PC 自动化测试（重点） — 只读观察最小切片已完成（2026-12-20）
+
+**实际已交付**：`createObservationTools` 提供 `browser_snapshot`（只允许显式 http/https URL；
+隔离临时 headless Chrome/Edge --dump-dom；20s timeout、DOM 截断≤16000、无点击/输入、
+不读 local file；页面内容标记 untrusted）与 `desktop_list_windows`（Windows PowerShell
+只读枚举可见进程窗口标题/pid/process，12s timeout，最多80项，无键盘鼠标/激活/截图）；
+`SLH_OBSERVE=1`（必须在 edit mode + workspace 下）显式开启，prompt 切
+`code_workspace.v3`；未设置时完全不暴露观察工具。真实本机 Chrome 网络本地页 DOM
+与真实 Windows 窗口列表测试通过，非 http(s) URL 被拒绝。**未做**：DOM accessibility
+tree/console/network/screenshot、视觉回归、Windows UIA tree、应用/窗口授权 UI、鼠标
+键盘输入/焦点、浏览器持久会话或移动端；这些不是“支持输入自动化”。
 
 **目标**：把真实 UI/桌面软件的 E2E 验证纳入 Harness，先观察后操作、先只读后输入。
 
@@ -210,9 +220,10 @@ README 中命令提取（目前由 read_file 阅读）、专用测试用例级�
 **安全/隐私**：外部页面和 AX tree 等均为 untrusted；应用/窗口级授权、显式确认敏感动作、
 凭据绝不入 prompt/日志、默认本地存储与保留期限。仅监控模式先交付，不先给全局键鼠。
 
-**退出条件**：至少一个真实浏览器页面/Windows 桌面应用 smoke 测试通过；拒绝未授权窗口/
-输入、输入间隙、可取消、失败可复盘；不会把 OSWorld 或其他基准分数当 SLH 实测；用户确认
-后才继续或扩展到高风险动作。跨平台未实测项如实标注。
+**C4 只读切片退出证据**：真实 headless Chrome 本地页面 DOM 观察到预期中文标题/正文；
+Windows 窗口枚举返回真实窗口；非法 URL 拒绝；测试 137（quality §4.20）/analyze/架构
+56/Windows Release 通过。输入/AX/完整 CUA 仍待后续明确实现和审批，不把观察层写成
+完整 PC 自动化；OSWorld/其他基准未运行。
 
 ### C5. 长任务与工程深化
 
