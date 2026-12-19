@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 
 import 'slh_agent_tool.dart';
@@ -12,6 +14,10 @@ import 'slh_agent_tool.dart';
 /// in this set mutates the workspace or makes network calls.
 List<SlhAgentTool> createReadOnlyWorkspaceTools(String workspaceRoot) {
   final workspace = _Workspace(workspaceRoot);
+  return _readOnlyTools(workspace);
+}
+
+List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
   return [
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -176,6 +182,94 @@ List<SlhAgentTool> createReadOnlyWorkspaceTools(String workspaceRoot) {
   ];
 }
 
+/// Explicit Stage C2 tools: the C1 read-only set plus controlled file edits
+/// and a foreground bash process (with a Windows/MSYS2 preflight).
+///
+/// Callers must obtain user consent before exposing this set; the tool layer
+/// enforces workspace containment for file edits and hash-scoped edits.
+List<SlhAgentTool> createCodingWorkspaceTools(
+  String workspaceRoot, {
+  String? bashPath,
+}) {
+  final workspace = _Workspace(workspaceRoot);
+  return [
+    ..._readOnlyTools(workspace),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'edit_file',
+        description:
+            'Replace exact text in an existing UTF-8 workspace file. Read the '
+            'file with read_file first; the file must not have changed since '
+            'that read. old_string must occur exactly once unless replace_all=true.',
+        displayName: '编辑文件',
+        readOnly: false,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'old_string': {'type': 'string'},
+            'new_string': {'type': 'string'},
+            'replace_all': {'type': 'boolean'},
+          },
+          'required': ['path', 'old_string', 'new_string'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.editFile(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'write_file',
+        description:
+            'Create a new UTF-8 workspace file or replace an existing one. '
+            'Existing files require a fresh read_file observation first.',
+        displayName: '写入文件',
+        readOnly: false,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'content': {'type': 'string'},
+          },
+          'required': ['path', 'content'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.writeFile(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'bash',
+        description:
+            'Run one non-interactive bash command in the workspace (cwd set '
+            'explicitly, no rc files). Returns stdout/stderr and exit code; '
+            'Windows requires MSYS2/Git for Windows. Foreground only; no TTY.',
+        displayName: '运行 bash',
+        readOnly: false,
+        maxOutputChars: 30000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'command': {'type': 'string'},
+            'workdir': {
+              'type': 'string',
+              'description': 'Workspace-relative directory',
+            },
+            'timeoutMs': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 300000,
+            },
+          },
+          'required': ['command'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.bash(input, bashPath: bashPath),
+    ),
+  ];
+}
+
 final class _CallbackTool implements SlhAgentTool {
   _CallbackTool({required this.spec, required this.run});
   @override
@@ -204,6 +298,7 @@ final class _Workspace {
 
   final Directory root;
   late final String canonicalRoot;
+  final Map<String, String> _observedHashes = {};
   static const ignoredDirectories = {
     '.git',
     '.dart_tool',
@@ -254,10 +349,12 @@ final class _Workspace {
           'File is larger than 16 MiB; narrow the task or search it with grep instead.',
         );
       }
-      final text = file.readAsStringSync();
+      final bytes = file.readAsBytesSync();
+      final text = utf8.decode(bytes);
       if (text.contains('\u0000')) {
         return _fail('Binary file; read_file supports UTF-8 text only.');
       }
+      _observedHashes[file.path] = _hashBytes(bytes);
       final lines = const LineSplitter().convert(text);
       final offset = _intArg(input, 'offset', 1, 1, 1000000);
       final limit = _intArg(input, 'limit', 200, 1, 400);
@@ -512,6 +609,257 @@ final class _Workspace {
     return _git(args);
   }
 
+  static String _hashBytes(List<int> bytes) => sha256.convert(bytes).toString();
+
+  String _canonicalTargetForWrite(String raw) {
+    if (raw.trim().isEmpty || raw.contains('\u0000')) {
+      throw const _WorkspaceError('Path is empty or invalid.');
+    }
+    final candidate = p.isAbsolute(raw)
+        ? p.normalize(raw)
+        : p.normalize(p.join(canonicalRoot, raw));
+    if (!p.isWithin(canonicalRoot, candidate) &&
+        !p.equals(canonicalRoot, candidate)) {
+      throw const _WorkspaceError('Path is outside the workspace.');
+    }
+    if (FileSystemEntity.typeSync(candidate, followLinks: false) !=
+        FileSystemEntityType.notFound) {
+      final existing = _canonicalExisting(raw);
+      final type = FileSystemEntity.typeSync(existing, followLinks: false);
+      if (type == FileSystemEntityType.directory) {
+        throw _WorkspaceError('Path is a directory: $raw');
+      }
+      return existing;
+    }
+    var parent = Directory(p.dirname(candidate));
+    while (!parent.existsSync()) {
+      final next = parent.parent;
+      if (p.equals(next.path, parent.path)) break;
+      parent = next;
+    }
+    final resolvedParent = parent.resolveSymbolicLinksSync();
+    if (!p.isWithin(canonicalRoot, resolvedParent) &&
+        !p.equals(canonicalRoot, resolvedParent)) {
+      throw const _WorkspaceError(
+        'Path parent resolves outside the workspace.',
+      );
+    }
+    final tail = p.relative(candidate, from: parent.path);
+    return p.normalize(p.join(resolvedParent, tail));
+  }
+
+  void _atomicWrite(File file, List<int> bytes) {
+    file.parent.createSync(recursive: true);
+    final temp = File('${file.path}.slh_tmp');
+    try {
+      temp.writeAsBytesSync(bytes, flush: true);
+      if (Platform.isWindows && file.existsSync()) file.deleteSync();
+      temp.renameSync(file.path);
+    } finally {
+      if (temp.existsSync()) temp.deleteSync();
+    }
+  }
+
+  Future<SlhToolResult> editFile(Map<String, Object?> input) async {
+    try {
+      final rawPath = input['path'];
+      final oldString = input['old_string'];
+      final newString = input['new_string'];
+      if (rawPath is! String || oldString is! String || newString is! String) {
+        return _fail('path, old_string and new_string are required strings.');
+      }
+      if (oldString.isEmpty) return _fail('old_string must not be empty.');
+      if (oldString == newString) {
+        return _fail('old_string and new_string must differ.');
+      }
+      final file = File(_canonicalExisting(rawPath));
+      final observed = _observedHashes[file.path];
+      if (observed == null) {
+        return _fail('Read the file with read_file before editing: $rawPath');
+      }
+      final bytes = file.readAsBytesSync();
+      if (_hashBytes(bytes) != observed) {
+        return _fail(
+          'File changed since read_file; read it again before editing: $rawPath',
+        );
+      }
+      final text = utf8.decode(bytes);
+      final occurrences = _countOccurrences(text, oldString);
+      final replaceAll = input['replace_all'] == true;
+      if (occurrences == 0) return _fail('old_string not found in $rawPath');
+      if (occurrences > 1 && !replaceAll) {
+        return _fail(
+          'old_string occurs $occurrences times in $rawPath; add context or set replace_all=true.',
+        );
+      }
+      final next = replaceAll
+          ? text.replaceAll(oldString, newString)
+          : text.replaceFirst(oldString, newString);
+      final encoded = utf8.encode(next);
+      _atomicWrite(file, encoded);
+      _observedHashes[file.path] = _hashBytes(encoded);
+      return SlhToolResult(
+        text:
+            'Edited ${_relative(file.path)} ($occurrences replacement(s), ${encoded.length} bytes). '
+            'Read it again to verify the new content.',
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on FileSystemException catch (e) {
+      return _fail('Cannot edit file: ${e.message}');
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+  }
+
+  Future<SlhToolResult> writeFile(Map<String, Object?> input) async {
+    try {
+      final rawPath = input['path'];
+      final content = input['content'];
+      if (rawPath is! String || content is! String) {
+        return _fail('path and content are required strings.');
+      }
+      final target = _canonicalTargetForWrite(rawPath);
+      final file = File(target);
+      if (file.existsSync()) {
+        final observed = _observedHashes[file.path];
+        if (observed == null) {
+          return _fail(
+            'Read the existing file with read_file before overwriting: $rawPath',
+          );
+        }
+        if (_hashBytes(file.readAsBytesSync()) != observed) {
+          return _fail(
+            'File changed since read_file; read it again before overwriting: $rawPath',
+          );
+        }
+      }
+      final encoded = utf8.encode(content);
+      _atomicWrite(file, encoded);
+      _observedHashes[file.path] = _hashBytes(encoded);
+      return SlhToolResult(
+        text: 'Wrote ${_relative(file.path)} (${encoded.length} bytes).',
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on FileSystemException catch (e) {
+      return _fail('Cannot write file: ${e.message}');
+    }
+  }
+
+  Future<SlhToolResult> bash(
+    Map<String, Object?> input, {
+    String? bashPath,
+  }) async {
+    final command = input['command'];
+    if (command is! String || command.trim().isEmpty) {
+      return _fail('command is required.');
+    }
+    final rawWorkdir = input['workdir'];
+    String workdir;
+    try {
+      final candidate = rawWorkdir is String && rawWorkdir.trim().isNotEmpty
+          ? rawWorkdir
+          : '.';
+      workdir = _canonicalExisting(candidate);
+      if (!Directory(workdir).existsSync()) {
+        return _fail('workdir is not a directory: $candidate');
+      }
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final executable = resolveBashExecutable(override: bashPath);
+    if (executable == null) {
+      return _fail(
+        Platform.isWindows
+            ? 'Windows requires MSYS2 or Git for Windows (Git Bash) for the unified bash tool. '
+                  'Install one, ensure bash.exe exists, or set SLH_BASH_PATH to its full path. '
+                  'cmd/PowerShell/WSL fallback is intentionally not used.'
+            : 'bash executable was not found. Install bash or set SLH_BASH_PATH.',
+      );
+    }
+    final timeoutMs = _intArg(input, 'timeoutMs', 60000, 1000, 300000);
+    final started = DateTime.now();
+    try {
+      final process = await Process.start(
+        executable,
+        ['--noprofile', '--norc', '-c', command],
+        workingDirectory: workdir,
+        environment: const {
+          'NO_COLOR': '1',
+          'TERM': 'dumb',
+          'PAGER': 'cat',
+          'GIT_PAGER': 'cat',
+        },
+      );
+      final stdoutFuture = process.stdout
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join();
+      final stderrFuture = process.stderr
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join();
+      var timedOut = false;
+      var exitCode = -1;
+      try {
+        exitCode = await process.exitCode.timeout(
+          Duration(milliseconds: timeoutMs),
+        );
+      } on TimeoutException {
+        timedOut = true;
+        process.kill(ProcessSignal.sigterm);
+        try {
+          exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
+        } on TimeoutException {
+          process.kill(ProcessSignal.sigkill);
+        }
+      }
+      final stdoutText = await stdoutFuture;
+      final stderrText = await stderrFuture;
+      final elapsed = DateTime.now().difference(started).inMilliseconds;
+      final raw = StringBuffer();
+      if (stdoutText.isNotEmpty) raw.write(stdoutText);
+      if (stderrText.isNotEmpty) {
+        if (raw.isNotEmpty && !raw.toString().endsWith('\n')) raw.write('\n');
+        raw.writeln('[stderr]');
+        raw.write(stderrText);
+      }
+      final full = raw.toString();
+      var shown = full;
+      String? spillPath;
+      if (full.length > 24000) {
+        final spillDir = Directory(
+          p.join(Directory.systemTemp.path, 'slh_code_runs'),
+        )..createSync(recursive: true);
+        final spill = File(
+          p.join(
+            spillDir.path,
+            'bash_${DateTime.now().microsecondsSinceEpoch}.log',
+          ),
+        );
+        spill.writeAsStringSync(full);
+        spillPath = spill.path;
+        shown =
+            '${full.substring(0, 12000)}\n… output truncated (${full.length} chars; full output saved to $spillPath) …\n${full.substring(full.length - 8000)}';
+      }
+      final status = timedOut
+          ? 'TIMED OUT after ${timeoutMs}ms'
+          : 'exit code: $exitCode';
+      return SlhToolResult(
+        text:
+            '$shown${shown.endsWith('\n') || shown.isEmpty ? '' : '\n'}'
+            '[$status · ${elapsed}ms${spillPath == null ? '' : ' · spill: $spillPath'}]\n'
+            '[exit code: $exitCode]',
+        isError: timedOut || exitCode != 0,
+      );
+    } on ProcessException catch (e) {
+      return _fail(
+        'bash failed to start (${e.message}). Check MSYS2/Git Bash installation and SLH_BASH_PATH.',
+      );
+    } on Object catch (e) {
+      return _fail('bash tool failed: ${e.runtimeType}');
+    }
+  }
+
   Future<SlhToolResult> _git(List<String> args) async {
     try {
       final result = await Process.run(
@@ -556,6 +904,68 @@ final class _Workspace {
     if (raw is int) return raw.clamp(min, max);
     return fallback;
   }
+}
+
+int _countOccurrences(String text, String pattern) {
+  var count = 0;
+  var start = 0;
+  while (true) {
+    final index = text.indexOf(pattern, start);
+    if (index < 0) return count;
+    count++;
+    start = index + pattern.length;
+  }
+}
+
+/// Finds the unified shell executable. On Windows only an actual bash.exe
+/// (MSYS2/Git for Windows) is accepted; never cmd/PowerShell/WSL.
+String? resolveBashExecutable({
+  String? override,
+  Map<String, String>? environment,
+}) {
+  final env = environment ?? Platform.environment;
+  final explicit = (override ?? env['SLH_BASH_PATH'])?.trim();
+  if (explicit != null && explicit.isNotEmpty) {
+    return File(explicit).existsSync() ? explicit : null;
+  }
+  if (!Platform.isWindows) {
+    for (final candidate in ['/bin/bash', '/usr/bin/bash']) {
+      if (File(candidate).existsSync()) return candidate;
+    }
+    return 'bash';
+  }
+  final roots = <String>{
+    ?env['ProgramFiles'],
+    ?env['ProgramW6432'],
+    ?env['ProgramFiles(x86)'],
+    ?env['LOCALAPPDATA'],
+  };
+  final candidates = <String>[
+    for (final root in roots) p.join(root, 'Git', 'bin', 'bash.exe'),
+    for (final root in roots) p.join(root, 'Git', 'usr', 'bin', 'bash.exe'),
+    for (final root in roots)
+      p.join(root, 'Programs', 'Git', 'bin', 'bash.exe'),
+    r'C:\msys64\usr\bin\bash.exe',
+    r'C:\tools\msys64\usr\bin\bash.exe',
+  ];
+  for (final candidate in candidates) {
+    if (File(candidate).existsSync()) return candidate;
+  }
+  try {
+    final where = Process.runSync('where', ['bash']);
+    if (where.exitCode == 0) {
+      for (final line in '${where.stdout}'.split(RegExp(r'\r?\n'))) {
+        final path = line.trim();
+        if (path.toLowerCase().endsWith('bash.exe') &&
+            File(path).existsSync()) {
+          return path;
+        }
+      }
+    }
+  } on Object {
+    // Missing `where` is fine; return null so the caller reports guidance.
+  }
+  return null;
 }
 
 RegExp _globRegExp(String pattern) {

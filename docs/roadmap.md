@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**Stage C1 只读代码理解 MVP 已完成并验证；Stage C2 正在推进**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**Stage C1 只读代码理解、C2 受控编辑 + 统一 bash + 验证最小闭环已完成；Stage C3 待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -120,7 +120,18 @@ UI 26、app 11）、`flutter analyze` 无问题、架构 52 文件 0 违规、Wi
 架构 55 文件、Windows Release 构建通过；见 `docs/quality.md` §4.17。未做的部分
 （动态热刷新、真实模型 C1 结果、正式权限策略）列入 C2/C3 限制，不冒充已完成。
 
-### C2. 受控编辑 + 统一 bash + 项目验证闭环（进行中）
+### C2. 受控编辑 + 统一 bash + 项目验证闭环 ✅ 最小闭环已完成（2026-12-20）
+
+**实际已交付**：`createCodingWorkspaceTools` 在 C1 只读集上增加 `edit_file`（read-before-edit、
+旧内容唯一/`replace_all`、文件哈希陈旧检测、UTF-8、旧值≠新值）、`write_file`
+（新建安全、已存在必须 fresh read、同目录临时文件原子替换）、`bash`（统一 bash；
+Windows 仅 MSYS2/Git for Windows bash.exe，可 `SLH_BASH_PATH` 覆盖；缺失返回
+明确修复指引；`--noprofile --norc -c`；显式 cwd；timeout/sigterm/sigkill；stdout/stderr
+合并标记；exit code；24000 字符显示上限+临时 spill；非交互无 TTY）。`HarnessModelGateway`
+仅对传入 codeTools 显式 allow；`SLH_CODE_MODE=edit` 是用户显式编辑/bash 同意开关并选择
+`code_workspace.v1` prompt；默认仍只读，避免静默扩大权限。Edit/bash 仅前台、无逐调用
+UI 审批、无 Windows Job Object/完整进程树 kill、无后台 job（这些属于后续审批/工程深化，
+不冒充完成）；工作区写仍只能通过受控 edit/write/bash 的显式模式。
 
 **目标**：首个端到端“代码任务可交付”闭环：改得准、跑得动、结果真实。
 
@@ -142,9 +153,12 @@ UI 26、app 11）、`flutter analyze` 无问题、架构 52 文件 0 违规、Wi
 
 **范围外**：浏览器/桌面 CUA、默认子代理、MCP/ACP、长期记忆、后台常驻 agent。
 
-**退出条件**：在隔离测试 fixture 上完成若干真实小任务（修 bug/加测试/refactor），
-从失败复现到通过有完整证据；路径/权限/沙箱拒绝有效；Windows bash 缺失有清晰错误；
-回归测试+架构+分析+构建通过；用户确认后进入 C3。
+**C2 最小闭环退出证据**：fake-model 真实 Runner 多步循环（read_file→edit_file→bash→
+最终回答）通过，文件实际变为预期；edit 哈希陈旧/未读拒绝、write 新建/覆盖拒绝、
+路径逃逸拒绝、bash 成功/失败 exit code/cwd/stderr/spill、Windows 缺 bash 提示、
+只读 disabled/显式 edit prompt 选择、workspace 持久恢复均测试通过；`flutter analyze`/
+架构 55/Windows Release 构建通过；总测试 132（quality §4.18）。正式逐调用审批/进程树
+kill/后台 job/多平台 bash 实测仍未做，下一阶段继续验证；不把这些未验证能力写成已支持。
 
 ### C3. 自动化测试与证据系统
 

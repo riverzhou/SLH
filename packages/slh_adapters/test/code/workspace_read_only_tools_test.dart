@@ -152,4 +152,118 @@ void main() {
       expect(tight.omitted, isNotEmpty);
     },
   );
+
+  test(
+    'edit/write enforce read-before-edit and detect stale observations',
+    () async {
+      final tools = {
+        for (final tool in createCodingWorkspaceTools(workspace.path))
+          tool.spec.name: tool,
+      };
+      final target = p.join(workspace.path, 'docs.md');
+      final withoutRead = await _call(tools, 'edit_file', {
+        'path': 'docs.md',
+        'old_string': '# Docs',
+        'new_string': '# Updated',
+      });
+      expect(withoutRead.isError, isTrue);
+      expect(withoutRead.text, contains('before editing'));
+
+      final read = await _call(tools, 'read_file', {'path': 'docs.md'});
+      expect(read.isError, isFalse);
+      final edited = await _call(tools, 'edit_file', {
+        'path': 'docs.md',
+        'old_string': '# Docs',
+        'new_string': '# Updated',
+      });
+      expect(edited.isError, isFalse);
+      expect(File(target).readAsStringSync(), contains('# Updated'));
+      final again = await _call(tools, 'edit_file', {
+        'path': 'docs.md',
+        'old_string': '中文说明',
+        'new_string': 'English note',
+      });
+      expect(again.isError, isFalse);
+      expect(File(target).readAsStringSync(), contains('English note'));
+
+      File(target).writeAsStringSync('changed outside\n');
+      final stale = await _call(tools, 'edit_file', {
+        'path': 'docs.md',
+        'old_string': 'changed',
+        'new_string': 'replaced',
+      });
+      expect(stale.isError, isTrue);
+      expect(stale.text, contains('changed since read_file'));
+
+      final existingOverwrite = await _call(tools, 'write_file', {
+        'path': 'docs.md',
+        'content': 'nope\n',
+      });
+      expect(existingOverwrite.isError, isTrue);
+      expect(existingOverwrite.text, contains('before overwriting'));
+
+      final created = await _call(tools, 'write_file', {
+        'path': 'lib/new.dart',
+        'content': 'final created = true;\n',
+      });
+      expect(created.isError, isFalse);
+      expect(
+        File(p.join(workspace.path, 'lib', 'new.dart')).readAsStringSync(),
+        contains('created = true'),
+      );
+
+      final escaped = await _call(tools, 'write_file', {
+        'path': '../escape.txt',
+        'content': 'no\n',
+      });
+      expect(escaped.isError, isTrue);
+      expect(escaped.text, contains('outside the workspace'));
+    },
+  );
+
+  test(
+    'unified bash reports exit code, cwd, spill and missing bash guidance',
+    () async {
+      final tools = {
+        for (final tool in createCodingWorkspaceTools(workspace.path))
+          tool.spec.name: tool,
+      };
+      final ok = await _call(tools, 'bash', {
+        'command': 'printf "hello-from-bash\n"; pwd',
+        'workdir': 'lib',
+      });
+      expect(ok.isError, isFalse);
+      expect(ok.text, contains('hello-from-bash'));
+      expect(ok.text, contains('lib'));
+      expect(ok.text, contains('exit code: 0'));
+
+      final failed = await _call(tools, 'bash', {
+        'command': 'printf "stderr text\n" >&2; exit 7',
+      });
+      expect(failed.isError, isTrue);
+      expect(failed.text, contains('stderr text'));
+      expect(failed.text, contains('exit code: 7'));
+
+      final large = await _call(tools, 'bash', {
+        'command': "printf '%24010s' x | tr ' ' x",
+      });
+      expect(large.isError, isFalse);
+      expect(large.text, contains('output truncated'));
+      expect(large.text, contains('spill:'));
+
+      if (Platform.isWindows) {
+        final coding = {
+          for (final tool in createCodingWorkspaceTools(
+            workspace.path,
+            bashPath: r'C:\definitely-missing\bash.exe',
+          ))
+            tool.spec.name: tool,
+        };
+        final missing = await _call(coding, 'bash', {'command': 'echo no'});
+        expect(missing.isError, isTrue);
+        expect(missing.text, contains('MSYS2'));
+        expect(missing.text, contains('Git Bash'));
+      }
+    },
+  );
 }

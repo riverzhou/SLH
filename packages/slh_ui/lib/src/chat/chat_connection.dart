@@ -24,6 +24,7 @@ final class ChatConnection {
     this.profileId,
     this.promptProfileId,
     this.codeReadOnlyEnabled = false,
+    this.codeEditEnabled = false,
     this.contextManagerFactory,
     this.applyStrategyConfig,
     this.dispose,
@@ -60,6 +61,9 @@ final class ChatConnection {
 
   /// True when this connection exposes the bounded read-only workspace tools.
   final bool codeReadOnlyEnabled;
+
+  /// True when the explicit edit/bash consent mode is enabled for a workspace.
+  final bool codeEditEnabled;
 
   /// Composition-root factory for a real context manager. UI stays free of
   /// vendor types; it only passes SLH's [ContextStrategyConfig].

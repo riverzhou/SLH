@@ -58,4 +58,58 @@ void main() {
     // standard policy, and no subagent becomes available merely by adding them.
     expect(events.whereType<ModelSubagentStarted>(), isEmpty);
   });
+
+  test('edit and bash tools complete a real multi-step coding loop', () async {
+    final dir = Directory.systemTemp.createTempSync('slh-edit-loop-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File(p.join(dir.path, 'value.txt'));
+    file.writeAsStringSync('value=2\n');
+    final tools = createCodingWorkspaceTools(dir.path);
+    final client = FakeModelClient([
+      FakeTurn.tools([
+        const FakeToolCall('call-read', 'read_file', {'path': 'value.txt'}),
+      ]),
+      FakeTurn.tools([
+        const FakeToolCall('call-edit', 'edit_file', {
+          'path': 'value.txt',
+          'old_string': 'value=2',
+          'new_string': 'value=3',
+        }),
+      ]),
+      FakeTurn.tools([
+        const FakeToolCall('call-bash', 'bash', {
+          'command': r'cat value.txt; test "$(cat value.txt)" = "value=3"',
+        }),
+      ]),
+      FakeTurn.text('Changed value.txt to value=3 and verified it.'),
+    ]);
+    final gateway = HarnessModelGateway(modelClient: client, codeTools: tools);
+    final prompt = AssembledPrompt(
+      stablePrefix: 'C2 code loop test.',
+      messages: [
+        Message(id: 'm-1', role: MessageRole.user, content: 'Make value=3'),
+      ],
+      budget: Budget(contextWindow: 4096, maxOutputTokens: 512),
+      promptTokens: TokenCount.localEstimate(20),
+    );
+
+    final events = await gateway.stream(prompt, null).toList();
+
+    expect(file.readAsStringSync(), 'value=3\n');
+    expect(client.requests, hasLength(4));
+    expect(events.whereType<ModelToolCallStarted>().map((e) => e.name), [
+      'read_file',
+      'edit_file',
+      'bash',
+    ]);
+    final finished = events.whereType<ModelToolCallFinished>().toList();
+    expect(finished, hasLength(3));
+    expect(finished.every((event) => !event.failed), isTrue);
+    expect(finished.last.output, contains('exit code: 0'));
+    expect(
+      events.whereType<ModelTextDelta>().map((e) => e.text).join(),
+      contains('verified'),
+    );
+    expect(events.last, isA<ModelCompleted>());
+  });
 }

@@ -10,6 +10,7 @@ environment:
 dependencies:
   agentic_harness: 2.2.0
   http: ^1.7.0
+  crypto: ^3.0.6
   path: ^1.9.1
   slh_contracts:
     path: ../slh_contracts

@@ -49,16 +49,29 @@ ChatConnection? chatConnectionFromEnvironment(
     }
   }
   final workspacePath = value('SLH_WORKSPACE');
+  final codeMode = (value('SLH_CODE_MODE') ?? '').toLowerCase();
+  final codeEditEnabled =
+      workspacePath != null &&
+      (codeMode == 'edit' || codeMode == 'write' || codeMode == 'full');
   final codeReadOnlyEnabled =
       workspacePath != null &&
+      !codeEditEnabled &&
       _flag(value('SLH_CODE_READONLY'), fallback: true);
   WorkspaceInstructions? workspaceInstructions;
   List<SlhAgentTool> codeTools = const [];
-  if (codeReadOnlyEnabled) {
+  if (codeEditEnabled || codeReadOnlyEnabled) {
     try {
-      codeTools = createReadOnlyWorkspaceTools(workspacePath);
+      if (codeEditEnabled) {
+        codeTools = createCodingWorkspaceTools(
+          workspacePath,
+          bashPath: value('SLH_BASH_PATH'),
+        );
+        promptAsset = promptAssets?.byId('code_workspace.v1');
+      } else {
+        codeTools = createReadOnlyWorkspaceTools(workspacePath);
+        promptAsset = promptAssets?.byId('code_readonly.v1');
+      }
       workspaceInstructions = WorkspaceInstructionsLoader(workspacePath).load();
-      promptAsset = promptAssets?.byId('code_readonly.v1');
       if (promptAsset == null) return null;
     } on Object {
       return null;
@@ -269,6 +282,7 @@ ChatConnection? chatConnectionFromEnvironment(
     profileId: profile?.id,
     promptProfileId: promptAsset?.id ?? profile?.promptProfile,
     codeReadOnlyEnabled: codeReadOnlyEnabled,
+    codeEditEnabled: codeEditEnabled,
     contextManagerFactory: (config) => switch (gatewayToClose) {
       OpenAiResponsesGateway() => gatewayToClose.createContextManager(
         config: config,

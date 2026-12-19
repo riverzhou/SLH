@@ -588,6 +588,32 @@ flutter analyze
   正式 action/resource/effect 权限/审批、写/编辑/shell/测试工具（属于 C2/C3，不冒充）；
   C1 的 `readOnly` 由 agentic_harness 注解与无写工具保证，尚未接专用用户审批 UI。
 
+### 4.18 Stage C2 受控编辑 + 统一 bash + 项目验证最小闭环（2026-12-20）
+- `workspace_read_only_tools.dart` 扩展 `createCodingWorkspaceTools`：`edit_file`
+  （read-before-edit、唯一匹配/`replace_all`、sha256 陈旧检测、旧值≠新值、UTF-8）、
+  `write_file`（新建路径 canonical/parent symlink containment、覆盖必须 fresh read、
+  同目录临时文件+原子替换）、`bash`（统一 bash preflight/Windows MSYS2-Git Bash、
+  `SLH_BASH_PATH` override、显式 workdir canonical、`--noprofile --norc -c`、timeout
+  触发 sigterm/sigkill、stdout/stderr 标记、exit code、24000 字符显示上限、spill 临时
+  artifact、无 TTY/无 cmd/PowerShell/WSL 回退、缺 bash 时明确修复指引）。
+- `HarnessModelGateway` 对显式传入的 `codeTools` 名称设置 allow rules（C1 读工具本来就
+  readOnly annotation；C2 edit/bash 必须经 `SLH_CODE_MODE=edit` 显式授权才传给 gateway）；
+  默认无 `SLH_CODE_MODE=edit` 仍是只读工具。新增 `code_workspace.v1` 提示资产，说明
+  read→edit→bash验证→诚实报告、不绕权限、Windows Git Bash/无 TTY、文件/命令输出
+  untrusted。`ChatConnection.codeEditEnabled`/footer “代码编辑”反映真实状态。
+- 验证（Windows 10/Flutter3.50.1）：编辑写入/陈旧拒绝/写逃逸断言通过；bash cwd、
+  stdout、stderr、失败 exit7、大输出 spill、缺失 bash 指引测试通过；真实 Runner
+  fake-model 多步循环 read_file→edit_file→bash→answer 实际把 `value=2` 改为 `value=3`
+  并检查 exit code0；bootstrap edit mode 选 `code_workspace.v1`/只读 disabled 分支通过。
+- 全量：**132 测试通过**（domain38、contracts2、adapters54、UI26、app12），格式 90
+  文件 0 变更、analyze 无问题、架构 55 文件 0 违规、Windows Release 构建通过。
+- **未完成/限制**：没有逐调用审批 UI（`SLH_CODE_MODE=edit` 是显式全局 opt-in consent，
+  gateway 只 allow app 传入的 code tool names；C3 需正式 action/resource/effect 审批）；
+  bash timeout 杀子进程树尚未做 Windows Job Object/Unix process group 完整清理，仅
+  前台，无 managed background job；未实测 macOS/Ubuntu bash、未做真实模型 C2 任务
+  证据；没有 apply_patch/checkpoint/worktree/专用测试 runner（下一阶段/后续）。不把
+  这些写成已实现；C4 浏览器/桌面、C5 子代理、C6 插件未开始。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

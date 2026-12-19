@@ -129,10 +129,20 @@ final class HarnessModelGateway implements ModelGateway {
         ? const harness.PermissionPolicy()
         : harness.PermissionPolicy(
             rules: [
-              harness.PermissionRule(
-                _subagentToolName,
-                harness.PermissionBehavior.allow,
-              ),
+              if (enableSubagents)
+                harness.PermissionRule(
+                  _subagentToolName,
+                  harness.PermissionBehavior.allow,
+                ),
+              // Only tools explicitly supplied by the composition root are
+              // allowed here. Read-only code tools are safe by annotation;
+              // write/bash tools are supplied only after the explicit
+              // SLH_CODE_MODE=edit consent in the app bootstrap.
+              for (final tool in _codeTools)
+                harness.PermissionRule(
+                  tool.name,
+                  harness.PermissionBehavior.allow,
+                ),
             ],
           );
     final spec = harness.AgentSpec(

@@ -61,6 +61,27 @@ void main() {
       expect(disabled.codeReadOnlyEnabled, isFalse);
       expect(disabled.promptProfileId, 'cloud_strong.v1');
 
+      final editing = chatConnectionFromEnvironment(
+        {
+          'SLH_PROFILE': 'cloud-deepseek-v4.1-flash',
+          'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+          'SLH_API_KEY': 'test-only-key',
+          'SLH_WORKSPACE': dir.path,
+          'SLH_CODE_MODE': 'edit',
+        },
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(editing, isNotNull);
+      addTearDown(editing!.close);
+      expect(editing.codeEditEnabled, isTrue);
+      expect(editing.codeReadOnlyEnabled, isFalse);
+      expect(editing.promptProfileId, 'code_workspace.v1');
+      expect(
+        (editing.promptAssembler as HarnessPromptAssembler).stableInstructions,
+        contains('explicitly authorized coding workspace'),
+      );
+
       expect(
         chatConnectionFromEnvironment(
           {
