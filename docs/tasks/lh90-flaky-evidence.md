@@ -67,7 +67,7 @@
 - 全量门禁：**301 测试通过**（domain43/contracts2/adapters204/UI29/app23）、
   格式135、架构71、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.116。
-- 本地提交（未 push/tag）：`<LH90_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`c9c242a` —
   `feat: report flaky retry outcomes in check evidence`；随后
   `docs: close LH-90 flaky evidence batch`。
 
