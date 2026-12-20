@@ -3086,6 +3086,36 @@ flutter analyze
   未处理 trigger_character/retrigger/每签名 activeParameter（仅顶层）；
   文档格式仅经既有 markup→文本归一化。
 
+### 4.74 LH-47 C4 只读 browser_screenshot（2026-12-20）
+- 范围：`createObservationTools` 增只读 `browser_screenshot`（仅显式观察模式；
+  `maxOutputChars` 4000；schema url 必填 + 可选 width 320..3840 默认1280 /
+  height 200..2160 默认720；R1 tool description 373 字符）。`_browserScreenshot`
+  复用 http(s) URL 校验/`resolveBrowserExecutable`；独立临时 profile，headless
+  Chrome/Edge 以 `--screenshot=<系统临时目录 PNG>` 输出到
+  `slh_browser_screenshots/screenshot_<utcstamp>_<pid>.png`；20s 超时/非0退出/
+  缺文件/非法 PNG header/超过16MiB 均返回 error 且清理失败产物；不输入/不点击/
+  不读本地文件/不写 workspace；不返回图片字节或 DOM。
+- 成功文本：显式 URL、只读说明、`screenshot:` 绝对路径（OS temp，非 workspace）、
+  bytes、PNG IHDR 实际 width/height、sha256；总输出≤4000。PNG 头必须含标准
+  signature + IHDR；成功 artifact 保留给用户/后续工具，失败 artifact 删除；profile
+  始终清理。
+- 证据（`observation_tools_test.dart` 新增2测试→**237 测试**，
+  domain38/contracts2/adapters153/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；无模型调用0 tokens、无新pub依赖/许可）：
+  - 非 http URL（file:///...）→ error，含 `http:// or https://`。
+  - 真实本地 HTTP 页（蓝底白字标题）经 browser_screenshot width640/height480：
+    isError=false、文本含 Observed screenshot/read-only/`width: 640`/`height: 480`、
+    screenshot 路径存在、bytes/sha256 与文件一致、PNG signature 标准、路径不在
+    workspace 且 workspace.listSync() 为空；测试 teardown 删除临时 PNG。
+  - ignored `.local/probe_browser_screenshot.dart` 对显式本地页 800x450 真实
+    产图（800x450、16774 bytes、sha256 adc618bb…fc894a2），用 read_image 检视
+    确认蓝底白字标题真实渲染（大字号导致部分文字超出视口，未声称完整页/像素
+    回归）；PNG 在 OS temp，未入库。旧快照/诊断/无障碍树/桌面只读测试保持通过。
+- 限制/未验证：只做真实 Chrome/Edge 只读截图，无视觉回归/像素 diff/多页/控制
+  输入；成功 artifact 留在 OS temp 需 OS/用户清理，可能包含敏感页面视觉内容
+  （仅显式 URL+观察模式+临时目录）；只在 Windows 实测，其它平台/浏览器路径
+  未验证；截图内容 untrusted，不解析页面。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

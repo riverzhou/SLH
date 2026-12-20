@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:test/test.dart';
 
@@ -37,6 +38,16 @@ void main() {
     final result = await diagnostics.call({
       'url': 'file:///C:/Windows/win.ini',
     });
+    expect(result.isError, isTrue);
+    expect(result.text, contains('http:// or https://'));
+  });
+
+  test('browser_screenshot rejects non-http URLs', () async {
+    final tools = createObservationTools(workspace.path);
+    final screenshot = tools.firstWhere(
+      (t) => t.spec.name == 'browser_screenshot',
+    );
+    final result = await screenshot.call({'url': 'file:///C:/Windows/win.ini'});
     expect(result.isError, isTrue);
     expect(result.text, contains('http:// or https://'));
   });
@@ -226,6 +237,57 @@ void main() {
       expect(result.text, contains('Observation heading'));
       expect(result.text, contains('本地观察中文'));
       expect(result.text, contains('read-only'));
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  test(
+    'browser_screenshot saves a bounded real PNG outside the workspace',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response.headers.contentType = ContentType.html;
+        request.response.write(
+          '<!doctype html><html><head><title>SLH Screenshot</title>'
+          '<style>body{background:#1d4ed8;color:white;font-size:40px}</style>'
+          '</head><body><h1>Screenshot heading</h1></body></html>',
+        );
+        await request.response.close();
+      });
+      final tools = createObservationTools(workspace.path);
+      final screenshot = tools.firstWhere(
+        (t) => t.spec.name == 'browser_screenshot',
+      );
+      final result = await screenshot.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'width': 640,
+        'height': 480,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('Observed screenshot of'));
+      expect(result.text, contains('read-only'));
+      expect(result.text, contains('width: 640'));
+      expect(result.text, contains('height: 480'));
+      final pathMatch = RegExp(
+        r'^screenshot: (.+)$',
+        multiLine: true,
+      ).firstMatch(result.text);
+      expect(pathMatch, isNotNull, reason: result.text);
+      final png = File(pathMatch!.group(1)!.trim());
+      addTearDown(() {
+        if (png.existsSync()) png.deleteSync();
+      });
+      expect(png.existsSync(), isTrue);
+      expect(result.text, contains('bytes: ${png.lengthSync()}'));
+      expect(
+        result.text,
+        contains('sha256: ${sha256.convert(png.readAsBytesSync())}'),
+      );
+      expect(png.path.startsWith(workspace.path), isFalse);
+      expect(workspace.listSync(), isEmpty);
+      final header = png.readAsBytesSync().take(8).toList();
+      expect(header, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
     },
     timeout: const Timeout(Duration(seconds: 60)),
   );
