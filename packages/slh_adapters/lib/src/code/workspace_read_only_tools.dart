@@ -238,6 +238,51 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
       ),
       run: (input) => workspace.gitLog(input),
     ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'git_show',
+        description:
+            'Read-only git show for one explicit revision (commit, tag, '
+            'branch or HEAD~N) in the workspace or optional workspace-relative '
+            'workdir such as .slh-worktrees/<name>. Returns commit metadata '
+            'plus bounded patch (or diffstat when stat_only=true; default '
+            '24000 chars). Optional path is relative to workdir and filters to '
+            'that existing file/directory. Rejects option-like/whitespace '
+            'revisions; no checkout/edit, disables pager/external diff.',
+        displayName: '查看 Git 提交',
+        maxOutputChars: 24000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'rev': {
+              'type': 'string',
+              'description':
+                  'One revision such as HEAD, HEAD~1, a branch, tag or commit '
+                  'hash (must not start with "-")',
+            },
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
+            'path': {
+              'type': 'string',
+              'description':
+                  'Optional path relative to workdir (or workspace root when '
+                  'workdir is omitted)',
+            },
+            'stat_only': {
+              'type': 'boolean',
+              'description': 'Show commit metadata and diffstat without patch',
+            },
+          },
+          'required': ['rev'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.gitShow(input),
+    ),
   ];
 }
 
@@ -2603,6 +2648,78 @@ final class _Workspace {
       )
       ..writeln('format: short-hash<TAB>date<TAB>author<TAB>subject');
     return SlhToolResult(text: _clipBashOutput('$header${result.text}', 16000));
+  }
+
+  Future<SlhToolResult> gitShow(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final rawRev = input['rev'];
+    if (rawRev is! String || rawRev.trim().isEmpty) {
+      return _fail('rev is required.');
+    }
+    final rev = rawRev.trim();
+    if (rev.length > 200 ||
+        rev.startsWith('-') ||
+        rev.contains(RegExp(r'\s')) ||
+        rev.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+      return _fail(
+        'rev must be one revision without leading "-", whitespace or control '
+        'characters.',
+      );
+    }
+    final statOnly = input['stat_only'] == true;
+    final args = <String>[
+      'show',
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--date=short',
+      '--format=fuller',
+      if (statOnly) '--stat' else '--patch',
+    ];
+    String? pathFilter;
+    final raw = input['path'];
+    if (raw != null) {
+      if (raw is! String) return _fail('path must be a string');
+      if (raw.trim().isEmpty || raw.contains('\u0000')) {
+        return _fail('Path is empty or invalid.');
+      }
+      try {
+        final candidate = p.isAbsolute(raw)
+            ? p.normalize(raw)
+            : p.normalize(p.join(workdir, raw));
+        if (!p.isWithin(canonicalRoot, candidate) &&
+            !p.equals(canonicalRoot, candidate)) {
+          throw const _WorkspaceError('Path is outside the workspace.');
+        }
+        final entity = FileSystemEntity.typeSync(candidate, followLinks: false);
+        if (entity == FileSystemEntityType.notFound) {
+          throw _WorkspaceError('Path does not exist: $raw');
+        }
+        final resolved = File(candidate).resolveSymbolicLinksSync();
+        if (!p.isWithin(workdir, resolved) && !p.equals(workdir, resolved)) {
+          throw const _WorkspaceError('Path is outside workdir.');
+        }
+        pathFilter = p.relative(resolved, from: workdir).replaceAll('\\', '/');
+      } on _WorkspaceError catch (e) {
+        return _fail(e.message);
+      }
+    }
+    args.add(rev);
+    if (pathFilter != null) args.addAll(['--', pathFilter]);
+    final result = await _git(args, workdir: workdir);
+    if (result.isError) return result;
+    final header = StringBuffer()
+      ..writeln(
+        'Read-only git show (rev: $rev; mode: '
+        '${statOnly ? 'stat' : 'patch'}'
+        '${pathFilter == null ? '' : '; path: $pathFilter'}).',
+      );
+    return SlhToolResult(text: _clipBashOutput('$header${result.text}', 24000));
   }
 
   static String _hashBytes(List<int> bytes) => sha256.convert(bytes).toString();

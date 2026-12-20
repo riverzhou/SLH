@@ -58,6 +58,7 @@ void main() {
         'git_status',
         'git_diff',
         'git_log',
+        'git_show',
       ]),
     );
 
@@ -219,6 +220,80 @@ void main() {
       expect(escape.text, contains('outside the workspace'));
     },
   );
+
+  test('git_show returns bounded commit metadata and patches safely', () async {
+    ProcessResult git(List<String> args) => Process.runSync(
+      'git',
+      args,
+      workingDirectory: workspace.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    expect(git(['init', '-q']).exitCode, 0);
+    expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+    expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+    expect(git(['add', 'lib/a.dart', 'docs.md']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'first: add files']).exitCode, 0);
+    File(p.join(workspace.path, 'lib', 'a.dart'))
+        .writeAsStringSync('changed\n');
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'second: change a']).exitCode, 0);
+
+    final tools = _tools(workspace.path);
+    final patch = await _call(tools, 'git_show', {'rev': 'HEAD'});
+    expect(patch.isError, isFalse, reason: patch.text);
+    expect(
+      patch.text,
+      contains('Read-only git show (rev: HEAD; mode: patch).'),
+    );
+    expect(patch.text, contains('second: change a'));
+    expect(patch.text, contains('Author:'));
+    expect(patch.text, contains('SLH Test'));
+    expect(patch.text, contains('diff --git a/lib/a.dart b/lib/a.dart'));
+    expect(patch.text, contains('-final a = 1;'));
+    expect(patch.text, contains('+changed'));
+    expect(patch.text, contains('[exit code: 0]'));
+
+    final stat = await _call(tools, 'git_show', {
+      'rev': 'HEAD',
+      'stat_only': true,
+    });
+    expect(stat.isError, isFalse, reason: stat.text);
+    expect(stat.text, contains('Read-only git show (rev: HEAD; mode: stat).'));
+    expect(stat.text, contains('second: change a'));
+    expect(stat.text, contains('lib/a.dart |'));
+    expect(stat.text, contains('1 file changed'));
+    expect(stat.text, isNot(contains('diff --git')));
+
+    final filtered = await _call(tools, 'git_show', {
+      'rev': 'HEAD~1',
+      'path': 'docs.md',
+    });
+    expect(filtered.isError, isFalse, reason: filtered.text);
+    expect(
+      filtered.text,
+      contains('Read-only git show (rev: HEAD~1; mode: patch; path: docs.md).'),
+    );
+    expect(filtered.text, contains('first: add files'));
+    expect(filtered.text, contains('diff --git a/docs.md b/docs.md'));
+    expect(filtered.text, isNot(contains('diff --git a/lib/a.dart')));
+
+    final optionLike = await _call(tools, 'git_show', {'rev': '-p'});
+    expect(optionLike.isError, isTrue);
+    expect(optionLike.text, contains('rev must be one revision'));
+    final missingRev = await _call(tools, 'git_show', {});
+    expect(missingRev.isError, isTrue);
+    expect(missingRev.text, contains('rev is required'));
+    final unknownRev = await _call(tools, 'git_show', {'rev': 'no-such-rev'});
+    expect(unknownRev.isError, isTrue);
+    expect(unknownRev.text, contains('git show failed'));
+    final escapedPath = await _call(tools, 'git_show', {
+      'rev': 'HEAD',
+      'path': '../outside',
+    });
+    expect(escapedPath.isError, isTrue);
+    expect(escapedPath.text, contains('outside the workspace'));
+  });
 
   test(
     'workspace instruction loader is ordered, deduplicated and budgeted',

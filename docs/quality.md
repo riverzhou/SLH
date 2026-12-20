@@ -3241,6 +3241,31 @@ flutter analyze
   自定义 revision/stat/diff/author/date 过滤；subject 含 tab/newline 可能破坏
   行格式；只用 Windows git 实测；其它平台/旧版本 git 未验证。
 
+### 4.79 LH-52 只读 git_show（2026-12-20）
+- 范围：只读工具面增 `git_show`（maxOutputChars 24000；rev 必填、workdir/path
+  可选、stat_only bool；R1 tool description 434 字符）。`gitShow` 复用
+  `_resolveCheckWorkdir`/`_git`；rev trim 非空、长度≤200、不得以 `-` 开头、
+  不得含空白/控制字符；`git show --no-color --no-ext-diff --no-textconv
+  --date=short --format=fuller [--stat|--patch] <rev> [-- <path>]`；path 做
+  workspace/workdir containment + symlink + 存在检查；输出只读头 + 真实结果，
+  `_clipBashOutput`≤24000；错误 isError 原样；不写文件/不 checkout/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**243 测试**，
+  domain38/contracts2/adapters159/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 git repo
+  author SLH Test，2 commits（first: add files / second: change a）：
+  `git_show {'rev':'HEAD'}` → 头 `Read-only git show (rev: HEAD; mode: patch).`、
+  second subject、Author SLH Test、`diff --git a/lib/a.dart b/lib/a.dart`、
+  `-final a = 1;`、`+changed`、`[exit code: 0]`；`stat_only:true` → 头 mode stat、
+  subject、`lib/a.dart |`、`1 file changed`、无 `diff --git`；`HEAD~1`+
+  `path:docs.md` → 头带 path、first subject、docs diff、无 lib/a.dart diff；
+  `rev:'-p'` → `rev must be one revision` error；缺 rev → `rev is required`；
+  `rev:no-such-rev` → `git show failed`；`path:'../outside'` → outside workspace
+  error。`worktree_git_test.dart` 坏 workdir 循环加入 git_show；read-only 工具
+  列表包含；旧 git_status/git_diff/git_log/worktree 测试保持通过。
+- 限制/未验证：只用 Windows git；不支持多 revision/范围/--all/--merges 等；
+  path 要求当前存在；大 patch 受 24000 裁剪；不处理 binary patch/文本转换；
+  rev 合法性最终由 git 判定；其它平台/旧 git 未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
