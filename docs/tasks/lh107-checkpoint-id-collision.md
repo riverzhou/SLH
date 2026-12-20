@@ -40,7 +40,7 @@
 - 全量：**328 测试**通过（domain45/contracts2/adapters223/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.133。
-- 本地提交（未 push/tag）：`<LH107_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`a5f4384` —
   `fix: isolate checkpoint ids across concurrent calls`；随后
   `docs: close LH-107 checkpoint id batch`。
 
