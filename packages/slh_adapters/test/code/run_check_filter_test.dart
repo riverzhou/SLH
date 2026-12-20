@@ -420,4 +420,86 @@ test('adds wrong', () => {
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test(
+    'run_check test_filter narrows CTest tests from a configured build tree',
+    () async {
+      final bash = resolveBashExecutable();
+      if (bash == null ||
+          !_hasCommand(bash, 'cmake') ||
+          !_hasCommand(bash, 'ctest')) {
+        return;
+      }
+      final root = Directory.systemTemp.createTempSync('slh-filter-ctest-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'CMakeLists.txt')).writeAsStringSync('''
+cmake_minimum_required(VERSION 3.20)
+project(SlhCtestProbe LANGUAGES NONE)
+enable_testing()
+add_test(NAME adds_ok COMMAND \${CMAKE_COMMAND} -E true)
+add_test(NAME adds_wrong COMMAND \${CMAKE_COMMAND} -E false)
+''');
+      final configure = await Process.run('cmake', [
+        '-S',
+        root.path,
+        '-B',
+        p.join(root.path, 'build'),
+      ], workingDirectory: root.path);
+      expect(
+        configure.exitCode,
+        0,
+        reason: '${configure.stdout}\n${configure.stderr}',
+      );
+      final tools = _tools(root.path);
+      final discovered = await tools['project_checks']!.call({});
+      expect(discovered.isError, isFalse, reason: discovered.text);
+      expect(discovered.text, contains('ctest-test [test]:'));
+      expect(discovered.text, contains('ctest --test-dir build'));
+      expect(discovered.text, contains('CTestTestfile.cmake'));
+
+      final pass = await tools['run_check']!.call({
+        'check_id': 'ctest-test',
+        'test_filter': '^adds_ok\$',
+        'timeout_ms': 30000,
+      });
+      expect(pass.isError, isFalse, reason: pass.text);
+      expect(pass.text, contains('command: ctest --test-dir build'));
+      expect(pass.text, contains("-R '^adds_ok\$'"));
+      expect(pass.text, contains('test_filter: ^adds_ok\$'));
+      expect(pass.text, contains('adds_ok'));
+      final passJson = _evidence(pass.text);
+      expect(passJson['test_filter'], '^adds_ok\$');
+      expect(
+        passJson['executed_command'] as String,
+        endsWith("-R '^adds_ok\$'"),
+      );
+
+      final fail = await tools['run_check']!.call({
+        'check_id': 'ctest-test',
+        'test_filter': '^adds_wrong\$',
+        'timeout_ms': 30000,
+      });
+      expect(fail.isError, isTrue, reason: fail.text);
+      expect(fail.text, contains('adds_wrong'));
+      expect(fail.text, contains("-R '^adds_wrong\$'"));
+      expect(_evidence(fail.text)['test_filter'], '^adds_wrong\$');
+
+      final rootOnly = Directory.systemTemp.createTempSync(
+        'slh-filter-ctest-root-',
+      );
+      addTearDown(() => rootOnly.deleteSync(recursive: true));
+      File(p.join(rootOnly.path, 'CTestTestfile.cmake')).writeAsStringSync('');
+      final rootDiscovered = await _tools(
+        rootOnly.path,
+      )['project_checks']!.call({});
+      expect(
+        rootDiscovered.text,
+        contains(
+          'ctest-test [test]: `ctest --output-on-failure` '
+          '(source: CTestTestfile.cmake)',
+        ),
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }

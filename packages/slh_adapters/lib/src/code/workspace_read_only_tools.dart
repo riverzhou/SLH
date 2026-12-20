@@ -424,7 +424,7 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         description:
             'List check/test commands detected from real workspace manifests '
             '(Dart/Flutter, Node scripts, Python/pytest, Rust Cargo, Go, '
-            '.NET, Maven, Gradle). '
+            '.NET, Maven, Gradle, CTest). '
             'Returns stable check ids and sources; it does not run anything. '
             'Optional workdir is a workspace-relative directory (for example '
             '.slh-worktrees/<name>) to discover checks from instead of the '
@@ -451,11 +451,12 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'and run the check in (for example .slh-worktrees/<name>); default '
             'is the workspace root. Optional test_filter narrows built-in '
             'dart-test/python-pytest/go-test/rust-test/dotnet-test/'
-            'maven-test/gradle-test checks and recognized node-* test scripts '
+            'maven-test/gradle-test/ctest-test checks and recognized node-* '
+            'test scripts '
             '(Node --test, Jest or Vitest through npm/pnpm) with native '
             'runner filters '
             '(dart/flutter -n/--plain-name, pytest -k, go -run, cargo filter, '
-            'dotnet --filter, maven -Dtest, gradle --tests, node '
+            'dotnet --filter, maven -Dtest, gradle --tests, ctest -R, node '
             '--test-name-pattern, jest/vitest -t); the value is shell-quoted '
             'as one argument and other checks error. Requires explicit edit '
             'mode.',
@@ -1312,6 +1313,33 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
       ),
     );
   }
+  String? ctestBuildDir;
+  if (File(p.join(root, 'CTestTestfile.cmake')).existsSync()) {
+    ctestBuildDir = '';
+  } else if (File(p.join(root, 'build', 'CTestTestfile.cmake')).existsSync()) {
+    ctestBuildDir = 'build';
+  }
+  if (ctestBuildDir != null) {
+    final buildRoot = ctestBuildDir.isEmpty
+        ? root
+        : p.join(root, ctestBuildDir);
+    final cache = File(p.join(buildRoot, 'CMakeCache.txt'));
+    final multiConfig =
+        cache.existsSync() &&
+        cache.readAsStringSync().contains('CMAKE_CONFIGURATION_TYPES');
+    final buildFlag = ctestBuildDir.isEmpty ? '' : ' --test-dir build';
+    final configFlag = multiConfig ? ' -C Debug' : '';
+    checks.add(
+      _ProjectCheckSpec(
+        id: 'ctest-test',
+        kind: 'test',
+        command: 'ctest$buildFlag$configFlag --output-on-failure',
+        source: ctestBuildDir.isEmpty
+            ? 'CTestTestfile.cmake'
+            : 'build/CTestTestfile.cmake',
+      ),
+    );
+  }
   return checks;
 }
 
@@ -1361,6 +1389,7 @@ String? _commandWithTestFilter(_ProjectCheckSpec check, String filter) {
     'dotnet-test' => '${check.command} --filter $quoted',
     'maven-test' => '${check.command} -Dtest=$quoted',
     'gradle-test' => '${check.command} --tests $quoted',
+    'ctest-test' => '${check.command} -R $quoted',
     _ => null,
   };
 }
@@ -2920,8 +2949,9 @@ final class _Workspace {
       return _fail(
         'test_filter is only supported for built-in dart-test, '
         'python-pytest, go-test, rust-test, dotnet-test, maven-test and '
-        'gradle-test checks, and recognized Node test scripts (node --test, '
-        'Jest or Vitest via npm/pnpm); ${check.id} is not supported.',
+        'gradle-test and ctest-test checks, and recognized Node test scripts '
+        '(node --test, Jest or Vitest via npm/pnpm); ${check.id} is not '
+        'supported.',
       );
     }
     final attempts = <Map<String, Object?>>[];

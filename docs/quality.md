@@ -2933,6 +2933,38 @@ flutter analyze
   Gradle 参数化/嵌套显示名只做保守规范化；仅实测 Maven 3.9.11/Gradle 9.9.4
   默认 console 输出、Windows；其它平台/reporters 未测。
 
+### 4.69 LH-42 CMake / CTest 构建树发现与 test_filter（2026-12-20）
+- 范围：`_discoverProjectChecks` 仅见真实 CTest 构建文件时发现 `ctest-test [test]`：
+  根 `CTestTestfile.cmake` → `ctest --output-on-failure`（source
+  `CTestTestfile.cmake`）；否则 root `build/CTestTestfile.cmake` →
+  `ctest --test-dir build [ -C Debug ] --output-on-failure`（source
+  `build/CTestTestfile.cmake`）；若对应 `CMakeCache.txt` 含
+  `CMAKE_CONFIGURATION_TYPES` 则 multi-config 命令加 `-C Debug`。不扫描任意
+  build 目录、不自动 configure、不发现裸 CMakeLists。`_commandWithTestFilter`
+  增 `ctest-test` → `${command} -R <quoted>`（仍单引号 argv/原校验/evidence）。
+  R1：project_checks description 351→358（+7），run_check description 824→845
+  （+21），错误/受支持列表列 ctest-test（此时共 8 个内置 test id + Node 脚本）；
+  无新 schema/工具/依赖/ADR。
+- 自动测试（`run_check_filter_test.dart` 新增1测试→**232 测试**，
+  domain38/contracts2/adapters148/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；无模型调用0 tokens、无新 pub 依赖/许可）：真实 CMake 4.2.3
+  `LANGUAGES NONE` temp fixture（`adds_ok`=`cmake -E true`，`adds_wrong`=`cmake
+  -E false`）经 `cmake -S . -B build`（本机默认 VS 18 2026 multi-config，生成
+  build/CTestTestfile.cmake/CMakeCache）；project_checks 显示 ctest-test 与
+  build 覆盖；run_check filter `^adds_ok$` PASS、`^adds_wrong$` FAIL，断言
+  executed_command/test_filter、`-R '^adds_ok$'`；另用仅 root
+  CTestTestfile.cmake 的 temp root 断言回退命令/来源。缺少 bash/cmake/ctest 时
+  测试直接 return，不伪造跑过。
+- ignored 手探针（`.local/lh42_probe/cpp` 同 fixture 已 configure，
+  `.local/probe_lh40_jvm.dart` +真实 run_check）：discovery
+  `ctest-test [test]: ctest --test-dir build -C Debug --output-on-failure (source:
+  build/CTestTestfile.cmake)`；filter `adds_ok$` PASS/exit0/112ms；`adds_wrong$`
+  FAIL/exit8/108ms，hints 含 `0% tests passed, 1 tests failed out of 1` /
+  `The following tests FAILED:`。尚无 ctest-test test_summary（parser 留下一卡）。
+- 限制/未验证：只认根或 `build/` 已配置 CTest 树；multi-config 默认 `-C Debug`
+  （只构建 Release 的树需自行选择配置）；`-R` 由 CTest 原生 regexp 解释；未实现
+  CTest 摘要/其它目录/平台/generator；ignored fixture 未入库。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
