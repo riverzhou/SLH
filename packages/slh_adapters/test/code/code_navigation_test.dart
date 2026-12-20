@@ -252,6 +252,87 @@ func main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'code_signature_help uses real Dart LSP for active call signatures',
+    () async {
+      if (resolveDartExecutable() == null) return;
+      final root = Directory.systemTemp.createTempSync('slh-signature-help-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: slh_signature_fixture\n'
+        'environment:\n  sdk: ">=3.14.0 <4.0.0"\n',
+      );
+      Directory(p.join(root.path, 'lib')).createSync();
+      final source = File(p.join(root.path, 'lib', 'shapes.dart'));
+      source.writeAsStringSync('''
+abstract class Shape {
+  double area();
+}
+
+class Square implements Shape {
+  @override
+  double area() => 16;
+}
+
+class Circle implements Shape {
+  @override
+  double area() => 3.14;
+}
+
+void main() {
+  final Shape shape = Square();
+  print(shape.area());
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+      final printHelp = await tools['code_signature_help']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 17,
+        'column': 9,
+      });
+      expect(printHelp.isError, isFalse, reason: printHelp.text);
+      expect(
+        printHelp.text,
+        contains('Dart signature help (LSP textDocument/signatureHelp'),
+      );
+      expect(printHelp.text, contains('source sha256: $hash'));
+      expect(printHelp.text, contains('active_signature: 0'));
+      expect(printHelp.text, contains('active_parameter: 0'));
+      expect(
+        printHelp.text,
+        contains('- signature[0] (active): print(Object? object)'),
+      );
+      expect(printHelp.text, contains('parameter[0] (active): Object? object'));
+      expect(
+        printHelp.text,
+        contains('documentation: Prints an object to the console'),
+      );
+      expect(
+        printHelp.text,
+        contains('Summary: 1 shown of 1 signatures (max_items 5)'),
+      );
+      expect(printHelp.text, isNot(contains(root.path)));
+
+      final areaHelp = await tools['code_signature_help']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 17,
+        'column': 20,
+      });
+      expect(areaHelp.isError, isFalse, reason: areaHelp.text);
+      expect(areaHelp.text, contains('- signature[0] (active): area()'));
+
+      final none = await tools['code_signature_help']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 15,
+        'column': 6,
+      });
+      expect(none.isError, isFalse, reason: none.text);
+      expect(none.text, contains('No signature help found at that position.'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('code_references uses real Dart LSP, filters declarations and respects wire bounds', () async {
     if (resolveDartExecutable() == null) return;
     final root = _fixture();
@@ -323,17 +404,23 @@ func main() {
         readonly.map((tool) => tool.spec.name),
         isNot(contains('code_type_definition')),
       );
+      expect(
+        readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_signature_help')),
+      );
       final tools = _tools(root.path);
       expect(tools.keys, contains('code_definition'));
       expect(tools.keys, contains('code_references'));
       expect(tools.keys, contains('code_implementation'));
       expect(tools.keys, contains('code_type_definition'));
+      expect(tools.keys, contains('code_signature_help'));
 
       for (final name in [
         'code_definition',
         'code_references',
         'code_implementation',
         'code_type_definition',
+        'code_signature_help',
       ]) {
         final missing = await tools[name]!.call({
           'path': 'lib/nope.dart',

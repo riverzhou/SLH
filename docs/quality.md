@@ -3053,6 +3053,39 @@ flutter analyze
   返回空；其它内置/自定义 server 未验证，未声明 capability 时按能力门 error；
   不提供 semantic refactoring；Windows 实测。
 
+### 4.73 LH-46 code_signature_help 签名帮助（2026-12-20）
+- 范围：`language_server_client.dart` 增 `LspSignatureParameter`/`LspSignature`/
+  `LspSignatureHelp` 与 `readSignatureHelp`：
+  `requireCapability('signatureHelpProvider','textDocument/signatureHelp')`；
+  解析 signature label/documentation、parameter label（字符串或 UTF-16
+  `[start,end]` 偏移回子串）/documentation、activeSignature（缺省0）/
+  activeParameter（int?）；null→null，非对象/非字符串 label 抛 LspException。
+  只读工具面新增 `code_signature_help`（readOnly/12000；path/line/column 必填 +
+  max_items 1..100 默认5 + timeout_ms 1000..60000）；R1 tool description 610
+  字符；无新依赖/ADR。
+- 输出/边界：复用路径/UTF-8/行列/server 校验；打印 source SHA-256、
+  active_signature/active_parameter、signature/parameter（active 标记）与
+  documentation（单行裁剪）、Summary/Truncated；signature 数受 max_items，
+  每签名≤50 参数，总输出裁剪≤12000；无帮助输出 `No signature help found at that
+  position.`；不写文件/不改 observed hash；readonly 不暴露、edit 工具集包含。
+- 证据（`code_navigation_test.dart` 新增1测试→**235 测试**，
+  domain38/contracts2/adapters151/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；旧 definition/references/
+  implementation/typeDefinition/validation/超时测试保持通过）：
+  真实 Dart LSP fixture `print(shape.area())`：line17 col9（在 print 调用内）→
+  `Dart signature help (LSP textDocument/signatureHelp ...`、source sha256、
+  active_signature 0/active_parameter 0、`- signature[0] (active):
+  print(Object? object)`、`parameter[0] (active): Object? object`、
+  documentation 含 `Prints an object to the console`、Summary 1 shown of1、
+  响应无绝对路径；line17 col20（area 调用内）→ active signature `area()`；
+  line15 col6（main 声明）→ No signature help found。
+  ignored `.local/probe_code_signature_help.dart` 对 `.local/lh44_probe/dart`
+  复验；fixture/探针未入库。
+- 限制/未验证：只真实测 Dart analyzer；其它 server/平台未逐一验证；
+  signatureHelpProvider 缺失按能力门 error；参数 offset 仅 UTF-16 截取；
+  未处理 trigger_character/retrigger/每签名 activeParameter（仅顶层）；
+  文档格式仅经既有 markup→文本归一化。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

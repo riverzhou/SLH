@@ -675,6 +675,42 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_signature_help',
+        description:
+            'Read-only signature help via an LSP server selected by file '
+            'extension (real textDocument/signatureHelp). Built-ins: Dart, '
+            'Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
+            'units) at a call site. Returns active signature/parameter '
+            'indexes and bounded signature labels, parameter labels and '
+            'documentation text plus SHA-256 of the source file; max_items '
+            '1..100 (default 5), timeout_ms 1000..60000. Does not edit files '
+            'or run project code; a missing server or capability is an error.',
+        displayName: '查看函数签名',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeSignatureHelp(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_references',
         description:
             'Read-only find-references via an LSP server selected by file '
@@ -5035,6 +5071,157 @@ final class _Workspace {
 
   Future<SlhToolResult> codeReferences(Map<String, Object?> input) =>
       _codeNavigation(input, references: true);
+
+  Future<SlhToolResult> codeSignatureHelp(Map<String, Object?> input) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final rawLine = input['line'];
+    if (rawLine is! int || rawLine < 1) {
+      return _fail('line must be a positive 1-based integer.');
+    }
+    final rawColumn = input['column'];
+    if (rawColumn is! int || rawColumn < 1) {
+      return _fail('column must be a positive 1-based integer.');
+    }
+    final maxItems = _intArg(input, 'max_items', 5, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+    final lines = const LineSplitter().convert(text);
+    if (rawLine > lines.length) {
+      return _fail(
+        'line $rawLine is outside ${lines.length} lines in '
+        '${_relative(filePath)}.',
+      );
+    }
+    if (rawColumn > lines[rawLine - 1].length + 1) {
+      return _fail(
+        'column $rawColumn is outside line $rawLine '
+        '(${lines[rawLine - 1].length + 1} columns allowed).',
+      );
+    }
+    final LanguageServerSpec server;
+    try {
+      server = _languageServerForFile(filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final hash = _hashBytes(bytes);
+    try {
+      final help = await readSignatureHelp(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        filePath: filePath,
+        fileText: text,
+        line: rawLine - 1,
+        column: rawColumn - 1,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
+      final out = StringBuffer()
+        ..writeln(
+          '$serverName signature help (LSP textDocument/signatureHelp via '
+          '$commandName language-server; read-only):',
+        )
+        ..writeln(
+          'source: ${_relative(filePath)} line $rawLine column $rawColumn',
+        )
+        ..writeln('source sha256: $hash (at query time; re-run after edits)');
+      if (help == null || help.signatures.isEmpty) {
+        out.writeln('No signature help found at that position.');
+      } else {
+        final activeSignature =
+            help.activeSignature >= 0 &&
+                help.activeSignature < help.signatures.length
+            ? help.activeSignature
+            : null;
+        out.writeln('active_signature: ${activeSignature ?? 'unknown'}');
+        out.writeln('active_parameter: ${help.activeParameter ?? 'unknown'}');
+        final shown = help.signatures.take(maxItems).toList(growable: false);
+        for (var index = 0; index < shown.length; index++) {
+          final signature = shown[index];
+          out.writeln(
+            '- signature[$index]${index == activeSignature ? ' (active)' : ''}: '
+            '${_singleLineClip(signature.label, 500)}',
+          );
+          if (signature.documentation.trim().isNotEmpty) {
+            out.writeln(
+              '  documentation: '
+              '${_singleLineClip(signature.documentation, 600)}',
+            );
+          }
+          for (
+            var parameterIndex = 0;
+            parameterIndex < signature.parameters.length && parameterIndex < 50;
+            parameterIndex++
+          ) {
+            final parameter = signature.parameters[parameterIndex];
+            final activeParameter =
+                index == activeSignature &&
+                parameterIndex == help.activeParameter;
+            out.writeln(
+              '  parameter[$parameterIndex]'
+              '${activeParameter ? ' (active)' : ''}: '
+              '${_singleLineClip(parameter.label, 300)}',
+            );
+            if (parameter.documentation.trim().isNotEmpty) {
+              out.writeln(
+                '    documentation: '
+                '${_singleLineClip(parameter.documentation, 400)}',
+              );
+            }
+          }
+        }
+        out.writeln(
+          'Summary: ${shown.length} shown of ${help.signatures.length} '
+          'signatures (max_items $maxItems).',
+        );
+        if (help.signatures.length > shown.length) {
+          out.writeln(
+            'Truncated: item budget $maxItems reached; '
+            '${help.signatures.length} total signatures. Increase max_items '
+            'if needed.',
+          );
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on LspException catch (e) {
+      return _fail('${server.displayName} signature help failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} signature help failed: ${e.runtimeType}.',
+      );
+    }
+  }
 
   Future<SlhToolResult> _codeNavigation(
     Map<String, Object?> input, {

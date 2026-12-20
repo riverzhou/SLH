@@ -483,6 +483,143 @@ Future<List<LspLocation>> readReferences({
   );
 }
 
+final class LspSignatureParameter {
+  const LspSignatureParameter({
+    required this.label,
+    required this.documentation,
+  });
+
+  final String label;
+  final String documentation;
+}
+
+final class LspSignature {
+  const LspSignature({
+    required this.label,
+    required this.documentation,
+    required this.parameters,
+  });
+
+  final String label;
+  final String documentation;
+  final List<LspSignatureParameter> parameters;
+}
+
+final class LspSignatureHelp {
+  const LspSignatureHelp({
+    required this.signatures,
+    required this.activeSignature,
+    required this.activeParameter,
+  });
+
+  final List<LspSignature> signatures;
+  final int activeSignature;
+  final int? activeParameter;
+}
+
+String _signatureParameterLabel(Object? raw, String signatureLabel) {
+  if (raw is String) return raw;
+  if (raw is List && raw.length == 2) {
+    final start = raw[0];
+    final end = raw[1];
+    if (start is int && end is int && start >= 0 && end >= start) {
+      final units = signatureLabel.codeUnits;
+      if (end <= units.length) {
+        return String.fromCharCodes(units.sublist(start, end));
+      }
+    }
+  }
+  return '';
+}
+
+LspSignatureHelp? _parseSignatureHelp(Object? raw) {
+  if (raw == null) return null;
+  if (raw is! Map) {
+    throw const LspException('signatureHelp result is not an object.');
+  }
+  final rawSignatures = raw['signatures'];
+  if (rawSignatures is! List) {
+    throw const LspException('signatureHelp signatures is not a list.');
+  }
+  final signatures = <LspSignature>[];
+  for (final item in rawSignatures) {
+    if (item is! Map) {
+      throw const LspException('signatureHelp signature is not an object.');
+    }
+    final label = item['label'];
+    if (label is! String) {
+      throw const LspException('signatureHelp signature is missing label.');
+    }
+    final parameters = <LspSignatureParameter>[];
+    final rawParameters = item['parameters'];
+    if (rawParameters is List) {
+      for (final parameter in rawParameters) {
+        if (parameter is! Map) {
+          throw const LspException('signatureHelp parameter is not an object.');
+        }
+        final documentation = parameter['documentation'];
+        parameters.add(
+          LspSignatureParameter(
+            label: _signatureParameterLabel(parameter['label'], label),
+            documentation: documentation == null
+                ? ''
+                : _hoverContentsToText(documentation),
+          ),
+        );
+      }
+    }
+    final documentation = item['documentation'];
+    signatures.add(
+      LspSignature(
+        label: label,
+        documentation: documentation == null
+            ? ''
+            : _hoverContentsToText(documentation),
+        parameters: parameters,
+      ),
+    );
+  }
+  final activeSignature = raw['activeSignature'];
+  final activeParameter = raw['activeParameter'];
+  return LspSignatureHelp(
+    signatures: signatures,
+    activeSignature: activeSignature is int ? activeSignature : 0,
+    activeParameter: activeParameter is int ? activeParameter : null,
+  );
+}
+
+/// Runs one read-only LSP `textDocument/signatureHelp` query at a zero-based
+/// line/column (UTF-16 code units), normalizing only the returned signature
+/// labels, parameter labels and documentation text.
+Future<LspSignatureHelp?> readSignatureHelp({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'signatureHelpProvider',
+        'textDocument/signatureHelp',
+      );
+      final result = await connection._request('textDocument/signatureHelp', {
+        'textDocument': {'uri': fileUri},
+        'position': {'line': line, 'character': column},
+      });
+      return _parseSignatureHelp(result);
+    },
+  );
+}
+
 final class LspCompletionItem {
   const LspCompletionItem({
     required this.label,
