@@ -333,6 +333,103 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'code_call_hierarchy uses real gopls for incoming and outgoing calls',
+    () async {
+      final gopls = Process.runSync('gopls', ['version']);
+      if (gopls.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-callhierarchy-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod'))
+          .writeAsStringSync('module slh_callhierarchy\n\ngo 1.23\n');
+      final source = File(p.join(root.path, 'main.go'));
+      source.writeAsStringSync('''
+package main
+
+func helper(x int) int {
+	return x + 1
+}
+
+func caller() int {
+	return helper(1)
+}
+
+func another() int {
+	return helper(2)
+}
+
+func main() {
+	println(caller(), another())
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+      final incoming = await tools['code_call_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+      });
+      expect(incoming.isError, isFalse, reason: incoming.text);
+      expect(
+        incoming.text,
+        contains('Go call hierarchy (LSP callHierarchy/incomingCalls'),
+      );
+      expect(incoming.text, contains('source sha256: $hash'));
+      expect(incoming.text, contains('direction: incoming'));
+      expect(incoming.text, contains('prepared item: helper [Function]'));
+      expect(incoming.text, contains('callers: 2 shown of 2'));
+      expect(incoming.text, contains('- caller[0]: caller [Function]'));
+      expect(incoming.text, contains('- caller[1]: another [Function]'));
+      expect(incoming.text, contains('call_site[0]: main.go range=8:9-8:15'));
+      expect(incoming.text, contains('call_site[0]: main.go range=12:9-12:15'));
+      expect(incoming.text, contains('- main.go sha256:$hash'));
+      expect(incoming.text, isNot(contains(root.path)));
+
+      final outgoing = await tools['code_call_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 7,
+        'column': 7,
+        'direction': 'outgoing',
+      });
+      expect(outgoing.isError, isFalse, reason: outgoing.text);
+      expect(outgoing.text, contains('callHierarchy/outgoingCalls'));
+      expect(outgoing.text, contains('direction: outgoing'));
+      expect(outgoing.text, contains('callees: 1 shown of 1'));
+      expect(outgoing.text, contains('- callee[0]: helper [Function]'));
+      expect(outgoing.text, contains('call_site[0]: main.go range=8:9-8:15'));
+
+      final bounded = await tools['code_call_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'max_items': 1,
+      });
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(bounded.text, contains('callers: 1 shown of 2'));
+      expect(bounded.text, contains('Truncated: item budget 1 reached'));
+      expect(
+        bounded.text
+            .split('\n')
+            .where((line) => line.startsWith('- caller['))
+            .length,
+        1,
+      );
+
+      final invalidDirection = await tools['code_call_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'direction': 'sideways',
+      });
+      expect(invalidDirection.isError, isTrue);
+      expect(
+        invalidDirection.text,
+        contains('direction must be incoming or outgoing'),
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('code_references uses real Dart LSP, filters declarations and respects wire bounds', () async {
     if (resolveDartExecutable() == null) return;
     final root = _fixture();
@@ -408,12 +505,17 @@ void main() {
         readonly.map((tool) => tool.spec.name),
         isNot(contains('code_signature_help')),
       );
+      expect(
+        readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_call_hierarchy')),
+      );
       final tools = _tools(root.path);
       expect(tools.keys, contains('code_definition'));
       expect(tools.keys, contains('code_references'));
       expect(tools.keys, contains('code_implementation'));
       expect(tools.keys, contains('code_type_definition'));
       expect(tools.keys, contains('code_signature_help'));
+      expect(tools.keys, contains('code_call_hierarchy'));
 
       for (final name in [
         'code_definition',
@@ -421,6 +523,7 @@ void main() {
         'code_implementation',
         'code_type_definition',
         'code_signature_help',
+        'code_call_hierarchy',
       ]) {
         final missing = await tools[name]!.call({
           'path': 'lib/nope.dart',

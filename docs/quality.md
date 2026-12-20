@@ -3116,6 +3116,43 @@ flutter analyze
   （仅显式 URL+观察模式+临时目录）；只在 Windows 实测，其它平台/浏览器路径
   未验证；截图内容 untrusted，不解析页面。
 
+### 4.75 LH-48 code_call_hierarchy 调用层级导航（2026-12-20）
+- 范围：`language_server_client.dart` 增 `LspCallRange`/`LspCallHierarchyItem`/
+  `LspCallHierarchyCall`/`LspCallHierarchyResult` 与 `readCallHierarchy`：
+  `requireCapability('callHierarchyProvider','textDocument/prepareCallHierarchy')`；
+  同一 fresh document session 先 prepare，再对首个 prepared item 发
+  `callHierarchy/incomingCalls` 或 `outgoingCalls`（raw item 原样用于第二请求）；
+  解析 name/kind/detail/uri/range/selectionRange 与 from/to/fromRanges；null→null；
+  空/非对象/缺字段抛 LspException，空 prepared→空结果。
+  只读工具面新增 `code_call_hierarchy`（readOnly/12000；path/line/column 必填 +
+  direction incoming(默认)/outgoing enum + max_items 1..100 默认20 +
+  timeout_ms 1000..60000）；R1 tool description 744 字符；无新依赖/ADR。
+- 输出：复用路径/UTF-8/行列/server 校验；source SHA-256、direction、prepared
+  item name/kind/uri/range/selection/detail、直接 caller/callee 条目 name/kind/
+  uri/range/selection/detail、call_site ranges（incoming 用 caller 文件；outgoing
+  用 source 文件）、目标文件 SHA-256、`callers/callees N shown of M` 与
+  Truncated；无 prepared item 输出明确消息；不写文件/不改 observed hash；
+  readonly 不暴露、edit 工具集包含。
+- 证据（`code_navigation_test.dart` 新增1测试→**238 测试**，
+  domain38/contracts2/adapters154/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；旧 definition/references/
+  implementation/typeDefinition/signature/validation/超时测试保持通过）：
+  真实 gopls fixture `helper(x)`, `caller()→helper(1)`, `another()→helper(2)`：
+  incoming（helper line3 col7）→ `Go call hierarchy (LSP
+  callHierarchy/incomingCalls ...`、prepared `helper [Function]` range=3:6-3:12、
+  `callers: 2 shown of 2`、caller[0] caller range=7:6-7:12 call_site
+  8:9-8:15、caller[1] another range=11:6-11:13 call_site 12:9-12:15、
+  source/target sha256、无绝对路径；outgoing（caller line7 col7）→ prepared
+  caller、`callees: 1 shown of 1` helper range=3:6-3:12 call_site 8:9-8:15；
+  max_items=1 → `callers: 1 shown of 2` + Truncated；direction sideways →
+  `direction must be incoming or outgoing` error。ignored
+  `.local/lh48_probe/go` + `.local/probe_code_call_hierarchy.dart` 手探针复验
+  （同一输出）；fixture/探针未入库。
+- 限制/未验证：仅真实测 Go gopls；其它 server/平台、CallHierarchyItem data
+  兼容性未验证，未声明 callHierarchyProvider 按能力门 error；只用首个 prepared
+  item，不做递归/多级调用树/同时 in+out；ranges/调用关系由 LSP 返回，不能替代
+  动态分析。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

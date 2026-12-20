@@ -620,6 +620,200 @@ Future<LspSignatureHelp?> readSignatureHelp({
   );
 }
 
+final class LspCallRange {
+  const LspCallRange({
+    required this.startLine,
+    required this.startColumn,
+    required this.endLine,
+    required this.endColumn,
+  });
+
+  final int startLine;
+  final int startColumn;
+  final int endLine;
+  final int endColumn;
+}
+
+final class LspCallHierarchyItem {
+  const LspCallHierarchyItem({
+    required this.name,
+    required this.kind,
+    required this.detail,
+    required this.uri,
+    required this.rangeStartLine,
+    required this.rangeStartColumn,
+    required this.rangeEndLine,
+    required this.rangeEndColumn,
+    required this.selectionStartLine,
+    required this.selectionStartColumn,
+    required this.selectionEndLine,
+    required this.selectionEndColumn,
+    required this.raw,
+  });
+
+  factory LspCallHierarchyItem.fromJson(Object? value) {
+    if (value is! Map) {
+      throw const LspException('callHierarchy item is not an object.');
+    }
+    final name = value['name'];
+    final uri = value['uri'];
+    if (name is! String || uri is! String) {
+      throw const LspException('callHierarchy item is missing name or uri.');
+    }
+    final range = _positionFields(value['range'], 'range');
+    final selection = _positionFields(
+      value['selectionRange'] ?? value['range'],
+      'selectionRange',
+    );
+    final kind = value['kind'];
+    final detail = value['detail'];
+    return LspCallHierarchyItem(
+      name: name,
+      kind: kind is int ? kind : 0,
+      detail: detail is String ? detail : '',
+      uri: uri,
+      rangeStartLine: range.$1,
+      rangeStartColumn: range.$2,
+      rangeEndLine: range.$3,
+      rangeEndColumn: range.$4,
+      selectionStartLine: selection.$1,
+      selectionStartColumn: selection.$2,
+      selectionEndLine: selection.$3,
+      selectionEndColumn: selection.$4,
+      raw: Map<String, Object?>.from(value),
+    );
+  }
+
+  final String name;
+  final int kind;
+  final String detail;
+  final String uri;
+  final int rangeStartLine;
+  final int rangeStartColumn;
+  final int rangeEndLine;
+  final int rangeEndColumn;
+  final int selectionStartLine;
+  final int selectionStartColumn;
+  final int selectionEndLine;
+  final int selectionEndColumn;
+  final Map<String, Object?> raw;
+}
+
+final class LspCallHierarchyCall {
+  const LspCallHierarchyCall({required this.item, required this.fromRanges});
+
+  final LspCallHierarchyItem item;
+  final List<LspCallRange> fromRanges;
+}
+
+final class LspCallHierarchyResult {
+  const LspCallHierarchyResult({
+    required this.preparedItems,
+    required this.calls,
+  });
+
+  final List<LspCallHierarchyItem> preparedItems;
+  final List<LspCallHierarchyCall> calls;
+}
+
+/// Runs one read-only `textDocument/prepareCallHierarchy` query followed by
+/// either `callHierarchy/incomingCalls` or `callHierarchy/outgoingCalls` for
+/// the first prepared item, in the same fresh language-server session.
+Future<LspCallHierarchyResult?> readCallHierarchy({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  required bool outgoing,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'callHierarchyProvider',
+        'textDocument/prepareCallHierarchy',
+      );
+      final prepared = await connection._request(
+        'textDocument/prepareCallHierarchy',
+        {
+          'textDocument': {'uri': fileUri},
+          'position': {'line': line, 'character': column},
+        },
+      );
+      if (prepared == null) return null;
+      if (prepared is! List) {
+        throw const LspException(
+          'Unexpected prepareCallHierarchy result (not a list).',
+        );
+      }
+      final preparedItems = <LspCallHierarchyItem>[];
+      for (final raw in prepared) {
+        preparedItems.add(LspCallHierarchyItem.fromJson(raw));
+      }
+      if (preparedItems.isEmpty) {
+        return const LspCallHierarchyResult(
+          preparedItems: <LspCallHierarchyItem>[],
+          calls: <LspCallHierarchyCall>[],
+        );
+      }
+      final rawResult = await connection._request(
+        outgoing
+            ? 'callHierarchy/outgoingCalls'
+            : 'callHierarchy/incomingCalls',
+        {'item': preparedItems.first.raw},
+      );
+      final calls = <LspCallHierarchyCall>[];
+      if (rawResult != null) {
+        if (rawResult is! List) {
+          throw const LspException(
+            'Unexpected callHierarchy calls result (not a list).',
+          );
+        }
+        for (final entry in rawResult) {
+          if (entry is! Map) {
+            throw const LspException(
+              'callHierarchy call entry is not an object.',
+            );
+          }
+          final other = entry[outgoing ? 'to' : 'from'];
+          final rangesRaw = entry['fromRanges'];
+          if (other == null || rangesRaw is! List) {
+            throw const LspException(
+              'callHierarchy call entry is missing target or ranges.',
+            );
+          }
+          final ranges = <LspCallRange>[];
+          for (final rawRange in rangesRaw) {
+            final fields = _positionFields(rawRange, 'fromRanges');
+            ranges.add(
+              LspCallRange(
+                startLine: fields.$1,
+                startColumn: fields.$2,
+                endLine: fields.$3,
+                endColumn: fields.$4,
+              ),
+            );
+          }
+          calls.add(
+            LspCallHierarchyCall(
+              item: LspCallHierarchyItem.fromJson(other),
+              fromRanges: ranges,
+            ),
+          );
+        }
+      }
+      return LspCallHierarchyResult(preparedItems: preparedItems, calls: calls);
+    },
+  );
+}
+
 final class LspCompletionItem {
   const LspCompletionItem({
     required this.label,
