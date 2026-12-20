@@ -58,4 +58,5 @@
 - **限制/未验证**：只解析 CTest 默认 console；总结行假设单次运行；`***Not Run`
   计入 failed；`***Skipped` 按状态行推断；gtest/doctest/Catch 失败正文不单独
   解析；其它版本/平台/generator 未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`14609e0` — `feat: summarize CTest results in
+  run_check evidence`；本卡收尾文档另见随后 `docs: close LH-43 ...` 提交。
