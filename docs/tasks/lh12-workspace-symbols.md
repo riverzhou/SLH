@@ -47,3 +47,38 @@
 ## 5. 后续候选（本批不自动开始）
 
 - code actions / quick fixes、workspace diagnostics 全量语义缓存等另行排期。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`8e92033` — `feat: add Dart LSP workspace symbol
+  search`。
+- `dart_lsp_client.dart` 新增 `DartLspWorkspaceSymbol`（name/kind/containerName/
+  location.uri+range 解析）、`readDartWorkspaceSymbols`、`_withDartWorkspaceConnection`、
+  `initializeWorkspace`（无 didOpen）；**真实 server 需要等 analysis idle**：
+  立即 `workspace/symbol` 返回空，`waitForAnalysisIdle()` 读取
+  `$/analyzerStatus` 至 `isAnalyzing:false` 后再查询（不使用固定 sleep）；
+  timeout/kill/stderr drain/错误沿用既有 client。
+- edit 工具面新增只读 `code_workspace_symbols`（readonly 不暴露）：
+  - `query` 必填非空字符串（trim；>300 截到 300）、`max_items` 1–100（默认 20）、
+    `timeout_ms` 1000–60000（默认 20000）；非法 query/缺 Dart 明确 error。
+  - 输出 `- <Kind> <name> [container=…] range=L:C-L:C path=<rel>`；workspace 内
+    文件查询时 SHA-256、workspace 外 URI 标注 `[outside workspace; not hashed]`；
+    去重、Summary/max_items 截断、整段≤12000 字符。
+  - 不写文件、不建 `.dart_tool`、不改 `_observedHashes`（搜索后未 read 的 edit
+    仍被拒）；无新依赖/无 prompt 资产变化；schema 源码块约 1249 字符（非零
+    token）。
+- 测试：新 `test/code/code_workspace_symbols_test.dart` 3 个真实临时 Dart 多文件
+  包 + 真实 language server（不 mock）：
+  1. `Widget` 跨文件返回 WidgetModel/path=lib/a.dart/range/hash；`doWork` →
+     `Method doWork container=WidgetModel`；`useWidget` → `Function useWidget`
+     path=lib/b.dart；无结果 empty；`max_items=1` 只 1 条 + 截断注记 + ≤12000；
+     无根绝对路径/无 `.dart_tool`；搜索后未 read edit 被拒。
+  2. readonly 无 / edit 有、spec.readOnly=true；空 query、缺 query、非 string
+     query、缺 dartPath 都明确 error。
+  3. Windows 假慢 `.bat` timeout_ms=1000 → timed out after 1000ms（<6s）。
+  - 全量：**184 测试通过**（domain 38、contracts 2、adapters 100、UI 26、app 18；
+    adapters 97→100，+3）、格式 106 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制：仅 Dart/Flutter workspace/symbol、单次查询、无缓存/常驻 server；
+  匹配/大小写/排序由 Dart server 决定；不覆盖非 .dart；每次新起 server 并等
+  analysis idle（秒级）；workspace 外目标逻辑处理但无实测；仅 Windows 11 实测。
