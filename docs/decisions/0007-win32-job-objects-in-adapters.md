@@ -18,8 +18,8 @@ Job Object 的 FFI 宿主，虽然测试通过，但引入 PowerShell 启动开�
   `dart:ffi` / `package:ffi`，直接调用 Win32 Job Object API：
   `CreateJobObjectW`、`SetInformationJobObject`（ExtendedLimitInformation，
   `LimitFlags=0x2000` KILL_ON_JOB_CLOSE）、`AssignProcessToJobObject`、
-  `TerminateJobObject`、`OpenProcess`、`CloseHandle`。当前唯一文件为
-  `win32_job.dart`；不把它导出到 `slh_adapters` 公共入口，不泄漏 Win32 类型。
+  `TerminateJobObject`、`OpenProcess`、`CloseHandle`。当前文件为 `win32_job.dart`（Job Object）与 `win32_desktop.dart`
+  （只读窗口枚举/UIA，LH-5 加入）；不把它们导出到 `slh_adapters` 公共入口，不泄漏 Win32 类型。
 - `packages/slh_adapters/pubspec.yaml` 增加精确兼容的直接依赖 `ffi: ^2.2.0`
   （同版本已经由 app 使用并在 `pubspec.lock` / `docs/third-party-notices.md` 中，
   BSD-3-Clause；不引入新包）。`win32` 包仍只允许 app 的 DPAPI adapter 使用。
@@ -58,3 +58,12 @@ Job Object 的 FFI 宿主，虽然测试通过，但引入 PowerShell 启动开�
   185–210ms 降到约 76–125ms（echo 本机探针，非基准）。
 - 回滚：回退 LH-4 的 commit 会恢复 LH-3 PowerShell helper 行为；若同时不接受
   helper，可退回直接 signal 并接受无法清理原生后代/管道可能拖长的限制。
+
+## 2026-12-20 LH-5 扩展（同一窄例外）
+
+用户要求彻底清理所有 PowerShell 调用后，同目录新增 `win32_desktop.dart`：
+只读 `EnumWindows`/窗口文本/进程名（替换 `desktop_list_windows` 的 PowerShell）
+与 COM `IUIAutomation` ControlView 只读树（替换 `desktop_accessibility_tree` 的
+PowerShell UI Automation）；observation 测试的 PowerShell WinForms 探针也改为
+纯 Dart FFI 临时窗口 fixture。范围仍是 `lib/src/platform/` 窄 FFI 例外；无新
+依赖、无 prompt/tool schema 变化；`win32` 包仍只 app 使用。

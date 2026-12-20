@@ -9,8 +9,16 @@ void main() {
   setUp(() {
     workspace = Directory.systemTemp.createTempSync('slh-observe-');
   });
-  tearDown(() {
-    if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+  tearDown(() async {
+    for (var attempt = 0; attempt < 10; attempt++) {
+      try {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        // Windows can release a child process cwd handle just after exit.
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   });
 
   test('rejects non-http browser URLs', () async {
@@ -275,18 +283,14 @@ void main() {
       (t) => t.spec.name == 'desktop_accessibility_tree',
     );
     final title = 'SLH UIA probe ${DateTime.now().microsecondsSinceEpoch}';
-    final process = await Process.start('powershell.exe', [
-      '-NoProfile',
-      '-STA',
-      '-EncodedCommand',
-      _encodePowerShell(_probeWindowScript.replaceAll('__TITLE__', title)),
-    ], workingDirectory: workspace.path);
+    final process = await _startProbeWindow(title, workspace.path);
     addTearDown(() async {
       process.kill();
       await process.exitCode.timeout(
         const Duration(seconds: 5),
         onTimeout: () => -1,
       );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     process.stderr.drain<void>();
     final firstLine = await process.stdout
@@ -338,47 +342,39 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 120)));
 }
 
-String _encodePowerShell(String script) {
-  final bytes = <int>[];
-  for (final unit in script.codeUnits) {
-    bytes
-      ..add(unit & 0xff)
-      ..add((unit >> 8) & 0xff);
-  }
-  return base64Encode(bytes);
+Future<Process> _startProbeWindow(String title, String workingDirectory) async {
+  final fixture = _findProbeFixture();
+  final packageConfig = _findPackageConfig();
+  return Process.start(Platform.resolvedExecutable, [
+    '--packages=$packageConfig',
+    fixture,
+    title,
+  ], workingDirectory: workingDirectory);
 }
 
-const _probeWindowScript = r'''
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-$form = New-Object System.Windows.Forms.Form
-$form.Text = '__TITLE__'
-$form.Width = 460
-$form.Height = 280
-$label = New-Object System.Windows.Forms.Label
-$label.Text = 'Read-only accessibility probe label'
-$label.Location = New-Object System.Drawing.Point(20, 20)
-$label.Size = New-Object System.Drawing.Size(400, 30)
-$form.Controls.Add($label)
-$button = New-Object System.Windows.Forms.Button
-$button.Text = 'Probe action'
-$button.Location = New-Object System.Drawing.Point(20, 70)
-$button.Size = New-Object System.Drawing.Size(160, 32)
-$form.Controls.Add($button)
-$group = New-Object System.Windows.Forms.GroupBox
-$group.Text = 'Probe group'
-$group.Location = New-Object System.Drawing.Point(20, 120)
-$group.Size = New-Object System.Drawing.Size(400, 90)
-$inner = New-Object System.Windows.Forms.Label
-$inner.Text = 'Nested probe text'
-$inner.Location = New-Object System.Drawing.Point(12, 24)
-$inner.Size = New-Object System.Drawing.Size(320, 24)
-$group.Controls.Add($inner)
-$form.Controls.Add($group)
-$form.add_Shown({
-  [Console]::Out.WriteLine($form.Handle.ToInt64())
-  [Console]::Out.Flush()
-})
-[System.Windows.Forms.Application]::EnableVisualStyles()
-[System.Windows.Forms.Application]::Run($form)
-''';
+String _findProbeFixture() {
+  final candidates = [
+    'test/fixtures/win32_probe_window.dart',
+    'packages/slh_adapters/test/fixtures/win32_probe_window.dart',
+  ];
+  for (final candidate in candidates) {
+    final file = File(candidate);
+    if (file.existsSync()) return file.absolute.path;
+  }
+  throw StateError('win32_probe_window.dart fixture not found.');
+}
+
+String _findPackageConfig() {
+  var directory = Directory.current.absolute;
+  for (var depth = 0; depth < 6; depth++) {
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}.dart_tool'
+      '${Platform.pathSeparator}package_config.json',
+    );
+    if (file.existsSync()) return file.path;
+    final parent = directory.parent;
+    if (parent.path == directory.path) break;
+    directory = parent;
+  }
+  throw StateError('package_config.json not found for the FFI probe window.');
+}

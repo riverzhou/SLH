@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾与 LH-4 去 PowerShell（Dart FFI Job Object）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-4 后）：**161 个测试通过**（domain 38、contracts 2、
-adapters 77、UI 26、app 18）、格式 97 文件、`flutter analyze` 无问题、架构 58 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-5 后）：**161 个测试通过**（domain 38、contracts 2、
+adapters 77、UI 26、app 18）、格式 99 文件、`flutter analyze` 无问题、架构 59 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -184,6 +184,19 @@ PowerShell helper/EncodedCommand/ready 文件，`run_check` 复用同 runner。c
 185–210ms→76–125ms、超时探针 1202ms→1042ms；全量 161 测试（adapters 77）、格式
 97 文件、架构 58 文件、analyze/Windows Release 通过；见 quality §4.31。
 
+**LH-5 补充（2026-12-20，清空剩余 PowerShell 调用）**：新增
+`packages/slh_adapters/lib/src/platform/win32_desktop.dart`（ADR 0007 窄目录）：
+`EnumWindows`/`GetWindowTextW`/`GetWindowThreadProcessId`/`QueryFullProcessImageNameW`
+替换 `desktop_list_windows` 的 PowerShell 查询；COM `IUIAutomation`
+`get_ControlViewWalker`/`ElementFromHandle` 只读遍历替换 `desktop_accessibility_tree`
+的 PowerShell UIA 脚本（字段/上限/Truncated/20s isolate 超时不变；COM 对象全
+Release、HRESULT 错误带 0x 码）。observation 测试的 WinForms PowerShell 探针改为
+纯 Dart FFI 子进程 fixture（CreateWindowExW 的 STATIC/BUTTON 窗口）。
+`observation_tools.dart` 删除 `_axTreeScript`/`_utf16LeBase64`/`powershell.exe` 调用；
+仓库审计无可执行 PowerShell 调用（只有“不回退 cmd/PowerShell/WSL”说明与
+fixture 注释）。无 prompt/schema 变更→零新增 token；全量 161 测试（adapters 77）、
+格式 99 文件、架构 59 文件、analyze/Windows Release 通过；见 quality §4.32。
+
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 
 **实际已交付**：`project_checks` 从真实 manifest 发现检查（Dart/Flutter
@@ -222,8 +235,9 @@ README 中命令提取（目前由 read_file 阅读）、专用测试用例级�
 
 **实际已交付**：`createObservationTools` 提供 `browser_snapshot`（只允许显式 http/https URL；
 隔离临时 headless Chrome/Edge --dump-dom；20s timeout、DOM 截断≤16000、无点击/输入、
-不读 local file；页面内容标记 untrusted）与 `desktop_list_windows`（Windows PowerShell
-只读枚举可见进程窗口标题/pid/process，12s timeout，最多80项，无键盘鼠标/激活/截图）；
+不读 local file；页面内容标记 untrusted）与 `desktop_list_windows`（Windows 只读枚举可见
+进程窗口标题/pid/process，最多80项，无键盘鼠标/激活/截图；LH-5 后为 Dart FFI EnumWindows，
+原 PowerShell 实现已移除）；
 `SLH_OBSERVE=1`（必须在 edit mode + workspace 下）显式开启，prompt 切
 `code_workspace.v3`；未设置时完全不暴露观察工具。真实本机 Chrome 网络本地页 DOM
 与真实 Windows 窗口列表测试通过，非 http(s) URL 被拒绝。**未做**：浏览器 screenshot、视觉回归、应用/
@@ -235,7 +249,8 @@ README 中命令提取（目前由 read_file 阅读）、专用测试用例级�
 默认 depth 4/最大 8、80/最大 200 节点、12000/最大 16000 字符、20s timeout；只读
 role/name/id/class/enabled/offscreen，全部标 untrusted；不调用 pattern、不输入/
 聚焦/激活/截图/写文件。observe prompt 升到 `code_workspace.v8`（v7 保留）；未设置
-`SLH_OBSERVE` 时零暴露。真实本地 WinForms 窗口 smoke 与边界测试通过，见 quality §4.25。
+`SLH_OBSERVE` 时零暴露。真实本地窗口 smoke 与边界测试通过，见 quality §4.25；LH-5 后
+窗口枚举与 UIA 树改为 Dart FFI、测试探针改为纯 Dart FFI 临时窗口（见 §4.32）。
 
 **LH-1.2 补充（2026-12-20，浏览器只读诊断）**：新增 `browser_diagnostics`（仅观察
 模式）：隔离临时 headless Chrome/Edge（`--remote-debugging-port=0`，本机

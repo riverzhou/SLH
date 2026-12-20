@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）
 > 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -143,7 +143,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   `checkpoint_restore` 可持久快照显式文件并在新会话恢复（不触碰 git、不删快照外文件）；`checkpoint_delete` 按显式 id 删除本工作区自己的持久快照（不自动 GC、不删 workspace 文件）；设置对话框现在持久化 codeEdit/codeObserve
   开关（不再只靠环境变量）。`SLH_OBSERVE=1` 额外暴露只读 `browser_snapshot`（headless
   DOM）、`desktop_list_windows`（窗口标题 + hwnd）与 `desktop_accessibility_tree`
-  （Windows UIA 有界 AX 树，depth/nodes/chars 上限、20s 超时、无输入/激活/截图）；
+  （Windows UIA 有界 AX 树，depth/nodes/chars 上限、20s 超时、无输入/激活/截图；LH-5 后窗口枚举/UIA 均走 Dart FFI，无 PowerShell 调用）；
   `browser_diagnostics` 在隔离 headless 浏览器读取一个显式 http(s) URL 的 console
   错误/警告、未捕获异常、失败请求和 HTTP≥400 响应摘要（每类≤20条、1s 观察窗，
   不收集 body/header/cookie）；`browser_accessibility_tree` 对同一显式 URL 输出有界
@@ -331,7 +331,7 @@ apps/slh_app/                 平台壳 + composition root：
 | C5 长任务/工程深化 | **C5a–C5d + LH-2.1/2.2 完成（2026-12-20）** | working_set/restore_file、opt-in working_set 动态上下文、设置持久化 edit/observe、真实本地 Qwen、CLI code-mode、持久化 checkpoint/restore、显式 checkpoint_delete；worktree/LSP/子代理待做 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 
-每阶段范围/非目标/验收/退出条件以 roadmap 为准；**LH-1 长程批次已完成**，下一门为受控输入 ADR/确认。调研参考
+每阶段范围/非目标/验收/退出条件以 roadmap 为准；**LH-1–LH-5 长程批次已完成**，下一门为受控输入 ADR/确认。调研参考
 见 [四家开源 Harness 报告](docs/references/open-source-harness-prompt-and-code-system-research.md)
 （876 行，Qwen Code / DeepSeek Harness / OpenCode / Flutter Agent Harness 固定 commit，
 机制对照 + SLH prompt 分层 + code 工具/统一 bash/测试/PC 自动化建议）。

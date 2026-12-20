@@ -1001,6 +1001,7 @@ flutter analyze
 
 
 ### 4.31 LH-4 移除 bash/run_check 的 PowerShell helper：Dart FFI Win32 Job Object（2026-12-20）
+> 后续：LH-5（§4.32）已把剩余桌面观察工具与测试的 PowerShell 调用也清除；本节的共享依赖/预算不在该节范围。
 - 用户决定：LH-3 的 PowerShell Job Object helper 虽让超时回归通过，但用户明确反对
   工具路径使用 PowerShell，选择「方案 A」：允许 adapters 在窄范围用 Dart FFI 直接
   调 Win32 Job Object 并移除 helper。ADR 见
@@ -1052,6 +1053,66 @@ flutter analyze
   PowerShell 查询未改（用户本次要求的是 bash/run_check 路径）；没有外部 CancelToken
   路径；无后台 job；命令正常退出也会清掉 job 内后台遗留后代（前台语义）。
 
+
+### 4.32 LH-5 清空剩余 PowerShell 调用：桌面观察改 Dart FFI（2026-12-20）
+- 用户要求「彻彻底底把 PowerShell 的调用清理干净」。本批清掉 LH-4 后剩下的
+  `desktop_list_windows` / `desktop_accessibility_tree` 的 PowerShell 调用与
+  observation 测试里的 PowerShell WinForms 探针；`bash`/`run_check` 已于 LH-4
+  移除 helper。
+- 新增 `packages/slh_adapters/lib/src/platform/win32_desktop.dart`（同在 ADR 0007
+  的唯一 FFI 目录，不导出公共 API）：
+  - `listWin32Windows()`：`EnumWindows` + `IsWindowVisible` + `GetWindowTextW` /
+    `GetWindowTextLengthW` + `GetWindowThreadProcessId` + `OpenProcess
+    (PROCESS_QUERY_LIMITED_INFORMATION)`/`QueryFullProcessImageNameW`。只读枚举
+    可见、有标题的顶层窗口（最多收集 500 个候选），按 pid/title 排序，标题折叠
+    空白并截 300 字符，进程名取可执行文件 basename（打不开进程时 `unknown`）。
+    工具保留原 `- hwnd N · pid P · process · title` 行格式、最多 80 行并加 12000
+    字符上限截断注记；不输入/激活/截图。
+  - `readWin32UiaTree(hwnd, maxDepth, maxNodes)`：`CoInitializeEx(MTA)` →
+    `CoCreateInstance(CLSID_CUIAutomation / IID_IUIAutomation)` →
+    `get_ControlViewWalker`（vtable slot 14）→ `ElementFromHandle`（slot 6）→
+    迭代 DFS：`GetFirstChildElement`(4)/`GetNextSiblingElement`(6)，只读
+    `get_CurrentControlType`(21)/`get_CurrentName`(23)/`get_CurrentIsEnabled`(28)/
+    `get_CurrentAutomationId`(29)/`get_CurrentClassName`(30)/
+    `get_CurrentIsOffscreen`(38)。control type ID 50000–50040 映射为与旧输出一致
+    的名称（Button/Window/Pane/Text…）；每个 COM 对象显式 Release；HRESULT<0
+    带 `0x…` 十六进制 error；`out` 指针为空用 `address == 0` 判定（修复了先写成
+    nullable 比较导致空 sibling 被当有效节点、下一调用 E_POINTER 的问题）。
+    `isCurrentTopLevelWindow` 用 IsWindow+IsWindowVisible+GetAncestor(GA_ROOT)
+    校验；`hwnd` 必须来自当前可见顶层窗口。工具在独立 isolate 中运行读取，
+    外层 `await` 20s timeout，超时 kill isolate 并返回 “timed out after 20s;
+    no partial tree was returned”；Provider 若把底层 COM 调用永久卡住，Dart
+    无法强杀该 native 线程，但调用者仍按时收到错误（见限制）。
+  - `observation_tools.dart` 删除 `_axTreeScript`、`_utf16LeBase64` 及
+    `powershell.exe` 启动；仍保留 depth/node/chars 上限与 Truncated 注记、
+    untrusted 提示、字节标题等文本格式。无 prompt/工具 schema 变更 → 零新增 token。
+- 测试：新增纯 Dart FFI fixture
+  `packages/slh_adapters/test/fixtures/win32_probe_window.dart`（`CreateWindowExW`
+  的 built-in `STATIC` 顶层窗口 + 两个 `STATIC` 文本 + `BUTTON`，输出 hwnd 后
+  `GetMessageW` 循环），测试用 `Platform.resolvedExecutable --packages=…
+  fixture title` 启动、读 hwnd、tearDown kill 并等待退出 + 100ms settle；
+  observation 测试的 `_encodePowerShell`/`_probeWindowScript`/`powershell.exe`
+  全部删除。Windows 句柄释放时序导致整文件运行时偶发 temp 目录清理 sharing
+  violation；tearDown 改为对 `FileSystemException` 最多重试 10×100ms（真实测试
+  通过，不是屏蔽业务错误）。
+- 实际审计：`grep -rIn "powershell\|PowerShell" --include="*.dart"
+  --include="*.yaml" --include="*.json" --exclude-dir=build --exclude-dir=.dart_tool
+  .` 只剩 `workspace_read_only_tools.dart` 两处“禁止回退 cmd/PowerShell/WSL”的
+  说明字符串与 fixture 的 “PowerShell-free” 注释；无 `powershell.exe`/`pwsh`
+  启动点（observation tools 与测试已无进程调用）。
+- 验证：**161 测试通过**（domain 38、contracts 2、adapters 77、UI 26、app 18；
+  observation 真实窗口 smoke 仍通过：list 找到 hwnd/title，tree 读到
+  `Read-only accessibility probe label`、`Probe action`(Button)、`Probe group`、
+  `Nested probe text`，depth=0 / nodes=1 截断、坏 hwnd 拒绝）；格式 99 文件 0
+  待改、架构 59 文件 0 违规、`flutter analyze` 无问题、`flutter build windows`
+  Release 成功；无模型调用（0 tokens）。FFI `desktop_list_windows` 本机 3 次
+  0–8ms（无子进程启动）。
+- 限制：仅 Windows 11 实测；UIA 通过 COM 只读 Control View（不调用 pattern、
+  不读 value/pattern 属性）；20s 是等待 isolate 的上限而非系统级 native 强杀
+  保证；无截图/输入/应用授权 UI；fixture 窗口在测试期间短暂可见（自有窗口，
+  tearDown 关闭）；macOS/Linux 仍为 unavailable。桌面观察的 schema/参数/输出
+  格式保持兼容，`desktop_list_windows` 排序从原来 Get-Process 顺序改为 pid/title
+  稳定排序，可能多列同进程的多个可见顶层窗口（凡有标题）。未做 C4 受控输入等。
 
 ## 5. 安全与持久化检查（后续步骤）
 

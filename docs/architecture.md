@@ -129,8 +129,9 @@ abstract interface class ModelGateway {
 - 不修改 pub cache 中或未来固定版本中的 `agentic_harness` 源码。需要补丁时走 fork，
   且仍被限制在 adapter 的 harness 子目录。
 - FFI 窄例外（ADR 0007）：只有 `packages/slh_adapters/lib/src/platform/**` 可导入
-  `dart:ffi` / `package:ffi` 调 Win32 Job Object（当前 `win32_job.dart`），不导出
-  公共 API；`package:win32` 仍只 app DPAPI 使用。其余适配器/UI 仍禁用 FFI。
+  `dart:ffi` / `package:ffi`（当前 `win32_job.dart` 的 Win32 Job Object 与
+  `win32_desktop.dart` 的只读窗口枚举/UIA 绑定），不导出公共 API；`package:win32`
+  仍只 app DPAPI 使用。其余适配器/UI 仍禁用 FFI。
 
 ### 3.2 自动检查
 
