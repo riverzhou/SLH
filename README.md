@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）
 > 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -158,6 +158,11 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   语义搜索：query/max_items/timeout_ms、kind/name/container/range/相对路径、
   查询时文件 SHA-256、Summary/截断 ≤12000 字符；无 didOpen、候选等待
   `$/analyzerStatus isAnalyzing:false`；见 quality §4.39）。
+  `code_format`（edit 工具面、可写；真实 LSP `textDocument/formatting`，
+  tabSize2/insertSpaces；`dry_run` 默认 false；dry_run 只读预览无需 read/不写；
+  apply 需 read-before-edit+hash、写入前复核、`_atomicWrite`、read-back、
+  `_originals`/restore_file、更新 observed hash；等待 analyzer idle 后请求；
+  见 quality §4.40）。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
   `code_workspace.v6`（`SLH_OBSERVE=1` 时 `code_workspace.v10`）。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
   另外 `working_set` 持久化长任务目标/决策/下一步/约束（设 `SLH_WORKING_SET_CONTEXT=1` 时可作为 opt-in 有界动态上下文注入，默认关；stablePrefix 不变），`restore_file` 可回滚当前会话

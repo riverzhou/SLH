@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-12 后）：**184 个测试通过**（domain 38、contracts 2、
-adapters 100、UI 26、app 18）、格式 106 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-13 后）：**187 个测试通过**（domain 38、contracts 2、
+adapters 103、UI 26、app 18）、格式 107 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -323,6 +323,29 @@ container=WidgetModel，`useWidget` → Function/path=lib/b.dart，无匹配 emp
 max_items=1 截断，readonly/edit 暴露，空/坏 query/缺 Dart error，假慢 `.bat`
 1000ms timeout kill；搜索后未 read 的 edit 仍被拒。全量 184 测试（adapters 100）、
 格式 106 文件、架构 60 文件、analyze/Windows Release 通过；见 quality §4.39。
+
+**LH-13 补充（2026-12-20，Dart LSP 格式化 code_format）**：`dart_lsp_client.dart`
+新增 `readDartFormattingEdits`（真实 LSP `textDocument/formatting`，options
+tabSize=2/insertSpaces=true；等 `waitForAnalysisIdle()` 至 `$/analyzerStatus
+isAnalyzing:false` 再请求：didOpen 后立刻 formatting 返回空，已实测）。edit
+工具面新增 `code_format`（spec.readOnly=false；readonly 不暴露）：path 为
+workspace 相对 `.dart`（`_canonicalExisting` containment/symlink 校验）、
+`dry_run` bool 默认 false、`timeout_ms` 1000–60000（默认20000）。dry_run 只读
+预览（无需 read/不写文件/不改 `_observedHashes`，打印 edits/字符数/old→proposed
+sha256 + no files modified）；apply 需 fresh read_file 且 hash 一致，生成 formatted
+后写入前再次确认 src hash；no changes → isError=false “Already formatted”；
+有变化用 `_originals.putIfAbsent` 保存 pre-format bytes、`_atomicWrite`、read-back
+hash 验证、成功后更新 `_observedHashes`；失败尝试恢复 oldBytes 并如实报告。
+输出≤12000 字符；无新依赖/无 prompt 资产；schema 块约 1227 字符（非零 token）。
+真实临时 Dart 包 + 真实 language server 回归（不 mock，3 测试）：messy.dart
+dry-run 预览不改文件/不授予 edit；read 后 apply 真实格式化为 `int add(int a, int b)
+{`、`return a + b;`、`class A {`、`final int x;`、read-back verified；再次
+code_format → Already formatted；edit_file 无重读成功（observed hash 更新）；
+restore_file 回 pre-format 原始字节；未 read/外部改文件 stale 拒绝且不写；missing/
+escape/目录/非 dart/dry_run 非 bool/缺 Dart error；readonly 不暴露/spec.readOnly
+false；假慢 `.bat` 1000ms 超时 kill。全量 187 测试（adapters 103）、格式 107
+文件、架构 60 文件、analyze/Windows Release 通过；见 quality §4.40。仅单文件
+全量格式化，无 range 格式化/多文件/保存自动格式化/其它语言 formatter。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

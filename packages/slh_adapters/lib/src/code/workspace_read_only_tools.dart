@@ -596,6 +596,39 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_format',
+        description:
+            'Format one workspace-relative .dart file with the official Dart '
+            'language server (LSP textDocument/formatting; tabSize 2, insertSpaces '
+            'true). dry_run=true returns a read-only preview without changing '
+            'files or observed hashes and does not require read_file. '
+            'dry_run=false requires a fresh read_file observation and matching '
+            'hash; it atomically writes the formatted text, verifies read-back, '
+            'updates the observed hash and saves pre-format bytes for '
+            'restore_file. timeout_ms 1000..60000 (default 20000). Requires '
+            'Dart/Flutter SDK or SLH_DART_PATH.',
+        displayName: '格式化 Dart 文件',
+        readOnly: false,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'dry_run': {'type': 'boolean'},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeFormat(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_workspace_symbols',
         description:
             'Read-only semantic workspace symbol search from the official Dart '
@@ -3013,6 +3046,167 @@ final class _Workspace {
       return _fail('Dart language server timed out and was stopped.');
     } on Object catch (e) {
       return _fail('Dart workspace symbols failed: ${e.runtimeType}.');
+    }
+  }
+
+  ({String filePath, String text, String hash}) _readDartFileForFormatting(
+    Map<String, Object?> input,
+  ) {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      throw const _WorkspaceError('path is required.');
+    }
+    final filePath = _canonicalExisting(rawPath);
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw _WorkspaceError('Not a file: ${rawPath.trim()}');
+    }
+    if (p.extension(filePath).toLowerCase() != '.dart') {
+      throw const _WorkspaceError(
+        'code_format only supports .dart files in the workspace.',
+      );
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      throw _WorkspaceError('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      throw _WorkspaceError('Not valid UTF-8 text: ${e.message}');
+    }
+    return (filePath: filePath, text: text, hash: _hashBytes(bytes));
+  }
+
+  Future<SlhToolResult> codeFormat(Map<String, Object?> input) async {
+    try {
+      final src = _readDartFileForFormatting(input);
+      final rawDryRun = input['dry_run'];
+      if (rawDryRun != null && rawDryRun is! bool) {
+        return _fail('dry_run must be a boolean.');
+      }
+      final dryRun = rawDryRun == true;
+      final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final executable = resolveDartExecutable(override: _dartPathOverride);
+      if (executable == null) {
+        return _fail(
+          'Dart executable not found. Install the Dart or Flutter SDK '
+          '(dart on PATH) or set SLH_DART_PATH.',
+        );
+      }
+      if (!dryRun) {
+        final observed = _observedHashes[src.filePath];
+        if (observed == null) {
+          return _fail(
+            'Read the file with read_file before formatting: '
+            '${_relative(src.filePath)}',
+          );
+        }
+        if (observed != src.hash) {
+          return _fail(
+            'File changed since read_file; read it again before formatting: '
+            '${_relative(src.filePath)}',
+          );
+        }
+      }
+      final edits = await readDartFormattingEdits(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        filePath: src.filePath,
+        fileText: src.text,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final String formatted;
+      try {
+        formatted = _applyDartRenameTextEdits(src.text, edits);
+      } on FormatException catch (e) {
+        return _fail('Invalid formatting edits: ${e.message}');
+      }
+      final newBytes = utf8.encode(formatted);
+      final newHash = _hashBytes(newBytes);
+      final changed = formatted != src.text;
+      final relative = _relative(src.filePath);
+      if (!changed) {
+        return SlhToolResult(
+          text:
+              '${dryRun ? 'Dart formatter dry-run' : 'Already formatted'}: '
+              '$relative has no changes (sha256 ${src.hash}).',
+        );
+      }
+      if (dryRun) {
+        final out = StringBuffer()
+          ..writeln(
+            'Dart formatter preview (LSP textDocument/formatting; '
+            'dry_run=true; no files modified):',
+          )
+          ..writeln('file: $relative')
+          ..writeln('edits: ${edits.length} TextEdit(s)')
+          ..writeln(
+            'bytes: ${src.text.length} → ${formatted.length} characters',
+          )
+          ..writeln('sha256: ${src.hash} → $newHash (proposed)')
+          ..writeln(
+            'note: dry_run=true; nothing was written. Run again with '
+            'dry_run=false after read_file to apply.',
+          );
+        return SlhToolResult(
+          text: _clipBashOutput(out.toString().trimRight(), 12000),
+        );
+      }
+      final oldBytes = File(src.filePath).readAsBytesSync();
+      if (_hashBytes(oldBytes) != src.hash) {
+        return _fail(
+          'File changed while formatting was being computed; nothing was '
+          'written. Run the tool again.',
+        );
+      }
+      try {
+        _originals.putIfAbsent(src.filePath, () => List<int>.of(oldBytes));
+        _atomicWrite(File(src.filePath), newBytes);
+        final readBack = _hashBytes(File(src.filePath).readAsBytesSync());
+        if (readBack != newHash) {
+          throw StateError('read-back hash mismatch');
+        }
+      } on Object catch (e) {
+        var restored = false;
+        try {
+          _atomicWrite(File(src.filePath), oldBytes);
+          restored = true;
+        } on Object {
+          restored = false;
+        }
+        return _fail(
+          'Formatting write failed: ${e.runtimeType}. '
+          '${restored ? 'Original bytes were restored.' : 'Original file may have changed; inspect it.'} '
+          'No observation hash was updated.',
+        );
+      }
+      _observedHashes[src.filePath] = newHash;
+      final out = StringBuffer()
+        ..writeln('Formatted $relative with Dart LSP textDocument/formatting.')
+        ..writeln(
+          'edits: ${edits.length} TextEdit(s); bytes: ${oldBytes.length} → '
+          '${newBytes.length}',
+        )
+        ..writeln('sha256: ${src.hash} → $newHash (read-back verified)')
+        ..writeln(
+          'Pre-format bytes saved in this session (restore_file can revert '
+          'if the file is still at the post-format hash).',
+        );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on DartLspException catch (e) {
+      return _fail('Dart formatter failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail('Dart formatter failed: ${e.runtimeType}.');
     }
   }
 

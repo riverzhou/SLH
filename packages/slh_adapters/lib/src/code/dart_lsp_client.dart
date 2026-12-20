@@ -689,6 +689,36 @@ Future<List<DartLspWorkspaceSymbol>> readDartWorkspaceSymbols({
   );
 }
 
+Future<List<DartLspTextEdit>> readDartFormattingEdits({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      await connection.waitForAnalysisIdle();
+      final result = await connection._request('textDocument/formatting', {
+        'textDocument': {'uri': fileUri},
+        'options': {'tabSize': 2, 'insertSpaces': true},
+      });
+      if (result == null) return const <DartLspTextEdit>[];
+      if (result is! List) {
+        throw const DartLspException(
+          'Unexpected formatting result (not a list).',
+        );
+      }
+      return [for (final raw in result) DartLspTextEdit.fromJson(fileUri, raw)];
+    },
+  );
+}
+
 final class _DartLspConnection {
   _DartLspConnection(
     this.process,

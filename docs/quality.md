@@ -1590,6 +1590,59 @@ flutter analyze
   查询新起 server + 等分析 idle（秒级）；workspace 外目标无实测（逻辑标注 URI
   不 hash）；仅 Windows 11 实测。
 
+### 4.40 LH-13 Dart LSP 格式化：dry-run 预览与受控应用（code_format，2026-12-20）
+- 新增 edit 工具面 `code_format`（spec.readOnly=false；readonly 工具面不暴露）：
+  `path`（workspace 相对 `.dart`，`_canonicalExisting` containment/symlink；
+  现存普通文件/UTF-8）、`dry_run` bool 默认 false、`timeout_ms` 1000–60000
+  （默认 20000）。无新依赖/无 prompt 资产变化。
+- `dart_lsp_client.dart` 新增 `readDartFormattingEdits`：通过
+  `_withDartDocumentConnection` 请求真实 LSP `textDocument/formatting`（options
+  tabSize=2/insertSpaces=true），null→[]、TextEdit[]→`DartLspTextEdit[]`；**真实
+  Dart server 在 didOpen 分析完成前 formatting 返回空**，因此 action 内调用
+  `waitForAnalysisIdle()`（读取 `$/analyzerStatus` 至 isAnalyzing:false）后再
+  请求；不使用固定 sleep；超时/kill/坏帧等沿用 client。
+- dry-run：无需 read_file、不写文件、不改 `_observedHashes`；返回
+  `Dart formatter preview (… dry_run=true; no files modified)`、file、edits 数、
+  characters old→new、当前 sha256 → proposed sha256、提示 dry_run=true。若已规范
+  输出 `Dart formatter dry-run: <rel> has no changes (sha256 …).`（isError=false）。
+- apply（dry_run=false）：要求 `_observedHashes[path]` 存在且等于当前字节
+  SHA-256；不满足 fail-closed 不写；用同一文本生成 formatted；no changes →
+  `Already formatted: <rel> has no changes …`（不写、不更新 hash）；有变化则在
+  写入前重新读取并确认 SHA-256 仍等于请求时 src hash；`_originals.putIfAbsent`
+  保存 pre-format 字节供 restore_file；`_atomicWrite`；write 后 read-back SHA-256
+  必须等于 formatted hash；异常则尝试回滚 oldBytes 并如实报告（不更新
+  `_observedHashes`）；成功后更新 observed hash 并返回
+  `Formatted <rel> with Dart LSP textDocument/formatting.`、edits/bytes、
+  old→new sha256 + read-back verified、restore_file 提示。所有文本
+  `_clipBashOutput(…,12000)` 严格≤12000。
+- 成本/R1：`code_format` description/schema 源码块约 1227 字符进入 edit 工具面
+  每请求（非零 token，未精确 tokenizer 测量）；无新依赖。
+- 测试：新 `test/code/code_format_test.dart` 3 个，真实临时 Dart 包 + 真实
+  language server（不 mock）：
+  1. messy.dart `int add(int a,int b){return a+b;}` → dry_run=true：preview、
+     proposed sha256、原文件未变、无 `.dart_tool`；dry_run 后未 read 的 edit_file
+     仍被拒（不改 observed hash）。read_file 后 apply：真实格式化为
+     `int add(int a, int b) {`/`return a + b;`/`class A {`/`final int x;`、read-back
+     verified、Pre-format bytes saved；再次 code_format → `Already formatted`
+     且文件不变；此时 edit_file 无重读成功（observed hash 已更新为格式化后 hash）；
+     restore_file 还原到**格式化前**原始字节。
+  2. 未读 apply → error “Read the file with read_file before formatting” 文件不变；
+     read 后外部改文件 → “File changed since read_file” 且外部内容保留；
+     missing/`../outside`/目录/非 .dart/dry_run 非 bool 都 error；readonly 无
+     code_format、edit 有、spec.readOnly=false；缺 dartPath → Dart executable not
+     found。
+  3. Windows 假慢 `.bat` + dry_run+timeout_ms=1000 → timed out after 1000ms（<6s），
+     teardown retry 防子 ping 占用 cwd。
+  - 全量：**187 测试通过**（domain 38、contracts 2、adapters 103、UI 26、app 18；
+    adapters 100→103，+3）、格式 107 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    184 基线保持并 +3。
+- 限制/未直接测试：仅单 `.dart` 文件全文件格式化（无 range/selection 格式化、
+  无多文件批量、无保存时自动格式化、无 formatter 配置 UI）；依赖 Dart language
+  server 的 formatting 行为与项目 analysis_options/SDK；每调用新起 server；
+  写失败/回滚分支未做确定性 IO 故障注入；仅 Windows 11 实测；未做其它语言
+  formatter（无假实现）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
