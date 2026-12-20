@@ -2965,6 +2965,33 @@ flutter analyze
   （只构建 Release 的树需自行选择配置）；`-R` 由 CTest 原生 regexp 解释；未实现
   CTest 摘要/其它目录/平台/generator；ignored fixture 未入库。
 
+### 4.70 LH-43 CTest 结构化测试摘要（2026-12-20）
+- 范围：`parseTestFailureSummary` 增 `ctest-test` → `_parseCTest`（仍仅
+  `kind==test`）；不改 run_check/test_filter/attempts/background/exit/hints，
+  无新工具/schema/description/依赖/ADR（R1 固定模型输入不变）。
+- 解析：取 `N% tests passed, F tests failed out of T` 的 F/T；状态行
+  `***Skipped` 计 skipped；passed=T-F-skipped（负值截0）；总结行缺失但状态行
+  存在时用 Passed/***Failed/***Not Run/***Skipped 计数回退；无计数/名字→null。
+  失败名优先 `The following tests FAILED:` 后 `序号 - name (status)` 行，回退
+  状态行 `***Failed`/`***Not Run`；去重/规范空白/≤20/裁剪240。
+- 证据：
+  - unit（`test_failure_parser_test.dart` 既有测试新增断言，无新测试函数→
+    **232 测试**，domain38/contracts2/adapters148/UI26/app18；格式120、架构62、
+    analyze/Windows Release通过；0模型调用、无新pub依赖/许可）：真实 CTest pass
+    样本 → failed0 passed1 skipped0、无 failed_tests；filtered fail 样本 →
+    failed1 passed0 skipped0、failed_tests `adds_wrong`；mixed 2 tests 样本 →
+    failed1 passed1 skipped0；无 CTest 输出（CMake Error）→ null。
+  - ignored `.local/lh42_probe/cpp` + `.local/probe_lh40_jvm.dart` 真实 run_check
+    （CTest 默认多配置 `-C Debug`，无 test_filter 的完整 ctest 输出亦确认 2 tests
+    1 failed）：filter `adds_ok$` PASS/exit0/98ms/summary
+    `ctest-test failed=0 passed=1 skipped=0`；`adds_wrong$` FAIL/exit8/112ms/
+    summary failed1 passed0 skipped0/failed_tests `adds_wrong`；`adds_`（命中
+    both）FAIL/exit8/130ms/summary failed1 passed1 skipped0/failed_tests
+    `adds_wrong`。临时 fixture 未入库。
+- 限制/未验证：只解析 CTest 默认 console；总结行假设单次 ctest 运行；`***Not Run`
+  计入 failed；`***Skipped` 计数按状态行推断；gtest/doctest/Catch 等测试驱动
+  失败正文不单独解析（摘要段名称/计数仍可用）；其它版本/平台/generator 未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

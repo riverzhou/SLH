@@ -70,6 +70,7 @@ TestFailureSummary? parseTestFailureSummary({
     'dotnet-test' => _parseDotnetTest(text),
     'maven-test' => _parseMavenTest(text),
     'gradle-test' => _parseGradleTest(text),
+    'ctest-test' => _parseCTest(text),
     _ => null,
   };
 }
@@ -488,5 +489,85 @@ TestFailureSummary? _parseGradleTest(String text) {
     failedCount: failedCount,
     passedCount: passed,
     skippedCount: parsedSummary ? skipped : null,
+  );
+}
+
+TestFailureSummary? _parseCTest(String text) {
+  final failed = <String>[];
+  final failedHeader = RegExp(
+    r'^The following tests FAILED:\s*$',
+    multiLine: true,
+  ).firstMatch(text);
+  if (failedHeader != null) {
+    for (final line
+        in text.substring(failedHeader.end).split(RegExp(r'\r?\n'))) {
+      if (line.trim().isEmpty) {
+        if (failed.isNotEmpty) break;
+        continue;
+      }
+      final match = RegExp(r'^\s*\d+\s+-\s+(.+?)\s+\(.*\)\s*$')
+          .firstMatch(line);
+      if (match != null) {
+        failed.add(match.group(1)!);
+      } else if (failed.isNotEmpty) {
+        break;
+      }
+    }
+  }
+  if (failed.isEmpty) {
+    final statusFailure = RegExp(
+      r'^\s*\d+/\d+\s+Test\s+#\d+:\s+(.+?)\s+\.+\s*\*\*\*(?:Failed|Not Run)(?:\s|$)',
+      multiLine: true,
+    );
+    for (final match in statusFailure.allMatches(text)) {
+      failed.add(match.group(1)!);
+    }
+  }
+
+  int? total;
+  int? failedCount;
+  final summary = RegExp(
+    r'(\d+)% tests passed,\s*(\d+)\s+tests?\s+failed out of (\d+)',
+    caseSensitive: false,
+  );
+  for (final match in summary.allMatches(text)) {
+    failedCount = int.tryParse(match.group(2)!);
+    total = int.tryParse(match.group(3)!);
+  }
+  var passedByStatus = 0;
+  var failedByStatus = 0;
+  var skipped = 0;
+  final status = RegExp(
+    r'^\s*\d+/\d+\s+Test\s+#\d+:\s+(.+?)\s+\.+\s*(Passed|\*\*\*Failed|\*\*\*Not Run|\*\*\*Skipped)(?:\s|$)',
+    multiLine: true,
+  );
+  for (final match in status.allMatches(text)) {
+    switch (match.group(2)) {
+      case 'Passed':
+        passedByStatus++;
+      case '***Skipped':
+        skipped++;
+      default:
+        failedByStatus++;
+    }
+  }
+  if (total == null && failedByStatus + passedByStatus + skipped > 0) {
+    total = failedByStatus + passedByStatus + skipped;
+    failedCount = failedByStatus;
+  }
+  final names = _uniqueClipped(failed);
+  if (total == null && names.isEmpty) return null;
+  failedCount ??= names.length;
+  int? passed;
+  if (total != null) {
+    final remaining = total - failedCount - skipped;
+    passed = remaining < 0 ? 0 : remaining;
+  }
+  return TestFailureSummary(
+    framework: 'ctest-test',
+    failedTests: names,
+    failedCount: failedCount,
+    passedCount: passed,
+    skippedCount: total == null ? null : skipped,
   );
 }

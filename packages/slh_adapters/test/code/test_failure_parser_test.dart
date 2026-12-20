@@ -363,6 +363,72 @@ MathTest > addsWrong() FAILED
       isNull,
     );
 
+    const ctestPass = r'''
+Test project D:/work/cpp/build
+    Start 1: adds_ok
+1/1 Test #1: adds_ok ..........................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.01 sec
+''';
+    final ctestGood = parseTestFailureSummary(
+      checkId: 'ctest-test',
+      checkKind: 'test',
+      output: ctestPass,
+    )!;
+    expect(ctestGood.framework, 'ctest-test');
+    expect(ctestGood.failedTests, isEmpty);
+    expect(ctestGood.failedCount, 0);
+    expect(ctestGood.passedCount, 1);
+    expect(ctestGood.skippedCount, 0);
+
+    const ctestFailed = r'''
+Test project D:/work/cpp/build
+    Start 2: adds_wrong
+1/1 Test #2: adds_wrong .......................***Failed    0.01 sec
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   0.01 sec
+
+The following tests FAILED:
+	  2 - adds_wrong (Failed)
+Errors while running CTest
+''';
+    final ctest = parseTestFailureSummary(
+      checkId: 'ctest-test',
+      checkKind: 'test',
+      output: ctestFailed,
+    )!;
+    expect(ctest.framework, 'ctest-test');
+    expect(ctest.failedTests, ['adds_wrong']);
+    expect(ctest.failedCount, 1);
+    expect(ctest.passedCount, 0);
+    expect(ctest.skippedCount, 0);
+    final ctestMixed = parseTestFailureSummary(
+      checkId: 'ctest-test',
+      checkKind: 'test',
+      output: '''
+1/2 Test #1: adds_ok ..........................   Passed    0.01 sec
+2/2 Test #2: adds_wrong .......................***Failed    0.01 sec
+50% tests passed, 1 tests failed out of 2
+The following tests FAILED:
+   2 - adds_wrong (Failed)
+''',
+    )!;
+    expect(ctestMixed.failedCount, 1);
+    expect(ctestMixed.passedCount, 1);
+    expect(ctestMixed.skippedCount, 0);
+    expect(
+      parseTestFailureSummary(
+        checkId: 'ctest-test',
+        checkKind: 'test',
+        output: 'CMake Error: no build tree found\n',
+      ),
+      isNull,
+    );
+
     expect(
       parseTestFailureSummary(
         checkId: 'dart-test',
