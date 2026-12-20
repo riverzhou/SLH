@@ -88,6 +88,12 @@ final class SlhInputApprovalBroker {
     _active = true;
     try {
       final decision = await handler(request, cancel);
+      if (_disposed) {
+        return const SlhInputApprovalDecision.denied('broker_disposed');
+      }
+      if (cancel?.isCancelled ?? false) {
+        return const SlhInputApprovalDecision.denied('cancelled');
+      }
       if (!decision.approved &&
           (decision.reason == null || decision.reason!.isEmpty)) {
         return const SlhInputApprovalDecision.denied('denied');

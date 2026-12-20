@@ -4844,6 +4844,29 @@ flutter analyze
   offscreen 真控件/自定义 provider/第三方应用/UIA 阻塞超时/其他平台/真实模型
   质量 A/B；完整 CUA/工程深化待续。
 
+### 4.136 LH-110 审批等待中 dispose/cancel 后迟到批准拒绝（2026-12-21）
+- 漏洞（domain，R1+0）：`SlhInputApprovalBroker.request` `await handler(...)` 后
+  直接接受其返回 decision；若等待期间 `broker.dispose()` 或 `CancelToken.cancel()`
+  已发生，handler 迟到返回 approved 仍被返回，工具可能继续执行受控输入，违反
+  “取消/dispose 后不执行”的 fail-closed 边界。
+- 修复：`packages/slh_domain/lib/src/input/input_approval.dart` 在 await handler
+  后先检查：`_disposed` → denied `broker_disposed`；`cancel?.isCancelled` →
+  denied `cancelled`；之后才做 approved/原 deny reason 标准化；finally 仍
+  `_active=false`。无新 API/依赖；单活动 handler/不缓存审批保持。
+- 新 domain 单测 `broker fails closed when disposed or cancelled while approval
+  is pending`：
+  - pending handler + broker.dispose() + pending.complete(approved()) → denied
+    broker_disposed、isActive=false、再 request 仍 broker_disposed；
+  - pending handler + cancel token.cancel() + complete(approved()) → denied
+    cancelled、isActive=false；
+  - 原 no surface/single-use/overlap/throw/pre-cancel/dispose 测试保持。
+- 自动化证据（**331 测试**通过：domain46/contracts2/adapters225/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/input/input_approval_test.dart -r expanded` 3 tests全过；
+  无新依赖。
+- 未验证/限制：仅 domain broker 单测；未做真实 UI/CLI 取消与迟到 handler 的端到端
+  集成、进程退出/电源中断；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

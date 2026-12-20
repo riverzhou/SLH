@@ -86,4 +86,43 @@ void main() {
       expect((await broker.request(_request())).reason, 'broker_disposed');
     },
   );
+
+  test(
+    'broker fails closed when disposed or cancelled while approval is pending',
+    () async {
+      final disposedBroker = SlhInputApprovalBroker();
+      final disposedPending = Completer<SlhInputApprovalDecision>();
+      disposedBroker.setHandler((request, cancel) => disposedPending.future);
+      final disposedRequest = disposedBroker.request(_request());
+      await Future<void>.delayed(Duration.zero);
+      expect(disposedBroker.isActive, isTrue);
+      disposedBroker.dispose();
+      disposedPending.complete(const SlhInputApprovalDecision.approved());
+      final disposedDecision = await disposedRequest;
+      expect(disposedDecision.approved, isFalse);
+      expect(disposedDecision.reason, 'broker_disposed');
+      expect(disposedBroker.isActive, isFalse);
+      expect(
+        (await disposedBroker.request(_request())).reason,
+        'broker_disposed',
+      );
+
+      final cancelledBroker = SlhInputApprovalBroker();
+      final cancelledPending = Completer<SlhInputApprovalDecision>();
+      cancelledBroker.setHandler((request, cancel) => cancelledPending.future);
+      final cancel = CancelToken();
+      final cancelledRequest = cancelledBroker.request(
+        _request(),
+        cancel: cancel,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(cancelledBroker.isActive, isTrue);
+      cancel.cancel();
+      cancelledPending.complete(const SlhInputApprovalDecision.approved());
+      final cancelledDecision = await cancelledRequest;
+      expect(cancelledDecision.approved, isFalse);
+      expect(cancelledDecision.reason, 'cancelled');
+      expect(cancelledBroker.isActive, isFalse);
+    },
+  );
 }
