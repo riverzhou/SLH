@@ -65,4 +65,5 @@
 - **限制/未验证**：仅真实测 Dart analyzer；其它 server/平台未验证，未声明
   documentHighlightProvider 按能力门 error；只单文件；kind 缺失为 unknown；
   不替代跨文件 references 或动态分析。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`406a9d3` — `feat: add code_document_highlights
+  LSP navigation`；本卡收尾文档另见随后 `docs: close LH-49 ...` 提交。
