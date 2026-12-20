@@ -60,4 +60,5 @@
 - **限制/未验证**：author/grep 按 git --author/--grep 原义（pattern）；只支持
   单字符串，不新增 fixed-strings/大小写/日期范围/多作者 union；保持
   workdir/path containment/max_items/输出格式；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`20b7e1f` — `feat: add author and grep filters to
+  git log`；本卡收尾文档另见随后 `docs: close LH-69 ...` 提交。
