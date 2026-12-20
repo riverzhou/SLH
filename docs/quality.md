@@ -2560,6 +2560,59 @@ flutter analyze
   自动安装）；强错误首组可能优先占用其公平份额，可提高 max_items 或指定路径；
   只有 fake 两 server 和真实 Go+Python 多组覆盖，未测其他语言两两组合/平台。
 
+### 4.59 LH-32 run_check 结构化测试失败摘要（2026-12-20）
+- 范围：在 `run_check` 原 stdout/stderr、exit code、failure_hints、evidence 之外的
+  只读补充摘要。新增 `lib/src/code/test_failure_parser.dart`（不导出到公共
+  `slh_adapters.dart`，仅内部 import；测试用 package src import 单测）：
+  `TestFailureSummary(framework, failedTests, failedCount, passedCount, skippedCount)`
+  与 `parseTestFailureSummary(checkId, checkKind, output)`。仅 `checkKind == test`
+  且内置 test id 时解析；未知 Node 脚本/非 test/空/无法识别返回 null，仍靠原
+  generic hints，不把 null/空解析当通过。R1 固定 description/schema/prompt 未改
+  （固定模型可见 token +0；run_check 输出新增有界 summary 行、evidence JSON
+  新增可选 `test_summary` 对象）。无新工具/依赖/网络/写文件。
+- 解析规则（去 ANSI、规范空白、名称去重≤20/裁剪240）：
+  - `dart-test`（含 Flutter test 同 id）：进度行 `^mm:ss +pass [~skip] [-fail]: ...`
+    取 passed/skipped/failed；行尾 `[E]` 取失败测试名；pass-only 行给 failed=0。
+  - `python-pytest`：`FAILED`/`ERROR` 摘要行收集失败/错误名；最终含 ` in ` 的
+    `N failed/passed/skipped/error(s)` 行计数；errors 计入 failed；有 summary
+    行时 skipped 默认0。
+  - `go-test`：`--- FAIL: Name` 收集失败名；failedCount=失败名数；passed/skipped
+    未知保持 null；仅有编译/运行错误无 `--- FAIL` 时返回 null。
+  - `rust-test`（cargo）：`name --- FAILED`（`--quiet`）或 `test name ... FAILED`
+    （verbose）收集名；`test result: (ok|FAILED). P passed; F failed; I ignored;`
+    多 target 求和。
+- `run_check` 接线：在 existing hints 计算旁对 `last.stdout+stderr` 调 parser；
+  evidence JSON 加 `test_summary`（仅非 null）；人读 summary 在 evidence 后加
+  `test_summary: framework failed=... passed=... skipped=...`（未知写 unknown）与
+  最多6个 `failed_tests: ...`；exit code/isError/attempts/timeout/background/
+  failure_hints/原有 JSON 字段保持。后台 timeout 无最终 summary 不写入该字段。
+- 证据：新 `test/code/test_failure_parser_test.dart`（+2 测试）：
+  - unit 样例来自真实捕获的 Dart/pytest/Go/Cargo 失败输出；断言 Dart
+    `test\failure_test.dart: adds wrong`、pytest
+    `test_math.py::test_fail - assert (1 + 1) == 3`/failed1 passed1 skipped0、
+    Go TestWrong/failed1/passed null、Cargo quiet `tests::adds_wrong`/failed1
+    passed1 skipped0 与 verbose 形式；dart pass-only failed0/passed2；未知
+    node-test、kind analyze、go 编译失败样例返回 null。
+  - 真实 `run_check` temp fixtures（可用时执行）：pytest 实测输出/evidence
+    `framework=pytest, failed=1, passed=1`+failed_tests；Go 输出/evidence
+    `framework=go-test, failed=1`+`TestWrong`；Cargo 输出/evidence
+    `framework=cargo-test, failed=1, passed=1`+`tests::adds_wrong`。
+  - Dart 真实 `.local/lh32_probe/dart`（ignored）通过临时
+    `.local/probe_test_summary.dart` 调用 run_check `dart-test`：输出
+    `test_summary: dart-test failed=1 passed=1 skipped=unknown` 与
+    `failed_tests: test\failure_test.dart: adds wrong`（真实 dart test 输出，
+    非自动提交测试）。
+  - 全量：**225 测试**（domain38/contracts2/adapters141/UI26/app18；新增2）；
+    格式 **119** 文件、架构 **62** 文件0违规、`flutter analyze` 无问题、
+    `flutter build windows` Release 成功；无模型调用 0 tokens、无新 pub 依赖/
+    许可变化；本地提交未 push/tag。
+- 限制/未验证：只支持四个内置 test check id；任意 Node/Jest/Vitest/Mocha/自定义
+  reporter 仍仅 generic hints（返回 null）；依赖 runner 英文默认输出格式/版本，
+  颜色/本地化/自定义 reporter 改变时可能不解析；Flutter test 未独立真实运行
+  （与 dart-test 同 id、按相同进度格式）；Go 无 passed/skipped；pytest errors
+  合并进 failed；Dart skipped 只在进度有 `~` 时非 null；只取最后 attempt 的
+  summary；解析失败不推断 pass/fail。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

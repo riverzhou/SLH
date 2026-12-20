@@ -9,6 +9,7 @@ import '../platform/win32_job.dart';
 import 'language_server_client.dart';
 import 'language_server_registry.dart';
 import 'slh_agent_tool.dart';
+import 'test_failure_parser.dart';
 
 const int _maxLspDiagnosticFiles = 20;
 
@@ -2890,6 +2891,11 @@ final class _Workspace {
     if (last == null) return _fail('No attempt was executed.');
     final passed = last.exitCode == 0;
     final combined = '${last.stdoutText}\n${last.stderrText}';
+    final testSummary = parseTestFailureSummary(
+      checkId: check.id,
+      checkKind: check.kind,
+      output: combined,
+    );
     final hints = <String>[];
     for (final line in combined.split(RegExp(r'\r?\n'))) {
       final trimmed = line.trim();
@@ -2920,6 +2926,7 @@ final class _Workspace {
         'elapsed_ms': last.elapsedMs,
         'attempts': attempts,
         'failure_hints': hints,
+        if (testSummary != null) 'test_summary': testSummary.toJson(),
         'stdout_log': stdoutLog.path,
         'stderr_log': stderrLog.path,
         'timestamp_utc': DateTime.now().toUtc().toIso8601String(),
@@ -2949,6 +2956,19 @@ final class _Workspace {
         'failure_hints: ${hints.isEmpty ? (passed ? '(none)' : '(no machine hint parsed; inspect output)') : hints.join(' | ')}',
       )
       ..writeln('evidence: ${evidence.path}');
+    if (testSummary != null) {
+      summary.writeln(
+        'test_summary: ${testSummary.framework} '
+        'failed=${testSummary.failedCount ?? 'unknown'} '
+        'passed=${testSummary.passedCount ?? 'unknown'} '
+        'skipped=${testSummary.skippedCount ?? 'unknown'}',
+      );
+      if (testSummary.failedTests.isNotEmpty) {
+        summary.writeln(
+          'failed_tests: ${testSummary.failedTests.take(6).join(' | ')}',
+        );
+      }
+    }
     if (last.stdoutText.trim().isNotEmpty) {
       summary
         ..writeln('--- stdout ---')

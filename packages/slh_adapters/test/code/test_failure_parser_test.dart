@@ -1,0 +1,276 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_adapters/src/code/test_failure_parser.dart';
+import 'package:test/test.dart';
+
+Map<String, SlhAgentTool> _tools(String root) => {
+  for (final tool in createCodingWorkspaceTools(root)) tool.spec.name: tool,
+};
+
+bool _hasCommand(String bash, String command) =>
+    Process.runSync(bash, [
+      '--noprofile',
+      '--norc',
+      '-c',
+      'command -v $command >/dev/null 2>&1',
+    ]).exitCode ==
+    0;
+
+Map<String, Object?> _evidence(String text) {
+  final match = RegExp(r'^evidence: (.+)$', multiLine: true).firstMatch(text);
+  expect(match, isNotNull, reason: text);
+  final file = File(match!.group(1)!.trim());
+  expect(file.existsSync(), isTrue, reason: file.path);
+  return jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+}
+
+void main() {
+  test('parses structured failures for built-in test runners', () {
+    const dartSample = r'''
+00:00 +0: loading test\failure_test.dart
+00:00 +0: test\failure_test.dart: adds numbers
+00:00 +1: test\failure_test.dart: adds wrong
+00:00 +1 -1: test\failure_test.dart: adds wrong [E]
+  Expected: <3>
+    Actual: <2>
+  test\failure_test.dart 9:5  main.<fn>
+00:00 +1 -1: Some tests failed.
+''';
+    final dart = parseTestFailureSummary(
+      checkId: 'dart-test',
+      checkKind: 'test',
+      output: dartSample,
+    )!;
+    expect(dart.framework, 'dart-test');
+    expect(dart.failedTests, contains(r'test\failure_test.dart: adds wrong'));
+    expect(dart.failedCount, 1);
+    expect(dart.passedCount, 1);
+    final dartPass = parseTestFailureSummary(
+      checkId: 'dart-test',
+      checkKind: 'test',
+      output: '00:00 +2: All tests passed!\n',
+    )!;
+    expect(dartPass.failedTests, isEmpty);
+    expect(dartPass.failedCount, 0);
+    expect(dartPass.passedCount, 2);
+
+    const pytestSample = r'''
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+__________________________________ test_fail __________________________________
+test_math.py:6: AssertionError
+=========================== short test summary info ===========================
+FAILED test_math.py::test_fail - assert (1 + 1) == 3
+1 failed, 1 passed in 0.02s
+''';
+    final pytestResult = parseTestFailureSummary(
+      checkId: 'python-pytest',
+      checkKind: 'test',
+      output: pytestSample,
+    )!;
+    expect(pytestResult.framework, 'pytest');
+    expect(pytestResult.failedTests, [
+      'test_math.py::test_fail - assert (1 + 1) == 3',
+    ]);
+    expect(pytestResult.failedCount, 1);
+    expect(pytestResult.passedCount, 1);
+    expect(pytestResult.skippedCount, 0);
+
+    const goSample = r'''
+--- FAIL: TestWrong (0.00s)
+    math_test.go:13: intentional failure
+FAIL
+FAIL	lh32probe	0.006s
+FAIL
+''';
+    final goResult = parseTestFailureSummary(
+      checkId: 'go-test',
+      checkKind: 'test',
+      output: goSample,
+    )!;
+    expect(goResult.framework, 'go-test');
+    expect(goResult.failedTests, ['TestWrong']);
+    expect(goResult.failedCount, 1);
+    expect(goResult.passedCount, isNull);
+
+    const cargoSample = r'''
+running 2 tests
+. 1/2
+tests::adds_wrong --- FAILED
+
+failures:
+    tests::adds_wrong
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+''';
+    final cargoResult = parseTestFailureSummary(
+      checkId: 'rust-test',
+      checkKind: 'test',
+      output: cargoSample,
+    )!;
+    expect(cargoResult.framework, 'cargo-test');
+    expect(cargoResult.failedTests, ['tests::adds_wrong']);
+    expect(cargoResult.failedCount, 1);
+    expect(cargoResult.passedCount, 1);
+    expect(cargoResult.skippedCount, 0);
+    final cargoVerbose = parseTestFailureSummary(
+      checkId: 'rust-test',
+      checkKind: 'test',
+      output: '''
+test tests::adds_wrong ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+''',
+    )!;
+    expect(cargoVerbose.failedTests, ['tests::adds_wrong']);
+    expect(cargoVerbose.failedCount, 1);
+
+    expect(
+      parseTestFailureSummary(
+        checkId: 'dart-test',
+        checkKind: 'analyze',
+        output: dartSample,
+      ),
+      isNull,
+    );
+    expect(
+      parseTestFailureSummary(
+        checkId: 'node-test',
+        checkKind: 'test',
+        output: 'something failed',
+      ),
+      isNull,
+    );
+    expect(
+      parseTestFailureSummary(
+        checkId: 'go-test',
+        checkKind: 'test',
+        output: 'build failed before tests ran',
+      ),
+      isNull,
+    );
+  });
+
+  test('run_check records structured summaries from real pytest, Go and Cargo failures', () async {
+    final bash = resolveBashExecutable();
+    if (bash == null) return;
+    var ran = 0;
+    final root = Directory.systemTemp.createTempSync('slh-test-summary-');
+    addTearDown(() => root.deleteSync(recursive: true));
+
+    if (_hasCommand(bash, 'python')) {
+      final dir = Directory(p.join(root.path, 'py'))..createSync();
+      File(p.join(dir.path, 'pytest.ini')).writeAsStringSync('[pytest]\n');
+      File(p.join(dir.path, 'test_math.py')).writeAsStringSync('''
+def test_ok():
+    assert 1 + 1 == 2
+
+
+def test_fail():
+    assert 1 + 1 == 3
+''');
+      final result = await _tools(
+        dir.path,
+      )['run_check']!.call({'check_id': 'python-pytest', 'timeout_ms': 30000});
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains('test_summary: pytest failed=1 passed=1 skipped=0'),
+      );
+      expect(result.text, contains('failed_tests: test_math.py::test_fail'));
+      final json = _evidence(result.text);
+      final summary = (json['test_summary']! as Map).cast<String, Object?>();
+      expect(summary['framework'], 'pytest');
+      expect(summary['failed'], 1);
+      expect(summary['passed'], 1);
+      ran++;
+    }
+
+    if (_hasCommand(bash, 'go')) {
+      final dir = Directory(p.join(root.path, 'go'))..createSync();
+      File(p.join(dir.path, 'go.mod'))
+          .writeAsStringSync('module lh32probe\n\ngo 1.20\n');
+      File(p.join(dir.path, 'math_test.go')).writeAsStringSync('''
+package lh32probe
+
+import "testing"
+
+func TestOK(t *testing.T) {
+	if 1+1 != 2 {
+		t.Fatal("bad arithmetic")
+	}
+}
+
+func TestWrong(t *testing.T) {
+	if 1+1 != 3 {
+		t.Fatal("intentional failure")
+	}
+}
+''');
+      final result = await _tools(
+        dir.path,
+      )['run_check']!.call({'check_id': 'go-test', 'timeout_ms': 60000});
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains(
+          'test_summary: go-test failed=1 passed=unknown skipped=unknown',
+        ),
+      );
+      expect(result.text, contains('failed_tests: TestWrong'));
+      final json = _evidence(result.text);
+      final summary = (json['test_summary']! as Map).cast<String, Object?>();
+      expect(summary['framework'], 'go-test');
+      expect(summary['failed'], 1);
+      expect((summary['failed_tests']! as List).cast<String>(), ['TestWrong']);
+      ran++;
+    }
+
+    if (_hasCommand(bash, 'cargo')) {
+      final dir = Directory(p.join(root.path, 'rs'))..createSync();
+      Directory(p.join(dir.path, 'src')).createSync();
+      File(p.join(dir.path, 'Cargo.toml')).writeAsStringSync('''
+[package]
+name = "lh32_probe"
+version = "0.1.0"
+edition = "2021"
+''');
+      File(p.join(dir.path, 'src', 'lib.rs')).writeAsStringSync('''
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn adds_ok() {
+        assert_eq!(1 + 1, 2);
+    }
+
+    #[test]
+    fn adds_wrong() {
+        assert_eq!(1 + 1, 3);
+    }
+}
+''');
+      final result = await _tools(
+        dir.path,
+      )['run_check']!.call({'check_id': 'rust-test', 'timeout_ms': 120000});
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains('test_summary: cargo-test failed=1 passed=1 skipped=0'),
+      );
+      expect(result.text, contains('failed_tests: tests::adds_wrong'));
+      final json = _evidence(result.text);
+      final summary = (json['test_summary']! as Map).cast<String, Object?>();
+      expect(summary['framework'], 'cargo-test');
+      expect(summary['failed'], 1);
+      expect(summary['passed'], 1);
+      expect((summary['failed_tests']! as List).cast<String>(), [
+        'tests::adds_wrong',
+      ]);
+      ran++;
+    }
+
+    expect(ran, greaterThan(0), reason: 'No supported test runner available.');
+  }, timeout: const Timeout(Duration(seconds: 180)));
+}
