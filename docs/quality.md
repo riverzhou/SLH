@@ -4715,6 +4715,31 @@ flutter analyze
   第一次未捕获日志的 transient 仍保留原观察，本次首次提供可复现根因/回归；
   完整 CUA/工程深化待续。
 
+### 4.130 LH-104 desktop_interact 批准后最小化竞态真实测试（2026-12-21）
+- 范围：仅测试/文档，不改生产实现/schema/prompt/R1/依赖；补上 LH-102 明确列为
+  未验证的批准后窗口最小化第二 guard 真实竞态路径。
+- `desktop_input_tools_test.dart`：导入 `dart:ffi`，仅在测试增加
+  `_showWindow(hwnd, command)` helper（`DynamicLibrary.open('user32.dll')`，
+  `ShowWindow` 绑定），用于操作临时探针窗口；不向生产边界添加 FFI。
+- 新真实 Windows 测试
+  `desktop_interact refuses a window minimized after approval`：
+  - 正常启动可见探针，allowlist 包含探针进程；
+  - broker handler 先 `approvals++`，再调用 `_showWindow(hwnd, 6)`（SW_MINIMIZE），
+    然后返回 approved；模拟用户批准时窗口被最小化；
+  - 调用 `desktop_interact` invoke `Probe invoke`/Button；
+  - 断言 isError=true、输出含 `minimized after approval` 与
+    `no action was performed`、approvals==1；
+  - 读回 `readWin32UiaTree(hwnd)` 并断言没有节点 name 含 `Invoked`（状态未变）。
+- 自动化证据（**325 测试**通过：domain45/contracts2/adapters220/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/code/desktop_input_tools_test.dart -r expanded` 7 tests全过；
+  原真实 Invoke/ValuePattern、password/readOnly/disabled、审批前最小化、拒绝/
+  allowlist/budget 保持；无新依赖。
+- 未验证/限制：仅批准后最小化这一竞态；其他窗口关闭/换标题/进程变化仍由既有
+  revalidation 代码承担，未新增真实竞态；仍无稳定 offscreen 真控件/自定义
+  provider/第三方应用/UIA 阻塞超时/其他平台/真实模型质量 A/B；完整 CUA/工程
+  深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

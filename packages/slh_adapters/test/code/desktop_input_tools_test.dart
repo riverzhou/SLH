@@ -1,10 +1,19 @@
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_adapters/src/platform/win32_desktop.dart' as win32;
 import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
+
+final DynamicLibrary _user32 = DynamicLibrary.open('user32.dll');
+int _showWindow(int hwnd, int command) {
+  return _user32.lookupFunction<
+    Int32 Function(Pointer<Void>, Int32),
+    int Function(Pointer<Void>, int)
+  >('ShowWindow')(Pointer<Void>.fromAddress(hwnd), command);
+}
 
 void main() {
   late Directory workspace;
@@ -299,6 +308,42 @@ void main() {
     expect(result.text, contains('is minimized'));
     expect(result.text, contains('no action was performed'));
     expect(approvals, 0);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('desktop_interact refuses a window minimized after approval', () async {
+    if (!Platform.isWindows) return;
+    final probe = await _startInputProbe();
+    addTearDown(() => _stopProbe(probe));
+    final hwnd = await probe.hwnd;
+    final row = win32.listWin32Windows().firstWhere(
+      (entry) => entry.hwnd == hwnd,
+    );
+    final broker = SlhInputApprovalBroker();
+    var approvals = 0;
+    broker.setHandler((request, cancel) async {
+      approvals++;
+      _showWindow(hwnd, 6);
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+      browserInteract: false,
+      desktopInteract: true,
+      desktopProcessAllowlist: {row.processName.toLowerCase()},
+    ).single;
+    final result = await tool.call({
+      'hwnd': hwnd,
+      'name': 'Probe invoke',
+      'control_type': 'Button',
+      'action': 'invoke',
+    });
+    expect(result.isError, isTrue);
+    expect(result.text, contains('minimized after approval'));
+    expect(result.text, contains('no action was performed'));
+    expect(approvals, 1);
+    final tree = win32.readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100);
+    expect(tree.nodes.any((node) => node.name.contains('Invoked')), isFalse);
   }, timeout: const Timeout(Duration(seconds: 120)));
 
   test('desktop_interact fails closed for password, read-only and disabled targets', () async {
