@@ -54,4 +54,5 @@
 - **限制/未验证**：只输出 git 默认 diffstat（格式/重命名显示随 git 版本）；
   不新增 numstat/name-only/word-diff/自定义颜色；path/workdir/staged 语义不变；
   仅 Windows git 实测，其它平台未验证。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`f757c46` — `feat: add stat-only git diff option`；
+  本卡收尾文档另见随后 `docs: close LH-56 ...` 提交。
