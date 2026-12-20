@@ -153,6 +153,64 @@ void main() {
     expect(stat.text, isNot(contains('+changed')));
   });
 
+  test('git_diff rev compares working tree and index to a revision', () async {
+    ProcessResult git(List<String> args) => Process.runSync(
+      'git',
+      args,
+      workingDirectory: workspace.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    expect(git(['init', '-q']).exitCode, 0);
+    expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+    expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+    expect(git(['add', '.']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'first: baseline']).exitCode, 0);
+    File(p.join(workspace.path, 'lib', 'a.dart'))
+        .writeAsStringSync('changed\n');
+    final tools = _tools(workspace.path);
+
+    final diff = await _call(tools, 'git_diff', {
+      'path': 'lib/a.dart',
+      'rev': 'HEAD',
+    });
+    expect(diff.isError, isFalse, reason: diff.text);
+    expect(diff.text, contains('-final a = 1;'));
+    expect(diff.text, contains('+changed'));
+
+    final stat = await _call(tools, 'git_diff', {
+      'path': 'lib/a.dart',
+      'rev': 'HEAD',
+      'stat_only': true,
+    });
+    expect(stat.isError, isFalse, reason: stat.text);
+    expect(stat.text, contains('lib/a.dart |'));
+    expect(stat.text, contains('1 file changed'));
+    expect(stat.text, isNot(contains('-final a = 1;')));
+
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    final staged = await _call(tools, 'git_diff', {
+      'path': 'lib/a.dart',
+      'rev': 'HEAD',
+      'staged': true,
+    });
+    expect(staged.isError, isFalse, reason: staged.text);
+    expect(staged.text, contains('-final a = 1;'));
+    expect(staged.text, contains('+changed'));
+
+    for (final bad in ['--no-index', 'HEAD main', 'HEAD\nmain']) {
+      final rejected = await _call(tools, 'git_diff', {'rev': bad});
+      expect(rejected.isError, isTrue, reason: 'rev=$bad');
+      expect(
+        rejected.text,
+        contains('rev must be one revision without leading'),
+      );
+    }
+    final empty = await _call(tools, 'git_diff', {'rev': '   '});
+    expect(empty.isError, isTrue);
+    expect(empty.text, contains('rev must be a non-empty string'));
+  });
+
   test(
     'git_log returns bounded newest-first history with path filters',
     () async {

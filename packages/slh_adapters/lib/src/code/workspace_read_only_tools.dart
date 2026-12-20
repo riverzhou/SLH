@@ -176,8 +176,11 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'Read-only git diff for the workspace, optionally for one path or '
             'the staged index. Optional workdir selects a workspace-relative '
             'directory such as .slh-worktrees/<name>; path is then relative to '
-            'that workdir. stat_only=true returns only the diffstat instead of '
-            'the patch. Disables pager and external diff helpers.',
+            'that workdir. Optional rev (commit/branch/tag; no leading "-", '
+            'whitespace or control characters) compares against that revision; '
+            'with staged=true compares the index to rev. stat_only=true returns '
+            'only the diffstat instead of the patch. Disables pager and '
+            'external diff helpers.',
         displayName: '查看 Git 差异',
         maxOutputChars: 24000,
         inputSchema: {
@@ -202,6 +205,12 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'stat_only': {
               'type': 'boolean',
               'description': 'Show only diffstat instead of the full patch',
+            },
+            'rev': {
+              'type': 'string',
+              'description':
+                  'Optional revision (commit/branch/tag) to compare against; '
+                  'option-like or invalid values are rejected',
             },
           },
           'additionalProperties': false,
@@ -2736,12 +2745,31 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     }
+    String? rev;
+    final rawRev = input['rev'];
+    if (rawRev != null) {
+      if (rawRev is! String || rawRev.trim().isEmpty) {
+        return _fail('rev must be a non-empty string when provided.');
+      }
+      final value = rawRev.trim();
+      if (value.length > 200 ||
+          value.startsWith('-') ||
+          value.contains(RegExp(r'\s')) ||
+          value.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        return _fail(
+          'rev must be one revision without leading "-", whitespace or '
+          'control characters.',
+        );
+      }
+      rev = value;
+    }
     final args = <String>[
       'diff',
       '--no-ext-diff',
       '--no-textconv',
       if (input['staged'] == true) '--cached',
       if (input['stat_only'] == true) '--stat',
+      ?rev,
     ];
     final raw = input['path'];
     if (raw != null) {

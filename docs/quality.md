@@ -3508,6 +3508,26 @@ flutter analyze
   未声明 foldingRangeProvider 按能力门 error；不展开/应用折叠、不做语义块
   重写/kind 本地化；保留 server 顺序/可选字符原样；只 Windows 实测。
 
+### 4.90 LH-63 git_diff 可选 rev 比较（2026-12-20）
+- 范围：`git_diff` schema 增可选 `rev` string，description 313→472 字符；
+  `gitDiff` 在 workdir 校验后解析 rev：非 null 时必须为非空 string（trim 后
+  非空）→ 单 revision 长度≤200、不以 "-" 开头、无空白（含内部）与控制字符；
+  通过则加入 git args（options 后，使用 `?rev` null-aware element），path
+  containment/存在校验保持；`staged=true` 即 `git diff --cached <rev>`；
+  `stat_only=true` 仍只 diffstat；未设 rev 旧语义不变；只读/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**249 测试**，
+  domain38/contracts2/adapters165/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  配置 user、commit baseline、修改 lib/a.dart 为 changed：`git_diff path
+  lib/a.dart rev HEAD` → `-final a = 1;` + `+changed`；rev HEAD + stat_only →
+  `lib/a.dart |`/`1 file changed`/无 patch；`git add` 后 staged:true + rev HEAD
+  → `-final a = 1;`/`+changed`；invalid rev `--no-index`/'HEAD main'/'HEAD\nmain'
+  → `rev must be one revision without leading...`；empty '   ' → `rev must be a
+  non-empty string`；旧 git_status/diff/log/show/blame/branch/worktree 测试
+  保持通过。
+- 限制/未验证：只支持单个 revision，不支持 rev..rev/多 revision/区间/refspec；
+  不自动 fetch/checkout/commit；rev 交给本地 git 解析；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
