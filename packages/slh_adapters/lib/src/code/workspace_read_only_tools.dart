@@ -875,6 +875,48 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_type_hierarchy',
+        description:
+            'Read-only type hierarchy via an LSP server selected by file '
+            'extension (real textDocument/prepareTypeHierarchy plus '
+            'typeHierarchy/supertypes or subtypes). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
+            'units) at a type/symbol. direction is supertypes (default) or '
+            'subtypes. Returns the prepared type item and bounded related type '
+            'items with 1-based ranges and SHA-256 of workspace target files; '
+            'max_items 1..100 (default 20), timeout_ms 1000..60000. Does not '
+            'edit files or run project code; a missing server or capability '
+            'is an error.',
+        displayName: '查看类型层级',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'direction': {
+              'type': 'string',
+              'enum': ['supertypes', 'subtypes'],
+            },
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeTypeHierarchy(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_document_highlights',
         description:
             'Read-only document highlights via an LSP server selected by file '
@@ -6038,6 +6080,224 @@ final class _Workspace {
     } on Object catch (e) {
       return _fail(
         '${server.displayName} call hierarchy failed: ${e.runtimeType}.',
+      );
+    }
+  }
+
+  Future<SlhToolResult> codeTypeHierarchy(Map<String, Object?> input) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final rawLine = input['line'];
+    if (rawLine is! int || rawLine < 1) {
+      return _fail('line must be a positive 1-based integer.');
+    }
+    final rawColumn = input['column'];
+    if (rawColumn is! int || rawColumn < 1) {
+      return _fail('column must be a positive 1-based integer.');
+    }
+    final rawDirection = input['direction'];
+    if (rawDirection != null &&
+        rawDirection != 'supertypes' &&
+        rawDirection != 'subtypes') {
+      return _fail('direction must be supertypes or subtypes.');
+    }
+    final supertypes = rawDirection != 'subtypes';
+    final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+    final lines = const LineSplitter().convert(text);
+    if (rawLine > lines.length) {
+      return _fail(
+        'line $rawLine is outside ${lines.length} lines in '
+        '${_relative(filePath)}.',
+      );
+    }
+    if (rawColumn > lines[rawLine - 1].length + 1) {
+      return _fail(
+        'column $rawColumn is outside line $rawLine '
+        '(${lines[rawLine - 1].length + 1} columns allowed).',
+      );
+    }
+    final LanguageServerSpec server;
+    try {
+      server = _languageServerForFile(filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final hash = _hashBytes(bytes);
+    try {
+      final hierarchy = await readTypeHierarchy(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        filePath: filePath,
+        fileText: text,
+        line: rawLine - 1,
+        column: rawColumn - 1,
+        supertypes: supertypes,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
+      final method = supertypes
+          ? 'typeHierarchy/supertypes'
+          : 'typeHierarchy/subtypes';
+      final out = StringBuffer()
+        ..writeln(
+          '$serverName type hierarchy (LSP $method via $commandName '
+          'language-server; read-only):',
+        )
+        ..writeln(
+          'source: ${_relative(filePath)} line $rawLine column $rawColumn',
+        )
+        ..writeln('source sha256: $hash (at query time; re-run after edits)')
+        ..writeln('direction: ${supertypes ? 'supertypes' : 'subtypes'}');
+      String? workspaceRelative(String uriText) {
+        try {
+          final uri = Uri.parse(uriText);
+          if (uri.scheme != 'file') return null;
+          final target = p.normalize(uri.toFilePath());
+          if (p.isWithin(canonicalRoot, target) ||
+              p.equals(canonicalRoot, target)) {
+            return _relative(target);
+          }
+        } on Object {
+          // Non-file or malformed URIs are displayed as opaque source URIs.
+        }
+        return null;
+      }
+
+      String rangeText(int sl, int sc, int el, int ec) =>
+          '${sl + 1}:${sc + 1}-${el + 1}:${ec + 1}';
+      if (hierarchy == null || hierarchy.preparedItems.isEmpty) {
+        out.writeln('No type hierarchy item found at that position.');
+      } else {
+        final prepared = hierarchy.preparedItems.first;
+        final preparedUri =
+            workspaceRelative(prepared.uri) ??
+            _singleLineClip(prepared.uri, 300);
+        final preparedRange = rangeText(
+          prepared.rangeStartLine,
+          prepared.rangeStartColumn,
+          prepared.rangeEndLine,
+          prepared.rangeEndColumn,
+        );
+        final preparedSelection = rangeText(
+          prepared.selectionStartLine,
+          prepared.selectionStartColumn,
+          prepared.selectionEndLine,
+          prepared.selectionEndColumn,
+        );
+        out.writeln(
+          'prepared item: ${_singleLineClip(prepared.name, 240)} '
+          '[${_lspSymbolKindName(prepared.kind)}] '
+          'at $preparedUri range=$preparedRange '
+          'selection=$preparedSelection'
+          '${prepared.detail.trim().isEmpty ? '' : ' detail=${_singleLineClip(prepared.detail, 200)}'}',
+        );
+        final shown = hierarchy.related.take(maxItems).toList(growable: false);
+        final noun = supertypes ? 'supertypes' : 'subtypes';
+        out.writeln(
+          '$noun: ${shown.length} shown of ${hierarchy.related.length} '
+          '(max_items $maxItems).',
+        );
+        if (shown.isEmpty) {
+          out.writeln(
+            supertypes ? 'No supertypes found.' : 'No subtypes found.',
+          );
+        }
+        final versions = <String, String?>{};
+        for (var index = 0; index < shown.length; index++) {
+          final item = shown[index];
+          final relative = workspaceRelative(item.uri);
+          final display = relative ?? _singleLineClip(item.uri, 300);
+          final itemRange = rangeText(
+            item.rangeStartLine,
+            item.rangeStartColumn,
+            item.rangeEndLine,
+            item.rangeEndColumn,
+          );
+          final itemSelection = rangeText(
+            item.selectionStartLine,
+            item.selectionStartColumn,
+            item.selectionEndLine,
+            item.selectionEndColumn,
+          );
+          out.writeln(
+            '- ${supertypes ? 'supertype' : 'subtype'}[$index]: '
+            '${_singleLineClip(item.name, 240)} '
+            '[${_lspSymbolKindName(item.kind)}] at $display '
+            'range=$itemRange selection=$itemSelection'
+            '${relative == null ? ' [outside workspace; not hashed]' : ''}'
+            '${item.detail.trim().isEmpty ? '' : ' detail=${_singleLineClip(item.detail, 200)}'}',
+          );
+          if (relative != null && !versions.containsKey(relative)) {
+            final uri = Uri.parse(item.uri);
+            final target = p.normalize(uri.toFilePath());
+            try {
+              final file = File(target);
+              versions[relative] = file.existsSync()
+                  ? _hashBytes(file.readAsBytesSync())
+                  : null;
+            } on FileSystemException {
+              versions[relative] = null;
+            } on Object {
+              versions[relative] = null;
+            }
+          }
+        }
+        if (hierarchy.related.length > shown.length) {
+          out.writeln(
+            'Truncated: item budget $maxItems reached; '
+            '${hierarchy.related.length} total $noun. Increase max_items if '
+            'needed.',
+          );
+        }
+        if (versions.isNotEmpty) {
+          out.writeln(
+            'File versions (sha256 at query time; re-run after edits):',
+          );
+          for (final entry in versions.entries) {
+            out.writeln(
+              '- ${entry.key} sha256:${entry.value ?? '(unavailable)'}',
+            );
+          }
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on LspException catch (e) {
+      return _fail('${server.displayName} type hierarchy failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} type hierarchy failed: ${e.runtimeType}.',
       );
     }
   }

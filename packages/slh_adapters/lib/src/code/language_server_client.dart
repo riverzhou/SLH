@@ -859,6 +859,90 @@ Future<LspCallHierarchyResult?> readCallHierarchy({
   );
 }
 
+final class LspTypeHierarchyResult {
+  const LspTypeHierarchyResult({
+    required this.preparedItems,
+    required this.related,
+  });
+
+  final List<LspCallHierarchyItem> preparedItems;
+  final List<LspCallHierarchyItem> related;
+}
+
+/// Runs one read-only `textDocument/prepareTypeHierarchy` query followed by
+/// either `typeHierarchy/supertypes` or `typeHierarchy/subtypes` for the first
+/// prepared item, in the same fresh language-server session.
+Future<LspTypeHierarchyResult?> readTypeHierarchy({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  required bool supertypes,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'typeHierarchyProvider',
+        'textDocument/prepareTypeHierarchy',
+      );
+      final prepared = await connection._request(
+        'textDocument/prepareTypeHierarchy',
+        {
+          'textDocument': {'uri': fileUri},
+          'position': {'line': line, 'character': column},
+        },
+      );
+      if (prepared == null) return null;
+      if (prepared is! List) {
+        throw const LspException(
+          'Unexpected prepareTypeHierarchy result (not a list).',
+        );
+      }
+      final preparedItems = <LspCallHierarchyItem>[];
+      for (final raw in prepared) {
+        preparedItems.add(LspCallHierarchyItem.fromJson(raw));
+      }
+      if (preparedItems.isEmpty) {
+        return const LspTypeHierarchyResult(
+          preparedItems: <LspCallHierarchyItem>[],
+          related: <LspCallHierarchyItem>[],
+        );
+      }
+      final rawRelated = await connection._request(
+        supertypes ? 'typeHierarchy/supertypes' : 'typeHierarchy/subtypes',
+        {'item': preparedItems.first.raw},
+      );
+      if (rawRelated == null) {
+        return LspTypeHierarchyResult(
+          preparedItems: preparedItems,
+          related: const <LspCallHierarchyItem>[],
+        );
+      }
+      if (rawRelated is! List) {
+        throw const LspException(
+          'Unexpected typeHierarchy related result (not a list).',
+        );
+      }
+      final related = <LspCallHierarchyItem>[];
+      for (final raw in rawRelated) {
+        related.add(LspCallHierarchyItem.fromJson(raw));
+      }
+      return LspTypeHierarchyResult(
+        preparedItems: preparedItems,
+        related: related,
+      );
+    },
+  );
+}
+
 final class LspDocumentHighlight {
   const LspDocumentHighlight({
     required this.startLine,

@@ -469,6 +469,127 @@ func main() {
   );
 
   test(
+    'code_type_hierarchy uses real gopls for supertypes and subtypes',
+    () async {
+      final gopls = Process.runSync('gopls', ['version']);
+      if (gopls.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-typehierarchy-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod'))
+          .writeAsStringSync('module slh_typehierarchy\n\ngo 1.23\n');
+      final source = File(p.join(root.path, 'main.go'));
+      source.writeAsStringSync('''
+package main
+
+type Speaker interface {
+	Speak() string
+}
+
+type Dog struct{}
+
+func (d Dog) Speak() string { return "woof" }
+
+type Cat struct{}
+
+func (c Cat) Speak() string { return "meow" }
+
+func main() {
+	var s Speaker = Dog{}
+	println(s.Speak())
+	var c Speaker = Cat{}
+	println(c.Speak())
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+      final subtypes = await tools['code_type_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'direction': 'subtypes',
+      });
+      expect(subtypes.isError, isFalse, reason: subtypes.text);
+      expect(
+        subtypes.text,
+        contains('Go type hierarchy (LSP typeHierarchy/subtypes'),
+      );
+      expect(subtypes.text, contains('source sha256: $hash'));
+      expect(subtypes.text, contains('direction: subtypes'));
+      expect(
+        subtypes.text,
+        contains(
+          'prepared item: Speaker [Interface] at main.go range=3:6-3:13',
+        ),
+      );
+      expect(subtypes.text, contains('subtypes: 2 shown of 2'));
+      expect(
+        subtypes.text,
+        contains('- subtype[0]: Cat [Class] at main.go range=11:6-11:9'),
+      );
+      expect(
+        subtypes.text,
+        contains('- subtype[1]: Dog [Class] at main.go range=7:6-7:9'),
+      );
+      expect(subtypes.text, contains('- main.go sha256:$hash'));
+      expect(subtypes.text, isNot(contains(root.path)));
+
+      final supertypes = await tools['code_type_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 7,
+        'column': 7,
+      });
+      expect(supertypes.isError, isFalse, reason: supertypes.text);
+      expect(
+        supertypes.text,
+        contains('Go type hierarchy (LSP typeHierarchy/supertypes'),
+      );
+      expect(supertypes.text, contains('direction: supertypes'));
+      expect(
+        supertypes.text,
+        contains('prepared item: Dog [Class] at main.go range=7:6-7:9'),
+      );
+      expect(supertypes.text, contains('supertypes: 1 shown of 1'));
+      expect(
+        supertypes.text,
+        contains(
+          '- supertype[0]: Speaker [Interface] at main.go range=3:6-3:13',
+        ),
+      );
+
+      final bounded = await tools['code_type_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'direction': 'subtypes',
+        'max_items': 1,
+      });
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(bounded.text, contains('subtypes: 1 shown of 2'));
+      expect(bounded.text, contains('Truncated: item budget 1 reached'));
+      expect(
+        bounded.text
+            .split('\n')
+            .where((line) => line.startsWith('- subtype['))
+            .length,
+        1,
+      );
+
+      final invalidDirection = await tools['code_type_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'direction': 'sideways',
+      });
+      expect(invalidDirection.isError, isTrue);
+      expect(
+        invalidDirection.text,
+        contains('direction must be supertypes or subtypes'),
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'code_document_highlights uses real Dart LSP with text/read/write kinds',
     () async {
       if (resolveDartExecutable() == null) return;
@@ -651,6 +772,10 @@ void main() {
       );
       expect(
         readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_type_hierarchy')),
+      );
+      expect(
+        readonly.map((tool) => tool.spec.name),
         isNot(contains('code_document_highlights')),
       );
       final tools = _tools(root.path);
@@ -660,6 +785,7 @@ void main() {
       expect(tools.keys, contains('code_type_definition'));
       expect(tools.keys, contains('code_signature_help'));
       expect(tools.keys, contains('code_call_hierarchy'));
+      expect(tools.keys, contains('code_type_hierarchy'));
       expect(tools.keys, contains('code_document_highlights'));
 
       for (final name in [
@@ -669,6 +795,7 @@ void main() {
         'code_type_definition',
         'code_signature_help',
         'code_call_hierarchy',
+        'code_type_hierarchy',
         'code_document_highlights',
       ]) {
         final missing = await tools[name]!.call({

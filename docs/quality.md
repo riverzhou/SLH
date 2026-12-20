@@ -3364,6 +3364,36 @@ flutter analyze
   numstat/name-only/word-diff/自定义颜色；path/workdir/staged 语义不变；仅
   Windows git 实测，其它平台未验证。
 
+### 4.84 LH-57 code_type_hierarchy 类型层级（2026-12-20）
+- 范围：`language_server_client.dart` 增 `LspTypeHierarchyResult`
+  （preparedItems/related，复用带 raw/range/selection 的 LspCallHierarchyItem）
+  与 `readTypeHierarchy`：capability `typeHierarchyProvider`；同 fresh session
+  `textDocument/prepareTypeHierarchy` 后对首个 prepared raw 请求
+  `typeHierarchy/supertypes` 或 `subtypes`；null→null、空 list→空结果、非 list/
+  坏对象 LspException。只读工具面新增 `code_type_hierarchy`（readOnly/12000；
+  path/line/column 必填 + direction supertypes(默认)/subtypes + max_items
+  1..100 默认20 + timeout_ms 1000..60000；R1 description 684 字符）；仅 edit
+  工具面暴露；复用路径/UTF-8/行列/server 校验；输出 source SHA-256/direction/
+  prepared item/related name/kind/uri/range/selection/detail/目标文件 SHA-256
+  去重/Summary/Truncated；无结果明确消息；不写文件/不改 observed hash。
+- 证据（`code_navigation_test.dart` 新增1测试→**245 测试**，
+  domain38/contracts2/adapters161/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实 gopls fixture
+  Speaker interface/Dog/Cat：subtypes Speaker(line3 col7) →
+  `Go type hierarchy (LSP typeHierarchy/subtypes ...`、prepared
+  `Speaker [Interface] at main.go range=3:6-3:13`、subtypes 2 shown of2、Cat
+  [Class] range11:6-11:9、Dog [Class] range7:6-7:9、`- main.go sha256:<hash>`、
+  无绝对路径；supertypes Dog(line7 col7) → prepared Dog Class range7:6-7:9、
+  `supertypes: 1 shown of 1`、Speaker Interface range3:6-3:13；max_items1 →
+  `subtypes: 1 shown of 2` + Truncated 2 total subtypes + 仅1条 subtype；
+  direction sideways → `direction must be supertypes or subtypes`；
+  validation 循环含新工具；旧导航/实现/类型/签名/调用层级/高亮/超时保持通过。
+  ignored `.local/lh57_probe/go` + `.local/probe_code_type_hierarchy.dart` 手
+  探针复验；fixture未入库。
+- 限制/未验证：只真实测 Go gopls；其它内置/自定义 server/平台未逐一验证，
+  未声明 typeHierarchyProvider 按能力门 error；只用首个 prepared item，不递归
+  多级类型树/不处理特殊类型语义；只 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
