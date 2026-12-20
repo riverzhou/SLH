@@ -10,6 +10,8 @@ import 'language_server_client.dart';
 import 'language_server_registry.dart';
 import 'slh_agent_tool.dart';
 
+const int _maxLspDiagnosticFiles = 20;
+
 /// Bounded read-only tools for one verified workspace root.
 ///
 /// All paths are resolved against the canonical root, symlink escapes are
@@ -471,15 +473,19 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_diagnostics',
         description:
-            'Read-only static diagnostics. For Dart files/directories (or no '
-            'paths, the workspace root) runs the real Dart analyzer (`dart '
-            'analyze --format machine`). For other languages pass 1..20 '
-            'explicit workspace files that select one trusted LSP server '
-            '(built-ins: Go, C/C++, Rust, Python, TypeScript/JavaScript; '
-            'SLH_LSP_SERVERS can add others); the server opens the file and '
-            'its first real publishDiagnostics result is filtered by '
-            'min_severity (error/warning/info), max_items 1..100 and '
-            'timeout_ms 1000..120000. Returns severity, code, '
+            'Read-only static diagnostics. Dart files/directories or workspaces '
+            'with pubspec (or no recognized non-Dart manifest) use the real '
+            'Dart analyzer (`dart analyze --format machine`). For other '
+            'languages, explicit files or directories (or no paths in a '
+            'recognized non-Dart workspace) select one trusted LSP server: an '
+            'explicit non-Dart file chooses it; otherwise root manifests '
+            '(go.mod/Cargo.toml/Python/tsconfig/C/C++) auto-detect it. '
+            'Directories/workspace scan matching source files, up to 20 files '
+            'per call (more is an error). Built-ins: Go, C/C++, Rust, Python, '
+            'TypeScript/JavaScript; trusted SLH_LSP_SERVERS adds others. The '
+            'server opens each file and its first publishDiagnostics result '
+            'is filtered by min_severity (error/warning/info), max_items '
+            '1..100 and timeout_ms 1000..120000. Returns severity, code, '
             'file:line:column, message and SHA-256; output is bounded to '
             '20000 chars and diagnostics are not fixes. Does not edit files or '
             'run project code. Missing Dart/SDK/server is an error.',
@@ -1740,21 +1746,13 @@ final class _Workspace {
     return server;
   }
 
-  ({
-    LanguageServerSpec server,
-    String? seedPath,
-    String? seedText,
-    String? seedHash,
-    String selection,
-  })
-  _resolveWorkspaceSymbolServer() {
+  ({LanguageServerSpec server, String marker, String extension})?
+  _detectManifestServer() {
     if (File(p.join(canonicalRoot, 'pubspec.yaml')).existsSync()) {
       return (
         server: _dartLanguageServer(),
-        seedPath: null,
-        seedText: null,
-        seedHash: null,
-        selection: 'auto: pubspec.yaml',
+        marker: 'pubspec.yaml',
+        extension: '.dart',
       );
     }
     const markers = <({String marker, String extension})>[
@@ -1773,6 +1771,35 @@ final class _Workspace {
       final server = _languageServerForFile(
         p.join(canonicalRoot, 'seed${marker.extension}'),
       );
+      return (
+        server: server,
+        marker: marker.marker,
+        extension: marker.extension,
+      );
+    }
+    return null;
+  }
+
+  ({
+    LanguageServerSpec server,
+    String? seedPath,
+    String? seedText,
+    String? seedHash,
+    String selection,
+  })
+  _resolveWorkspaceSymbolServer() {
+    final detected = _detectManifestServer();
+    if (detected != null) {
+      if (detected.marker == 'pubspec.yaml') {
+        return (
+          server: detected.server,
+          seedPath: null,
+          seedText: null,
+          seedHash: null,
+          selection: 'auto: pubspec.yaml',
+        );
+      }
+      final server = detected.server;
       final candidates = _walk('.').where((file) {
         return server.languageIds.containsKey(
           p.extension(file.path).toLowerCase(),
@@ -1790,8 +1817,8 @@ final class _Workspace {
       final seed = candidates.isEmpty ? null : candidates.first;
       if (seed == null) {
         throw _WorkspaceError(
-          'Workspace manifest ${marker.marker} selects '
-          '${server.displayName}, but no ${marker.extension} source file '
+          'Workspace manifest ${detected.marker} selects '
+          '${server.displayName}, but no ${detected.extension} source file '
           'exists for a seed. Provide path explicitly or add a source file.',
         );
       }
@@ -1801,7 +1828,7 @@ final class _Workspace {
         seedPath: source.filePath,
         seedText: source.text,
         seedHash: source.hash,
-        selection: 'auto: ${marker.marker}',
+        selection: 'auto: ${detected.marker}',
       );
     }
     return (
@@ -5015,47 +5042,100 @@ final class _Workspace {
     List<({String filePath, String relative})>? lspFiles;
     LanguageServerSpec? lspServer;
     try {
-      if (rawPathList.isNotEmpty) {
-        final resolvedTargets =
-            <({String filePath, String relative, FileSystemEntityType type})>[];
-        var dartCompatible = true;
-        for (final raw in rawPathList) {
-          final resolved = _canonicalExisting(raw);
-          final type = FileSystemEntity.typeSync(resolved, followLinks: false);
-          final relative = _relative(resolved);
-          resolvedTargets.add((
-            filePath: resolved,
-            relative: relative,
-            type: type,
-          ));
-          final isDartFile =
-              type == FileSystemEntityType.file &&
-              p.extension(resolved).toLowerCase() == '.dart';
-          if (!isDartFile && type != FileSystemEntityType.directory) {
-            dartCompatible = false;
-          }
+      final resolvedTargets =
+          <({String filePath, String relative, FileSystemEntityType type})>[];
+      for (final raw in rawPathList) {
+        final resolved = _canonicalExisting(raw);
+        final type = FileSystemEntity.typeSync(resolved, followLinks: false);
+        resolvedTargets.add((
+          filePath: resolved,
+          relative: _relative(resolved),
+          type: type,
+        ));
+      }
+      var hasDartFile = false;
+      LanguageServerSpec? explicitNonDartServer;
+      for (final target in resolvedTargets) {
+        if (target.type != FileSystemEntityType.file) continue;
+        if (p.extension(target.filePath).toLowerCase() == '.dart') {
+          hasDartFile = true;
+          continue;
         }
-        if (!dartCompatible) {
-          final files = <({String filePath, String relative})>[];
+        final server = _languageServerForFile(target.filePath);
+        if (explicitNonDartServer != null &&
+            explicitNonDartServer.id != server.id) {
+          return _fail(
+            'code_diagnostics paths must select one language server per '
+            'call (got ${explicitNonDartServer.id} and ${server.id}); split '
+            'the call.',
+          );
+        }
+        explicitNonDartServer = server;
+      }
+      if (hasDartFile && explicitNonDartServer != null) {
+        return _fail(
+          'code_diagnostics paths must select one language server per call '
+          '(got Dart and ${explicitNonDartServer.id}); split the call.',
+        );
+      }
+      final hasDirectoryTarget = resolvedTargets.any(
+        (target) => target.type == FileSystemEntityType.directory,
+      );
+      ({LanguageServerSpec server, String marker, String extension})? manifest;
+      if (rawPathList.isEmpty || hasDirectoryTarget) {
+        manifest = _detectManifestServer();
+      }
+      final manifestNonDart =
+          manifest != null && !manifest.server.isBuiltinDart;
+      final useNonDart =
+          !hasDartFile && (explicitNonDartServer != null || manifestNonDart);
+      if (useNonDart) {
+        final server = explicitNonDartServer ?? manifest!.server;
+        final files = <String, ({String filePath, String relative})>{};
+        void addFile(String path) {
+          final normalized = p.normalize(path);
+          final extension = p.extension(normalized).toLowerCase();
+          if (!server.languageIds.containsKey(extension)) return;
+          files[normalized] = (
+            filePath: normalized,
+            relative: _relative(normalized),
+          );
+        }
+
+        if (rawPathList.isEmpty) {
+          for (final file in _walk('.')) {
+            addFile(file.path);
+          }
+        } else {
           for (final target in resolvedTargets) {
-            if (target.type != FileSystemEntityType.file) {
-              return _fail(
-                'non-Dart code_diagnostics requires explicit source files, '
-                'not directories.',
-              );
+            if (target.type == FileSystemEntityType.file) {
+              addFile(target.filePath);
+            } else if (target.type == FileSystemEntityType.directory) {
+              final start = target.relative.isEmpty ? '.' : target.relative;
+              for (final file in _walk(start)) {
+                addFile(file.path);
+              }
             }
-            final server = _languageServerForFile(target.filePath);
-            if (lspServer != null && lspServer.id != server.id) {
-              return _fail(
-                'code_diagnostics paths must select one language server per '
-                'call (got ${lspServer.id} and ${server.id}); split the call.',
-              );
-            }
-            lspServer = server;
-            files.add((filePath: target.filePath, relative: target.relative));
           }
-          lspFiles = files;
         }
+        final expanded = files.values.toList()
+          ..sort((a, b) => a.relative.compareTo(b.relative));
+        if (expanded.isEmpty) {
+          return _fail(
+            'No ${server.displayName} source files found under the requested '
+            'paths.',
+          );
+        }
+        if (expanded.length > _maxLspDiagnosticFiles) {
+          return _fail(
+            'Found ${expanded.length} ${server.displayName} source files; '
+            'code_diagnostics can analyze at most '
+            '$_maxLspDiagnosticFiles non-Dart files per call. Narrow paths '
+            'or pass fewer files.',
+          );
+        }
+        lspFiles = expanded;
+        lspServer = server;
       }
     } on _WorkspaceError catch (e) {
       return _fail(e.message);

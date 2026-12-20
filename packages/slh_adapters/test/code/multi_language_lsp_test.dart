@@ -640,6 +640,48 @@ void main() {
         '${_hash(File(p.join(root.path, 'broken', 'bad.go')))}',
       ),
     );
+    final directoryDiagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['broken'],
+    });
+    expect(
+      directoryDiagnostics.isError,
+      isFalse,
+      reason: directoryDiagnostics.text,
+    );
+    expect(
+      directoryDiagnostics.text,
+      contains(
+        'ERROR broken/bad.go:4:2 [UndeclaredName] undefined: missingName',
+      ),
+    );
+    final autoDiagnostics = await tools['code_diagnostics']!.call({});
+    expect(autoDiagnostics.isError, isFalse, reason: autoDiagnostics.text);
+    expect(
+      autoDiagnostics.text,
+      contains(
+        'ERROR broken/bad.go:4:2 [UndeclaredName] undefined: missingName',
+      ),
+    );
+    expect(autoDiagnostics.text, contains('paths: broken/bad.go, main.go'));
+
+    Directory(p.join(root.path, 'empty')).createSync();
+    final emptyDiagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['empty'],
+    });
+    expect(emptyDiagnostics.isError, isTrue);
+    expect(emptyDiagnostics.text, contains('No Go source files found'));
+    Directory(p.join(root.path, 'many')).createSync();
+    for (var index = 1; index <= 21; index++) {
+      File(
+        p.join(root.path, 'many', 'file${index.toString().padLeft(2, '0')}.go'),
+      ).writeAsStringSync('package many\n');
+    }
+    final tooManyDiagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['many'],
+    });
+    expect(tooManyDiagnostics.isError, isTrue);
+    expect(tooManyDiagnostics.text, contains('Found 21 Go source files'));
+    expect(tooManyDiagnostics.text, contains('at most 20 non-Dart files'));
 
     final actions = await tools['code_actions']!.call({
       'path': 'main.go',
@@ -769,6 +811,30 @@ void main() {
     expect(
       badDiagnostics.text,
       contains('- bad.c sha256:${_hash(File(p.join(root.path, 'bad.c')))}'),
+    );
+    final workspaceDiagnostics = await tools['code_diagnostics']!.call({});
+    expect(
+      workspaceDiagnostics.isError,
+      isFalse,
+      reason: workspaceDiagnostics.text,
+    );
+    expect(
+      workspaceDiagnostics.text,
+      contains('C/C++ language server diagnostics (read-only; LSP'),
+    );
+    expect(
+      workspaceDiagnostics.text,
+      contains(
+        'ERROR bad.c:5:1 [expected_semi_after_stmt] '
+        "Expected ';' after return statement",
+      ),
+    );
+    expect(
+      workspaceDiagnostics.text,
+      contains(
+        'ERROR bad.c:8:17 [-Wimplicit-function-declaration] '
+        "Call to undeclared function 'ad'",
+      ),
     );
 
     final badActions = await tools['code_actions']!.call({

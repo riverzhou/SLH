@@ -2422,6 +2422,55 @@ flutter analyze
   `code_diagnostics` 非 Dart 显式文件限制（下一卡评估）；其它平台/未装 server
   未实测。
 
+### 4.56 LH-29 非 Dart 诊断的目录/工作区扫描（2026-12-20）
+- 范围：`code_diagnostics` 对非 Dart 接受目录、显式文件+目录、及省略 paths 时
+  按根 manifest 自动扫描工作区；保留单 server/单调用、所有原有过滤与输出边界；
+  多 server 一次调用分组仍不做。无新依赖/工具/prompt 资产；只更新
+  `code_diagnostics` description。任务卡
+  `docs/tasks/lh29-diagnostics-workspace-scan.md`。
+- 选择逻辑：显式非 Dart 文件优先决定 server；多个显式文件 server 不同仍
+  `paths must select one language server per call`；Dart 与非 Dart 显式文件混合
+  仍报错。显式 `.dart` 文件、Dart 目录，或无 manifest 时补充 Dart 默认保持旧
+  analyzer 路径。仅目录或 no paths 的 workspace 用 LH-28 的 `_detectManifestServer`
+  固定优先级（pubspec→Dart、go.mod、Cargo.toml、Python manifests、tsconfig、
+  compile_commands/CMakeLists）；命中非 Dart manifest 但 server 不可用
+  fail-closed，不回退。显式非 Dart 文件 + 目录时该 server 决定范围。
+- 扫描：`_walk` 原有 ≤5000 files/30000 scanned、忽略 build/.git 等、不跟随
+  symlink；对文件扩展名匹配所选 server.languageIds 过滤、canonical 路径去重、
+  按相对路径排序；无 paths 的显式非 Dart 文件路径不扫描根。最多
+  `_maxLspDiagnosticFiles=20` 个非 Dart 文件/调用，超限直接 error 提示窄化或
+  减少 files（不静默截断）；0 个匹配 error。Dart analyzer 的旧路径/输出不动。
+  每文件仍使用原 LSP timeout/kill/清理与真实 publishDiagnostics 首结果；
+  timeoutMs 是总预算（`_codeDiagnosticsLsp` 内逐文件扣减）。
+- 真实证据（真实 server env 设置时执行）：
+  - Go：`paths=['broken']` 目录扫描到 broken/bad.go 的 UndeclaredName；
+    `paths={}` 按 go.mod 扫根（broken/bad.go + main.go）返回同一错误并显示
+    `paths: broken/bad.go, main.go`；新空目录 `empty` 返回
+    `No Go source files found`；生成 21 个 `.go` 文件的 `many/` 返回
+    `Found 21 Go source files ... at most 20 non-Dart files per call`（未起 server）。
+  - C/C++：带 CMakeLists.txt 的 root 无 paths 由 clangd 扫 bad.c/counter.cpp/
+    main.c，返回 bad.c 的 expected_semi_after_stmt 与
+    -Wimplicit-function-declaration。
+  - Python：pyproject.toml 仓库 `paths=['.']` 自动 pyright 扫 main.py 返回
+    `ERROR main.py:6:19 [reportArgumentType]`；TypeScript：tsconfig.json 仓库
+    无 paths 自动扫 src/main.ts 返回 `ERROR src/main.ts:6:17 [2345]`；Rust：
+    Cargo.toml 仓库 `paths=['src']` 自动 rust-analyzer 扫 src/main.rs 返回
+    No diagnostics matched。
+  - Dart 原 `code_diagnostics_test`（默认根、目录/文件过滤、timeout 等）保持；
+    `code_workspace_symbols_test` 保持；已有显式文件诊断/actions/format/rename
+    回归保持。未新增测试函数（仍 220）。
+- 成本/R1：description 709→988 字符（+279），schema 未增字段；收益是模型可在
+  非 Dart 仓库凭目录/no path 获取诊断并知道 20 文件上限；回滚 revert commit。
+- 全量门禁：220 测试通过（domain 38、contracts 2、adapters 136、UI 26、app 18）、
+  格式 117 文件 0 待改、架构 61 文件 0 违规、`flutter analyze` 无问题、
+  `flutter build windows` Release 成功；无模型调用（0 tokens）、无新 pub 依赖/
+  许可变化；本地提交，未 push/tag。
+- 限制/未验证：单 server/调用（多语言需拆调用，Dart 与非 Dart 文件混传拒绝）；
+  无 manifest 的非 Dart 目录仍需传至少一个该语言显式文件选择 server；扫描
+  仅按扩展名匹配，不解析 ignore 文件（只用内置 ignoredDirectories）；超过 20
+  文件直接失败而不是分批；每文件新起 LSP 的耗时可能使大目录触及总 timeout；
+  其他平台/未装 server 未验证。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

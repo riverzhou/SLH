@@ -128,6 +128,20 @@ def use():
       expect(diagnostics.text, contains('- main.py sha256:$hash'));
       expect(source.readAsStringSync(), contains('add(1, "x")'));
 
+      final directoryDiagnostics = await tools['code_diagnostics']!.call({
+        'paths': ['.'],
+        'timeout_ms': 30000,
+      });
+      expect(
+        directoryDiagnostics.isError,
+        isFalse,
+        reason: directoryDiagnostics.text,
+      );
+      expect(
+        directoryDiagnostics.text,
+        contains('ERROR main.py:6:19 [reportArgumentType]'),
+      );
+
       final workspaceSymbols = await tools['code_workspace_symbols']!.call({
         'query': 'add',
         'timeout_ms': 30000,
@@ -238,6 +252,15 @@ export function use(): number {
     expect(diagnostics.text, contains('- src/main.ts sha256:$hash'));
     expect(source.readAsStringSync(), contains('add(1, "two")'));
 
+    final autoDiagnostics = await tools['code_diagnostics']!.call({
+      'timeout_ms': 30000,
+    });
+    expect(autoDiagnostics.isError, isFalse, reason: autoDiagnostics.text);
+    expect(
+      autoDiagnostics.text,
+      contains('ERROR src/main.ts:6:17 [2345] Argument of type'),
+    );
+
     final workspaceSymbols = await tools['code_workspace_symbols']!.call({
       'query': 'add',
       'timeout_ms': 30000,
@@ -338,6 +361,21 @@ fn main() {
     expect(diagnostics.text, contains('No diagnostics matched.'));
     expect(diagnostics.text, contains('Summary: 0 shown of 0 matched'));
     expect(source.readAsStringSync(), contains('w.greet("hi ")'));
+
+    final directoryDiagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['src'],
+      'timeout_ms': 30000,
+    });
+    expect(
+      directoryDiagnostics.isError,
+      isFalse,
+      reason: directoryDiagnostics.text,
+    );
+    expect(
+      directoryDiagnostics.text,
+      contains('Rust language server diagnostics (read-only; LSP'),
+    );
+    expect(directoryDiagnostics.text, contains('No diagnostics matched.'));
 
     final workspaceSymbols = await tools['code_workspace_symbols']!.call({
       'query': 'Widget',

@@ -176,3 +176,17 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   fail-closed，不回退 Dart。输出新增 `selection: ...` 审计行。
 - 本补记不改变 `code_diagnostics` 非 Dart 显式文件边界，不增加新工具/依赖/
   prompt/自动下载。
+
+## 补记（LH-29，2026-12-20）
+
+非 Dart `code_diagnostics` 的目录/工作区有界扫描：
+
+- 显式非 Dart 文件仍优先决定单一 server；多个显式文件若属于不同 server 仍报错；
+  Dart 与非 Dart 显式文件混合仍报错。只有目录或 no paths 时使用 LH-28 的固定
+  根 manifest 自动 server 选择；无 manifest 的 Dart 默认路径保持。
+- 扫描复用 `_walk`（≤5000 文件/30000 扫描、忽略内建目录、不跟随 symlink），
+  按所选 server 的扩展名过滤、canonical 路径去重并按相对路径排序。一次调用
+  最多 20 个非 Dart 文件，超限/零匹配直接 error，不静默截断；timeout 总预算
+  与逐个文件 LSP 连接不变。
+- 不实现单调用混合多语言 server 分组（需拆调用）；不新增工具/依赖/prompt 资产；
+  只更新 `code_diagnostics` description。工具输出 hash 来自发送给 server 的字节。
