@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore 已完成；C4 输入/AX/截图、LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore 已完成；C4 输入/截图、浏览器 console/AX 与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,9 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20）：**123 个测试通过**（domain 38、contracts 2、adapters 46、
-UI 26、app 11）、`flutter analyze` 无问题、架构 52 文件 0 违规、Windows Release 构建通过。
+最近一次全量验证（2026-12-20 LH-1.1 后）：**146 个测试通过**（domain 38、contracts 2、
+adapters 64、UI 26、app 16）、格式 95 文件、`flutter analyze` 无问题、架构 57 文件 0 违规、
+Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
 ## 3. Stage C — 编程开发系统分阶段计划
@@ -192,7 +193,7 @@ manifest 检测覆盖 Dart/Node/pytest/Cargo/Go 及来源标签、无脚本不�
 `code_workspace.v2` 选择与全量测试/构建通过。总测试 134（quality §4.19）。**未做**：
 README 中命令提取（目前由 read_file 阅读）、专用测试用例级解析器（当前为启发式
 摘要）、目标测试筛 selecting/coverage/完整 flaky 统计、真实多语言项目质量回归；
-这些不冒充完成。C4 只读观察切片（§4.20）已完成；输入/AX/完整 CUA 未开始。
+这些不冒充完成。C4 只读观察切片（§4.20）已完成；输入/完整 CUA 尚未开始（UIA AX 树只读补充见下文 LH-1.1）。
 
 ### C4. 浏览器与 PC 自动化测试（重点） — 只读观察最小切片已完成（2026-12-20）
 
@@ -202,9 +203,16 @@ README 中命令提取（目前由 read_file 阅读）、专用测试用例级�
 只读枚举可见进程窗口标题/pid/process，12s timeout，最多80项，无键盘鼠标/激活/截图）；
 `SLH_OBSERVE=1`（必须在 edit mode + workspace 下）显式开启，prompt 切
 `code_workspace.v3`；未设置时完全不暴露观察工具。真实本机 Chrome 网络本地页 DOM
-与真实 Windows 窗口列表测试通过，非 http(s) URL 被拒绝。**未做**：DOM accessibility
-tree/console/network/screenshot、视觉回归、Windows UIA tree、应用/窗口授权 UI、鼠标
-键盘输入/焦点、浏览器持久会话或移动端；这些不是“支持输入自动化”。
+与真实 Windows 窗口列表测试通过，非 http(s) URL 被拒绝。**未做**：浏览器 accessibility tree/console/network/screenshot、视觉回归、应用/
+窗口授权 UI、鼠标键盘输入/焦点、浏览器持久会话或移动端；这些不是“支持输入自动化”。
+
+**LH-1.1 补充（2026-12-20，UIA AX 树）**：`desktop_list_windows` 现在同时返回
+`hwnd`（`MainWindowHandle`）；新增只读 `desktop_accessibility_tree`：仅 Windows；
+`hwnd` 必须对应当前 UIA 根窗口列表中的顶层窗口；UI Automation Control View 树，
+默认 depth 4/最大 8、80/最大 200 节点、12000/最大 16000 字符、20s timeout；只读
+role/name/id/class/enabled/offscreen，全部标 untrusted；不调用 pattern、不输入/
+聚焦/激活/截图/写文件。observe prompt 升到 `code_workspace.v8`（v7 保留）；未设置
+`SLH_OBSERVE` 时零暴露。真实本地 WinForms 窗口 smoke 与边界测试通过，见 quality §4.25。
 
 **目标**：把真实 UI/桌面软件的 E2E 验证纳入 Harness，先观察后操作、先只读后输入。
 
@@ -222,12 +230,12 @@ tree/console/network/screenshot、视觉回归、Windows UIA tree、应用/窗�
 
 **C4 只读切片退出证据**：真实 headless Chrome 本地页面 DOM 观察到预期中文标题/正文；
 Windows 窗口枚举返回真实窗口；非法 URL 拒绝；测试 137（quality §4.20）/analyze/架构
-56/Windows Release 通过。输入/AX/完整 CUA 仍待后续明确实现和审批，不把观察层写成
+56/Windows Release 通过。输入/完整 CUA 仍待后续明确实现和审批（只读 UIA AX 树见 LH-1.1），不把观察层写成
 完整 PC 自动化；OSWorld/其他基准未运行。
 
 ### C5. 长任务与工程深化 — C5a 工作台、C5b 真实模型验证、C5c CLI、C5d 持久化 checkpoint 已完成（2026-12-20）
 
-**实际已交付**：`working_set`（goal/decisions/next_steps/files/constraints 本地状态文件，get/set/clear，workspace hash 隔离、边界校验、不存 secret）；`restore_file`（会话首次 edit/write 原始字节快照，还原/删除本轮新文件，拒绝覆盖外部改动；仅当前连接内存，重启不保留）；设置对话框 `settings-code-edit`/`settings-code-observe` 持久化开关（关闭 edit 会级联关闭 observe；legacy/profile 两路径传 env）；`code_workspace.v4`（非观察）/`v5`（观察）。全量139测试。**C5b**：真实本地 Qwen（low reasoning 覆盖/8192 max output）经真实 gateway 完成临时 Dart 包 `list/read/edit/check` 修复分类测试（`a - b`→`a + b`），独立 `dart test` exit0，TTFT 11.3s/elapsed38.5s/prompt50,368/completion640/cached43,019；错误 check id 被反馈后自行纠正，报告脱敏（quality §4.22）。**C5c**：纯 Dart CLI `bin/slh_chat.dart` 接入 `--workspace`/`SLH_WORKSPACE`、`--code-mode readonly|edit`、`--observe`、`--bash-path`/`--browser-path`/`--prompt-assets`、版本化 prompt、AGENTS/QWEN/CLAUDE loader、同一个 codeTools gateway；真实 CLI 本地 Qwen 修复 fixture（list→project_checks→glob→read→edit→run_check→独立 dart test PASS），见 quality §4.23。**C5d**：`checkpoint_create/list/restore` 本机持久快照（显式路径、限制/sha/canonical、只覆盖快照文件、跨工具实例恢复）；`code_workspace.v6/v7`；见 quality §4.24。**未做**：完整 git worktree 管理/checkpoint GC/UI、LSP、子代理、默认 xhigh 的统计 code gate、C4 输入/AX/截图；以下候选仍需逐项设计/确认。
+**实际已交付**：`working_set`（goal/decisions/next_steps/files/constraints 本地状态文件，get/set/clear，workspace hash 隔离、边界校验、不存 secret）；`restore_file`（会话首次 edit/write 原始字节快照，还原/删除本轮新文件，拒绝覆盖外部改动；仅当前连接内存，重启不保留）；设置对话框 `settings-code-edit`/`settings-code-observe` 持久化开关（关闭 edit 会级联关闭 observe；legacy/profile 两路径传 env）；`code_workspace.v4`（非观察）/`v5`（观察）。全量139测试。**C5b**：真实本地 Qwen（low reasoning 覆盖/8192 max output）经真实 gateway 完成临时 Dart 包 `list/read/edit/check` 修复分类测试（`a - b`→`a + b`），独立 `dart test` exit0，TTFT 11.3s/elapsed38.5s/prompt50,368/completion640/cached43,019；错误 check id 被反馈后自行纠正，报告脱敏（quality §4.22）。**C5c**：纯 Dart CLI `bin/slh_chat.dart` 接入 `--workspace`/`SLH_WORKSPACE`、`--code-mode readonly|edit`、`--observe`、`--bash-path`/`--browser-path`/`--prompt-assets`、版本化 prompt、AGENTS/QWEN/CLAUDE loader、同一个 codeTools gateway；真实 CLI 本地 Qwen 修复 fixture（list→project_checks→glob→read→edit→run_check→独立 dart test PASS），见 quality §4.23。**C5d**：`checkpoint_create/list/restore` 本机持久快照（显式路径、限制/sha/canonical、只覆盖快照文件、跨工具实例恢复）；`code_workspace.v6/v7`；见 quality §4.24。**未做**：完整 git worktree 管理/checkpoint GC/UI、LSP、子代理、默认 xhigh 的统计 code gate、C4 输入/截图、浏览器 console/AX；以下候选仍需逐项设计/确认。
 
 候选按独立小步确认，不捆绑成“大版本”：
 - **Code intelligence**：LSP diagnostics/定义/引用/符号；结果与文件版本关联；避免全仓

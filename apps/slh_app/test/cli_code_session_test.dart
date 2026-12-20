@@ -46,7 +46,7 @@ void main() {
   });
 
   test(
-    'CLI edit and observe modes select v6/v7 tools with explicit gating',
+    'CLI edit and observe modes select v6/v8 tools with explicit gating',
     () {
       final edit = buildCliCodeSession(
         workspace: workspace.path,
@@ -76,12 +76,17 @@ void main() {
         observe: true,
         promptAssetPath: promptAssets,
       );
-      expect(observed!.promptProfileId, 'code_workspace.v7');
+      expect(observed!.promptProfileId, 'code_workspace.v8');
       expect(
         observed.codeTools.map((tool) => tool.spec.name),
-        containsAll(['browser_snapshot', 'desktop_list_windows']),
+        containsAll([
+          'browser_snapshot',
+          'desktop_list_windows',
+          'desktop_accessibility_tree',
+        ]),
       );
       expect(observed.systemPrompt, contains('browser_snapshot'));
+      expect(observed.systemPrompt, contains('desktop_accessibility_tree'));
 
       expect(
         () => buildCliCodeSession(

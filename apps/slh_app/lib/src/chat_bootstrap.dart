@@ -75,7 +75,7 @@ ChatConnection? chatConnectionFromEnvironment(
             ),
         ];
         promptAsset = promptAssets?.byId(
-          observe ? 'code_workspace.v7' : 'code_workspace.v6',
+          observe ? 'code_workspace.v8' : 'code_workspace.v6',
         );
       } else {
         codeTools = createReadOnlyWorkspaceTools(workspacePath);

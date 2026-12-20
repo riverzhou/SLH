@@ -759,6 +759,44 @@ flutter analyze
   本机用户状态目录，不能放 secret；无删除/过期 GC 与 UI 列表；无代码内容 diff；恢复是
   显式覆盖（可能覆盖外部改动，按用户意图）；C4 输入/AX/截图、LSP、子代理、插件仍未做。
 
+### 4.25 LH-1.1 Windows UIA 只读 AX 树（2026-12-20）
+- `desktop_list_windows` 输出新增 hwnd（PowerShell `MainWindowHandle`，行格式
+  `- hwnd N · pid … · process · title`），供模型安全地定位顶层窗口。
+- 新只读工具 `desktop_accessibility_tree`（只在 `SLH_OBSERVE=1` + edit mode +
+  workspace 的观察工具面出现）：参数 `hwnd` 必须为正整数，并在 PowerShell 中核对
+  `AutomationElement.RootElement` 当前 Children 的 `NativeWindowHandle`；缺失/陈旧/
+  非顶层句柄返回明确 error 并提示重新调用 `desktop_list_windows`。可选 `max_depth`
+  0–8（默认 4）、`max_nodes` 1–200（默认 80）、`max_chars` 1000–16000（默认 12000）。
+  - Windows PowerShell 5.1（`-NoProfile -NonInteractive -EncodedCommand`，脚本只含
+    经校验整数占位符）经 `ControlViewWalker` 做有界 DFS；只读 Current 的
+    ControlType/Name/AutomationId/ClassName/IsEnabled/IsOffscreen；name/id/class 分别
+    截 160/80/80 字符；输出标记 untrusted observed data。不调用任何 UIA pattern、
+    不点击/键盘/聚焦/激活/截图/写文件/持久化。
+  - 20s 超时 kill helper 并 error；节点/深度预算触顶明确标 `Truncated`；字符超限
+    在换行边界截断并注记；非 Windows 明确 `Windows only`；PowerShell 启动/异常/
+    malformed JSON 如实 error，不伪成功。
+- Prompt：observe 模式 `code_workspace.v8` = v7 文本 + 151 字符：`desktop_list_windows
+  lists visible process window titles and window handles on Windows;
+  desktop_accessibility_tree reads a bounded UI Automation tree for one window using
+  an hwnd from desktop_list_windows`，并把 untrusted 句扩为 page/window/accessibility
+  content。R1：让模型知道 hwnd 来源与 AX 树的只读/不可信语义（否则新工具只能靠
+  schema 发现）；R2：只在显式 observe 模式生效，非观察仍 `v6`，未设置 observe 的
+  模式无新增提示或 schema；`v7` 资产保留可回滚。字符数 3006→3157（+151），未用
+  tokenizer 冒称精确 token 数；summary 文本不变。
+- 测试：`packages/slh_adapters/test/code/observation_tools_test.dart` 新增 2 个：
+  输入/平台拒绝；真实 Windows 临时 WinForms 窗口 smoke（经 `desktop_list_windows`
+  取 hwnd → tree 读到标题/`Probe action`/`Probe group`/`Nested probe text` →
+  `max_depth=0`/`max_nodes=1` 截断标记 → 陈旧 hwnd 拒绝），tearDown 等窗口退出后
+  删临时目录。app/CLI bootstrap 与本地持久化测试更新为 `code_workspace.v8` 并断言
+  新工具在 observe 模式出现、edit 非 observe 不出现。
+- 全量实际运行：**146 测试通过**（domain 38、contracts 2、adapters 64、UI 26、
+  app 16），格式 95 文件 0 待改，架构扫描 57 文件 0 违规，`flutter analyze` 无问题，
+  `flutter build windows` Release 成功；无云端/本地模型调用（0 tokens）。
+- 限制：仅 Windows Control View（无 RawView、Value/Selection 文本、截图或受控输入）；
+  仅全局 `SLH_OBSERVE` 显式开关 + 显式 hwnd，无窗口/应用级授权 UI 或逐调用审批；
+  UIA 可能被权限/关闭窗口拒绝或对自定义控件返回稀疏树（如实 error/缺省）；未在
+  macOS/Linux 实现，未用真实模型调用此工具；未做浏览器 console/AX（LH-1.2/1.3）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

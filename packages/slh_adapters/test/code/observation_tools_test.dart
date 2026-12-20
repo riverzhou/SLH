@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
@@ -58,9 +59,154 @@ void main() {
     if (Platform.isWindows) {
       expect(result.isError, isFalse, reason: result.text);
       expect(result.text, contains('Read-only visible process windows'));
+      expect(result.text, contains('hwnd '));
     } else {
       expect(result.isError, isTrue);
       expect(result.text, contains('Windows only'));
     }
   });
+
+  test('desktop_accessibility_tree validates input and availability', () async {
+    final tools = createObservationTools(workspace.path);
+    final tree = tools.firstWhere(
+      (t) => t.spec.name == 'desktop_accessibility_tree',
+    );
+    final invalid = await tree.call({'hwnd': 0});
+    expect(invalid.isError, isTrue);
+    expect(invalid.text, contains('positive integer'));
+    final wrongType = await tree.call({'hwnd': '123'});
+    expect(wrongType.isError, isTrue);
+    expect(wrongType.text, contains('positive integer'));
+    if (!Platform.isWindows) {
+      final unavailable = await tree.call({'hwnd': 1});
+      expect(unavailable.isError, isTrue);
+      expect(unavailable.text, contains('Windows only'));
+    }
+  });
+
+  test('desktop_accessibility_tree observes a real Windows window read-only within bounds', () async {
+    if (!Platform.isWindows) {
+      final tools = createObservationTools(workspace.path);
+      final tree = tools.firstWhere(
+        (t) => t.spec.name == 'desktop_accessibility_tree',
+      );
+      final result = await tree.call({'hwnd': 1});
+      expect(result.isError, isTrue);
+      expect(result.text, contains('Windows only'));
+      return;
+    }
+    final tools = createObservationTools(workspace.path);
+    final listWindows = tools.firstWhere(
+      (t) => t.spec.name == 'desktop_list_windows',
+    );
+    final tree = tools.firstWhere(
+      (t) => t.spec.name == 'desktop_accessibility_tree',
+    );
+    final title = 'SLH UIA probe ${DateTime.now().microsecondsSinceEpoch}';
+    final process = await Process.start('powershell.exe', [
+      '-NoProfile',
+      '-STA',
+      '-EncodedCommand',
+      _encodePowerShell(_probeWindowScript.replaceAll('__TITLE__', title)),
+    ], workingDirectory: workspace.path);
+    addTearDown(() async {
+      process.kill();
+      await process.exitCode.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => -1,
+      );
+    });
+    process.stderr.drain<void>();
+    final firstLine = await process.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .first
+        .timeout(const Duration(seconds: 20));
+    final hwnd = int.tryParse(firstLine.trim());
+    expect(hwnd, isNotNull, reason: 'probe window did not report its hwnd');
+
+    final listed = await listWindows.call({});
+    expect(listed.isError, isFalse, reason: listed.text);
+    expect(listed.text, contains('hwnd $hwnd'));
+    expect(listed.text, contains(title));
+
+    final result = await tree.call({
+      'hwnd': hwnd,
+      'max_depth': 3,
+      'max_nodes': 50,
+      'max_chars': 12000,
+    });
+    expect(result.isError, isFalse, reason: result.text);
+    expect(result.text, contains('UI Automation control tree'));
+    expect(result.text, contains(title));
+    expect(result.text, contains('Probe action'));
+    expect(result.text, contains('Probe group'));
+    expect(result.text, contains('Nested probe text'));
+    expect(result.text, contains('untrusted'));
+    expect(result.text, contains('No click, input, focus change'));
+    expect(result.text.length, lessThanOrEqualTo(12000));
+
+    final shallow = await tree.call({'hwnd': hwnd, 'max_depth': 0});
+    expect(shallow.isError, isFalse, reason: shallow.text);
+    expect(shallow.text, contains('depth limit 0 reached'));
+    expect(shallow.text, isNot(contains('Probe action')));
+
+    final oneNode = await tree.call({'hwnd': hwnd, 'max_nodes': 1});
+    expect(oneNode.isError, isFalse, reason: oneNode.text);
+    expect(oneNode.text, contains('node budget 1 reached'));
+    expect(oneNode.text, isNot(contains('Probe action')));
+
+    final stale = await tree.call({'hwnd': 2147483000});
+    expect(stale.isError, isTrue);
+    expect(stale.text, contains('not a current visible top-level window'));
+    expect(
+      tools.map((t) => t.spec.name),
+      contains('desktop_accessibility_tree'),
+    );
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }
+
+String _encodePowerShell(String script) {
+  final bytes = <int>[];
+  for (final unit in script.codeUnits) {
+    bytes
+      ..add(unit & 0xff)
+      ..add((unit >> 8) & 0xff);
+  }
+  return base64Encode(bytes);
+}
+
+const _probeWindowScript = r'''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$form = New-Object System.Windows.Forms.Form
+$form.Text = '__TITLE__'
+$form.Width = 460
+$form.Height = 280
+$label = New-Object System.Windows.Forms.Label
+$label.Text = 'Read-only accessibility probe label'
+$label.Location = New-Object System.Drawing.Point(20, 20)
+$label.Size = New-Object System.Drawing.Size(400, 30)
+$form.Controls.Add($label)
+$button = New-Object System.Windows.Forms.Button
+$button.Text = 'Probe action'
+$button.Location = New-Object System.Drawing.Point(20, 70)
+$button.Size = New-Object System.Drawing.Size(160, 32)
+$form.Controls.Add($button)
+$group = New-Object System.Windows.Forms.GroupBox
+$group.Text = 'Probe group'
+$group.Location = New-Object System.Drawing.Point(20, 120)
+$group.Size = New-Object System.Drawing.Size(400, 90)
+$inner = New-Object System.Windows.Forms.Label
+$inner.Text = 'Nested probe text'
+$inner.Location = New-Object System.Drawing.Point(12, 24)
+$inner.Size = New-Object System.Drawing.Size(320, 24)
+$group.Controls.Add($inner)
+$form.Controls.Add($group)
+$form.add_Shown({
+  [Console]::Out.WriteLine($form.Handle.ToInt64())
+  [Console]::Out.Flush()
+})
+[System.Windows.Forms.Application]::EnableVisualStyles()
+[System.Windows.Forms.Application]::Run($form)
+''';

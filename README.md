@@ -4,8 +4,8 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint
-> 已完成；C4 输入/AX/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint
+> 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
 > 第一阶段只围绕两个目标模型：云端 **DeepSeek V4.1 Flash**（`deepseek-v4.1-flash`）
@@ -13,8 +13,8 @@ engine，SLH 负责上下文、提示资产、工具、安全边界、可观测�
 > Responses 兼容端点）。云端 normal-v6 与本地 cloud_strong transfer 四 arm × 3 重复
 > 均 `gate_met`；本地摘要默认开启获用户批准（仍可 `SLH_SUMMARY=0`）。
 >
-> 当前目标是 SLH 编程 Harness：C1 只读理解 + C2 受控编辑/统一 bash + C3 项目检查/证据 + C4 只读观察（headless DOM/Windows 窗口枚举）已落地；
-> 接下来是受控输入/AX/截图、长任务/可选插件。**三 PC 平台统一 bash；Windows 必须安装 MSYS2/Git Bash，缺失时
+> 当前目标是 SLH 编程 Harness：C1 只读理解 + C2 受控编辑/统一 bash + C3 项目检查/证据 + C4 只读观察（headless DOM/Windows 窗口枚举/UIA AX 树）已落地；
+> 接下来是受控输入/截图、长任务/可选插件。**三 PC 平台统一 bash；Windows 必须安装 MSYS2/Git Bash，缺失时
 > 明确失败并给修复指引，不退回 cmd/PowerShell。**
 
 核心文档：
@@ -137,12 +137,15 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   （manifest 命令发现：Dart/Flutter、Node scripts、pytest、Cargo、Go）+ `run_check`
   （exit code/timeout/attempts≤2/失败 hints/JSON+stdout/stderr 本机 evidence）。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
-  `code_workspace.v2`。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
+  `code_workspace.v6`（`SLH_OBSERVE=1` 时 `code_workspace.v8`）。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
   另外 `working_set` 持久化长任务目标/决策/下一步/约束，`restore_file` 可回滚当前会话
   首次 edit/write（新文件删除、外部改动拒绝）；`checkpoint_create`/`checkpoint_list`/
   `checkpoint_restore` 可持久快照显式文件并在新会话恢复（不触碰 git、不删快照外文件）；设置对话框现在持久化 codeEdit/codeObserve
-  开关（不再只靠环境变量）。**正式逐调用审批、完整用例级测试解析/coverage、LSP、
-  键鼠控制/完整 CUA、子代理尚未实现**；不提供假 demo。
+  开关（不再只靠环境变量）。`SLH_OBSERVE=1` 额外暴露只读 `browser_snapshot`（headless
+  DOM）、`desktop_list_windows`（窗口标题 + hwnd）与 `desktop_accessibility_tree`
+  （Windows UIA 有界 AX 树，depth/nodes/chars 上限、20s 超时、无输入/激活/截图）。
+  **正式逐调用审批、完整用例级测试解析/coverage、LSP、键鼠控制/完整 CUA、子代理尚未实现**；
+  不提供假 demo。
 - 官方 OpenAI 官方端点/Anthropic 端点的 live 验证未做；完成的是云端 DeepSeek
   兼容端点、本地 Qwen/Strata 真实验证与 mock-HTTP 测试。
 - macOS/Linux/Android/iOS 的 shell/路径/构建/安全存储/UI 自动化尚未实测，Windows
@@ -317,7 +320,7 @@ apps/slh_app/                 平台壳 + composition root：
 | C1 只读代码理解 MVP | **完成（2026-12-20）** | 6 个只读工具、AGENTS/QWEN/CLAUDE loader、`code_readonly.v1`、多步 Runner 循环、设置工作区持久化；不写/不 shell |
 | C2 受控编辑 + bash + 验证 | **最小闭环完成** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill）、显式 edit consent；正式审批/测试 runner 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
-| C4 浏览器/PC 自动化 | **只读观察最小切片完成** | `SLH_OBSERVE=1` 下 headless URL DOM 只读观察 + Windows 窗口标题枚举；无输入/无 AX/无截图/无控制 |
+| C4 浏览器/PC 自动化 | **只读观察（含 Windows UIA AX 树）** | `SLH_OBSERVE=1` 下 headless URL DOM、Windows 窗口枚举与 `desktop_accessibility_tree`（hwnd/depth/nodes 有界）；无输入/无截图/无控制；浏览器 console/AX 待继续 |
 | C5 长任务/工程深化 | **C5a 最小切片完成** | `working_set` 本地状态、`restore_file` 会话回滚、设置持久化 edit/observe 开关；worktree/checkpoint/LSP/子代理待做 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 
