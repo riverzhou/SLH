@@ -41,3 +41,40 @@
 
 - LH-9：definitions / references / rename / completion 等真正 LSP 导航
   （单独任务卡/ADR/成本验证）；其它 C5 候选（worktree 等）保持待确认。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`df296e3` — `feat: add Dart LSP symbol outline
+  tool`；本收尾文档见所在提交。
+- 新增 `packages/slh_adapters/lib/src/code/dart_lsp_client.dart`（纯 Dart，无新
+  依赖）：真实 `dart language-server --protocol=lsp` 子进程；`Content-Length`
+  framing、initialize/initialized/didOpen/documentSymbol/shutdown/exit；
+  `workspace/configuration` 等 server request 回应；stderr drain；timeout_ms
+  （1000–60000，默认 20000，实际为总 deadline）→ finally close stdin/kill/等退出；
+  坏帧/坏 JSON/缺字段/EOF/非零退出/超时均抛 `DartLspException`，工具返回明确 error。
+- 新工具 `code_symbols`（edit 工具面只读；readonly 不暴露）：`path` 必须为
+  `_canonicalExisting` 校验的现存普通 `.dart` 文件；可选 `max_items` 1–100
+  （默认 50）、`timeout_ms`；`resolveDartExecutable` 缺 SDK 明确提示。输出 LSP
+  children 递归分层大纲（Kind、name、detail、container、1-based range/
+  selectionRange start-end）、查询时文件 SHA-256、Summary、max_items 截断注记；
+  整段 `_clipBashOutput(..., 12000)` 严格 ≤12000 字符。不写文件、不创建
+  `.dart_tool`、不修改 `_observedHashes`；无 prompt 资产变化；工具 schema 约
+  +1161 源码字符（非零 token）。
+- 测试：新 `test/code/code_symbols_test.dart` 3 个（真实临时 Dart 包 + 真实
+  language server，不 mock）：
+  - 真实 sample.dart → 9 symbols：Class Greeter / Field name / Constructor
+    Greeter / Method greet / Enum Mood / Function topLevel / Variable answer，
+    detail/container/range/selection、sha256、无绝对根路径、无 `.dart_tool`；
+    未 read 的 edit 被拒；`max_items:1` → 1 符号行 + item budget 截断；大文件
+    max_items=100 → 输出 ≤12000 且 `chars omitted`。
+  - readonly 无 / edit 有；缺 path、missing file、`../outside.dart`、目录、
+    非 .dart、缺 dartPath 明确 error。
+  - Windows 假慢 `.bat` + timeout_ms=1000 → `timed out after 1000ms`（<6s）；
+    假关闭 `.bat` → `closed its output` error。
+  - 全量：**169 测试通过**（domain 38、contracts 2、adapters 85、UI 26、app 18；
+    adapters 82→85）、格式 102 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制：只支持单 `.dart` 文件 documentSymbol（非 definitions/references/rename/
+  completion/workspace symbols）；每次新起 language server 无常驻缓存；使用项目
+  analysis_options/SDK；输出有界但输入文件未限大小；仅 Windows 11 实测；超时
+  kill 直接进程（非 job）；LSP 未知字段忽略；stdout EOF 错误包含截断 stderr。
