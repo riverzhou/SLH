@@ -245,5 +245,6 @@
     "GIF test used a static single-frame GIF; animated GIF frames were not tested. WebP/JPEG passed with static images.",
     "Fixed 1200-token/image budget is a deliberate coarse local estimate, not provider image token accounting.",
     "Desktop chat composer has no image picker in this slice; CLI --image and code-mode read_image/browser_screenshot image tool results are covered. Multi-user history image display in UI was not added."
-  ]
+  ],
+  "featureCommit": "43b241239a9fffdf6e4ac0aff918e3857085f181"
 }

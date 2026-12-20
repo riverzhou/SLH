@@ -82,4 +82,5 @@
   视觉只做 mock wire 未付费实测；旋转/极低对比/小字非通用 OCR 保证；动画 GIF
   多帧未测；桌面 composer 图片选择/预览未实现（CLI 与工具链已实现）；1200
   token/图只是粗估；不导出 OCR 文本、不改 workspace/权限边界。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`43b2412` — `feat: add multimodal image input for
+  screenshots`；本卡/报告收尾文档另见随后 `docs: close LH-73 ...` 提交。
