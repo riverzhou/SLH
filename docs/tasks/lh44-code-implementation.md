@@ -69,4 +69,5 @@
 - **限制/未验证**：只真实测 Dart analyzer 与 Go gopls；其它内置/自定义 LSP 未
   声明 implementationProvider 时按确定性能力门 error，不伪造空成功；Windows
   实测；其它平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`ada028a` — `feat: add code_implementation LSP
+  navigation`；本卡收尾文档另见随后 `docs: close LH-44 ...` 提交。
