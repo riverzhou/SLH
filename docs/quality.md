@@ -4295,6 +4295,27 @@ flutter analyze
   历史统计；background 未完成状态不标记；未验证其他语言 runner（标记只依赖
   exit code/attempts，与 runner 无关）；不实现自动隔离/CI/coverage；C4 仍等待确认。
 
+### 4.117 LH-91 all_languages 真实 Dart+Go 回归（2026-12-21）
+- 范围：仅新增真实 LSP 测试，不改生产实现、工具 schema/description、R1（+0）/
+  依赖/权限；补强 LH-89 `all_languages` 的 fake-only 证据。
+- 测试：`multi_language_lsp_test.dart` 新增
+  `code_workspace_symbols all_languages uses real Dart and Go servers`：
+  gopls/dart 不可用则跳过（本机可用）；临时目录创建 `go.mod`、`main.go`
+  （type Widget / Widget.Greet / main）与 `lib/app.dart`（class WidgetDart）；
+  调用 `code_workspace_symbols {'query':'Widget','all_languages':true}` 默认预算；
+  断言 isError=false、多语言 header、`all_languages: 2 server group(s), one
+  session per group`、`groups: Dart (lib/app.dart), Go (main.go)`、
+  `--- Dart (seed lib/app.dart) ---`、`--- Go (seed main.go) ---`、
+  `Dart workspace symbol search`、`Go workspace symbol search`、`WidgetDart`、
+  `Widget`、`Summary:` 且输出≤12000。真实两组测试本次约2s通过；旧 fake
+  分组/预算/参数测试保持。
+- 全量门禁：**302 测试**通过（domain43/contracts2/adapters205/UI29/app23；
+  格式135、架构71、`flutter analyze` 无问题、Windows Release 构建通过）；
+  无新依赖。
+- 未验证/限制：仅本机 Windows 的 gopls 与 Dart SDK、一个小 fixture；未验证
+  Rust/Python/TS/自定义 server 组合、全 package/seed 覆盖、并发/超时/大仓库
+  性能；假测试负责 budgets/错误参数，真实测试负责正常路径；C4 受控输入仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

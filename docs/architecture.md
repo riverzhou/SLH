@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-90 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-91 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -511,7 +511,7 @@ slh/
   逐调用审批及安全边界。当前 `SlhAgentTool`/`ModelEvent` 没有审批 seam，生产代码
   未实现输入；用户确认前不新增输入工具/审批事件/提示资产。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-90，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-91，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -689,6 +689,8 @@ slh/
 - LH-90 的 `run_check` 正常最终路径在 evidence 中记录派生 `flaky`（passed 且
   attempts>1），仅 flaky 时 human 输出标注；不改 attempts/退出码/摘要/日志，
   background 分支不写假 flaky。
+- LH-91 为 `all_languages` 增加真实 Dart LSP + gopls 的跨语言回归测试；
+  生产代码、schema、description 与权限不变。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

@@ -3181,4 +3181,54 @@ third line
     expect(badFlag.isError, isTrue);
     expect(badFlag.text, contains('all_languages must be a boolean'));
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'code_workspace_symbols all_languages uses real Dart and Go servers',
+    () async {
+      if (!_commandAvailable('gopls') || !_commandAvailable('dart')) return;
+      final root = Directory.systemTemp.createTempSync('slh-all-real-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod')).writeAsStringSync('''
+module example.com/slhrealall
+
+go 1.23
+''');
+      File(p.join(root.path, 'main.go')).writeAsStringSync('''
+package main
+
+type Widget struct{}
+
+func (w Widget) Greet() string { return "hi" }
+
+func main() { _ = Widget{}.Greet() }
+''');
+      Directory(p.join(root.path, 'lib')).createSync();
+      File(p.join(root.path, 'lib', 'app.dart'))
+          .writeAsStringSync('class WidgetDart {}\n');
+      final tools = _tools(root.path);
+
+      final result = await tools['code_workspace_symbols']!.call({
+        'query': 'Widget',
+        'all_languages': true,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains('all_languages: 2 server group(s), one session per group'),
+      );
+      expect(
+        result.text,
+        contains('groups: Dart (lib/app.dart), Go (main.go)'),
+      );
+      expect(result.text, contains('--- Dart (seed lib/app.dart) ---'));
+      expect(result.text, contains('--- Go (seed main.go) ---'));
+      expect(result.text, contains('Dart workspace symbol search'));
+      expect(result.text, contains('Go workspace symbol search'));
+      expect(result.text, contains('WidgetDart'));
+      expect(result.text, contains('Widget'));
+      expect(result.text, contains('Summary: '));
+      expect(result.text.length, lessThanOrEqualTo(12000));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }
