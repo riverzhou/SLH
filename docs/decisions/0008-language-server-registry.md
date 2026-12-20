@@ -122,3 +122,24 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   控制字符的保守校验，语义由 server 决定。Dart 行为/输出兼容。
 - 仍不支持 rename file/copy/delete 等 resource operations、全仓格式化、常驻 server
   或 didChangeConfiguration；不增加依赖/新命令来源。
+
+## 补记（LH-26，2026-12-20）
+
+真实 pyright/typescript-language-server/rust-analyzer 验证暴露的兼容修复不改信任
+模型或增加命令来源：
+
+- 非内置 Dart server 的 initialize 客户端能力补齐 `publishDiagnostics`、
+  completion、codeAction literal/preferred/disabled、rename、formatting；Dart
+  内置能力不变。更多真实 server 因而按标准启用诊断/结构化 action。
+- `publishDiagnostics` 通知与请求目标 URI 通过内部规范化文件 key 匹配（Windows
+  小写盘符/解码 `%3A` 等差异）；非 file URI 保留原串，输出/写路径不因该 key 改小写。
+- 仅内置 Rust preset 的 `waitForServerStatus` 声明
+  `experimental.serverStatusNotification` 并等待 `experimental/serverStatus`
+  quiescent=true 后发语义请求；custom server 配置暂未暴露该开关，仍由 server
+  自身/现有 timeout 语义约束。
+- Windows LSP 清理可在 finally 用 `taskkill /PID <pid> /T /F`（参数数组、timeout）
+  收尾包装器子进程，再直接 kill/等待；仍保留硬 timeout 与不常驻。无新依赖/
+  自动下载；验证用 server 仅安装于本机忽略目录/工具链组件，不属于应用分发。
+- TypeScript 验证需要兼容的 TypeScript 5（server 6.1.0 + TS 5.9.3 成功；TS 7.1.2
+  缺 `tsserver.js` 被拒绝）；install hint 已提示 `typescript@5`。未实现
+  didChangeConfiguration/settings、pull diagnostics、全仓诊断或 resource ops。

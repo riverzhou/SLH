@@ -2273,6 +2273,76 @@ flutter analyze
   路径；resource ops/rename file/copy/delete 不应用；不支持全仓格式化/自动保存/
   后台常驻；其他平台未测；跨文件写失败回滚沿用既有实现，未新增确定性 IO 故障注入。
 
+### 4.53 LH-26 真实多语言 server 验证与协议兼容加固（2026-12-20）
+- 范围：验证内置 Python / TypeScript / Rust presets 并修复真实 server 暴露的协议
+  兼容问题（diagnostic URI 规范化、客户端 capabilities、Rust quiescence、
+  Windows LSP 进程树清理）。不改任何工具 description/schema/prompt 资产（R1 成本
+  +0 模型可见 token；仅 install hint 错误文案更新），无运行时新依赖/自动下载。
+  任务卡 `docs/tasks/lh26-language-server-preset-hardening.md`。
+- 本地验证工具（只装在已忽略 `.local/lsp_tools` 与 rustup 工具链组件，不进仓库）：
+  pyright 1.1.414（`pyright-langserver`）、typescript-language-server 6.1.0 +
+  TypeScript 5.9.3、rust-analyzer 1.98.1；真实测试通过 `SLH_PYRIGHT_PATH`/
+  `SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH` 或 PATH 条件执行，缺失时跳过而非伪造。
+  npm 临时安装只用于本地验证，未写入 pubspec/lockfile/第三方声明。
+- 修复 1：LSP diagnostic URI 规范化。真实 pyright 发
+  `file:///d%3A/.../main.py`、rust-analyzer 发 `file:///d:/.../main.rs`，而请求
+  `Uri.file` 是 `file:///D:/...`，map 精确 key 不匹配导致 diagnostics 真实到达
+  仍等到 timeout。新增 `_lspUriKey`：只对 scheme=file 解析为路径并 normalize，
+  Windows 上对小写文件路径作匹配 key（非 Windows 保留大小写；非 file/坏 URI 用
+  原串）；`_recordDiagnostics`/`diagnosticsFor`/`waitForInitialDiagnostics` 共用。
+  key 仅用于内部匹配，不改变输出相对路径或文件访问。修后真实 pyright
+  `ERROR main.py:6:19 [reportArgumentType]`（约 340ms 返回）与 Rust 干净文件
+  “No diagnostics matched.”（约 0.8s）不再超时。
+- 修复 2：客户端能力声明。非内置 Dart server 的 initialize 增加标准
+  `textDocument.publishDiagnostics`（relatedInformation=false、versionSupport、
+  tagSupport 1/2）、`completion.completionItem`（无 snippet、plaintext/markdown）、
+  `codeAction`（literal kind quickfix/refactor/source/command、preferred/
+  disabled）、`rename.prepareSupport=false`、`formatting`；Dart 内置能力不变。
+  TypeScript server 据此启用 diagnostics（修前不推送任何 publish）；修后 TS
+  `ERROR src/main.ts:6:17 [2345] Argument of type 'string' is not assignable...`
+  约 513ms 返回。clangd 现在返回真实 `CodeAction` literal：C bad.c 5:2 的 action
+  从旧 Command 文本变为 `- [quickfix] insert ';' preferred=true edits=1
+  files=bad.c`；对应断言更新为更具体的能力结果（非弱化），Gopls/Go actions 仍通过。
+- 修复 3：Rust quiescence。内置 Rust spec 增 `waitForServerStatus=true`（仅该
+  preset；自定义配置暂不暴露）：initialize capabilities 加
+  `experimental.serverStatusNotification`；document connection 在 didOpen 后等
+  `experimental/serverStatus` 的 `quiescent:true` 再发语义请求。没有该等待时
+  early hover/definition 返回 No hover/No definition（或 content-modified）；
+  加等待后真实 `code_hover` 在 `src/main.rs` 13:22 返回
+  `fn greet(&self, prefix: &str) -> String` + range 13:22-13:27，`code_definition`
+  指回 6:5-8:6/selection 6:8-6:13；实际约 2.2s。无固定 sleep。
+- 修复 4：Windows LSP 进程树清理。新增 `_terminateLanguageServerProcess`：Windows
+  在 finally 先 `taskkill /PID <pid> /T /F`（参数数组、timeout 2s），再直接 kill/
+  等退出（最多2s）；成功 graceful shutdown 在 Windows 不再先等待父进程退出后
+  丢失子树句柄。解决 npm `.cmd` 包装器遗留 node/tsserver 子进程占用临时目录；
+  真实预设测试 teardown 加入 100ms×最多30次重试并在仍失败时抛错，不吞异常。
+- 真实预设测试（`test/code/multi_language_preset_servers_test.dart`，+3）：
+  - Python：真实 pyright `code_symbols`（Function add/use、Variable a）、
+    `code_definition`（main.py 1:5-1:8）、`code_hover`（def add/-> int）、
+    `code_diagnostics`（reportArgumentType + SHA-256）。
+  - TypeScript：真实 typescript-language-server `code_symbols`（Function add/use）、
+    `code_definition`（src/main.ts 1:1-3:2 / selection 1:17-1:20）、`code_hover`
+    （function add(a: number, b: number): number）、`code_diagnostics`（2345 +
+    SHA-256）。验证需兼容 TypeScript 5（本机 TS 7.1.2 无 tsserver.js，server 6.1.0
+    报找不到 TypeScript；5.9.3 通过）；preset install hint 改为 `typescript@5`。
+  - Rust：真实 rust-analyzer `code_symbols`（Widget/field/method/main）、quiescent
+    后 hover/definition、`code_diagnostics` 干净文件 0 诊断。每个连接约 2.2s 等待。
+- fake LSP 加固：可选初始化参数 `require_publish_capability`（缺失 client
+  publishDiagnostics capability 就不发诊断）与 `alternate_diagnostic_uri`
+  （Windows 构造小写盘符/`%3A` URI）；custom 测试同时启用二者且原有 diagnostics/
+  code_actions/14 次 didOpen assertions 通过，覆盖 Windows 匹配与 capability 回归。
+- 全量门禁（真实 server env 设置时执行全部预设测试）：**220 测试通过**
+  （domain 38、contracts 2、adapters 136、UI 26、app 18；adapters 133→136，+3）、
+  格式 117 文件 0 待改、架构 61 文件 0 违规、`flutter analyze` 无问题、
+  `flutter build windows` Release 成功；无模型调用（0 tokens）；无新增 pub
+  依赖/许可变化；本地提交，未 push/tag。
+- 限制/未验证：真实测试覆盖 pyright/TS5+typescript-language-server/rust-analyzer/
+  gopls/clangd/Dart；其他任意自定义 server 仍取决于其 capabilities/通知行为。
+  Rust quiescence 只对内置 rust preset 自动启用，custom server 配置未暴露该开关。
+  TypeScript 7.1.2 不被 server 6.1.0 兼容（需 TS5）；未自动安装/下载 server 到
+  产品运行时；didChangeConfiguration/settings、pull diagnostics、resource ops、
+  全仓诊断/格式化、后台常驻仍不做；其他平台未测；临时工具版本只对本机验证有效。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

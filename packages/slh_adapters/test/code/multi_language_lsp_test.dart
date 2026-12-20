@@ -119,8 +119,27 @@ Future<void> _handleQueue = Future<void>.value();
 late final File _log;
 String _languageId = 'unknown';
 Object? _initializationOptions;
+Object? _clientCapabilities;
 String _fileUri = '';
 bool _omitHover = false;
+
+String _alternateDiagnosticUri(String uri) {
+  try {
+    final parsed = Uri.parse(uri);
+    if (parsed.scheme != 'file') return uri;
+    var path = parsed.toFilePath().replaceAll('\\', '/');
+    if (Platform.isWindows) {
+      if (path.isNotEmpty) {
+        path = '${path[0].toLowerCase()}${path.substring(1)}';
+      }
+      path = path.replaceFirst(':', '%3A');
+      return 'file:///$path';
+    }
+  } on Object {
+    // Keep the original URI when it cannot be transformed.
+  }
+  return uri;
+}
 
 Future<void> _send(Map<String, Object?> message) async {
   final bytes = utf8.encode(jsonEncode(message));
@@ -136,6 +155,7 @@ Future<void> _handle(Map<String, Object?> message) async {
     final params = message['params'];
     if (params is Map) {
       _initializationOptions = params['initializationOptions'];
+      _clientCapabilities = params['capabilities'];
       final options = _initializationOptions;
       if (options is Map && options['omit_hover'] == true) {
         _omitHover = true;
@@ -179,12 +199,24 @@ Future<void> _handle(Map<String, Object?> message) async {
       flush: true,
     );
     final options = _initializationOptions;
-    if (!(options is Map && options['omit_diagnostics'] == true)) {
+    var supportsPublishDiagnostics = true;
+    if (options is Map && options['require_publish_capability'] == true) {
+      final caps = _clientCapabilities;
+      final textDocument = caps is Map ? caps['textDocument'] : null;
+      supportsPublishDiagnostics =
+          textDocument is Map && textDocument['publishDiagnostics'] is Map;
+    }
+    var diagnosticUri = _fileUri;
+    if (options is Map && options['alternate_diagnostic_uri'] == true) {
+      diagnosticUri = _alternateDiagnosticUri(_fileUri);
+    }
+    if (!(options is Map && options['omit_diagnostics'] == true) &&
+        supportsPublishDiagnostics) {
       await _send({
         'jsonrpc': '2.0',
         'method': 'textDocument/publishDiagnostics',
         'params': {
-          'uri': _fileUri,
+          'uri': diagnosticUri,
           'version': 1,
           'diagnostics': [
             {
@@ -691,8 +723,10 @@ void main() {
       badActions.text,
       contains('C/C++ code actions (LSP textDocument/codeAction via clangd'),
     );
-    expect(badActions.text, contains("Apply fix: insert ';'"));
-    expect(badActions.text, contains('command=clangd.applyFix'));
+    expect(
+      badActions.text,
+      contains("- [quickfix] insert ';' preferred=true edits=1 files=bad.c"),
+    );
     expect(badActions.text, contains('nothing was applied'));
 
     final cppSymbols = await tools['code_symbols']!.call({
@@ -745,7 +779,11 @@ class FakeThing {
               'args': [script.path, log.path],
               'extensions': ['.fake'],
               'language_id': 'fake-lang',
-              'initialization_options': {'marker': 'custom-ok'},
+              'initialization_options': {
+                'marker': 'custom-ok',
+                'require_publish_capability': true,
+                'alternate_diagnostic_uri': true,
+              },
             },
           ],
         }),
@@ -943,7 +981,11 @@ class FakeThing {
       expect(records, hasLength(14));
       for (final record in records) {
         expect(record['languageId'], 'fake-lang');
-        expect(record['initializationOptions'], {'marker': 'custom-ok'});
+        expect(record['initializationOptions'], {
+          'marker': 'custom-ok',
+          'require_publish_capability': true,
+          'alternate_diagnostic_uri': true,
+        });
       }
       expect(source.readAsStringSync(), original);
     },

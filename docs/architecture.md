@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-20）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-25 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-26 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-25，2026-12-20）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-26，2026-12-20）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -531,7 +531,12 @@ slh/
   `code_rename_apply` 也接入注册表（真实 `textDocument/formatting` / `rename`）；
   写路径仍要求显式 edit、read-before-edit/hash、UTF-16 range 校验、原子写/
   read-back/失败回滚、restore_file；仍不应用 resource ops/任意 WorkspaceEdit、
-  不支持全仓格式化。不要把 LH-25 误读为“所有语言的所有能力均已完成”。
+  不支持全仓格式化。LH-26 用真实 pyright/TypeScript5/rust-analyzer 补齐 Python/
+  TS/Rust preset 验证，并修复 `publishDiagnostics` 的跨 server URI 规范化
+  （仅内部 key）、非 Dart client capabilities（publishDiagnostics/completion/
+  codeAction/rename/formatting）、Rust `experimental/serverStatus` quiescent 等待、
+  以及 Windows LSP 进程树 taskkill 清理。不要把 LH-26 误读为“所有语言的所有能力
+  均已完成”。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

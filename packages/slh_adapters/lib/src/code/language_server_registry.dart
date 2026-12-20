@@ -19,6 +19,7 @@ final class LanguageServerSpec {
     required this.unavailableReason,
     this.initializationOptions,
     this.waitForAnalyzerIdle = false,
+    this.waitForServerStatus = false,
     this.isBuiltinDart = false,
   });
 
@@ -38,6 +39,9 @@ final class LanguageServerSpec {
   /// Dart's server has a private `$/analyzerStatus` notification. Other LSP
   /// servers must not be made to wait for a notification they never send.
   final bool waitForAnalyzerIdle;
+
+  /// rust-analyzer's opt-in `experimental/serverStatus` readiness signal.
+  final bool waitForServerStatus;
   final bool isBuiltinDart;
 
   List<String> get extensions => languageIds.keys.toList(growable: false);
@@ -468,6 +472,7 @@ List<LanguageServerSpec> _buildBuiltinServers(
                   '$languageServersEnvironmentKey.'
             : null,
         waitForAnalyzerIdle: false,
+        waitForServerStatus: preset.waitForServerStatus,
       ),
     );
   }
@@ -483,6 +488,7 @@ final class _BuiltinPreset {
     required this.languageIds,
     required this.pathEnvironmentKey,
     required this.installHint,
+    this.waitForServerStatus = false,
   });
 
   final String id;
@@ -492,6 +498,7 @@ final class _BuiltinPreset {
   final Map<String, String> languageIds;
   final String pathEnvironmentKey;
   final String installHint;
+  final bool waitForServerStatus;
 }
 
 const List<_BuiltinPreset> _builtinPresets = [
@@ -532,6 +539,7 @@ const List<_BuiltinPreset> _builtinPresets = [
     languageIds: {'.rs': 'rust'},
     pathEnvironmentKey: 'SLH_RUST_ANALYZER_PATH',
     installHint: 'Install the rust-analyzer component.',
+    waitForServerStatus: true,
   ),
   _BuiltinPreset(
     id: 'python',
@@ -560,7 +568,7 @@ const List<_BuiltinPreset> _builtinPresets = [
     pathEnvironmentKey: 'SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH',
     installHint:
         'Install typescript-language-server (npm i -g '
-        'typescript-language-server typescript).',
+        'typescript-language-server typescript@5).',
   ),
 ];
 

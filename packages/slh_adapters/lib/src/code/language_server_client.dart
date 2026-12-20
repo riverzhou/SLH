@@ -6,6 +6,44 @@ import 'package:path/path.dart' as p;
 
 import 'language_server_registry.dart';
 
+String _lspUriKey(String uri) {
+  try {
+    final parsed = Uri.parse(uri);
+    if (parsed.scheme.toLowerCase() == 'file') {
+      final normalized = p.normalize(parsed.toFilePath());
+      return Platform.isWindows ? normalized.toLowerCase() : normalized;
+    }
+  } on Object {
+    // Non-file or malformed URIs are matched by their exact string.
+  }
+  return uri;
+}
+
+Future<void> _terminateLanguageServerProcess(Process process) async {
+  if (Platform.isWindows) {
+    try {
+      await Process.run('taskkill', [
+        '/PID',
+        '${process.pid}',
+        '/T',
+        '/F',
+      ]).timeout(const Duration(seconds: 2));
+    } on Object {
+      // Fall through to the direct child kill if taskkill is unavailable.
+    }
+  }
+  try {
+    process.kill();
+  } on Object {
+    // The process may already have exited.
+  }
+  try {
+    await process.exitCode.timeout(const Duration(seconds: 2));
+  } on TimeoutException {
+    // The caller has already recorded the result/timeout.
+  }
+}
+
 /// A bounded failure talking to a language server (LSP over stdio).
 final class LspException implements Exception {
   const LspException(this.message);
@@ -218,6 +256,9 @@ Future<T> _withLanguageServerDocumentConnection<T>({
     );
     final fileUri = Uri.file(filePath).toString();
     await connection.initializeDocument(fileUri, fileText);
+    if (server.waitForServerStatus) {
+      await connection.waitUntilQuiescent();
+    }
     final value = await action(connection, fileUri);
     await connection.gracefulShutdown();
     return value;
@@ -243,13 +284,8 @@ Future<T> _withLanguageServerDocumentConnection<T>({
     } on Object {
       // The server may already have closed its stdin.
     }
-    process?.kill();
     if (process != null) {
-      try {
-        await process.exitCode.timeout(const Duration(seconds: 2));
-      } on TimeoutException {
-        // Killed; the caller has already received/recorded the reason.
-      }
+      await _terminateLanguageServerProcess(process);
     }
     connection?.dispose();
   }
@@ -691,13 +727,8 @@ Future<T> _withLanguageServerWorkspaceConnection<T>({
     } on Object {
       // The server may already have closed its stdin.
     }
-    process?.kill();
     if (process != null) {
-      try {
-        await process.exitCode.timeout(const Duration(seconds: 2));
-      } on TimeoutException {
-        // Killed; the caller has already received/recorded the reason.
-      }
+      await _terminateLanguageServerProcess(process);
     }
     connection?.dispose();
   }
@@ -1243,10 +1274,11 @@ final class _LspConnection {
   }
 
   List<Object?> diagnosticsFor(String uri) =>
-      _publishedDiagnostics[uri] ?? const <Object?>[];
+      _publishedDiagnostics[_lspUriKey(uri)] ?? const <Object?>[];
 
   Future<List<LspDiagnostic>> waitForInitialDiagnostics(String fileUri) async {
-    while (!_publishedDiagnostics.containsKey(fileUri)) {
+    final key = _lspUriKey(fileUri);
+    while (!_publishedDiagnostics.containsKey(key)) {
       final message = await _readMessage();
       final method = message['method'];
       final id = message['id'];
@@ -1264,7 +1296,7 @@ final class _LspConnection {
     final uri = params['uri'];
     final diagnostics = params['diagnostics'];
     if (uri is String && diagnostics is List) {
-      _publishedDiagnostics[uri] = List<Object?>.from(diagnostics);
+      _publishedDiagnostics[_lspUriKey(uri)] = List<Object?>.from(diagnostics);
     }
   }
 
@@ -1313,6 +1345,22 @@ final class _LspConnection {
     }
   }
 
+  Future<void> waitUntilQuiescent() async {
+    while (true) {
+      final message = await _readMessage();
+      final method = message['method'];
+      final id = message['id'];
+      if (method is String && id != null) {
+        await _answerServerRequest(method, id, message['params']);
+        continue;
+      }
+      if (method == 'experimental/serverStatus') {
+        final params = message['params'];
+        if (params is Map && params['quiescent'] == true) return;
+      }
+    }
+  }
+
   Future<void> initializeDocument(String fileUri, String fileText) async {
     final rootUri = Uri.directory(workspaceRoot).toString();
     String languageId = 'plaintext';
@@ -1334,11 +1382,41 @@ final class _LspConnection {
         {'uri': rootUri, 'name': 'slh-code-intel'},
       ],
       'capabilities': {
+        if (server.waitForServerStatus)
+          'experimental': {'serverStatusNotification': true},
         'textDocument': {
           'documentSymbol': {'hierarchicalDocumentSymbolSupport': true},
           'definition': {'linkSupport': true},
           'references': <String, Object?>{},
           'hover': <String, Object?>{},
+          if (!server.isBuiltinDart) ...{
+            'publishDiagnostics': {
+              'relatedInformation': false,
+              'versionSupport': true,
+              'tagSupport': {
+                'valueSet': [1, 2],
+              },
+              'codeDescriptionSupport': false,
+              'dataSupport': false,
+            },
+            'completion': {
+              'completionItem': {
+                'snippetSupport': false,
+                'documentationFormat': ['plaintext', 'markdown'],
+              },
+            },
+            'codeAction': {
+              'codeActionLiteralSupport': {
+                'codeActionKind': {
+                  'valueSet': ['quickfix', 'refactor', 'source', 'command'],
+                },
+              },
+              'isPreferredSupport': true,
+              'disabledSupport': true,
+            },
+            'rename': {'prepareSupport': false},
+            'formatting': <String, Object?>{},
+          },
         },
       },
     });
@@ -1364,10 +1442,12 @@ final class _LspConnection {
     try {
       await _request('shutdown', null);
       _notify('exit', null);
-      try {
-        await process.exitCode.timeout(const Duration(seconds: 2));
-      } on TimeoutException {
-        // finally kills a server that ignores exit.
+      if (!Platform.isWindows) {
+        try {
+          await process.exitCode.timeout(const Duration(seconds: 2));
+        } on TimeoutException {
+          // finally kills a server that ignores exit.
+        }
       }
     } on Object {
       // The symbols are already in hand; finally kills any lingering server.
