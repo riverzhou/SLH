@@ -4372,6 +4372,25 @@ flutter analyze
   输出、版本/命名空间/无 condition-coverage 变体；无通用 XML schema 校验/外部
   实体；不解析根级比率或源码；未测内存峰值/其他平台；C4 仍等待确认。
 
+### 4.120 LH-94 Cobertura XML 边界/BOM 回归（2026-12-21）
+- 范围：只新增测试断言，不改生产代码/描述/R1/schema/依赖。补齐 LH-93 的声明
+  覆盖缺口：README 称五种格式兼容 BOM，而 BOM 测试此前只含 LCOV/Go/Python/
+  Istanbul 四种。
+- 测试扩展：`coverage_summary accepts UTF-8 BOM on every supported report format`
+  的 cases 追加第5种 `coverage.xml`（前置 `\ufeff` 的有效 XML：coverage/class
+  filename=a.py/line1 hits1），断言 isError=false、Cobertura header、报告 bytes
+  不变；原4种 cases 保持。既有非法输入测试追加合法 XML 边界：无 DOCTYPE、单引号
+  XML declaration、注释内伪 coverage/class、PI 伪 data、`<line hits='1'
+  number='1'/>`（逆序属性/单引号）与 `<line number='2' hits='0'
+  condition-coverage='50% (0/2)'/>`；断言成功、files1、`- lib/a.py: lines 1/2
+  (50.0%), branches 0/2 (0.0%); uncovered_lines=2`。未新增/删除测试数量。
+- 自动化证据（**302 测试**通过：domain43/contracts2/adapters205/UI29/app23；
+  格式136、架构72、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `dart test test/code/coverage_summary_test.dart -r expanded` 6个测试全过
+  （含真实 Go/coverage.py JSON+Cobertura XML/BOM/畸形输入）；全量套件通过。
+- 未验证/限制：仅合成合法边界/真实 Python coverage XML；未验证其他 Cobertura
+  实现或通用 XML 合法性；CDATA 内容仍跳过不解析标签；C4 仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

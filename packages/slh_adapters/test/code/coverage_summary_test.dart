@@ -343,6 +343,29 @@ end_of_record
       expect(entityOk.isError, isFalse, reason: entityOk.text);
       expect(entityOk.text, contains('lib/a&b.py'));
       expect(entityOk.text, contains('line coverage: 1/1 (100.0%)'));
+
+      report.writeAsStringSync('''<?xml version='1.0'?>
+<!-- <coverage><class filename="ignored.py"/></coverage> -->
+<?inside ignored? data?>
+<coverage>
+  <class filename='lib/a.py'>
+    <line hits='1' number='1'/>
+    <line number='2' hits='0' condition-coverage='50% (0/2)'/>
+  </class>
+</coverage>
+''');
+      final xmlEdge = await tools['coverage_summary']!.call({
+        'path': 'coverage/lcov.info',
+      });
+      expect(xmlEdge.isError, isFalse, reason: xmlEdge.text);
+      expect(xmlEdge.text, contains('files: 1'));
+      expect(
+        xmlEdge.text,
+        contains(
+          '- lib/a.py: lines 1/2 (50.0%), branches 0/2 (0.0%); '
+          'uncovered_lines=2',
+        ),
+      );
     },
   );
 
@@ -769,6 +792,13 @@ if __name__ == "__main__":
           },
         })}',
         'Istanbul coverage JSON summary',
+      ),
+      (
+        'coverage.xml',
+        '\ufeff<?xml version="1.0"?><coverage>'
+            '<class filename="a.py"><line number="1" hits="1"/></class>'
+            '</coverage>',
+        'Cobertura XML coverage summary',
       ),
     ];
     for (final entry in cases) {
