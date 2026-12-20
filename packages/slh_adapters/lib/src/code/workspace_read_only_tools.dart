@@ -1359,8 +1359,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
             'SLH_LSP_SERVERS can add others. path is a workspace-relative '
             'source file; line and column are 1-based (column in UTF-16 code '
-            'units). Returns bounded label/kind/detail/insertText items and '
-            'is_incomplete; max_items 1..100 (default 20), timeout_ms '
+            'units). Returns bounded label/kind/detail/insertText items plus '
+            'documentation and additional-text-edit counts; if the server '
+            'advertises completionProvider.resolveProvider, up to max_items '
+            'items are resolved read-only via completionItem/resolve. '
+            'is_incomplete and max_items 1..100 (default 20); timeout_ms '
             '1000..60000. Does not insert text/edit files or run project '
             'code; a missing server or capability is an error.',
         displayName: '代码补全',
@@ -4727,6 +4730,7 @@ final class _Workspace {
         fileText: src.text,
         line: src.line - 1,
         column: src.column - 1,
+        maxResolutions: maxItems,
         timeout: Duration(milliseconds: timeoutMs),
       );
       final shown = completion.items.take(maxItems).toList(growable: false);
@@ -4760,6 +4764,13 @@ final class _Workspace {
         final detail = _singleLineClip(item.detail, 200);
         if (detail.isNotEmpty) line.write(' detail=$detail');
         line.write(' insert=${_singleLineClip(item.insertText, 200)}');
+        final documentation = _singleLineClip(item.documentation, 300);
+        if (documentation.isNotEmpty) {
+          line.write(' documentation=$documentation');
+        }
+        if (item.additionalEditCount > 0) {
+          line.write(' additional_edits=${item.additionalEditCount}');
+        }
         if (item.preselect) line.write(' preselect=true');
         out.writeln(line);
       }

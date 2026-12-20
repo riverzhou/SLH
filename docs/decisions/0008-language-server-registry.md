@@ -323,3 +323,23 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   target/tooltip、日志恰一次 resolve、data 不泄漏、文件不变；无
   resolveProvider 维持 `(none)` 且不请求；数组型 resolve 响应明确 fail-closed。
   未在真实 server 找到返回 unresolved link 的样本。
+
+## 补记（LH-83，2026-12-21）
+
+只读补齐补全项的延迟文档与额外编辑计数，不应用任何补全/编辑：
+
+- 非 Dart 的 `completionItem` 客户端能力增加
+  `resolveSupport.properties:['documentation','detail','additionalTextEdits']`；
+  保留 snippetSupport=false/documentationFormat。
+- `LspCompletionItem` 严格解析 `documentation`（string 或 MarkupContent.value，
+  其余非空类型 fail-closed）与 `additionalTextEdits`（null 或 List；非 List
+  fail-closed），只暴露 documentation 文本与编辑数量，不保存额外编辑内容/data。
+- `readCompletion(maxResolutions=20)` 仅在 `completionProvider` 为对象且
+  `resolveProvider:true` 时对前 `maxResolutions` 个项发只读
+  `completionItem/resolve`（工具传 `max_items`）；响应不是 Map 时
+  `completionItem/resolve result (not an object).` fail-closed；无 provider 不请求。
+  `code_completion` 输出追加有界 `documentation=` 与 `additional_edits=N`，仍只预览、
+  不写文件/不改 hash、不执行命令；无新工具/schema/依赖。
+- 验证：fake LSP 覆盖 resolve 文档/额外编辑计数、data/额外编辑文本不泄漏、无
+  provider 不请求、数组响应 fail-closed、源文件不变；真实 gopls/clangd 既有
+  completion 测试保持 direct 路径。未在真实 server 上触发 resolved 文档样本。

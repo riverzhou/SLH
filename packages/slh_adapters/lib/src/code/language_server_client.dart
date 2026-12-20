@@ -1583,6 +1583,8 @@ final class LspCompletionItem {
     required this.detail,
     required this.insertText,
     required this.preselect,
+    required this.documentation,
+    required this.additionalEditCount,
   });
 
   factory LspCompletionItem.fromJson(Object? raw) {
@@ -1599,6 +1601,23 @@ final class LspCompletionItem {
     final textEdit = raw['textEdit'];
     final textEditNewText = textEdit is Map ? textEdit['newText'] : null;
     final preselect = raw['preselect'];
+    final rawDocumentation = raw['documentation'];
+    final String documentation;
+    if (rawDocumentation == null) {
+      documentation = '';
+    } else if (rawDocumentation is String) {
+      documentation = rawDocumentation;
+    } else if (rawDocumentation is Map && rawDocumentation['value'] is String) {
+      documentation = rawDocumentation['value'] as String;
+    } else {
+      throw const LspException('completion item documentation is invalid.');
+    }
+    final rawAdditionalEdits = raw['additionalTextEdits'];
+    if (rawAdditionalEdits != null && rawAdditionalEdits is! List) {
+      throw const LspException(
+        'completion item additionalTextEdits is not a list.',
+      );
+    }
     return LspCompletionItem(
       label: label,
       kind: kind is int ? kind : 0,
@@ -1609,6 +1628,10 @@ final class LspCompletionItem {
           ? textEditNewText
           : label,
       preselect: preselect == true,
+      documentation: documentation,
+      additionalEditCount: rawAdditionalEdits == null
+          ? 0
+          : (rawAdditionalEdits as List).length,
     );
   }
 
@@ -1617,6 +1640,8 @@ final class LspCompletionItem {
   final String detail;
   final String insertText;
   final bool preselect;
+  final String documentation;
+  final int additionalEditCount;
 }
 
 final class LspCompletionList {
@@ -1659,6 +1684,7 @@ Future<LspCompletionList> readCompletion({
   required String fileText,
   required int line,
   required int column,
+  int maxResolutions = 20,
   Duration timeout = const Duration(seconds: 20),
 }) {
   return _withLanguageServerDocumentConnection(
@@ -1685,7 +1711,36 @@ Future<LspCompletionList> readCompletion({
         'position': {'line': line, 'character': column},
         'context': {'triggerKind': 1},
       });
-      return LspCompletionList.fromJson(result);
+      final completion = LspCompletionList.fromJson(result);
+      if (result == null) return completion;
+      final provider = connection._capabilities['completionProvider'];
+      final supportsResolve =
+          provider is Map && provider['resolveProvider'] == true;
+      if (!supportsResolve || maxResolutions <= 0) return completion;
+      final rawItems = result is List
+          ? result
+          : ((result as Map)['items'] as List);
+      final items = <LspCompletionItem>[];
+      for (var index = 0; index < completion.items.length; index++) {
+        if (index < maxResolutions) {
+          final resolved = await connection._request(
+            'completionItem/resolve',
+            (rawItems[index] as Map).cast<String, Object?>(),
+          );
+          if (resolved is! Map) {
+            throw const LspException(
+              'Unexpected completionItem/resolve result (not an object).',
+            );
+          }
+          items.add(LspCompletionItem.fromJson(resolved));
+        } else {
+          items.add(completion.items[index]);
+        }
+      }
+      return LspCompletionList(
+        items: items,
+        isIncomplete: completion.isIncomplete,
+      );
     },
   );
 }
@@ -2801,6 +2856,13 @@ final class _LspConnection {
               'completionItem': {
                 'snippetSupport': false,
                 'documentationFormat': ['plaintext', 'markdown'],
+                'resolveSupport': {
+                  'properties': [
+                    'documentation',
+                    'detail',
+                    'additionalTextEdits',
+                  ],
+                },
               },
             },
             'codeAction': {

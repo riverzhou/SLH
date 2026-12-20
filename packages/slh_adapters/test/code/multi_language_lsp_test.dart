@@ -140,6 +140,8 @@ bool _resolveCodeActions = false;
 bool _malformedCodeActionResolve = false;
 bool _resolveDocumentLinks = false;
 bool _malformedDocumentLinkResolve = false;
+bool _resolveCompletions = false;
+bool _malformedCompletionResolve = false;
 
 String _alternateDiagnosticUri(String uri) {
   try {
@@ -223,6 +225,13 @@ Future<void> _handle(Map<String, Object?> message) async {
           options['malformed_document_link_resolve'] == true) {
         _malformedDocumentLinkResolve = true;
       }
+      if (options is Map && options['resolve_completions'] == true) {
+        _resolveCompletions = true;
+      }
+      if (options is Map &&
+          options['malformed_completion_resolve'] == true) {
+        _malformedCompletionResolve = true;
+      }
       if (options is Map && options['session_log'] is String) {
         File(options['session_log'] as String).writeAsStringSync(
           'initialize\n',
@@ -242,7 +251,10 @@ Future<void> _handle(Map<String, Object?> message) async {
             'definitionProvider': true,
             'referencesProvider': true,
             'hoverProvider': !_omitHover,
-            'completionProvider': <String, Object?>{},
+            'completionProvider':
+                _resolveCompletions || _malformedCompletionResolve
+                ? <String, Object?>{'resolveProvider': true}
+                : <String, Object?>{},
             'codeActionProvider': _resolveCodeActions || _malformedCodeActionResolve
                 ? {'resolveProvider': true}
                 : true,
@@ -398,6 +410,48 @@ Future<void> _handle(Map<String, Object?> message) async {
             'detail': 'fake completion detail',
             'insertText': 'FakeSuggestion',
             'preselect': true,
+            if (_resolveCompletions || _malformedCompletionResolve)
+              'data': {
+                'slot': 'completion',
+                'secret': 'COMPLETION_DATA_SECRET',
+              },
+          },
+        ],
+      },
+    });
+    return;
+  }
+  if (method == 'completionItem/resolve' && id != null) {
+    _log.writeAsStringSync('completionItemResolve\n', mode: FileMode.append);
+    if (_malformedCompletionResolve) {
+      await _send({
+        'jsonrpc': '2.0',
+        'id': id,
+        'result': ['not-an-object'],
+      });
+      return;
+    }
+    final params = message['params'];
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'label': params is Map ? params['label'] : 'FakeSuggestion',
+        'kind': 6,
+        'detail': 'resolved fake detail',
+        'insertText': 'FakeSuggestion',
+        'preselect': true,
+        'documentation': {
+          'kind': 'markdown',
+          'value': '**Resolved docs**\nMore details',
+        },
+        'additionalTextEdits': [
+          {
+            'range': {
+              'start': {'line': 0, 'character': 0},
+              'end': {'line': 0, 'character': 0},
+            },
+            'newText': '// auto import',
           },
         ],
       },
@@ -2916,6 +2970,105 @@ third line
       expect(
         bad.text,
         contains('Unexpected documentLink/resolve result (not an object)'),
+      );
+      expect(source.readAsStringSync(), original);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'code_completion resolves documentation read-only and fails closed',
+    () async {
+      final root = Directory.systemTemp.createTempSync(
+        'slh-completion-resolve-',
+      );
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-completion-resolve-server-',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      });
+      final source = File(p.join(root.path, 'example.fake'));
+      source.writeAsStringSync('class FakeThing {}\n');
+      final original = source.readAsStringSync();
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+      script.writeAsStringSync(_fakeServerSource);
+      final log = File(p.join(serverDir.path, 'wire.log'));
+      Map<String, SlhAgentTool> toolsWith(Map<String, Object?> options) =>
+          _tools(
+            root.path,
+            environment: {
+              ...Platform.environment,
+              'SLH_LSP_SERVERS': jsonEncode({
+                'servers': [
+                  {
+                    'id': 'fake',
+                    'display_name': 'FakeLang',
+                    'command': Platform.resolvedExecutable,
+                    'args': [script.path, log.path],
+                    'extensions': ['.fake'],
+                    'language_id': 'fake-lang',
+                    'initialization_options': options,
+                  },
+                ],
+              }),
+            },
+          );
+
+      final resolvedTools = toolsWith({'resolve_completions': true});
+      final completion = await resolvedTools['code_completion']!.call({
+        'path': 'example.fake',
+        'line': 1,
+        'column': 7,
+      });
+      expect(completion.isError, isFalse, reason: completion.text);
+      expect(completion.text, contains('FakeSuggestion'));
+      expect(completion.text, contains('detail=resolved fake detail'));
+      expect(
+        completion.text,
+        contains('documentation=**Resolved docs** More details'),
+      );
+      expect(completion.text, contains('additional_edits=1'));
+      expect(completion.text, isNot(contains('COMPLETION_DATA_SECRET')));
+      expect(completion.text, isNot(contains('auto import')));
+      expect(
+        log
+            .readAsLinesSync()
+            .where((line) => line == 'completionItemResolve')
+            .length,
+        1,
+      );
+      expect(source.readAsStringSync(), original);
+
+      final noResolveTools = toolsWith({'resolve_completions': false});
+      final noResolve = await noResolveTools['code_completion']!.call({
+        'path': 'example.fake',
+        'line': 1,
+        'column': 7,
+      });
+      expect(noResolve.isError, isFalse, reason: noResolve.text);
+      expect(noResolve.text, contains('detail=fake completion detail'));
+      expect(noResolve.text, isNot(contains('documentation=')));
+      expect(
+        log
+            .readAsLinesSync()
+            .where((line) => line == 'completionItemResolve')
+            .length,
+        1,
+      );
+      expect(source.readAsStringSync(), original);
+
+      final badTools = toolsWith({'malformed_completion_resolve': true});
+      final bad = await badTools['code_completion']!.call({
+        'path': 'example.fake',
+        'line': 1,
+        'column': 7,
+      });
+      expect(bad.isError, isTrue);
+      expect(
+        bad.text,
+        contains('Unexpected completionItem/resolve result (not an object)'),
       );
       expect(source.readAsStringSync(), original);
     },

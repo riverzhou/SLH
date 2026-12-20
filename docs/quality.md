@@ -4047,6 +4047,39 @@ flutter analyze
   验证/访问任何 target URL；超过 max_items 的剩余 unresolved 链接不 resolve；
   无重试/并行请求；仅 Windows 10 本机。
 
+### 4.109 LH-83 code_completion 只读 completionItem/resolve（2026-12-21）
+- 问题/范围：LSP CompletionItem 可延迟返回 documentation/detail/
+  additionalTextEdits，需 `completionItem/resolve`。旧客户端未声明 resolve 能力
+  并丢弃这些字段；本步只读补齐，不应用任何补全/额外编辑、不写文件。
+- 实现：非 Dart initialize `completionItem` 能力加入
+  `resolveSupport.properties:[documentation,detail,additionalTextEdits]`；
+  `LspCompletionItem` `fromJson` 严格解析 `documentation`（string 或
+  MarkupContent.value，类型错误 fail-closed）与 `additionalTextEdits`（null/List，
+  非 List fail-closed），保存文档文本与编辑数量，不保存编辑内容/data。
+  `readCompletion(maxResolutions=20)` 在 `completionProvider` 为对象且
+  `resolveProvider:true` 时，对前 maxResolutions 项按序只读调
+  `completionItem/resolve`；结果必须为 Map，否则
+  `Unexpected completionItem/resolve result (not an object).` fail-closed；
+  <=0/无 provider 不请求。
+- 输出/安全：`code_completion` 传 `maxResolutions:maxItems`；每项可追加
+  `documentation=<单行裁剪≤300>` 与 `additional_edits=N`（仅存在时）；不输出
+  data 或额外编辑 range/newText，不修改文件/`_observedHashes`，不改原字段。
+  R1：`code_completion` description 537→722 ASCII 字符（+185，约46 token 本地
+  粗估、非 provider tokenizer）；无新工具/schema/prompt/依赖。
+- 自动化证据（**294 测试**通过：domain43/contracts2/adapters197/UI29/app23；
+  格式130、架构67、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `multi_language_lsp_test.dart` 新增 1 个 fake LSP 测试：
+  `resolve_completions:true` 时初始 item 带 data，resolve 返回 MarkupContent
+  documentation 与 1 条 additionalTextEdits；输出包含
+  `detail=resolved fake detail`、`documentation=**Resolved docs** More details`、
+  `additional_edits=1`，不泄漏 data 或额外编辑文本（`auto import`），日志恰 1 次
+  `completionItemResolve`，源文件不变；`resolve_completions:false` 保持原 detail
+  且不请求 resolve；`malformed_completion_resolve` 数组响应明确 error 且文件
+  不变。既有真实 gopls/clangd completion 测试保持通过。
+- 未验证/限制：未在真实 server 上验证 resolved documentation/MarkupContent 的
+  具体内容；不实现补全应用、额外编辑预览/应用、富文本文档渲染或超过 max_items
+  的 resolve；仅 Windows 10 本机。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
