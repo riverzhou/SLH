@@ -73,4 +73,5 @@
   不提供完整调用图/全局去重；多级仅 gopls 真实回归（pyright/其它 server 多层
   未逐一验证）；同一会话串行请求受 max_items 总节点预算/整体 timeout 约束；
   Windows 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`8128720` — `feat: add multi-level call hierarchy
+  depth`；本卡收尾文档另见随后 `docs: close LH-55 ...` 提交。
