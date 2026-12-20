@@ -116,7 +116,13 @@ void main() {
       }
     });
     final tools = _tools(root);
-    for (final name in ['git_status', 'git_diff', 'git_log', 'git_show']) {
+    for (final name in [
+      'git_status',
+      'git_diff',
+      'git_log',
+      'git_show',
+      'git_blame',
+    ]) {
       final missing = await tools[name]!.call({'workdir': 'lib/nope'});
       expect(missing.isError, isTrue, reason: name);
       expect(missing.text, contains('does not exist'));

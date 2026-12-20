@@ -283,6 +283,41 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
       ),
       run: (input) => workspace.gitShow(input),
     ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'git_blame',
+        description:
+            'Read-only git blame for one existing file in the workspace or '
+            'optional workspace-relative workdir such as '
+            '.slh-worktrees/<name>. Returns bounded annotated lines (short '
+            'commit, author, date, line number and source text), starting at '
+            'start_line (1-based, default 1) for max_items 1..100 (default '
+            '20). path is relative to workdir. Disables pager/external '
+            'helpers; no checkout/edit.',
+        displayName: '查看 Git 行历史',
+        maxOutputChars: 16000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {
+              'type': 'string',
+              'description': 'Existing file path relative to workdir',
+            },
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
+            'start_line': {'type': 'integer', 'minimum': 1, 'maximum': 1000000},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.gitBlame(input),
+    ),
   ];
 }
 
@@ -2720,6 +2755,86 @@ final class _Workspace {
         '${pathFilter == null ? '' : '; path: $pathFilter'}).',
       );
     return SlhToolResult(text: _clipBashOutput('$header${result.text}', 24000));
+  }
+
+  Future<SlhToolResult> gitBlame(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final startLine = _intArg(input, 'start_line', 1, 1, 1000000);
+    final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+    final raw = input['path'];
+    if (raw is! String) return _fail('path must be a string');
+    if (raw.trim().isEmpty || raw.contains('\u0000')) {
+      return _fail('Path is empty or invalid.');
+    }
+    final String pathFilter;
+    final String resolvedPath;
+    try {
+      final candidate = p.isAbsolute(raw)
+          ? p.normalize(raw)
+          : p.normalize(p.join(workdir, raw));
+      if (!p.isWithin(canonicalRoot, candidate) &&
+          !p.equals(canonicalRoot, candidate)) {
+        throw const _WorkspaceError('Path is outside the workspace.');
+      }
+      final entity = FileSystemEntity.typeSync(candidate, followLinks: false);
+      if (entity == FileSystemEntityType.notFound) {
+        throw _WorkspaceError('Path does not exist: $raw');
+      }
+      final resolved = File(candidate).resolveSymbolicLinksSync();
+      if (!p.isWithin(workdir, resolved) && !p.equals(workdir, resolved)) {
+        throw const _WorkspaceError('Path is outside workdir.');
+      }
+      if (FileSystemEntity.typeSync(resolved) != FileSystemEntityType.file) {
+        throw _WorkspaceError('Path is not a file: $raw');
+      }
+      resolvedPath = resolved;
+      pathFilter = p.relative(resolved, from: workdir).replaceAll('\\', '/');
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final String text;
+    try {
+      text = utf8.decode(
+        File(resolvedPath).readAsBytesSync(),
+        allowMalformed: true,
+      );
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final lineCount = const LineSplitter().convert(text).length;
+    if (lineCount == 0) {
+      return SlhToolResult(
+        text:
+            'Read-only git blame (path: $pathFilter; lines none).\n'
+            'File has no lines to blame.',
+      );
+    }
+    if (startLine > lineCount) {
+      return _fail(
+        'start_line $startLine is outside $pathFilter ($lineCount lines).',
+      );
+    }
+    final budgetEnd = startLine + maxItems - 1;
+    final endLine = budgetEnd < lineCount ? budgetEnd : lineCount;
+    final result = await _git([
+      'blame',
+      '--date=short',
+      '--abbrev=12',
+      '-L',
+      '$startLine,$endLine',
+      '--',
+      pathFilter,
+    ], workdir: workdir);
+    if (result.isError) return result;
+    final header =
+        'Read-only git blame (path: $pathFilter; lines $startLine-$endLine; '
+        'max_items $maxItems).\n';
+    return SlhToolResult(text: _clipBashOutput('$header${result.text}', 16000));
   }
 
   static String _hashBytes(List<int> bytes) => sha256.convert(bytes).toString();

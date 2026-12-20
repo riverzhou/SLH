@@ -59,6 +59,7 @@ void main() {
         'git_diff',
         'git_log',
         'git_show',
+        'git_blame',
       ]),
     );
 
@@ -294,6 +295,78 @@ void main() {
     expect(escapedPath.isError, isTrue);
     expect(escapedPath.text, contains('outside the workspace'));
   });
+
+  test(
+    'git_blame returns bounded annotated line history by line range',
+    () async {
+      ProcessResult git(List<String> args) => Process.runSync(
+        'git',
+        args,
+        workingDirectory: workspace.path,
+        stdoutEncoding: const SystemEncoding(),
+        stderrEncoding: const SystemEncoding(),
+      );
+      expect(git(['init', '-q']).exitCode, 0);
+      expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+      expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+      expect(git(['add', 'lib/a.dart']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'first: add a']).exitCode, 0);
+      File(p.join(workspace.path, 'lib', 'a.dart'))
+          .writeAsStringSync('changed\n// TODO: search me\nfinal b = 2;\n');
+      expect(git(['add', 'lib/a.dart']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'second: change a']).exitCode, 0);
+
+      final tools = _tools(workspace.path);
+      final lines = await _call(tools, 'git_blame', {
+        'path': 'lib/a.dart',
+        'max_items': 2,
+      });
+      expect(lines.isError, isFalse, reason: lines.text);
+      expect(
+        lines.text,
+        contains(
+          'Read-only git blame (path: lib/a.dart; lines 1-2; max_items 2).',
+        ),
+      );
+      expect(lines.text, contains('SLH Test'));
+      expect(lines.text, contains(RegExp(r'\d{4}-\d{2}-\d{2} 1\) changed')));
+      expect(lines.text, contains('2) // TODO: search me'));
+      expect(lines.text, isNot(contains('final b = 2;')));
+      expect(lines.text, contains('[exit code: 0]'));
+
+      final second = await _call(tools, 'git_blame', {
+        'path': 'lib/a.dart',
+        'start_line': 2,
+        'max_items': 1,
+      });
+      expect(second.isError, isFalse, reason: second.text);
+      expect(
+        second.text,
+        contains(
+          'Read-only git blame (path: lib/a.dart; lines 2-2; max_items 1).',
+        ),
+      );
+      expect(second.text, contains('2) // TODO: search me'));
+      expect(second.text, isNot(contains('changed')));
+      expect(second.text, isNot(contains('final b = 2;')));
+
+      final outOfRange = await _call(tools, 'git_blame', {
+        'path': 'lib/a.dart',
+        'start_line': 100,
+      });
+      expect(outOfRange.isError, isTrue);
+      expect(outOfRange.text, contains('outside lib/a.dart (3 lines)'));
+      final missing = await _call(tools, 'git_blame', {'path': 'missing.txt'});
+      expect(missing.isError, isTrue);
+      expect(missing.text, contains('does not exist'));
+      final directory = await _call(tools, 'git_blame', {'path': 'lib'});
+      expect(directory.isError, isTrue);
+      expect(directory.text, contains('not a file'));
+      final escape = await _call(tools, 'git_blame', {'path': '../outside'});
+      expect(escape.isError, isTrue);
+      expect(escape.text, contains('outside the workspace'));
+    },
+  );
 
   test(
     'workspace instruction loader is ordered, deduplicated and budgeted',

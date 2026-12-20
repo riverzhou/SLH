@@ -3266,6 +3266,31 @@ flutter analyze
   path 要求当前存在；大 patch 受 24000 裁剪；不处理 binary patch/文本转换；
   rev 合法性最终由 git 判定；其它平台/旧 git 未测。
 
+### 4.80 LH-53 只读 git_blame（2026-12-20）
+- 范围：只读工具面增 `git_blame`（maxOutputChars 16000；path 必填、workdir
+  可选、start_line 1..1000000 默认1、max_items 1..100 默认20；R1 tool
+  description 378 字符）。`gitBlame` 复用 `_resolveCheckWorkdir`/`_git`；path
+  workspace/workdir containment + symlink + 必须现有文件；读取文件按
+  LineSplitter 计数，start_line 越界 error、endLine clamp 到 lineCount；
+  `git blame --date=short --abbrev=12 -L start,end -- path`（首实现曾带
+  `--no-color`，真实 git 报 ambiguous option，已移除并在真实 Git 测试验证）；
+  空文件 `File has no lines to blame.`；头带 path/lines/max_items；
+  `_clipBashOutput`≤16000；不写文件/不 checkout/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**244 测试**，
+  domain38/contracts2/adapters160/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 git repo
+  2 commits、lib/a.dart 3行（changed / // TODO: search me / final b = 2;）：
+  `git_blame path:lib/a.dart max_items:2` → 头 `Read-only git blame (path:
+  lib/a.dart; lines 1-2; max_items 2).`、SLH Test、日期+`1) changed`、
+  `2) // TODO: search me`、不含行3、`[exit code:0]`；start_line2 max_items1 →
+  头 lines 2-2、只含行2 文本；start_line100 → outside lib/a.dart (3 lines)
+  error；missing → does not exist；directory → not a file；escape → outside
+  workspace error。worktree_git_test 坏 workdir 循环、read-only 工具列表均含
+  git_blame；旧 git_status/git_diff/git_log/git_show/worktree 测试保持通过。
+- 限制/未验证：不解析 porcelain/incrimental、不返回完整 commit 信息/重命名
+  跟踪/ignore-revs；path 必须当前存在文件；行数/文本按 UTF-8 allowMalformed
+  本地读取；日期/短 hash 依赖 git 版本；仅 Windows git 实测；其它平台未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
