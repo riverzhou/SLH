@@ -113,6 +113,15 @@ void main() {
       final row = win32.listWin32Windows().firstWhere(
         (entry) => entry.hwnd == hwnd,
       );
+      final budgeted = win32.findWin32UiaTargets(
+        hwnd,
+        name: 'Disabled action',
+        controlType: 'Button',
+        maxDepth: 1,
+        maxNodes: 3,
+      );
+      expect(budgeted.truncated, isTrue);
+      expect(budgeted.matches, isEmpty);
       final broker = SlhInputApprovalBroker();
       final requests = <SlhInputApprovalRequest>[];
       broker.setHandler((request, cancel) async {

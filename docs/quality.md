@@ -4580,6 +4580,34 @@ flutter analyze
   offscreen 真控件 fixture、无自定义 provider/第三方应用/UIA 阻塞超时/macOS/
   Linux/真实模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.125 LH-99 UIA desktop_interact 节点预算真实有界修复（2026-12-21）
+- 问题：`win32_desktop.dart` `_Win32UiaSession.lookup` 原实现只在
+  `item.depth < maxDepth` 分支扣减 `maxNodes`；depth==maxDepth 的节点不扣减，
+  可访问远超预算的叶节点并继续匹配，与 depth≤10/nodes≤500 的边界声明不符。
+- 修复（生产代码，R1+0/无新 schema/prompt/依赖）：
+  - 新增 `visited`，每弹出一个 UIA 元素（不区分深度）`visited++`；循环顶部
+    `visited >= maxNodes` 则 `truncated=true; break`。
+  - 收集子节点时 `childBudget = maxNodes - visited`，只保留预算内 child
+    descriptors；超预算 child 仍先 `_treeWalkerChild(6, child, nextOut)` 取得
+    next sibling，再 `_releaseObject(child)` 并设 truncated；预算内 children
+    逆序压栈、不提前释放；栈残留仍 finally 释放（root 不重复）。
+  - 开发观察：第一版修复在取 next sibling 前释放超预算 child，导致定向测试
+    Windows isolate 崩溃（ExceptionCode=-1073741819，CRASH stack 指
+    `_treeWalkerChild`/lookup）；改为先取 next 再释放后，5 个定向测试全过。
+    如实记录该开发期崩溃，不宣称过程零崩溃。
+- 测试：既有真实探针测试中新增平台断言：
+  `findWin32UiaTargets(hwnd,name:'Disabled action',controlType:'Button',
+  maxDepth:1,maxNodes:3)` → `truncated == true` 且 `matches.isEmpty`；原实现
+  会遍历全部 depth1 子节点并错误匹配后部 Disabled action。其他真实
+  Invoke/ValuePattern、敏感/只读/禁用、拒绝/allowlist/歧义/缺失断言保持。
+- 自动化证据（**321 测试**通过：domain45/contracts2/adapters216/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/code/desktop_input_tools_test.dart -r expanded` 5 tests全过；
+  不新增测试函数数量/无新依赖。
+- 未验证/限制：仅探针 maxDepth1/maxNodes3；未统计实际 visited（用 matches
+  为空间接证明预算生效），未做500+宽树压力测试/第三方 provider/offscreen/
+  超时/其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

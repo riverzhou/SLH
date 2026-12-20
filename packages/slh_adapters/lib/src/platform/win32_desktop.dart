@@ -537,13 +537,15 @@ final class _Win32UiaSession {
     final matchedPointers = <Pointer<Void>>[];
     final stack = <_UiaStackItem>[_UiaStackItem(_root, 0)];
     var truncated = false;
+    var visited = 0;
     while (stack.isNotEmpty) {
       if (matches.length >= 2) break;
-      if (maxNodes <= 0) {
+      if (visited >= maxNodes) {
         truncated = true;
         break;
       }
       final item = stack.removeLast();
+      visited++;
       final element = item.element;
       // Root is owned by the session; child pointers are owned by this walk.
       final isRoot = element.address == _root.address;
@@ -598,29 +600,30 @@ final class _Win32UiaSession {
         }
         if (item.depth < maxDepth) {
           final children = <Pointer<Void>>[];
+          final childBudget = maxNodes - visited;
           final firstOut = calloc<Pointer<Void>>();
           try {
             var child = _treeWalkerChild(_walker, 4, element, firstOut);
             while (child.address != 0) {
-              children.add(child);
+              final keep = children.length < childBudget;
+              if (keep) children.add(child);
               final nextOut = calloc<Pointer<Void>>();
+              final Pointer<Void> nextChild;
               try {
-                child = _treeWalkerChild(_walker, 6, child, nextOut);
+                nextChild = _treeWalkerChild(_walker, 6, child, nextOut);
               } finally {
                 calloc.free(nextOut);
               }
+              if (!keep) {
+                truncated = true;
+                _releaseObject(child);
+              }
+              child = nextChild;
             }
           } finally {
             calloc.free(firstOut);
           }
-          maxNodes -= 1;
-          if (children.length > maxNodes) truncated = true;
           for (var i = children.length - 1; i >= 0; i--) {
-            if (maxNodes <= 0) {
-              truncated = true;
-              _releaseObject(children[i]);
-              continue;
-            }
             stack.add(_UiaStackItem(children[i], item.depth + 1));
           }
         } else {
