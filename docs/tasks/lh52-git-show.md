@@ -66,4 +66,5 @@
 - **限制/未验证**：只用 Windows git；不支持多 revision/范围/--all/--merges 等；
   path 要求当前存在；大 patch 受 24000 裁剪；不处理 binary patch/文本转换；
   rev 合法性最终由 git 判定；其它平台/旧 git 未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`160bbed` — `feat: add read-only git_show tool`；
+  本卡收尾文档另见随后 `docs: close LH-52 ...` 提交。
