@@ -56,7 +56,7 @@
 - 全量：**326 测试**通过（domain45/contracts2/adapters221/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.131。
-- 本地提交（未 push/tag）：`<LH105_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`01994a5` —
   `fix: isolate parallel bash spill files`；随后
   `docs: close LH-105 bash spill collision batch`。
 
