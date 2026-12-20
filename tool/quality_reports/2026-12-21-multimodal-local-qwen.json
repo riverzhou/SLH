@@ -246,5 +246,19 @@
     "Fixed 1200-token/image budget is a deliberate coarse local estimate, not provider image token accounting.",
     "Desktop chat composer has no image picker in this slice; CLI --image and code-mode read_image/browser_screenshot image tool results are covered. Multi-user history image display in UI was not added."
   ],
-  "featureCommit": "43b241239a9fffdf6e4ac0aff918e3857085f181"
+  "featureCommit": "43b241239a9fffdf6e4ac0aff918e3857085f181",
+  "interactiveCliImage": {
+    "passed": true,
+    "elapsed_s": 8.4,
+    "commands": [
+      "/images",
+      "/image .local/multimodal/ocr.png",
+      "/images",
+      "prompt",
+      ":quit"
+    ],
+    "answer": "The three lines are:\n\n1. **SLH VISION 42** (dark/black title)\n2. **ERROR CODE: E_AUTH_409** (in red)\n3. **port: 8080** (in blue)",
+    "evidence": ".local/multimodal/interactive_stdout.txt / interactive_stderr.txt (ignored)"
+  },
+  "followUp": "LH-74 adds desktop UI attach/preview/history and vision profile gating on top of this evidence; gateway behavior unchanged."
 }

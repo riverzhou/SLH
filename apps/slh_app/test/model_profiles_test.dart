@@ -41,6 +41,7 @@ void main() {
       expect(cloud.contextWindow, 1000000);
       expect(cloud.maxOutputTokens, 1024);
       expect(cloud.thinkingEnabled, isTrue);
+      expect(cloud.supportsImages, isFalse);
       expect(cloud.subagentsEnabled, isTrue);
       expect(cloud.allowPrivateHttp, isFalse);
       expect(cloud.strategyDefaults.rollingSummaryEnabled, isTrue);
@@ -52,6 +53,7 @@ void main() {
       expect(local.contextWindow, 262144);
       expect(local.reasoningEffort, 'xhigh');
       expect(local.thinkingEnabled, isTrue);
+      expect(local.supportsImages, isTrue);
       expect(local.subagentsEnabled, isFalse);
       expect(local.allowPrivateHttp, isTrue);
       // User approved B default-on after the cloud_strong transfer gate met.
@@ -86,6 +88,7 @@ void main() {
     expect(connection.budget.contextWindow, 262144);
     expect(connection.budget.maxOutputTokens, 1024);
     expect(connection.thinkingEnabled, isTrue);
+    expect(connection.visionEnabled, isTrue);
     expect(connection.subagentsEnabled, isFalse);
     expect(connection.providerLabel, 'Strata · Responses');
     expect(connection.strategyConfig.rollingSummaryEnabled, isTrue);
@@ -97,6 +100,7 @@ void main() {
         ...env,
         'SLH_SUMMARY': '0',
         'SLH_THINKING': '0',
+        'SLH_VISION': '0',
         'SLH_MAX_OUTPUT_TOKENS': '2048',
         'SLH_MODEL': 'override-model',
       },
@@ -108,6 +112,7 @@ void main() {
     expect(overridden.modelName, 'override-model');
     expect(overridden.budget.maxOutputTokens, 2048);
     expect(overridden.thinkingEnabled, isFalse);
+    expect(overridden.visionEnabled, isFalse);
     expect(overridden.strategyConfig.rollingSummaryEnabled, isFalse);
 
     // No silent fallback to an official URL when a profile endpoint is absent.
@@ -147,6 +152,7 @@ void main() {
     expect(cloud.providerLabel, 'OpenAI · Responses');
     expect(cloud.subagentsEnabled, isTrue);
     expect(cloud.thinkingEnabled, isTrue);
+    expect(cloud.visionEnabled, isFalse);
     expect(cloud.budget.contextWindow, 1000000);
 
     // A cloud profile cannot be pointed at plain private LAN HTTP by a stray
@@ -164,6 +170,30 @@ void main() {
       isNull,
     );
   });
+
+  test(
+    'legacy SLH_VISION explicitly enables image attachment capability',
+    () async {
+      final base = <String, String>{
+        'SLH_PROVIDER': 'openai',
+        'SLH_MODEL': 'vision-test-model',
+        'SLH_BASE_URL': 'https://api.example.invalid/v1',
+        'SLH_API_KEY': 'test-only-key',
+      };
+      final plain = chatConnectionFromEnvironment(base);
+      expect(plain, isNotNull);
+      addTearDown(plain!.close);
+      expect(plain.visionEnabled, isFalse);
+
+      final vision = chatConnectionFromEnvironment({
+        ...base,
+        'SLH_VISION': '1',
+      });
+      expect(vision, isNotNull);
+      addTearDown(vision!.close);
+      expect(vision.visionEnabled, isTrue);
+    },
+  );
 
   test('profile registry rejects unknown versions and duplicate ids', () async {
     expect(

@@ -18,6 +18,7 @@ final class ChatEntry {
     required this.role,
     required this.text,
     required this.status,
+    this.images = const [],
     this.usage,
     this.finishReason,
     this.elapsed,
@@ -33,6 +34,7 @@ final class ChatEntry {
   final MessageRole role;
   final String text;
   final ChatEntryStatus status;
+  final List<MessageImage> images;
   final Usage? usage;
   final FinishReason? finishReason;
 
@@ -77,6 +79,7 @@ final class ChatEntry {
 
   ChatEntry copyWith({
     String? text,
+    List<MessageImage>? images,
     ChatEntryStatus? status,
     Usage? usage,
     FinishReason? finishReason,
@@ -92,6 +95,7 @@ final class ChatEntry {
       id: id,
       role: role,
       text: text ?? this.text,
+      images: images ?? this.images,
       status: status ?? this.status,
       usage: usage ?? this.usage,
       finishReason: finishReason ?? this.finishReason,
@@ -414,12 +418,19 @@ class ChatController extends Notifier<ChatState> {
     unawaited(ref.read(appSettingsProvider.notifier).saveStrategy(config));
   }
 
-  Future<void> send(String rawText) async {
+  Future<void> send(
+    String rawText, {
+    List<MessageImage> images = const [],
+  }) async {
     final connection = ref.read(chatConnectionProvider);
     final text = rawText.trim();
-    if (connection == null || text.isEmpty || state.isStreaming) {
+    if (connection == null ||
+        (text.isEmpty && images.isEmpty) ||
+        images.length > MessageImage.maxImagesPerMessage ||
+        state.isStreaming) {
       return;
     }
+    final messageImages = List<MessageImage>.unmodifiable(images);
 
     final userId = 'u-${_nextId++}';
     final assistantId = 'a-${_nextId++}';
@@ -428,6 +439,7 @@ class ChatController extends Notifier<ChatState> {
       id: userId,
       role: MessageRole.user,
       content: text,
+      images: messageImages,
     );
     final priorUsage = state.lastUsage;
     state = state.copyWith(
@@ -437,6 +449,7 @@ class ChatController extends Notifier<ChatState> {
           id: userId,
           role: MessageRole.user,
           text: text,
+          images: messageImages,
           status: ChatEntryStatus.complete,
           createdAt: entryTime,
         ),
@@ -859,6 +872,7 @@ class ChatController extends Notifier<ChatState> {
     var toolOutputs = 0;
     for (final message in prompt.messages) {
       final tokens = gateway.countTokens(message.content).value;
+      final imageTokens = message.images.length * MessageImage.estimatedTokens;
       if (message.isTool) {
         toolOutputs += tokens;
       } else if (message.isUser &&
@@ -867,7 +881,7 @@ class ChatController extends Notifier<ChatState> {
           )) {
         summary += tokens;
       } else {
-        history += tokens;
+        history += tokens + imageTokens;
       }
     }
     // The assembler adds a small per-message framing estimate; attribute the
@@ -898,6 +912,9 @@ String chatSessionTitle(List<ChatEntry> entries) {
   for (final entry in entries) {
     if (!entry.isUser) {
       continue;
+    }
+    if (entry.text.trim().isEmpty && entry.images.isNotEmpty) {
+      return entry.images.length == 1 ? '图片消息' : '图片消息（${entry.images.length}）';
     }
     final firstLine = entry.text.trim().split('\n').first.trim();
     if (firstLine.isEmpty) {

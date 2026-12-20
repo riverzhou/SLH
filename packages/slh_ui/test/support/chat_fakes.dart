@@ -17,11 +17,18 @@ final class FakePromptAssembler implements PromptAssembler {
     if (error != null) {
       throw error;
     }
+    final imageTokens = session.history.fold<int>(
+      0,
+      (sum, message) =>
+          sum + message.images.length * MessageImage.estimatedTokens,
+    );
     return AssembledPrompt(
       stablePrefix: 'You are a test assistant.',
       messages: session.history,
       budget: budget,
-      promptTokens: TokenCount.localEstimate(4 + session.history.length * 8),
+      promptTokens: TokenCount.localEstimate(
+        4 + session.history.length * 8 + imageTokens,
+      ),
     );
   }
 }
@@ -41,6 +48,7 @@ ChatConnection testConnection(
   PromptAssembler? assembler,
   bool subagentsEnabled = false,
   bool thinkingEnabled = false,
+  bool visionEnabled = false,
   ContextStrategyConfig strategyConfig = const ContextStrategyConfig(),
   ContextManager Function(ContextStrategyConfig config)? contextManagerFactory,
   void Function(ContextStrategyConfig config)? applyStrategyConfig,
@@ -54,6 +62,7 @@ ChatConnection testConnection(
     destinationLabel: 'test.local/v1',
     subagentsEnabled: subagentsEnabled,
     thinkingEnabled: thinkingEnabled,
+    visionEnabled: visionEnabled,
     strategyConfig: strategyConfig,
     contextManagerFactory: contextManagerFactory,
     applyStrategyConfig: applyStrategyConfig,

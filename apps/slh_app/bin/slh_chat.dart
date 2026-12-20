@@ -48,6 +48,13 @@ Super Light Harness · 最小流式命令行
   --prompt-assets <path> prompt profile JSON（默认 apps/slh_app/assets/prompts/...）
   -h, --help            显示帮助
 
+交互模式命令:
+  /image <path>        给下一条消息附加图片（可多次；合计最多4张，
+                       每张≤16 MiB，PNG/JPEG/WebP/GIF）
+  /images              查看已附加的图片数量
+  /clear-images        清空尚未发送的图片
+  :quit                退出
+
 环境变量:
   SLH_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY
   后两个是 provider 专用备选。loopback 上的 Strata 兼容端点可无 key。
@@ -275,6 +282,7 @@ Future<int> _interactive(_ChatSession session) async {
     stdin.transform(utf8.decoder).transform(const LineSplitter()),
   );
   var failed = false;
+  final pendingImages = <MessageImage>[];
   try {
     while (true) {
       if (showPrompt) {
@@ -291,8 +299,44 @@ Future<int> _interactive(_ChatSession session) async {
       if (input == ':quit' || input == ':exit' || input == ':q') {
         break;
       }
-      if (!await session.ask(input)) {
+      if (input == '/images') {
+        stderr.writeln(
+          '[图片] 已附加 ${pendingImages.length}/'
+          '${MessageImage.maxImagesPerMessage} 张（尚未发送）',
+        );
+        continue;
+      }
+      if (input == '/clear-images') {
+        pendingImages.clear();
+        stderr.writeln('[图片] 已清空尚未发送的图片');
+        continue;
+      }
+      if (input == '/image' || input.startsWith('/image ')) {
+        final rawPath = input == '/image' ? '' : input.substring(7).trim();
+        try {
+          final loaded = loadMessageImages([rawPath]);
+          if (pendingImages.length + loaded.length >
+              MessageImage.maxImagesPerMessage) {
+            throw FormatException(
+              '最多附加 ${MessageImage.maxImagesPerMessage} 张图片。',
+            );
+          }
+          pendingImages.addAll(loaded);
+          stderr.writeln(
+            '[图片] 已附加 ${loaded.single.name ?? rawPath}'
+            '（${pendingImages.length}/'
+            '${MessageImage.maxImagesPerMessage}）',
+          );
+        } on FormatException catch (error) {
+          stderr.writeln('[图片错误] ${error.message}');
+        }
+        continue;
+      }
+      final images = List<MessageImage>.unmodifiable(pendingImages);
+      if (!await session.ask(input, images: images)) {
         failed = true;
+      } else if (images.isNotEmpty) {
+        pendingImages.clear();
       }
     }
   } finally {

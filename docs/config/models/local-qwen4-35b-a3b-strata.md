@@ -14,6 +14,7 @@
 | gateway | `openai`（OpenAI Responses 兼容） | 用户指定 **OpenAI Responses**；本机 Strata 以 `/v1/responses` 兼容；仍走现有 `OpenAiResponsesGateway`，不新增 provider |
 | `baseUrl` | `$SLH_STRATA_BASE_URL` | 用户提供；2026-12-20 实测可访问；**私有网段明文 HTTP**，必须显式 opt-in（见下） |
 | `model` | `qwen4-35b-a3b-ud-iq4_xs` | 用户配置；`GET /v1/models` 返回同一 ID（owned_by=strata） |
+| `supportsImages` | `true` | 2026-12-21 本地实测严格13/13+真实工具循环；profile 字段控制 UI 附件按钮；`SLH_VISION=0/1` 可显式覆盖 |
 | `credentialEnv` | `STRATA_API_KEY` | 凭据值由用户通过环境/安全存储提供，**未写入任何文件**；当前 app/quality runner 支持该本地回退 |
 | `contextWindow` | `262144` | 用户配置；`/v1/models` 的 `context_length: 262144` 一致 |
 | `maxTokens`（模型能力） | `65536` | 用户提供的模型 maxTokens；SLH 每轮 `SLH_MAX_OUTPUT_TOKENS` 是输出预留/本次请求上限，初始 A/B 与云端统一用 1024（可后续调整并重测），不要把它误当模型最大输出 |
@@ -136,6 +137,8 @@ STRATA_API_KEY=<由环境提供> dart run apps/slh_app/bin/slh_quality.dart \
   `Retry payment`（39.5s），证明截图像素实际进入下一轮模型请求。
 - 完整脱敏报告：`tool/quality_reports/2026-12-21-multimodal-local-qwen.json`；
   实现、自动化测试与限制见 [quality §4.100](../../quality.md)。
+- 2026-12-21 LH-74 补齐桌面 composer 附件选择/预览/移除/图片-only发送/用户气泡显示/
+  历史图片复用、`supportsImages` gating 与交互式 CLI `/image`；quality §4.101。
 
 ## 3. 尚待验证/风险
 

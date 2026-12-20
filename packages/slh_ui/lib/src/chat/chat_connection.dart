@@ -20,6 +20,7 @@ final class ChatConnection {
     required this.destinationLabel,
     this.subagentsEnabled = false,
     this.thinkingEnabled = false,
+    this.visionEnabled = false,
     this.strategyConfig = const ContextStrategyConfig(),
     this.profileId,
     this.promptProfileId,
@@ -49,6 +50,11 @@ final class ChatConnection {
   /// True when this connection requests provider-visible thinking summaries.
   /// Even when true, a response without provider thinking events has no block.
   final bool thinkingEnabled;
+
+  /// True only when the selected model/profile advertises image input. The UI
+  /// uses this to expose attachment controls; it never infers vision from a
+  /// model name.
+  final bool visionEnabled;
 
   /// In-memory strategy switches/thresholds for this connection.
   final ContextStrategyConfig strategyConfig;

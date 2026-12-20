@@ -14,7 +14,6 @@ final class SlhTokenEstimator {
   const SlhTokenEstimator();
 
   static const int _messageFramingTokens = 4;
-  static const int _imageTokens = 1200;
 
   TokenCount countTokens(String text) {
     return TokenCount.localEstimate(_countText(text));
@@ -26,7 +25,7 @@ final class SlhTokenEstimator {
       total +=
           _messageFramingTokens +
           _countText(message.content) +
-          message.images.length * _imageTokens;
+          message.images.length * MessageImage.estimatedTokens;
     }
     return TokenCount.localEstimate(total);
   }

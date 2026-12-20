@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-73 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-74 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-73，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-74，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -610,6 +610,11 @@ slh/
   LH-73 多模态：`MessageImage`/`Message.images`、网关/ContextManager/OpenAI
   Responses/Anthropic 图片传导、只读 `read_image`、`browser_screenshot` 自动
   附 PNG、CLI `--image`；本地 Qwen 视觉 strict13/13 + 两个真实工具循环。
+  LH-74 多模态 UI/能力补齐：composer 图片选择/预览/移除、图片-only发送、用户
+  气泡显示、历史图片复用与 image token composition；`supportsImages`→
+  `visionEnabled`（`SLH_VISION` 覆盖）；app 注入 `chatImagePickerProvider`
+  （Windows Win32 原生选择器 + Linux/macOS fallback 未实测）；CLI 交互
+  `/image`/`/images`/`/clear-images`。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

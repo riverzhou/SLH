@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:slh_domain/slh_domain.dart';
 
 import '../chat/chat_connection.dart';
 import '../chat/chat_controller.dart';
+import '../chat/chat_image_picker.dart';
 import '../theme/slh_theme.dart';
 import '../theme/theme_toggle_button.dart';
 import 'conversation_message.dart';
@@ -33,6 +35,9 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
   final _inputController = TextEditingController();
   final _inputFocus = FocusNode();
   bool _followOutput = true;
+  List<MessageImage> _pendingImages = const [];
+  String? _imageError;
+  bool _pickingImages = false;
 
   @override
   void initState() {
@@ -93,7 +98,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
 
   void _send() {
     final text = _inputController.text.trim();
-    if (text.isEmpty) {
+    if (text.isEmpty && _pendingImages.isEmpty) {
       return;
     }
     final connection = ref.read(chatConnectionProvider);
@@ -101,9 +106,77 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
       return;
     }
     _followOutput = true;
+    final images = List<MessageImage>.of(_pendingImages);
     _inputController.clear();
+    setState(() {
+      _pendingImages = const [];
+      _imageError = null;
+    });
     _inputFocus.requestFocus();
-    unawaited(ref.read(chatControllerProvider.notifier).send(text));
+    unawaited(
+      ref.read(chatControllerProvider.notifier).send(text, images: images),
+    );
+  }
+
+  Future<void> _pickImages() async {
+    final connection = ref.read(chatConnectionProvider);
+    final picker = ref.read(chatImagePickerProvider);
+    final chat = ref.read(chatControllerProvider);
+    if (picker == null ||
+        connection == null ||
+        !connection.visionEnabled ||
+        chat.isStreaming ||
+        _pickingImages) {
+      return;
+    }
+    final remaining = MessageImage.maxImagesPerMessage - _pendingImages.length;
+    if (remaining <= 0) {
+      setState(() {
+        _imageError = '最多附加 ${MessageImage.maxImagesPerMessage} 张图片';
+      });
+      return;
+    }
+    setState(() {
+      _pickingImages = true;
+      _imageError = null;
+    });
+    try {
+      final picked = await picker();
+      if (!mounted) return;
+      if (picked.isEmpty) return;
+      if (picked.length > remaining) {
+        setState(() {
+          _imageError =
+              '当前还可添加 $remaining 张图片（每条消息最多 '
+              '${MessageImage.maxImagesPerMessage} 张）';
+        });
+        return;
+      }
+      setState(() {
+        _pendingImages = List.unmodifiable([..._pendingImages, ...picked]);
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _imageError = error is FormatException
+            ? error.message.toString()
+            : '无法添加图片：$error';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pickingImages = false;
+        });
+      }
+    }
+  }
+
+  void _removePendingImage(int index) {
+    if (index < 0 || index >= _pendingImages.length) return;
+    setState(() {
+      _pendingImages = List.unmodifiable([..._pendingImages]..removeAt(index));
+      _imageError = null;
+    });
   }
 
   void _cancel() {
@@ -115,6 +188,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     final colors = SlhColors.of(context);
     final state = ref.watch(chatControllerProvider);
     final connection = ref.watch(chatConnectionProvider);
+    final picker = ref.watch(chatImagePickerProvider);
     ref.listen<ChatState>(chatControllerProvider, _onChatStateChanged);
     final title = chatSessionTitle(state.entries);
 
@@ -154,7 +228,19 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                 canSend:
                     connection != null &&
                     !state.isStreaming &&
-                    _inputController.text.trim().isNotEmpty,
+                    (_inputController.text.trim().isNotEmpty ||
+                        _pendingImages.isNotEmpty),
+                pendingImages: _pendingImages,
+                pickingImages: _pickingImages,
+                imageError: _imageError,
+                canAttach:
+                    connection?.visionEnabled == true &&
+                    picker != null &&
+                    !state.isStreaming &&
+                    !_pickingImages &&
+                    _pendingImages.length < MessageImage.maxImagesPerMessage,
+                onAttach: () => unawaited(_pickImages()),
+                onRemoveImage: _removePendingImage,
                 inputController: _inputController,
                 inputFocus: _inputFocus,
                 onSend: _send,
@@ -672,6 +758,12 @@ class _ConversationComposer extends StatelessWidget {
     required this.isStreaming,
     required this.liveTokensPerSecond,
     required this.canSend,
+    required this.pendingImages,
+    required this.pickingImages,
+    required this.imageError,
+    required this.canAttach,
+    required this.onAttach,
+    required this.onRemoveImage,
     required this.inputController,
     required this.inputFocus,
     required this.onSend,
@@ -682,6 +774,12 @@ class _ConversationComposer extends StatelessWidget {
   final bool isStreaming;
   final double? liveTokensPerSecond;
   final bool canSend;
+  final List<MessageImage> pendingImages;
+  final bool pickingImages;
+  final String? imageError;
+  final bool canAttach;
+  final VoidCallback onAttach;
+  final void Function(int index) onRemoveImage;
   final TextEditingController inputController;
   final FocusNode inputFocus;
   final VoidCallback onSend;
@@ -768,6 +866,57 @@ class _ConversationComposer extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (pendingImages.isNotEmpty || pickingImages)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 10, 0),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 7,
+                          runSpacing: 7,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (
+                              var index = 0;
+                              index < pendingImages.length;
+                              index += 1
+                            )
+                              _PendingImagePreview(
+                                key: ValueKey('composer-image-$index'),
+                                index: index,
+                                image: pendingImages[index],
+                                enabled: enabled,
+                                onRemove: () => onRemoveImage(index),
+                              ),
+                            if (pickingImages)
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: colors.accent,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (imageError != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 5, 10, 0),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          imageError!,
+                          key: const Key('composer-image-error'),
+                          style: TextStyle(
+                            color: colors.warm,
+                            fontSize: 10.5,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(13, 4, 13, 0),
                     child: Container(
@@ -807,6 +956,7 @@ class _ConversationComposer extends StatelessWidget {
                                 : '${connection!.modelName}'
                                       '${connection!.codeReadOnlyEnabled ? ' · 代码只读' : ''}'
                                       '${connection!.codeEditEnabled ? ' · 代码编辑' : ''}'
+                                      '${connection!.visionEnabled ? ' · 视觉' : ''}'
                                       '${connection!.subagentsEnabled ? ' · 云端子代理已开启' : ''}'
                                       '${connection!.thinkingEnabled ? ' · 思考已请求' : ''}',
                             maxLines: 1,
@@ -836,6 +986,29 @@ class _ConversationComposer extends StatelessWidget {
                               ),
                             ),
                           ),
+                        if (connection?.visionEnabled == true)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 3),
+                            child: IconButton(
+                              key: const Key('composer-attach-image'),
+                              tooltip: canAttach
+                                  ? '添加图片（最多 ${MessageImage.maxImagesPerMessage} 张）'
+                                  : '无法继续添加图片',
+                              onPressed: canAttach ? onAttach : null,
+                              icon: const Icon(
+                                Icons.add_photo_alternate_outlined,
+                                size: 18,
+                              ),
+                              style: IconButton.styleFrom(
+                                foregroundColor: colors.inkMuted,
+                                disabledForegroundColor: colors.inkMuted
+                                    .withValues(alpha: 0.35),
+                                minimumSize: const Size(32, 32),
+                                maximumSize: const Size(32, 32),
+                                padding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ),
                         _ComposerButton(
                           isStreaming: isStreaming,
                           canSend: canSend,
@@ -850,6 +1023,70 @@ class _ConversationComposer extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PendingImagePreview extends StatelessWidget {
+  const _PendingImagePreview({
+    super.key,
+    required this.index,
+    required this.image,
+    required this.enabled,
+    required this.onRemove,
+  });
+
+  final int index;
+  final MessageImage image;
+  final bool enabled;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SlhColors.of(context);
+    return SizedBox(
+      width: 92,
+      height: 70,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.memory(
+              image.bytes,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (context, error, stackTrace) => ColoredBox(
+                color: colors.paper,
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  size: 20,
+                  color: colors.inkMuted,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 2,
+            right: 2,
+            child: IconButton(
+              key: ValueKey('composer-remove-image-$index'),
+              tooltip: '移除图片',
+              onPressed: enabled ? onRemove : null,
+              icon: const Icon(Icons.close_rounded, size: 13),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: Colors.black26,
+                minimumSize: const Size(24, 24),
+                maximumSize: const Size(24, 24),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

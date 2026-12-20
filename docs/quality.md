@@ -3769,6 +3769,39 @@ flutter analyze
   CLI `--image` 与 code-mode 工具链）；1200 token/image 是粗估；不导出 OCR
   文字、不改 workspace 写入边界。
 
+### 4.101 LH-74 多模态 UI/能力边界/交互补齐（2026-12-21）
+- 范围：桌面 `ConversationPane` composer 增加图片选择按钮（仅在 vision-enabled
+  连接且 picker 可用时）、待发缩略图/逐张移除/选择错误、图片-only 发送；用户
+  气泡用 `Image.memory` 显示图片（`entry-image-*`）；发送后清空 pending，后续
+  轮次继续携带历史 user 图片；`ChatPromptComposition` 把每图按
+  `MessageImage.estimatedTokens=1200` 计入 history；图片-only 会话标题为
+  `图片消息（N）`。`ModelProfile.supportsImages`（JSON 缺失默认 false；本地
+  Qwen true，云端 false 不臆测）→ `ChatConnection.visionEnabled`；显式
+  `SLH_VISION=1/0` 可覆盖 profile 默认。新增 `chatImagePickerProvider`
+  由 app composition root 注入；Windows `desktop_image_picker.dart` 用
+  `GetOpenFileNameW` 多选+图片过滤器+`OFN_FILEMUSTEXIST/OFN_EXPLORER`等，校验
+  选择 buffer；Linux `zenity`/macOS `osascript` 有 fallback；选择结果统一经
+  `loadMessageImages` 的≤4/≤16MiB/格式校验。CLI 交互模式增 `/image <path>`、
+  `/images`、`/clear-images`，成功发送后清空待发图片。
+- 自动化证据（**280 测试**通过：domain43/contracts2/adapters183/UI29/app23；
+  格式128、架构66、analyze 无问题、Windows Release 构建成功）：新增 UI
+  controller 图片-only/后续历史图片/图片 token composition 测试；widget
+  测试用 fake picker 验证 attach→preview→send→用户气泡→followup 复用、
+  remove 图片、非 vision/picker 隐藏按钮；app 测试覆盖 profile
+  `supportsImages`、显式 `SLH_VISION` 覆盖（legacy/profile）、Win32
+  multi-select 文件名 buffer 解析、CLI 图片 loader。无新依赖。
+- 真实本地交互命令：`slh_chat.dart` 交互 stdin：`/images` → `/image
+  .local/multimodal/ocr.png` → `/images` → prompt → `:quit`，本地 Qwen
+  8.4s 返回三行 `SLH VISION 42`/`ERROR CODE: E_AUTH_409`/`port: 8080`；
+  stderr 显示已附加 1/4。LH-73 的严格13/13视觉用例、`read_image`和
+  `browser_screenshot`真实工具循环证据仍保留在同一报告
+  `tool/quality_reports/2026-12-21-multimodal-local-qwen.json`。
+- 限制/未验证：未人工点击 Win32 原生文件对话框（已编译、解析单测与 fake
+  picker widget 测试）；Linux/macOS picker fallback 未在本机实测；云端
+  DeepSeek/Anthropic 视觉未付费实测且云端 profile 默认 `supportsImages=false`；
+  旋转/极低对比/小字、动画 GIF 多帧、图片持久化/裁剪/压缩/剪贴板/拖放仍未做；
+  图片只存内存会话，不写盘。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

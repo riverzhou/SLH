@@ -20,6 +20,7 @@ final class ModelProfile {
     required this.promptProfile,
     required this.reasoningEffort,
     required this.thinkingEnabled,
+    this.supportsImages = false,
     required this.subagentsEnabled,
     required this.allowPrivateHttp,
     required this.strategyDefaults,
@@ -72,6 +73,7 @@ final class ModelProfile {
   final String promptProfile;
   final String? reasoningEffort;
   final bool thinkingEnabled;
+  final bool supportsImages;
   final bool subagentsEnabled;
   final bool allowPrivateHttp;
   final ContextStrategyConfig strategyDefaults;
@@ -135,8 +137,12 @@ final class ModelProfile {
     }
     final rolling = rawStrategy['rollingSummaryEnabled'];
     final truncationEnabled = rawTruncation['enabled'];
+    final supportsImages = json['supportsImages'] ?? false;
     if (rolling is! bool || truncationEnabled is! bool) {
       throw FormatException('Profile $id strategy switches must be booleans.');
+    }
+    if (supportsImages is! bool) {
+      throw FormatException('Profile $id supportsImages must be a boolean.');
     }
     return ModelProfile(
       id: id,
@@ -152,6 +158,7 @@ final class ModelProfile {
           ? null
           : effortText.toLowerCase(),
       thinkingEnabled: boolean('thinkingEnabled'),
+      supportsImages: supportsImages,
       subagentsEnabled: boolean('subagentsEnabled'),
       allowPrivateHttp: boolean('allowPrivateHttp'),
       strategyDefaults: ContextStrategyConfig(

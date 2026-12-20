@@ -7,6 +7,7 @@ import 'package:slh_ui/slh_ui.dart';
 
 import 'src/app_settings_backend.dart';
 import 'src/chat_bootstrap.dart';
+import 'src/desktop_image_picker.dart';
 import 'src/local_settings_store.dart';
 import 'src/model_profiles.dart';
 import 'src/prompt_assets.dart';
@@ -43,7 +44,12 @@ Future<void> main({bool enablePersistence = true}) async {
       );
       runApp(
         ProviderScope(
-          overrides: [appSettingsBackendProvider.overrideWithValue(backend)],
+          overrides: [
+            appSettingsBackendProvider.overrideWithValue(backend),
+            chatImagePickerProvider.overrideWithValue(
+              pickChatImagesWithPlatformDialog,
+            ),
+          ],
           child: const SlhApp(),
         ),
       );
@@ -63,6 +69,9 @@ Future<void> main({bool enablePersistence = true}) async {
       overrides: [
         if (connection != null)
           chatConnectionProvider.overrideWithValue(connection),
+        chatImagePickerProvider.overrideWithValue(
+          pickChatImagesWithPlatformDialog,
+        ),
       ],
       child: const SlhApp(),
     ),

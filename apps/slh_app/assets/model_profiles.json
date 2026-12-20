@@ -13,6 +13,7 @@
       "promptProfile": "cloud_strong.v1",
       "reasoningEffort": null,
       "thinkingEnabled": true,
+      "supportsImages": false,
       "subagentsEnabled": true,
       "allowPrivateHttp": false,
       "strategyDefaults": {
@@ -37,6 +38,7 @@
       "promptProfile": "cloud_strong.v1",
       "reasoningEffort": "xhigh",
       "thinkingEnabled": true,
+      "supportsImages": true,
       "subagentsEnabled": false,
       "allowPrivateHttp": true,
       "strategyDefaults": {

@@ -16,6 +16,69 @@ ProviderContainer _container(ChatConnection connection) {
 
 void main() {
   test(
+    'sends image-only turns and keeps images in later prompt history',
+    () async {
+      final image = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+        2,
+        3,
+      ], name: 'screen.png');
+      final gateway = ScriptedGateway([
+        [
+          ModelTextDelta('The screenshot shows an error.'),
+          ModelCompleted(
+            finishReason: FinishReason.stop,
+            usage: reportedUsage(),
+          ),
+        ],
+        [
+          ModelTextDelta('Still visible.'),
+          ModelCompleted(finishReason: FinishReason.stop),
+        ],
+      ]);
+      final assembler = FakePromptAssembler();
+      final container = _container(
+        testConnection(gateway, assembler: assembler, visionEnabled: true),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+
+      await notifier.send('', images: [image]);
+      var state = container.read(chatControllerProvider);
+      expect(state.entries.first.text, '');
+      expect(state.entries.first.images, [image]);
+      expect(
+        state.entries.last.status,
+        ChatEntryStatus.complete,
+        reason:
+            '${state.entries.last.errorCode}: '
+            '${state.entries.last.errorMessage}',
+      );
+      expect(gateway.prompts.single.messages.single.images, [image]);
+      expect(chatSessionTitle(state.entries), '图片消息');
+      expect(
+        state.lastComposition!.historyTokens,
+        greaterThanOrEqualTo(MessageImage.estimatedTokens),
+      );
+
+      await notifier.send('Describe it again.');
+      state = container.read(chatControllerProvider);
+      expect(gateway.prompts, hasLength(2));
+      expect(gateway.prompts.last.messages, hasLength(3));
+      expect(gateway.prompts.last.messages.first.images, [image]);
+      expect(assembler.histories.last.first.images, [image]);
+      expect(chatSessionTitle(state.entries), '图片消息');
+    },
+  );
+
+  test(
     'streams, commits a completed turn, and reuses it in the next prompt',
     () async {
       final gateway = ScriptedGateway([

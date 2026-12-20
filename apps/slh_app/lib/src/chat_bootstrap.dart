@@ -298,6 +298,10 @@ ChatConnection? chatConnectionFromEnvironment(
     destinationLabel: _destinationLabel(effectiveBaseUrl),
     subagentsEnabled: subagentsEnabled,
     thinkingEnabled: thinkingEnabled,
+    visionEnabled: _flag(
+      value('SLH_VISION'),
+      fallback: profile?.supportsImages ?? false,
+    ),
     strategyConfig: strategyConfig,
     profileId: profile?.id,
     promptProfileId: promptAsset?.id ?? profile?.promptProfile,

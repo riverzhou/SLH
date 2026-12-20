@@ -66,6 +66,9 @@ final class MessageImage {
 
   static const int maxBytes = 16 * 1024 * 1024;
   static const int maxImagesPerMessage = 4;
+
+  /// Coarse local budget allowance; not a provider tokenizer result.
+  static const int estimatedTokens = 1200;
   static const Set<String> supportedMediaTypes = {
     'image/png',
     'image/jpeg',

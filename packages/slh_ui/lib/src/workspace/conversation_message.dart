@@ -102,20 +102,83 @@ class _UserMessage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 5),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(13, 9, 13, 10),
-            decoration: BoxDecoration(
-              color: colors.mintWash,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: colors.mintLine),
+          if (entry.images.isNotEmpty) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var index = 0; index < entry.images.length; index += 1)
+                  _EntryImage(
+                    entryId: entry.id,
+                    index: index,
+                    image: entry.images[index],
+                  ),
+              ],
             ),
-            child: Text(
-              entry.text,
-              style: TextStyle(color: colors.ink, fontSize: 13.4, height: 1.55),
+            if (entry.text.isNotEmpty) const SizedBox(height: 7),
+          ],
+          if (entry.text.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(13, 9, 13, 10),
+              decoration: BoxDecoration(
+                color: colors.mintWash,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: colors.mintLine),
+              ),
+              child: Text(
+                entry.text,
+                style: TextStyle(
+                  color: colors.ink,
+                  fontSize: 13.4,
+                  height: 1.55,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EntryImage extends StatelessWidget {
+  const _EntryImage({
+    required this.entryId,
+    required this.index,
+    required this.image,
+  });
+
+  final String entryId;
+  final int index;
+  final MessageImage image;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SlhColors.of(context);
+    return Tooltip(
+      message: image.name ?? '图片',
+      child: Container(
+        key: ValueKey('entry-image-$entryId-$index'),
+        width: 200,
+        height: 136,
+        decoration: BoxDecoration(
+          color: colors.paper,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: colors.mintLine),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Image.memory(
+          image.bytes,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (context, error, stackTrace) => Center(
+            child: Icon(
+              Icons.broken_image_outlined,
+              size: 24,
+              color: colors.inkMuted,
             ),
           ),
-        ],
+        ),
       ),
     );
   }

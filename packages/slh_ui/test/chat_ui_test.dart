@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +14,8 @@ Future<ProviderContainer> _pumpChat(
   required ControllableGateway gateway,
   bool subagentsEnabled = true,
   bool thinkingEnabled = false,
+  bool visionEnabled = false,
+  ChatImagePicker? imagePicker,
   ContextStrategyConfig strategyConfig = const ContextStrategyConfig(),
   void Function(ContextStrategyConfig config)? applyStrategyConfig,
   ContextManager Function(ContextStrategyConfig config)? contextManagerFactory,
@@ -29,12 +33,15 @@ Future<ProviderContainer> _pumpChat(
           gateway,
           subagentsEnabled: subagentsEnabled,
           thinkingEnabled: thinkingEnabled,
+          visionEnabled: visionEnabled,
           strategyConfig: strategyConfig,
           applyStrategyConfig: applyStrategyConfig,
           contextManagerFactory: contextManagerFactory,
         ),
       ),
       if (now != null) clockProvider.overrideWithValue(now),
+      if (imagePicker != null)
+        chatImagePickerProvider.overrideWithValue(imagePicker),
     ],
   );
   addTearDown(container.dispose);
@@ -46,6 +53,98 @@ Future<ProviderContainer> _pumpChat(
 }
 
 void main() {
+  testWidgets('attaches, previews, sends and reuses images in chat history', (
+    tester,
+  ) async {
+    final image = MessageImage.fromBytes(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGO8o6bGwMDAxAAGAA7AASzRwFDwAAAAAElFTkSuQmCC',
+      ),
+      name: 'screen.png',
+    );
+    final gateway = ControllableGateway();
+    addTearDown(gateway.closeAll);
+    final container = await _pumpChat(
+      tester,
+      gateway: gateway,
+      visionEnabled: true,
+      imagePicker: () async => [image],
+    );
+    expect(find.byKey(const Key('composer-attach-image')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('composer-attach-image')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('composer-image-0')), findsOneWidget);
+    expect(find.byKey(const Key('composer-attach-image')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('composer-send')));
+    await tester.pump();
+    expect(gateway.prompts, hasLength(1));
+    expect(gateway.prompts.single.messages.single.content, '');
+    expect(gateway.prompts.single.messages.single.images, [image]);
+    expect(find.byKey(const ValueKey('entry-image-u-1-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-image-0')), findsNothing);
+    expect(container.read(chatControllerProvider).entries.first.images, [
+      image,
+    ]);
+
+    gateway.latest.add(ModelTextDelta('I see the screenshot.'));
+    gateway.latest.add(
+      ModelCompleted(finishReason: FinishReason.stop, usage: reportedUsage()),
+    );
+    await gateway.latest.close();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('I see the screenshot.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('composer-input')),
+      'What should I do next?',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('composer-send')));
+    await tester.pump();
+    expect(gateway.prompts, hasLength(2));
+    expect(gateway.prompts.last.messages.first.images, [image]);
+    expect(
+      gateway.prompts.last.messages.last.content,
+      'What should I do next?',
+    );
+    gateway.latest.add(ModelCompleted(finishReason: FinishReason.stop));
+    await gateway.latest.close();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('removes pending images and hides attach for non-vision models', (
+    tester,
+  ) async {
+    final image = MessageImage.fromBytes(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGO8o6bGwMDAxAAGAA7AASzRwFDwAAAAAElFTkSuQmCC',
+      ),
+      name: 'screen.png',
+    );
+    final gateway = ControllableGateway();
+    addTearDown(gateway.closeAll);
+    await _pumpChat(
+      tester,
+      gateway: gateway,
+      visionEnabled: true,
+      imagePicker: () async => [image],
+    );
+    await tester.tap(find.byKey(const Key('composer-attach-image')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('composer-image-0')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('composer-remove-image-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('composer-image-0')), findsNothing);
+    expect(gateway.prompts, isEmpty);
+
+    final plainGateway = ControllableGateway();
+    addTearDown(plainGateway.closeAll);
+    await _pumpChat(tester, gateway: plainGateway);
+    expect(find.byKey(const Key('composer-attach-image')), findsNothing);
+  });
+
   testWidgets('shows local timestamps on user and assistant entries', (
     tester,
   ) async {
