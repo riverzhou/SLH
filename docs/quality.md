@@ -1189,6 +1189,80 @@ flutter analyze
   “超时直接 TerminateJobObject” 是 LH-3/4 的旧策略，已被本节取代（Job Object
   机制仍保留，显式 `bash_job kill` 使用它）。
 
+### 4.34 LH-7 真实 Dart/Flutter 诊断与文件版本关联（2026-12-20）
+- C5「Code intelligence」的第一个独立小步（不是完整 LSP）：让 edit 工具面能调用真实
+  Dart analyzer，得到结构化诊断并绑定分析时刻的文件 SHA-256。无新依赖、无 prompt
+  资产变化、无审批/编辑权限变化。
+- 新工具 `code_diagnostics`（只在 `createCodingWorkspaceTools`，readonly 工具面
+  不含；readOnly=true 只是语义，工具只读）：
+  - 输入：可选 `paths`（最多 20 个 workspace 相对文件/目录，默认 `.`；经
+    `_canonicalExisting` 做 containment + symlink 校验）；可选 `min_severity`
+    `error|warning|info`（默认 warning）；`max_items` 1–100（默认 50）；
+    `timeout_ms` 1000–120000（默认 60000）。错误类型/空路径/越界/不存在/>20 条/
+    非法 severity 都明确 error。
+  - 用 `resolveDartExecutable(override: dartPath)` 找 Dart：显式参数或
+    `SLH_DART_PATH`（文件不存在→null）；`Platform.resolvedExecutable` basename
+    为 `dart` 时直接用；Windows 探测 `FLUTTER_ROOT/FLUTTER_HOME` 的
+    `bin/cache/dart-sdk/bin/dart.exe`、PATH 的 `dart.exe`、`where dart` 的
+    `dart.exe` 或由 `dart.bat` 推导 `cache/dart-sdk/bin/dart.exe`；非 Windows 找
+    `/usr/local/bin/dart`、`/usr/bin/dart`，否则 `'dart'`。找不到时 error
+    “Dart executable not found … set SLH_DART_PATH”。`createCodingWorkspaceTools`
+    新增可选 `dartPath` 参数（测试缺 SDK 用）。
+  - 执行：`Process.start(dart,[analyze,--format,machine,...targets], cwd:
+    canonicalRoot)`，cwd 固定 workspace，stdout/stderr UTF-8 捕获；超时
+    `process.kill()`，等 exit≤2s，管道≤2s，返回
+    `dart analyze timed out after Nms; the analyzer process was stopped.`。
+    ProcessException 返回安装/路径指引。exit code 3（有诊断）是成功观察，不把
+    error 结果当工具失败；无可用诊断且 exit!=0（且没有低于阈值的诊断）才报
+    `dart analyze failed (exit N): stderr`（clip）。
+  - 解析：每行 `SEVERITY|TYPE|ERROR_CODE|FILE|LINE|COLUMN|LENGTH|MESSAGE`（前 7
+    个 `|` 分割，消息可含 `|`），只接受 ERROR/WARNING/INFO（rank 3/2/1），按
+    min_severity 过滤；`FILE` 转绝对再验在 workspace 内，输出时 `p.relative` 为
+    `/` 相对路径，绝不输出根绝对路径；workspace 外跳过并计数。空/不识别行跳过。
+  - 输出：标题（read-only、工具、severity）；`ERROR lib/bad.dart:1:5 [CODE]
+    message` 行（message 单行、最多 500 字符加 `…`）；`Summary: N shown of M
+    matched (K below severity threshold; L outside workspace skipped)`；
+    `max_items` 截断注记；每个出现文件的
+    `- <rel> sha256:<64位hex>`（分析后读取当前字节计算，缺文件 `(unavailable)`）；
+    stderr（clip）；`[analyzer exit code: X · Nms]`。整个文本经
+    `_clipBashOutput(..., 20000)` 严格 ≤20000 字符（修复该 helper 之前头尾保留
+    + 省略注记可能超出 maxChars 的问题：循环缩小 edges 直到总长≤max）；默认/
+    消息/文件版本/摘要一起截断写 `chars omitted`。
+  - 只读：不写文件，不创建 `.dart_tool`（测试断言），**不修改
+    `_observedHashes`** —— 诊断后直接 edit_file 仍因未 read_file 被拒绝（测试）。
+    文件版本 hash 单独读取，不授予编辑权限。
+- 成本/R1：无新依赖/新权限/新 prompt 资产；`code_diagnostics` 源码块约 1358 字符
+  加到 edit 工具面的每请求 schema，是真实常驻成本（非零 token；未用精确 tokenizer
+  测量）。换来：模型在改前/改后可直接按真实 analyzer 的结构化错误列表修复，
+  不必只靠未结构化 run_check 尾部；可重新诊断用文件 hash 判断报告是否过期。
+- 测试：新 `test/code/code_diagnostics_test.dart`（真实 `dart analyze`，不 mock）：
+  1. 临时真实 Dart 包（good/bad/warn/info）：默认 warning 给出真实 ERROR
+     BODY_MIGHT_COMPLETE_NORMALLY/MISSING_FUNCTION_BODY、WARNING UNUSED_IMPORT/
+     UNUSED_LOCAL_VARIABLE；exit code 3 仍 isError=false；包含分析时 bad/warn
+     sha256；无 host 绝对路径；无 `.dart_tool`；诊断后未读 edit 被拒；`max_items:
+     1` 只有 1 条诊断且 skippedBelow=0、出现 Truncated；仅 good.dart → No
+     diagnostics; exit 0；仅 warn + min_severity error → No diagnostics 且
+     `1 below severity threshold`；修好 bad 后重诊断 → No diagnostics；60 行超长
+     noisy.dart（长标识符）→ 输出严格≤20000 且含 `chars omitted`。
+  2. 输入/安全/暴露：readonly 无 code_diagnostics、edit 有；`../outside.dart`
+     → outside workspace；缺文件 → does not exist；paths=42 → must be an array；
+     21 条 → at most 20；min_severity=fatal → error；dartPath 指向不存在→
+     “Dart executable not found”。
+  3. 超时：Windows 用 slow-dart.bat 假 analyzer（ping 等待）`timeout_ms=1000`
+     → `timed out after 1000ms` + `analyzer process was stopped`，耗时 <6s；
+     清理对假进程延迟做 20×100ms 重试（真实 analyzer 无残留）。
+  - 全量：**166 测试通过**（domain 38、contracts 2、adapters 82、UI 26、app 18；
+    adapters 79→82，新增 3 测试）、格式 100 文件 0 待改、架构 59 文件 0 违规、
+    `flutter analyze` 无问题、`flutter build windows` Release 成功；无模型调用
+    （0 tokens）；全量 163 baseline 保持并 +3。
+- 限制：只支持 Dart/Flutter analyzer（JS/TS、Python 等另需真实实现，不假装支持）；
+  不是完整 LSP：无定义/引用/符号大纲/重命名/自动修复；每个调用重新分析，无缓存/
+  文件监听；使用项目自身 analysis_options/package config 和 Dart SDK 版本；stdout
+  machine 行不认识会跳过；分析过程中文件若被外部修改，事后 hash 可能与 analyzer
+  读到的版本有竞争，需重跑确认；timeout 只杀直接 dart 进程（真实 analyzer 尝试时
+  无子进程残留；测试的慢 .bat 其子 ping 会短暂占 cwd，teardown 已重试）；
+  仅 Windows 11 实测，其他平台未验证；未做 `flutter analyze` 专用前端。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

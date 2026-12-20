@@ -191,8 +191,9 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
 List<SlhAgentTool> createCodingWorkspaceTools(
   String workspaceRoot, {
   String? bashPath,
+  String? dartPath,
 }) {
-  final workspace = _Workspace(workspaceRoot);
+  final workspace = _Workspace(workspaceRoot, dartPath: dartPath);
   return [
     ..._readOnlyTools(workspace),
     _CallbackTool(
@@ -348,6 +349,45 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         },
       ),
       run: (input) => workspace.runCheck(input, bashPath: bashPath),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'code_diagnostics',
+        description:
+            'Read-only Dart/Flutter static diagnostics from the real Dart '
+            'analyzer (`dart analyze --format machine`). Optional paths limit '
+            'analysis to workspace-relative files or directories (max 20; '
+            'default workspace root). Returns severity, code, '
+            'file:line:column, message and the SHA-256 of each shown file at '
+            'analysis time; output is bounded and diagnostics are not fixes. '
+            'Does not edit files or execute project code. Requires Dart/Flutter '
+            'SDK on PATH or SLH_DART_PATH.',
+        displayName: '代码诊断',
+        readOnly: true,
+        maxOutputChars: 20000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'paths': {
+              'type': 'array',
+              'items': {'type': 'string'},
+              'maxItems': 20,
+            },
+            'min_severity': {
+              'type': 'string',
+              'enum': ['error', 'warning', 'info'],
+            },
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 120000,
+            },
+          },
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeDiagnostics(input),
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -834,15 +874,98 @@ String _bashCommandSummary(String command) {
 
 String _clipBashOutput(String text, int maxChars) {
   if (text.length <= maxChars) return text;
-  final edges = maxChars ~/ 2;
-  final omitted = text.length - edges * 2;
-  return '${text.substring(0, edges)}\n'
-      '… ($omitted chars omitted; showing start and end of captured output) …\n'
-      '${text.substring(text.length - edges)}';
+  var edges = maxChars ~/ 2;
+  while (edges > 0) {
+    final omitted = text.length - edges * 2;
+    final result =
+        '${text.substring(0, edges)}\n'
+        '… ($omitted chars omitted; showing start and end of captured output) …\n'
+        '${text.substring(text.length - edges)}';
+    if (result.length <= maxChars) return result;
+    edges -= ((result.length - maxChars) + 1) ~/ 2;
+  }
+  return text.substring(0, maxChars);
+}
+
+final class _DartDiagnostic {
+  const _DartDiagnostic({
+    required this.severity,
+    required this.type,
+    required this.code,
+    required this.absolutePath,
+    required this.path,
+    required this.line,
+    required this.column,
+    required this.length,
+    required this.message,
+  });
+
+  final String severity;
+  final String type;
+  final String code;
+  final String absolutePath;
+  final String path;
+  final int line;
+  final int column;
+  final int length;
+  final String message;
+
+  int get severityRank => _severityRank(severity);
+}
+
+int _severityRank(String severity) => switch (severity.toUpperCase()) {
+  'ERROR' => 3,
+  'WARNING' => 2,
+  'INFO' => 1,
+  _ => 0,
+};
+
+_DartDiagnostic? _parseDartDiagnostic(String line, String root) {
+  final fields = <String>[];
+  var start = 0;
+  for (var i = 0; i < 7; i++) {
+    final next = line.indexOf('|', start);
+    if (next < 0) return null;
+    fields.add(line.substring(start, next));
+    start = next + 1;
+  }
+  fields.add(line.substring(start));
+  final severity = fields[0].toUpperCase();
+  if (_severityRank(severity) == 0) return null;
+  final lineNumber = int.tryParse(fields[4]);
+  final column = int.tryParse(fields[5]);
+  final length = int.tryParse(fields[6]);
+  if (lineNumber == null || column == null || length == null) return null;
+  final rawPath = fields[3];
+  final absolutePath = p.normalize(
+    p.isAbsolute(rawPath) ? rawPath : p.join(root, rawPath),
+  );
+  final relativePath = p
+      .relative(absolutePath, from: root)
+      .replaceAll('\\', '/');
+  return _DartDiagnostic(
+    severity: severity,
+    type: fields[1],
+    code: fields[2],
+    absolutePath: absolutePath,
+    path: relativePath,
+    line: lineNumber,
+    column: column,
+    length: length,
+    message: fields[7],
+  );
+}
+
+String _singleLineClip(String value, int maxChars) {
+  final oneLine = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (oneLine.length <= maxChars) return oneLine;
+  return '${oneLine.substring(0, maxChars)}…';
 }
 
 final class _Workspace {
-  _Workspace(String root) : root = Directory(p.canonicalize(root)).absolute {
+  _Workspace(String root, {String? dartPath})
+    : root = Directory(p.canonicalize(root)).absolute,
+      _dartPathOverride = dartPath {
     if (!this.root.existsSync()) {
       throw ArgumentError.value(
         root,
@@ -854,6 +977,7 @@ final class _Workspace {
   }
 
   final Directory root;
+  final String? _dartPathOverride;
   late final String canonicalRoot;
   final Map<String, String> _observedHashes = {};
 
@@ -1924,6 +2048,211 @@ final class _Workspace {
     );
   }
 
+  Future<SlhToolResult> codeDiagnostics(Map<String, Object?> input) async {
+    final rawPaths = input['paths'];
+    final rawPathList = <String>[];
+    if (rawPaths != null) {
+      if (rawPaths is! List) {
+        return _fail('paths must be an array of workspace-relative paths.');
+      }
+      if (rawPaths.length > 20) {
+        return _fail('paths may contain at most 20 entries.');
+      }
+      for (final raw in rawPaths) {
+        if (raw is! String || raw.trim().isEmpty) {
+          return _fail('paths entries must be non-empty strings.');
+        }
+        rawPathList.add(raw.trim());
+      }
+    }
+    final rawSeverity = input['min_severity'] ?? 'warning';
+    if (rawSeverity is! String ||
+        !const {'error', 'warning', 'info'}.contains(rawSeverity)) {
+      return _fail('min_severity must be error, warning or info.');
+    }
+    final minSeverity = rawSeverity.toUpperCase();
+    final maxItems = _intArg(input, 'max_items', 50, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 60000, 1000, 120000);
+    final executable = resolveDartExecutable(override: _dartPathOverride);
+    if (executable == null) {
+      return _fail(
+        'Dart executable not found. Install the Dart or Flutter SDK '
+        '(dart on PATH) or set SLH_DART_PATH.',
+      );
+    }
+    final targets = <String>[];
+    try {
+      if (rawPathList.isEmpty) {
+        targets.add('.');
+      } else {
+        for (final raw in rawPathList) {
+          final resolved = _canonicalExisting(raw);
+          final rel = _relative(resolved);
+          targets.add(rel.isEmpty ? '.' : rel);
+        }
+      }
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final stopwatch = Stopwatch()..start();
+    Process? process;
+    try {
+      process = await Process.start(executable, [
+        'analyze',
+        '--format',
+        'machine',
+        ...targets,
+      ], workingDirectory: canonicalRoot);
+      final stdoutFuture = process.stdout
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join();
+      final stderrFuture = process.stderr
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join();
+      int exitCode;
+      var timedOut = false;
+      try {
+        exitCode = await process.exitCode.timeout(
+          Duration(milliseconds: timeoutMs),
+        );
+      } on TimeoutException {
+        timedOut = true;
+        process.kill();
+        try {
+          exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
+        } on TimeoutException {
+          exitCode = -1;
+        }
+      }
+      String stdoutText;
+      String stderrText;
+      if (timedOut) {
+        try {
+          final streams = await Future.wait<String>([
+            stdoutFuture,
+            stderrFuture,
+          ]).timeout(const Duration(seconds: 2));
+          stdoutText = streams[0];
+          stderrText = streams[1];
+        } on TimeoutException {
+          stdoutText = '';
+          stderrText = '';
+        }
+      } else {
+        stdoutText = await stdoutFuture;
+        stderrText = await stderrFuture;
+      }
+      stopwatch.stop();
+      if (timedOut) {
+        return _fail(
+          'dart analyze timed out after ${timeoutMs}ms; '
+          'the analyzer process was stopped.',
+        );
+      }
+      final matched = <_DartDiagnostic>[];
+      var skippedBelow = 0;
+      var skippedOutside = 0;
+      final minRank = _severityRank(minSeverity);
+      for (final line in const LineSplitter().convert(stdoutText)) {
+        if (line.trim().isEmpty) continue;
+        final diagnostic = _parseDartDiagnostic(line, canonicalRoot);
+        if (diagnostic == null) continue;
+        final path = p.normalize(diagnostic.absolutePath);
+        if (!p.isWithin(canonicalRoot, path) &&
+            !p.equals(canonicalRoot, path)) {
+          skippedOutside++;
+          continue;
+        }
+        if (diagnostic.severityRank < minRank) {
+          skippedBelow++;
+          continue;
+        }
+        matched.add(diagnostic);
+      }
+      if (matched.isEmpty && skippedBelow == 0 && exitCode != 0) {
+        final detail = _singleLineClip(stderrText, 500);
+        return _fail(
+          'dart analyze failed (exit $exitCode)'
+          '${detail.isEmpty ? '' : ': $detail'}',
+        );
+      }
+      final shown = matched.take(maxItems).toList(growable: false);
+      final hasMore = matched.length > shown.length;
+      final versions = <String, String?>{};
+      for (final diagnostic in shown) {
+        if (versions.containsKey(diagnostic.path)) continue;
+        final file = File(diagnostic.absolutePath);
+        if (!file.existsSync()) {
+          versions[diagnostic.path] = null;
+          continue;
+        }
+        try {
+          versions[diagnostic.path] = _hashBytes(file.readAsBytesSync());
+        } on FileSystemException {
+          versions[diagnostic.path] = null;
+        }
+      }
+      final out = StringBuffer()
+        ..writeln(
+          'Dart analyzer diagnostics (read-only; dart analyze --format '
+          'machine; severity >= $minSeverity):',
+        )
+        ..writeln(
+          'paths: ${rawPathList.isEmpty ? '.' : rawPathList.join(', ')}',
+        );
+      if (shown.isEmpty) {
+        out.writeln('No diagnostics matched.');
+      } else {
+        for (final diagnostic in shown) {
+          out.writeln(
+            '${diagnostic.severity} ${diagnostic.path}:${diagnostic.line}:'
+            '${diagnostic.column} [${diagnostic.code}] '
+            '${_singleLineClip(diagnostic.message, 500)}',
+          );
+        }
+      }
+      out.writeln(
+        'Summary: ${shown.length} shown of ${matched.length} matched '
+        '($skippedBelow below severity threshold; $skippedOutside outside '
+        'workspace skipped).',
+      );
+      if (hasMore) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; increase max_items if needed.',
+        );
+      }
+      if (versions.isNotEmpty) {
+        out.writeln(
+          'File versions (sha256 at analysis time; re-run after edits to refresh):',
+        );
+        for (final entry in versions.entries) {
+          out.writeln(
+            '- ${entry.key} sha256:${entry.value ?? '(unavailable)'}',
+          );
+        }
+      }
+      final errDetail = _singleLineClip(stderrText, 1000);
+      if (errDetail.isNotEmpty) {
+        out.writeln('analyzer stderr: $errDetail');
+      }
+      out.writeln(
+        '[analyzer exit code: $exitCode · ${stopwatch.elapsedMilliseconds}ms]',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 20000),
+      );
+    } on ProcessException catch (e) {
+      return _fail(
+        'Dart analyzer failed to start: ${e.message}. '
+        'Install the Dart or Flutter SDK or set SLH_DART_PATH.',
+      );
+    } on Object catch (e) {
+      return _fail('Dart diagnostics failed: ${e.runtimeType}.');
+    } finally {
+      process?.kill();
+    }
+  }
+
   Future<SlhToolResult> restoreFile(Map<String, Object?> input) async {
     try {
       final raw = input['path'];
@@ -2390,7 +2719,7 @@ String? resolveBashExecutable({
   try {
     final where = Process.runSync('where', ['bash']);
     if (where.exitCode == 0) {
-      for (final line in '${where.stdout}'.split(RegExp(r'\r?\n'))) {
+      for (final line in const LineSplitter().convert('${where.stdout}')) {
         final path = line.trim();
         if (path.toLowerCase().endsWith('bash.exe') &&
             File(path).existsSync()) {
@@ -2400,6 +2729,70 @@ String? resolveBashExecutable({
     }
   } on Object {
     // Missing `where` is fine; return null so the caller reports guidance.
+  }
+  return null;
+}
+
+String? resolveDartExecutable({
+  String? override,
+  Map<String, String>? environment,
+}) {
+  final env = environment ?? Platform.environment;
+  final explicit = (override ?? env['SLH_DART_PATH'])?.trim();
+  if (explicit != null && explicit.isNotEmpty) {
+    return File(explicit).existsSync() ? explicit : null;
+  }
+  final resolved = Platform.resolvedExecutable;
+  if (p.basenameWithoutExtension(resolved).toLowerCase() == 'dart') {
+    return File(resolved).existsSync() ? resolved : null;
+  }
+  if (!Platform.isWindows) {
+    for (final candidate in ['/usr/local/bin/dart', '/usr/bin/dart']) {
+      if (File(candidate).existsSync()) return candidate;
+    }
+    return 'dart';
+  }
+  final roots = <String>{?env['FLUTTER_ROOT'], ?env['FLUTTER_HOME']};
+  for (final root in roots) {
+    final candidate = p.join(
+      root,
+      'bin',
+      'cache',
+      'dart-sdk',
+      'bin',
+      'dart.exe',
+    );
+    if (File(candidate).existsSync()) return candidate;
+  }
+  for (final dir in (env['PATH'] ?? '').split(';')) {
+    if (dir.trim().isEmpty) continue;
+    final candidate = p.join(dir.trim(), 'dart.exe');
+    if (File(candidate).existsSync()) return candidate;
+  }
+  try {
+    final where = Process.runSync('where', ['dart']);
+    if (where.exitCode == 0) {
+      for (final line in const LineSplitter().convert('${where.stdout}')) {
+        final path = line.trim();
+        if (path.toLowerCase().endsWith('dart.exe') &&
+            File(path).existsSync()) {
+          return path;
+        }
+        if (path.toLowerCase().endsWith('dart.bat') ||
+            path.toLowerCase().endsWith('dart')) {
+          final candidate = p.join(
+            p.dirname(path),
+            'cache',
+            'dart-sdk',
+            'bin',
+            'dart.exe',
+          );
+          if (File(candidate).existsSync()) return candidate;
+        }
+      }
+    }
+  } on Object {
+    // Missing where/dart is reported by the caller with guidance.
   }
   return null;
 }
