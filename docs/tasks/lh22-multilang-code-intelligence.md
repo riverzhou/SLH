@@ -86,6 +86,8 @@
 
 ## 7. 交付结果
 
+- **本地提交（未 push/tag）**：`2a7b763` — `feat: add multi-language read-only LSP navigation`；
+  本卡收尾文档另见随后 `docs: close LH-22 ...` 提交。
 - **已落地**：`language_server_client.dart` 共享 JSON-RPC/stdio 传输与
   `language_server_registry.dart` 可信注册表（ADR 0008）；四个只读工具
   `code_symbols` / `code_definition` / `code_references` / `code_hover` 按扩展名使用
