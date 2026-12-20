@@ -70,4 +70,5 @@
 - **限制/未验证**：只认 root/build 已配置 CTest 树；multi-config 默认 `-C Debug`
   不猜测其它配置；`-R` 为 CTest 原生 regexp；未实现 CTest 摘要/其它目录/平台/
   generators；ignored fixture 未入库。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`a4aff7e` — `feat: discover configured CTest trees
+  and filter tests`；本卡收尾文档另见随后 `docs: close LH-42 ...` 提交。
