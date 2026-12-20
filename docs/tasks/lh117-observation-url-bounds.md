@@ -42,7 +42,7 @@
 - 全量：**337 测试**通过（domain47/contracts2/adapters227/UI36/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.143。
-- 本地提交（未 push/tag）：`<LH117_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`1751af9` —
   `fix: bound URLs for read-only browser observation tools`；随后
   `docs: close LH-117 observation URL bounds batch`。
 
