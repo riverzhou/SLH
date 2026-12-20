@@ -66,4 +66,5 @@
 - **限制/未验证**：不解析 porcelain/incremental、不返回完整 commit/重命名跟踪/
   ignore-revs；path 必须现有文件；行数/文本按 UTF-8 allowMalformed 本地读取；
   日期/短 hash 依赖 git 版本；仅 Windows git 实测；其它平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`b74b2e2` — `feat: add read-only git_blame tool`；
+  本卡收尾文档另见随后 `docs: close LH-53 ...` 提交。
