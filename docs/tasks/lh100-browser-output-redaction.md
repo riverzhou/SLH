@@ -58,7 +58,7 @@
 - 全量：**321 测试**通过（domain45/contracts2/adapters216/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.126。
-- 本地提交（未 push/tag）：`<LH100_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`568c553` —
   `fix: redact filled text from browser interaction output`；随后
   `docs: close LH-100 browser output redaction batch`。
 
