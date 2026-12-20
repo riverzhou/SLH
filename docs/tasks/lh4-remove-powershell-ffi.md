@@ -49,3 +49,35 @@ taskkill、PowerShell helper）。
 
 桌面观察工具的 PowerShell 查询是否改 FFI/系统 API 单独评估；C4 受控输入 ADR
 与确认；LSP/worktree/子代理/插件仍待确认。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`765a5eb` — `refactor: replace PowerShell bash
+  helper with Win32 Job Object FFI`；本收尾文档见所在提交。
+- 新增 `packages/slh_adapters/lib/src/platform/win32_job.dart`：adapters 唯一 FFI
+  文件，直接调用 `CreateJobObjectW` / `SetInformationJobObject`
+  （KILL_ON_JOB_CLOSE=0x2000）/ `AssignProcessToJobObject` /
+  `TerminateJobObject` / `OpenProcess` / `CloseHandle`；64 位结构布局校验
+  144 字节；不导出公共 API。`packages/slh_adapters/pubspec.yaml` 增加
+  `ffi: ^2.2.0` 直接依赖（同版本已在 lock/notices，无新包）。
+- Windows runner：bash 以 stdin gate 启动（尚未产生子进程）→
+  `Win32Job.assignProcess(process.pid)` → 写 `go\n` 关闭 stdin 放行 →
+  gate `exec bash <临时 .sh 脚本>`；超时 `TerminateJobObject`（失败回退直接
+  kill）；根退出/异常 `closeJob()` 触发 KILL_ON_JOB_CLOSE 清理全部后代；等待
+  退出≤2s、管道关闭≤3s。旧 PowerShell helper 脚本、EncodedCommand、ready 文件
+  协议全部从 `workspace_read_only_tools.dart` 删除（该文件只剩
+  “不回退 cmd/PowerShell”的提示文字）。`run_check` 复用同一 runner/证据字段。
+- 架构：`tool/check_architecture.dart` 新规则——adapters 只有
+  `lib/src/platform/` 可用 `dart:ffi`/`package:ffi`，`package:win32` 在 adapters
+  禁止；临时探针实测违规被拒并已删除。ADR 0007、architecture、AGENTS、README、
+  roadmap、quality §4.31 同步；§4.30 标注 PowerShell helper 已被取代。
+- 验证：**161 测试通过**（domain 38、contracts 2、adapters 77、UI 26、app 18；
+  新增 `win32_job_test.dart` 1 个）；格式 97 文件 0 待改、架构 58 文件 0 违规、
+  analyze 无问题、Windows Release 成功；无模型调用（0 tokens）。
+- 成本实测（Windows 本机探针）：echo 125/76/103ms（LH-3 为 185–210ms）；
+  `timeoutMs=1000` 的 `sleep 8` 探针 1042ms（LH-3 1202ms，修复前 8059ms），
+  无晚到输出；既有真实 `sleep` 超时与 Node/npm 挂起 `run_check` 超时回归全过，
+  无 hang 残留、无 `slh_bash_cmd_*` 临时文件残留。
+- 未验证/限制：仅 64 位 Windows + Git Bash 实测；非 Windows 仍直接 signal；
+  桌面观察工具的 PowerShell 查询是独立路径未改；无后台 job；helper 脚本文件
+  运行期间含命令文本、finally 删除；无外部 CancelToken 路径。
