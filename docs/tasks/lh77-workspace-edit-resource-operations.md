@@ -75,7 +75,7 @@
   待改、架构 67 文件 0 违规、`flutter analyze` 无问题、Windows Release 构建通过；
   无新依赖、未 push/tag。
 - 文档：ADR 0008 补记、README/AGENTS/roadmap/architecture/quality §4.104 同步。
-- 本地提交（未 push/tag）：`<LH77_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`e7384e1` —
   `fix: refuse LSP resource operations before apply`；本卡收尾文档见随后
   `docs: close LH-77 resource operations batch`。
 
