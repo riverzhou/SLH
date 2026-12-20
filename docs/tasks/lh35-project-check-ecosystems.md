@@ -71,4 +71,5 @@
   未真实执行/下载依赖；dotnet 输出本地化中文，没有 test_summary（仍 generic
   hints）；新三生态不支持 test_filter；只识别根 manifest，不递归多模块；其他
   平台/未装工具未验证。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`7d4fbeb` — `feat: discover dotnet maven and
+  gradle checks`；本卡收尾文档另见随后 `docs: close LH-35 ...` 提交。
