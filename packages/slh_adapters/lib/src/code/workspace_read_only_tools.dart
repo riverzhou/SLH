@@ -245,6 +245,33 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'git_branch_list',
+        description:
+            'Read-only local git branch list for the workspace, or for a '
+            'workspace-relative workdir such as .slh-worktrees/<name>. Returns '
+            'bounded local branch lines with a leading * for the current '
+            'branch, short commit hash and upstream (if any); max_items 1..200 '
+            '(default 50). Disables pager; no checkout/commit/edit.',
+        displayName: '查看 Git 分支',
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 200},
+          },
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.gitBranchList(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'git_show',
         description:
             'Read-only git show for one explicit revision (commit, tag, '
@@ -2733,6 +2760,65 @@ final class _Workspace {
       )
       ..writeln('format: short-hash<TAB>date<TAB>author<TAB>subject');
     return SlhToolResult(text: _clipBashOutput('$header${result.text}', 16000));
+  }
+
+  Future<SlhToolResult> gitBranchList(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final maxItems = _intArg(input, 'max_items', 50, 1, 200);
+    final result = await _git([
+      'for-each-ref',
+      '--format=%(HEAD)%09%(refname:short)%09%(objectname:short)%09%(upstream:short)',
+      'refs/heads',
+    ], workdir: workdir);
+    if (result.isError) return result;
+    final raw = result.text.trimRight();
+    final List<String> branchLines;
+    if (raw == '(git for-each-ref: no output)') {
+      branchLines = const <String>[];
+    } else {
+      branchLines = raw
+          .split('\n')
+          .where((line) => line != '[exit code: 0]' && line.trim().isNotEmpty)
+          .toList(growable: false);
+    }
+    final shown = branchLines.take(maxItems).toList(growable: false);
+    final workdirLabel = p
+        .relative(workdir, from: canonicalRoot)
+        .replaceAll('\\', '/');
+    final out = StringBuffer()
+      ..writeln(
+        'Read-only local git branches (workdir: $workdirLabel; '
+        '${shown.length} shown of ${branchLines.length}, '
+        'max_items $maxItems).',
+      )
+      ..writeln('format: * = current branch | name | short-hash | upstream');
+    for (final line in shown) {
+      final parts = line.split('\t');
+      if (parts.length < 3) {
+        out.writeln(line);
+        continue;
+      }
+      final marker = parts[0].trim() == '*' ? '*' : ' ';
+      final upstream = parts.length > 3 ? parts[3].trim() : '';
+      out.writeln(
+        '$marker ${parts[1]}  hash=${parts[2]}'
+        '${upstream.isEmpty ? '' : '  upstream=$upstream'}',
+      );
+    }
+    if (branchLines.length > shown.length) {
+      out.writeln(
+        'Truncated: item budget $maxItems reached; ${branchLines.length} '
+        'total local branches. Increase max_items if needed.',
+      );
+    }
+    return SlhToolResult(
+      text: _clipBashOutput(out.toString().trimRight(), 12000),
+    );
   }
 
   Future<SlhToolResult> gitShow(Map<String, Object?> input) async {

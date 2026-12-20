@@ -60,6 +60,7 @@ void main() {
         'git_log',
         'git_show',
         'git_blame',
+        'git_branch_list',
       ]),
     );
 
@@ -231,6 +232,56 @@ void main() {
       expect(escape.text, contains('outside the workspace'));
     },
   );
+
+  test('git_branch_list returns local branches with current marker', () async {
+    ProcessResult git(List<String> args) => Process.runSync(
+      'git',
+      args,
+      workingDirectory: workspace.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    expect(git(['init', '-q']).exitCode, 0);
+    expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+    expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'first: add a']).exitCode, 0);
+    final current =
+        (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout as String).trim();
+    expect(current, isNotEmpty);
+    expect(git(['branch', 'zz-feature/lh59']).exitCode, 0);
+
+    final tools = _tools(workspace.path);
+    final branches = await _call(tools, 'git_branch_list', {});
+    expect(branches.isError, isFalse, reason: branches.text);
+    expect(
+      branches.text,
+      contains(
+        'Read-only local git branches (workdir: .; 2 shown of 2, '
+        'max_items 50).',
+      ),
+    );
+    expect(
+      branches.text,
+      contains('format: * = current branch | name | short-hash | upstream'),
+    );
+    expect(branches.text, contains('* $current  hash='));
+    expect(branches.text, contains('  zz-feature/lh59  hash='));
+    expect(branches.text, isNot(contains('  $current  hash=')));
+
+    final limited = await _call(tools, 'git_branch_list', {'max_items': 1});
+    expect(limited.isError, isFalse, reason: limited.text);
+    expect(
+      limited.text,
+      contains(
+        'Read-only local git branches (workdir: .; 1 shown of 2, '
+        'max_items 1).',
+      ),
+    );
+    expect(limited.text, contains('* $current  hash='));
+    expect(limited.text, isNot(contains('zz-feature/lh59')));
+    expect(limited.text, contains('Truncated: item budget 1 reached'));
+  });
 
   test('git_show returns bounded commit metadata and patches safely', () async {
     ProcessResult git(List<String> args) => Process.runSync(

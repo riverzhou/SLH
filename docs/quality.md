@@ -3418,6 +3418,29 @@ flutter analyze
   伪元素/多元素；不点击/输入/滚动页面自定义脚本；不做 OCR/视觉回归；每轴
   >16384px/产物>16MiB error；依赖 CDP 与 Chrome/Edge；只 Windows 实测。
 
+### 4.86 LH-59 只读 git_branch_list（2026-12-20）
+- 范围：只读工具面增 `git_branch_list`（maxOutputChars 12000；workdir 可选、
+  max_items 1..200 默认50；R1 description 306 字符）。`gitBranchList` 复用
+  `_resolveCheckWorkdir`/`_intArg`/`_git`；`git for-each-ref
+  --format=%(HEAD)%09%(refname:short)%09%(objectname:short)%09%(upstream:short)
+  refs/heads`；忽略 `[exit code: 0]`/no output；解析 marker/name/hash/可选
+  upstream；真实测试发现 git 对空 upstream 会省略末字段，初版需 4 parts 导致
+  非当前分支原样输出，已修为接受≥3 parts 并补空 upstream；current `* <name>  hash=...`、
+  非 current 两个空格缩进；Truncated 预算；不写文件/不 checkout/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**246 测试**，
+  domain38/contracts2/adapters162/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  current 由 `git rev-parse --abbrev-ref HEAD` 获取，创建 `zz-feature/lh59`：
+  `git_branch_list` → 头 `Read-only local git branches (workdir: .; 2 shown of
+  2, max_items 50).`、格式说明、`* <current>  hash=`、`  zz-feature/lh59
+  hash=`、当前分支无重复缩进行；max_items1 → 头1 shown of2、仅 current、
+  Truncated item budget1；无 upstream 时字段省略；worktree_git_test bad
+  workdir 循环与 read-only 工具列表含 git_branch_list；旧 git_status/diff/log/
+  show/blame/worktree 测试保持通过。
+- 限制/未验证：仅本地 refs/heads（不含 remote-tracking）、不 fetch/不 checkout/
+  不做 ahead/behind；upstream 仅显示已配置名；仅 Windows git 实测，其它平台
+  未验证。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
