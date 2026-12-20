@@ -60,7 +60,7 @@
 - 全量：**320 测试**通过（domain45/contracts2/adapters215/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.123。
-- 本地提交（未 push/tag）：`<LH97_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`c7cd0af` —
   `test: harden approved browser interaction acceptance cases`；随后
   `docs: close LH-97 browser interaction hardening batch`。
 
