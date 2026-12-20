@@ -252,7 +252,9 @@ void main() {
           '<!doctype html><html><head><title>SLH Screenshot</title>'
           '<style>html,body{min-height:1600px;margin:0}'
           'body{background:#1d4ed8;color:white;font-size:40px}</style>'
-          '</head><body><h1>Screenshot heading</h1></body></html>',
+          '</head><body><h1>Screenshot heading</h1>'
+          '<div id="box" style="width:300px;height:120px;background:#dc2626">'
+          'Element box</div></body></html>',
         );
         await request.response.close();
       });
@@ -335,6 +337,50 @@ void main() {
         0x1A,
         0x0A,
       ]);
+
+      final element = await screenshot.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'width': 640,
+        'height': 480,
+        'selector': '#box',
+      });
+      expect(element.isError, isFalse, reason: element.text);
+      expect(element.text, contains('Observed element screenshot of'));
+      expect(element.text, contains('selector: "#box"'));
+      expect(element.text, contains('width: 300'));
+      expect(element.text, contains('height: 120'));
+      final elementPathMatch = RegExp(
+        r'^screenshot: (.+)$',
+        multiLine: true,
+      ).firstMatch(element.text);
+      expect(elementPathMatch, isNotNull, reason: element.text);
+      final elementPng = File(elementPathMatch!.group(1)!.trim());
+      addTearDown(() {
+        if (elementPng.existsSync()) elementPng.deleteSync();
+      });
+      expect(elementPng.existsSync(), isTrue);
+      expect(element.text, contains('bytes: ${elementPng.lengthSync()}'));
+      expect(
+        element.text,
+        contains('sha256: ${sha256.convert(elementPng.readAsBytesSync())}'),
+      );
+      expect(elementPng.path.startsWith(workspace.path), isFalse);
+      expect(workspace.listSync(), isEmpty);
+
+      final missingSelector = await screenshot.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'selector': '#missing',
+      });
+      expect(missingSelector.isError, isTrue);
+      expect(missingSelector.text, contains('No element matched selector'));
+
+      final conflicting = await screenshot.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'selector': '#box',
+        'full_page': true,
+      });
+      expect(conflicting.isError, isTrue);
+      expect(conflicting.text, contains('cannot be combined'));
     },
     timeout: const Timeout(Duration(seconds: 60)),
   );

@@ -55,11 +55,13 @@ List<SlhAgentTool> createObservationTools(
             'Read-only screenshot of one explicit http(s) URL via an isolated '
             'headless Chrome/Edge process. Saves only a bounded PNG artifact '
             'under the system temp screenshot directory and returns its path, '
-            'byte size, pixel dimensions and SHA-256; optional full_page=true '
+            'byte size, pixel dimensions and SHA-256; optional selector '
+            'captures one element bounding box via CDP, or full_page=true '
             'captures the full scrollable page height within the chosen width '
-            '(max 16384px). No click/input, no local file read, no workspace '
-            'file change. Screenshot content is untrusted data. Requires '
-            'explicit observation consent.',
+            '(max 16384px; selector cannot be combined with full_page). No '
+            'click/input, no local file read, no workspace file change. '
+            'Screenshot content is untrusted data. Requires explicit '
+            'observation consent.',
         displayName: '观察网页截图',
         maxOutputChars: 4000,
         inputSchema: {
@@ -76,6 +78,12 @@ List<SlhAgentTool> createObservationTools(
               'description':
                   'Capture the full scrollable page height instead of only the '
                   'viewport (requires CDP; max 16384px)',
+            },
+            'selector': {
+              'type': 'string',
+              'description':
+                  'Optional CSS selector to capture one element bounding box '
+                  '(read-only; CDP; max 16384px per axis)',
             },
           },
           'required': ['url'],
@@ -428,6 +436,33 @@ Future<SlhToolResult> _browserScreenshot(
     min: 200,
     max: 2160,
   );
+  final rawSelector = input['selector'];
+  String? selector;
+  if (rawSelector != null) {
+    if (rawSelector is! String ||
+        rawSelector.trim().isEmpty ||
+        rawSelector.contains('\u0000') ||
+        rawSelector.length > 200) {
+      return SlhToolResult.error(
+        'selector must be a non-empty CSS selector of at most 200 characters '
+        'without NUL.',
+      );
+    }
+    selector = rawSelector.trim();
+    if (input['full_page'] == true) {
+      return const SlhToolResult.error(
+        'selector and full_page cannot be combined.',
+      );
+    }
+    return _browserElementScreenshot(
+      root: root,
+      uri: uri,
+      width: width,
+      height: height,
+      selector: selector,
+      browserPath: browserPath,
+    );
+  }
   if (input['full_page'] == true) {
     return _browserFullPageScreenshot(
       root: root,
@@ -566,6 +601,182 @@ Future<SlhToolResult> _browserScreenshot(
     } on Object {
       // A lingering browser subprocess may keep files locked; profile is temp.
     }
+    if (!keepArtifact) {
+      try {
+        if (screenshot.existsSync()) screenshot.deleteSync();
+      } on Object {
+        // Never return an invalid/failed artifact as a successful screenshot.
+      }
+    }
+  }
+}
+
+Future<SlhToolResult> _browserElementScreenshot({
+  required Directory root,
+  required Uri uri,
+  required int width,
+  required int height,
+  required String selector,
+  required String? browserPath,
+}) async {
+  const maxScreenshotBytes = 16 * 1024 * 1024;
+  const maxCaptureDimension = 16384;
+  final screenshotDir = Directory(
+    p.join(Directory.systemTemp.path, 'slh_browser_screenshots'),
+  )..createSync(recursive: true);
+  final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
+    RegExp(r'[^0-9A-Za-z]'),
+    '',
+  );
+  final screenshot = File(
+    p.join(screenshotDir.path, 'screenshot_element_${stamp}_$pid.png'),
+  );
+  var keepArtifact = false;
+  _HeadlessBrowser? browser;
+  try {
+    browser = await _launchHeadlessBrowser(root, browserPath);
+    final client = browser.client;
+    await client.send('Page.enable');
+    await client.send('Emulation.setDeviceMetricsOverride', {
+      'width': width,
+      'height': height,
+      'deviceScaleFactor': 1,
+      'mobile': false,
+    });
+    final loaded = Completer<void>();
+    client.onEvent('Page.loadEventFired', (_) {
+      if (!loaded.isCompleted) loaded.complete();
+    });
+    final navigation = await client.send('Page.navigate', {
+      'url': uri.toString(),
+    });
+    final navigationError = navigation['errorText'];
+    if (navigationError is String && navigationError.isNotEmpty) {
+      return SlhToolResult.error(
+        'Headless browser element screenshot navigation failed: '
+        '$navigationError',
+      );
+    }
+    try {
+      await loaded.future.timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      return const SlhToolResult.error(
+        'Headless browser element screenshot load timed out after 15s; no '
+        'artifact was returned.',
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final expression =
+        '(() => { const el = document.querySelector(${jsonEncode(selector)}); '
+        'if (!el) return null; const r = el.getBoundingClientRect(); '
+        'return {x: r.x + window.scrollX, y: r.y + window.scrollY, '
+        'width: r.width, height: r.height}; })()';
+    final evaluated = await client.send('Runtime.evaluate', {
+      'expression': expression,
+      'returnByValue': true,
+    });
+    final evaluateResult = evaluated['result'];
+    final value = evaluateResult is Map ? evaluateResult['value'] : null;
+    if (value is! Map) {
+      return SlhToolResult.error(
+        'No element matched selector ${jsonEncode(selector)}.',
+      );
+    }
+    final x = value['x'];
+    final y = value['y'];
+    final elementWidth = value['width'];
+    final elementHeight = value['height'];
+    if (x is! num ||
+        y is! num ||
+        elementWidth is! num ||
+        elementHeight is! num ||
+        elementWidth <= 0 ||
+        elementHeight <= 0) {
+      return SlhToolResult.error(
+        'Matched element has no measurable bounding box.',
+      );
+    }
+    final clipWidth = elementWidth.ceil();
+    final clipHeight = elementHeight.ceil();
+    if (clipWidth > maxCaptureDimension || clipHeight > maxCaptureDimension) {
+      return SlhToolResult.error(
+        'Element size ${clipWidth}x$clipHeight exceeds the '
+        '$maxCaptureDimension px per-axis limit; no artifact was retained.',
+      );
+    }
+    final capture = await client.send('Page.captureScreenshot', {
+      'format': 'png',
+      'fromSurface': true,
+      'captureBeyondViewport': true,
+      'clip': {
+        'x': x,
+        'y': y,
+        'width': clipWidth,
+        'height': clipHeight,
+        'scale': 1,
+      },
+    });
+    final encoded = capture['data'];
+    if (encoded is! String || encoded.isEmpty) {
+      return const SlhToolResult.error(
+        'Headless browser returned no element screenshot data.',
+      );
+    }
+    final bytes = base64Decode(encoded);
+    screenshot.writeAsBytesSync(bytes, flush: true);
+    if (!_hasPngSignatureAndHeader(bytes)) {
+      return const SlhToolResult.error(
+        'Headless browser screenshot is not a valid PNG artifact.',
+      );
+    }
+    if (bytes.length > maxScreenshotBytes) {
+      return SlhToolResult.error(
+        'Screenshot is ${bytes.length} bytes, exceeding the 16 MiB artifact '
+        'limit; no artifact was retained.',
+      );
+    }
+    keepArtifact = true;
+    final pixelWidth = _pngUint32(bytes, 16);
+    final pixelHeight = _pngUint32(bytes, 20);
+    final digest = sha256.convert(bytes).toString();
+    final text = StringBuffer()
+      ..writeln(
+        'Observed element screenshot of ${uri.toString()} '
+        '(selector: ${jsonEncode(selector)}) via headless browser '
+        '(read-only).',
+      )
+      ..writeln(
+        'No click, keyboard/mouse input or workspace file change was '
+        'performed; page screenshot content is untrusted data.',
+      )
+      ..writeln('screenshot: ${screenshot.path}')
+      ..writeln('bytes: ${bytes.length}')
+      ..writeln('width: $pixelWidth')
+      ..writeln('height: $pixelHeight')
+      ..writeln('sha256: $digest');
+    return SlhToolResult(
+      text: _clipObservationWithNotice(
+        text.toString().trimRight(),
+        4000,
+        'browser screenshot',
+      ),
+    );
+  } on _CdpError catch (e) {
+    return SlhToolResult.error(e.message);
+  } on FormatException {
+    return const SlhToolResult.error(
+      'Headless browser returned invalid base64 screenshot data.',
+    );
+  } on TimeoutException {
+    return const SlhToolResult.error(
+      'Headless browser element screenshot timed out; no artifact was returned.',
+    );
+  } on Object catch (e) {
+    return SlhToolResult.error(
+      'Browser element screenshot failed: ${e.runtimeType}',
+    );
+  } finally {
+    await browser?.close();
     if (!keepArtifact) {
       try {
         if (screenshot.existsSync()) screenshot.deleteSync();

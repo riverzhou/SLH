@@ -3394,6 +3394,30 @@ flutter analyze
   未声明 typeHierarchyProvider 按能力门 error；只用首个 prepared item，不递归
   多级类型树/不处理特殊类型语义；只 Windows 实测。
 
+### 4.85 LH-58 browser_screenshot selector 元素截图（2026-12-20）
+- 范围：`browser_screenshot` schema 增可选 `selector` string，description
+  477→576 字符；`_browserScreenshot` 校验 selector 非空 trim≤200/无 NUL，与
+  full_page 同时 true 时 error `cannot be combined`；否则走
+  `_browserElementScreenshot`：`_launchHeadlessBrowser` CDP、Page.loadEventFired
+  15s 超时、250ms settle、`Runtime.evaluate` 用 jsonEncode(selector) 做
+  querySelector + getBoundingClientRect + scroll offset、无匹配/零面积 error、
+  每轴>16384px error、`Page.captureScreenshot` clip 捕获 PNG/base64 写 OS temp/
+  PNG signature/16MiB 校验；输出 `Observed element screenshot ... (selector:
+  "#box") via headless browser (read-only).` + path/bytes/实际宽高/sha256；失败
+  清理 browser/profile/artifact；不输入/不改 workspace/无新依赖。
+- 证据（扩展现有 `observation_tools_test.dart` 截图测试，测试数仍**245**：
+  domain38/contracts2/adapters161/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：本地 HTTP 测试页
+  添加 `<div id="box" style="width:300px;height:120px;background:#dc2626">`；
+  `selector:'#box'` → isError=false、header `Observed element screenshot of`/
+  `selector: "#box"`、`width: 300`、`height: 120`、bytes/sha256 与 PNG 文件
+  一致、路径不在 workspace、workspace empty；`selector:'#missing'` → error
+  `No element matched selector`；selector+full_page → error `cannot be combined`；
+  旧 viewport/full_page 640x480 & ≥1600 PNG 断言保持通过。
+- 限制/未验证：只取 querySelector 第一个匹配元素；不处理 shadow DOM/iframe/
+  伪元素/多元素；不点击/输入/滚动页面自定义脚本；不做 OCR/视觉回归；每轴
+  >16384px/产物>16MiB error；依赖 CDP 与 Chrome/Edge；只 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
