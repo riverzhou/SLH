@@ -84,4 +84,5 @@
   其他平台未测；`code_format` / `code_rename_*` 仍 Dart-only。
 - **回滚**：revert 本 feature commit（或关闭非 Dart 扩展/不配置 server 即不进入
   LSP 路径；Dart 原 analyzer/ LSP 路径不动）。详细见 quality §4.51。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`f040c0d` — `feat: add multi-language diagnostics
+  and code actions`；本卡收尾文档另见随后 `docs: close LH-24 ...` 提交。
