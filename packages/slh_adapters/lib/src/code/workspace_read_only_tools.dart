@@ -666,6 +666,76 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'worktree_list',
+        description:
+            'Read-only list of git worktrees for this repository using '
+            '`git worktree list --porcelain`. Requires the workspace root to '
+            'be the git repository top level. worktree_create manages only '
+            '.slh-worktrees/<name> worktrees on new slh/<name> branches; it '
+            'never merges, commits or pushes.',
+        displayName: '列出 Git 工作树',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {},
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.worktreeList(),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'worktree_create',
+        description:
+            'Create an isolated git worktree inside this workspace at '
+            '.slh-worktrees/<name> on a NEW branch slh/<name> from base '
+            '(default HEAD; must resolve to a commit). name is a safe slug '
+            '(1-31 letters/digits/_/-, not starting with _ or -). Requires '
+            'the workspace root to be the git repository top level. Adds '
+            '.slh-worktrees/ to .git/info/exclude if needed (tracked '
+            '.gitignore is not modified). No merge, commit or push; the '
+            'branch is kept until removed separately.',
+        displayName: '创建 Git 工作树',
+        readOnly: false,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'name': {'type': 'string'},
+            'base': {'type': 'string'},
+          },
+          'required': ['name'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.worktreeCreate(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'worktree_remove',
+        description:
+            'Remove the registered workspace-local git worktree '
+            '.slh-worktrees/<name> using `git worktree remove` WITHOUT '
+            '--force. A dirty/uncommitted worktree is refused by git and '
+            'left intact. The branch slh/<name> is kept (not deleted). '
+            'No merge, commit or push is performed.',
+        displayName: '删除 Git 工作树',
+        readOnly: false,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'name': {'type': 'string'},
+          },
+          'required': ['name'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.worktreeRemove(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_workspace_symbols',
         description:
             'Read-only semantic workspace symbol search from the official Dart '
@@ -1417,6 +1487,7 @@ final class _Workspace {
   static const int _maxActiveBashJobs = 8;
   static const ignoredDirectories = {
     '.git',
+    '.slh-worktrees',
     '.dart_tool',
     'build',
     'node_modules',
@@ -3413,6 +3484,268 @@ final class _Workspace {
       return _fail('Dart language server timed out and was stopped.');
     } on Object catch (e) {
       return _fail('Dart code actions failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<({int exitCode, String stdout, String stderr})> _gitCapture(
+    List<String> args, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final result = await Process.run(
+      'git',
+      ['--no-pager', '-c', 'core.pager=cat', ...args],
+      workingDirectory: root.path,
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+      environment: const {
+        'GIT_PAGER': 'cat',
+        'PAGER': 'cat',
+        'GIT_OPTIONAL_LOCKS': '0',
+      },
+    ).timeout(timeout);
+    return (
+      exitCode: result.exitCode,
+      stdout: '${result.stdout}'.trim(),
+      stderr: '${result.stderr}'.trim(),
+    );
+  }
+
+  Future<void> _requireGitRepositoryTopLevel() async {
+    final result = await _gitCapture(['rev-parse', '--show-toplevel']);
+    if (result.exitCode != 0) {
+      throw const _WorkspaceError(
+        'git worktree tools require a git repository workspace.',
+      );
+    }
+    final top = p.normalize(result.stdout.trim());
+    if (!p.equals(top, canonicalRoot)) {
+      throw const _WorkspaceError(
+        'git worktree tools require the workspace root to be the git '
+        'repository top level.',
+      );
+    }
+  }
+
+  String _worktreeName(Object? raw) {
+    if (raw is! String) {
+      throw const _WorkspaceError('name is required.');
+    }
+    final name = raw.trim();
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,30}$').hasMatch(name)) {
+      throw const _WorkspaceError(
+        'name must be a safe slug: 1-31 letters, digits, _ or -, not '
+        'starting with _ or -.',
+      );
+    }
+    return name;
+  }
+
+  Future<void> _ensureWorktreeExcluded() async {
+    final result = await _gitCapture([
+      'rev-parse',
+      '--git-path',
+      'info/exclude',
+    ]);
+    if (result.exitCode != 0 || result.stdout.isEmpty) {
+      throw _WorkspaceError(
+        'Cannot locate .git/info/exclude for worktrees'
+        '${result.stderr.isEmpty ? '' : ': ${_singleLineClip(result.stderr, 300)}'}.',
+      );
+    }
+    final rawPath = result.stdout.trim();
+    final excludePath = p.isAbsolute(rawPath)
+        ? p.normalize(rawPath)
+        : p.normalize(p.join(root.path, rawPath));
+    final file = File(excludePath);
+    var content = file.existsSync() ? file.readAsStringSync() : '';
+    final lines = content.split(RegExp(r'\r?\n')).map((line) => line.trim());
+    if (lines.any(
+      (line) => line == '.slh-worktrees/' || line == '.slh-worktrees',
+    )) {
+      return;
+    }
+    if (content.isNotEmpty && !content.endsWith('\n')) content += '\n';
+    content += '.slh-worktrees/\n';
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(content);
+  }
+
+  bool _isRegisteredWorktree(String listOutput, String worktreePath) {
+    final normalized = p.normalize(worktreePath);
+    for (final line in listOutput.split(RegExp(r'\r?\n'))) {
+      if (!line.startsWith('worktree ')) continue;
+      final listed = p.normalize(line.substring(9).trim());
+      if (p.equals(listed, normalized)) return true;
+    }
+    return false;
+  }
+
+  Future<SlhToolResult> worktreeList() async {
+    try {
+      await _requireGitRepositoryTopLevel();
+      final list = await _gitCapture(['worktree', 'list', '--porcelain']);
+      if (list.exitCode != 0) {
+        return _fail(
+          'git worktree list failed (exit ${list.exitCode})'
+          '${list.stderr.isEmpty ? '' : ': ${_singleLineClip(list.stderr, 600)}'}',
+        );
+      }
+      final out = StringBuffer()
+        ..writeln('Git worktrees (git worktree list --porcelain; read-only):')
+        ..writeln(list.stdout.isEmpty ? '(no worktree entries)' : list.stdout)
+        ..writeln(
+          'worktree_create manages only .slh-worktrees/<name> on new '
+          'slh/<name> branches; it does not merge, commit or push.',
+        );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on ProcessException catch (e) {
+      return _fail('git is not available or failed to start: ${e.message}');
+    } on TimeoutException {
+      return _fail('git worktree list timed out.');
+    } on Object catch (e) {
+      return _fail('git worktree list failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> worktreeCreate(Map<String, Object?> input) async {
+    try {
+      final name = _worktreeName(input['name']);
+      final rawBase = input['base'];
+      var base = 'HEAD';
+      if (rawBase != null) {
+        if (rawBase is! String || rawBase.trim().isEmpty) {
+          return _fail('base must be a non-empty string.');
+        }
+        base = rawBase.trim();
+        if (base.startsWith('-') || RegExp(r'\s').hasMatch(base)) {
+          return _fail(
+            'base must be a git revision without leading - or whitespace.',
+          );
+        }
+      }
+      await _requireGitRepositoryTopLevel();
+      final branch = 'slh/$name';
+      final worktreeRoot = p.join(canonicalRoot, '.slh-worktrees');
+      final worktreePath = p.join(worktreeRoot, name);
+      if (FileSystemEntity.typeSync(worktreePath, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        return _fail('Worktree path already exists: .slh-worktrees/$name');
+      }
+      final branchCheck = await _gitCapture([
+        'show-ref',
+        '--verify',
+        '--quiet',
+        'refs/heads/$branch',
+      ]);
+      if (branchCheck.exitCode == 0) {
+        return _fail(
+          'Branch $branch already exists; choose another name or remove the '
+          'existing worktree/branch separately.',
+        );
+      }
+      final rev = await _gitCapture([
+        'rev-parse',
+        '--verify',
+        '$base^{commit}',
+      ]);
+      if (rev.exitCode != 0 || rev.stdout.isEmpty) {
+        return _fail(
+          'Invalid base ref "$base"'
+          '${rev.stderr.isEmpty ? '' : ': ${_singleLineClip(rev.stderr, 300)}'}',
+        );
+      }
+      final commit = rev.stdout.split(RegExp(r'\s+')).first;
+      await _ensureWorktreeExcluded();
+      Directory(worktreeRoot).createSync(recursive: true);
+      final add = await _gitCapture([
+        'worktree',
+        'add',
+        '-b',
+        branch,
+        worktreePath,
+        commit,
+      ]);
+      if (add.exitCode != 0) {
+        return _fail(
+          'git worktree add failed (exit ${add.exitCode})'
+          '${add.stderr.isEmpty ? '' : ': ${_singleLineClip(add.stderr, 600)}'}',
+        );
+      }
+      final out = StringBuffer()
+        ..writeln(
+          'Created git worktree .slh-worktrees/$name on new branch $branch.',
+        )
+        ..writeln('- path: .slh-worktrees/$name')
+        ..writeln('- branch: $branch')
+        ..writeln('- base: $commit')
+        ..writeln(
+          '- .slh-worktrees/ is ignored through .git/info/exclude (tracked '
+          '.gitignore was not modified).',
+        )
+        ..writeln(
+          'Use bash with workdir=".slh-worktrees/$name" for isolated work; '
+          'no merge, commit or push was performed. The branch is kept until '
+          'removed separately.',
+        );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on ProcessException catch (e) {
+      return _fail('git is not available or failed to start: ${e.message}');
+    } on TimeoutException {
+      return _fail('git worktree add timed out.');
+    } on FileSystemException catch (e) {
+      return _fail('git worktree setup failed: ${e.message}');
+    } on Object catch (e) {
+      return _fail('git worktree create failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> worktreeRemove(Map<String, Object?> input) async {
+    try {
+      final name = _worktreeName(input['name']);
+      await _requireGitRepositoryTopLevel();
+      final worktreePath = p.join(canonicalRoot, '.slh-worktrees', name);
+      if (FileSystemEntity.typeSync(worktreePath, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        return _fail('Worktree not found: .slh-worktrees/$name');
+      }
+      final list = await _gitCapture(['worktree', 'list', '--porcelain']);
+      if (list.exitCode != 0 ||
+          !_isRegisteredWorktree(list.stdout, worktreePath)) {
+        return _fail(
+          'Refusing to remove .slh-worktrees/$name: it is not a registered '
+          'git worktree.',
+        );
+      }
+      final remove = await _gitCapture(['worktree', 'remove', worktreePath]);
+      if (remove.exitCode != 0) {
+        return _fail(
+          'git worktree remove refused (no --force is used; commit/stash or '
+          'remove changes first): '
+          '${_singleLineClip(remove.stderr.isEmpty ? 'exit ${remove.exitCode}' : remove.stderr, 600)}',
+        );
+      }
+      return SlhToolResult(
+        text:
+            'Removed git worktree .slh-worktrees/$name. '
+            'Branch slh/$name was kept (not deleted); no merge, commit or '
+            'push was performed.',
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on ProcessException catch (e) {
+      return _fail('git is not available or failed to start: ${e.message}');
+    } on TimeoutException {
+      return _fail('git worktree remove timed out.');
+    } on Object catch (e) {
+      return _fail('git worktree remove failed: ${e.runtimeType}.');
     }
   }
 

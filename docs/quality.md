@@ -1702,6 +1702,59 @@ flutter analyze
   未获得真实 CodeAction 响应覆盖；依赖项目 analysis_options/SDK；每次都新起
   language server 并等 analysis idle；仅 Windows 11 实测。
 
+### 4.42 LH-15 工作区隔离 Git Worktree（worktree_list / worktree_create / worktree_remove，2026-12-20）
+- C5「Worktree/checkpoint/revert」候选的第一步：在 edit 工具面增加三个工具
+  （readonly 工具面不暴露）：
+  - `worktree_list`（readOnly=true）：真实 `git worktree list --porcelain` 输出
+    （bounded ≤12000）并说明仅 `worktree_create` 管理 `.slh-worktrees/<name>`；
+  - `worktree_create`（readOnly=false）：输入 `name`（安全 slug
+    `^[A-Za-z0-9][A-Za-z0-9_-]{0,30}$`）、可选 `base`（默认 HEAD；拒绝 leading -
+    或 whitespace；经 `git rev-parse --verify <base>^{commit}` 解析成 commit）；
+    固定路径 `.slh-worktrees/<name>` 与新分支 `slh/<name>`；真实
+    `git worktree add -b <branch> <path> <commit>`；失败明确 error；
+  - `worktree_remove`（readOnly=false）：输入 `name`；只允许删除已注册的
+    `.slh-worktrees/<name>`；调用 `git worktree remove <path>` **不带 --force**；
+    dirty/untracked 时 git 拒绝，文件与分支保留；成功后保留 branch 并提示。
+- 安全/仓库隔离：
+  - `_requireGitRepositoryTopLevel`：必须 `git rev-parse --show-toplevel` 且与
+    workspace canonicalRoot equals；非 git 或 subdirectory workspace 明确 error；
+  - name/path 无分隔符/..，worktree 路径固定 `.slh-worktrees/name`；base 只作 git
+    参数，所有 git 子进程用参数数组、固定 workingDirectory=root.path、无 shell、
+    `GIT_PAGER`/`PAGER` 清理、30s timeout；
+  - `.slh-worktrees` 加入 `ignoredDirectories`（list/glob/grep 等搜索跳过）；
+    `.git/info/exclude` 仅在缺失 `.slh-worktrees/` 行时追加（不覆盖内容；不改
+    tracked .gitignore）；成功 create 后主工作区 `git status --porcelain` 为空
+    （测试确认），只改本地 .git metadata；
+  - 不自动 merge/commit/push；不切主分支；不自动删 branch；无新依赖/无 prompt
+    资产；三个 tool schema 源码块约 637+984+709 = 2330 字符进入 edit 工具面每
+    请求（非零 token，未精确 tokenizer 测量）。
+- 测试：新 `test/code/worktree_test.dart` 3 个，真实临时 git 仓库（git init/
+    config/commit；不 mock git 成功路径）：
+  1. create `probe`：返回 path/branch/base/no merge commit push；`.slh-worktrees/
+     probe/README.md` 存在、`.git/info/exclude` 含 `.slh-worktrees/`、主仓
+     `git status --porcelain` 为空；在 worktree 改 README + 新建 only-in-worktree
+     文件，主仓 README 不变且文件不存在（隔离）；`worktree_list` 含 path 与
+     `branch refs/heads/slh/probe`；清理 worktree 改动后 remove 成功，目录删除、
+     分支仍存在（show-ref 0）、主仓 status 仍空。
+  2. worktree 内文件未提交时 `worktree_remove` → error 含
+     `git worktree remove refused`，目录/文件/分支都在（无 --force）。
+  3. non-git workspace → error；readonly 无三工具、edit 有、spec.readOnly list
+     true/create false/remove false；空/../outside/a/b/-dash/_under/40-char name
+     都 error；坏 base → Invalid base ref 且目录不存在；`--orphan` base → 拒绝；
+     重复 create → already exists；未注册目录 remove → not a registered git
+     worktree 且目录保留；不存在 remove → Worktree not found；subdirectory
+     workspace → top-level error。
+  - 全量：**193 测试通过**（domain 38、contracts 2、adapters 109、UI 26、app 18；
+    adapters 106→109，+3）、格式 109 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    190 基线保持并 +3。
+- 限制/未验证：仅支持 workspace 根 == git top-level；只管理 `.slh-worktrees/
+  name` + `slh/name` 新分支，不支持已有分支/自定义路径；不支持 submodule/
+  sparse-checkout/LFS 等特殊仓库（未验证）；不自动清理/合并 branch，不 force
+  remove；`.git/info/exclude` 本地元数据有写入；git timeout 固定 30s 不可配置；
+  `project_checks`/`run_check` 仍只对 canonicalRoot，worktree 里的项目检查需后续
+  支持/用 bash workdir（本批未改）；仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

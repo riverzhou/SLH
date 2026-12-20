@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-14 后）：**190 个测试通过**（domain 38、contracts 2、
-adapters 106、UI 26、app 18）、格式 108 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-15 后）：**193 个测试通过**（domain 38、contracts 2、
+adapters 109、UI 26、app 18）、格式 109 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -368,6 +368,25 @@ readonly 不暴露。真实 server 返回 Command（无 kind/edit），CodeActio
 已实现但本次响应未覆盖。全量 190 测试（adapters 106）、格式 108 文件、架构
 60 文件、analyze/Windows Release 通过；见 quality §4.41。仅预览，应用动作
 仍待后续。
+
+**LH-15 补充（2026-12-20，工作区隔离 Git Worktree）**：edit 工具面新增
+`worktree_list`（readOnly=true，真实 `git worktree list --porcelain`）、
+`worktree_create`/`worktree_remove`（readOnly=false；readonly 不暴露）。要求
+workspace canonicalRoot == `git rev-parse --show-toplevel`；name 为安全 slug
+1–31 `[A-Za-z0-9][A-Za-z0-9_-]*`，固定路径 `.slh-worktrees/<name>` 与新分支
+`slh/<name>`；base 默认 HEAD，拒绝 leading -/whitespace 并
+`git rev-parse --verify <base>^{commit}`；真实 `git worktree add -b branch path
+commit`，remove 仅对已注册路径且 **不带 --force**（dirty/untracked git 拒绝且
+文件/分支保留）、成功后 branch 保留。所有 git 用参数数组、固定 cwd、无 shell、
+30s timeout；`.slh-worktrees` 加入 ignoredDirectories；必要时仅向
+`.git/info/exclude` 追加 `.slh-worktrees/`（不改 tracked .gitignore；成功 create
+后主仓 git status --porcelain 为空）。不自动 merge/commit/push；无新依赖/无
+prompt 资产；三 schema 源码块约 637+984+709=2330 字符（非零 token）。真实临时
+git 仓库回归（3 测试）：create 隔离/主仓 clean/.git/info/exclude/list；dirty
+remove 拒绝且保留；non-git/subdir/非法 name/base/重复 create/未注册目录/
+不存在 remove 等 error；readonly 不暴露。全量 193 测试（adapters 109）、格式
+109 文件、架构 60 文件、analyze/Windows Release 通过；见 quality §4.42。仅
+workspace==git top-level、`project_checks` 尚未针对 worktree。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

@@ -1,0 +1,57 @@
+# LH-15 编程助手长程任务卡：工作区隔离 Git Worktree
+
+> 状态：**已完成（2026-12-20）**。C5「Worktree/checkpoint/revert」候选里补上
+> 隔离工作树的一小步：只创建/列出/删除受控的 workspace 内 worktree，不做
+> merge/commit/push，不强制删除有未提交改动的 worktree。
+
+## 1. 阶段目标
+
+新增 edit 工具面（readonly 不暴露）`worktree_list` / `worktree_create` /
+`worktree_remove`：
+- 路径固定在 workspace 根下 `.slh-worktrees/<name>`，name 用安全 slug
+  `^[A-Za-z0-9][A-Za-z0-9_-]{0,30}$`；分支固定 `slh/<name>`（新建 branch）；
+- `worktree_create(name, base?)`：要求 workspace 就是 git top-level；用真实
+  `git worktree add -b slh/<name> .slh-worktrees/<name> <base-commit>`；base 默认
+  HEAD，先 `git rev-parse --verify <base>^{commit}` 校验；必要时仅往
+  `.git/info/exclude` 追加 `.slh-worktrees/`（不修改 tracked .gitignore），并
+  把 `.slh-worktrees` 加入搜索忽略集合；返回 path/branch/base commit；不自动
+  切分支、不 commit/merge/push；
+- `worktree_list`：真实 `git worktree list --porcelain`（只读），有界输出；
+- `worktree_remove(name)`：只允许删除 `.slh-worktrees/<name>` 且必须已注册的
+  worktree；真正调用 `git worktree remove <path>` **不带 --force**，有未提交
+  改动时 git 会拒绝；成功后保留 branch 并提示（不自动删 branch）；
+- 所有 git 子进程用参数数组/固定 cwd，不拼 shell；超时/坏参数/非 git/路径越界/
+  不存在/已存在工作树明确 error；不新增依赖/不改 prompt 资产；tool schema 成本
+  如实记录（非零 token）。
+
+## 2. 不在本批
+
+- merge/rebase/commit/push、自动删除 branch、force 删除 dirty worktree、跨仓库
+  worktree、worktree 内自动运行检查/子代理并行；
+- 修改 `.gitignore` 等 tracked 文件；C4 输入自动化；子代理。
+
+## 3. 里程碑与验收
+
+| ID | 交付 | 验收 | 状态 |
+| --- | --- | --- | --- |
+| LH-15.1 | 安全 git worktree 操作 | workspace==git top-level 校验；name/base 校验；`.slh-worktrees/<name>` 路径/分支 `slh/<name>`；`.git/info/exclude` 仅追加 ignore；真实 git worktree add/list/remove（remove 无 force）；错误/超时清楚 | **已完成** |
+| LH-15.2 | 三个工具（edit 工具面） | `worktree_list` readOnly；`worktree_create` / `worktree_remove` 写操作 readOnly=false；输出 path/branch/commit、不改主工作区 tracked 文件；readonly 工具面不暴露；失败不冒充成功 | **已完成** |
+| LH-15.3 | 真实 git 回归 | 临时真实 git 仓库（无 remote）：create 后 `.slh-worktrees/<name>` 存在/分支正确/主仓 git status 不脏/.git/info/exclude 含 ignore，worktree 内可改文件（独立）；list 显示；remove 成功但 branch 保留；dirty worktree remove 拒绝且文件仍在；非法 name/base、非 git 目录、不存在/重复 create 等 error；全量门（≥190 测试） | **已完成** |
+| LH-15.4 | 收尾 | quality §4.42、README/AGENTS/roadmap、task card、本地 commits、工作树干净、无新依赖/许可变化、不 push/tag | **已完成** |
+
+## 4. 安全与约束
+
+- 不自动 merge/commit/push；不自动删 branch；remove 不带 --force；不修改
+  tracked 文件；只对 workspace root 的 git repo 操作（拒绝 subdirectory/非 git）。
+- name 是安全 slug（无路径分隔/..），worktree 路径固定 `.slh-worktrees/name`；
+  base 走 git 参数数组并先 verify；所有子进程使用固定 cwd、无 shell。
+- `.git/info/exclude` 只追加一次 `.slh-worktrees/`（不覆盖用户内容）；忽略目录
+  加入搜索忽略集合（仅 list/glob/grep/search 自动跳过，明确 read_file 仍在
+  containment 内）；worktree 文件不自动纳入 checkpoint/working_set。
+- 无新依赖/不改 prompt；schema 成本如实记录（非零 token）；需决策或连续失败
+  记录并停下。
+
+## 5. 后续候选（本批不自动开始）
+
+- worktree 内项目检查/子代理并行；checkpoint 与 worktree 联动；merge/cleanup
+  策略需单独确认。
