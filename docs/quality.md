@@ -4019,6 +4019,34 @@ flutter analyze
   （gopls 既有真实 actions 走 direct 路径）；未对超过预算的 unresolved action
   做部分标记/重试；未应用任何 action 或实现 resolve 结果的持久化。
 
+### 4.108 LH-81 code_document_links 只读 documentLink/resolve（2026-12-21）
+- 问题/范围：LSP DocumentLink 可只含 range+data，target/tooltip 需
+  `documentLink/resolve` 才返回；既有 `code_document_links` 对
+  `documentLinkProvider.resolveProvider` 的链接始终显示 `(none)`。本步只读补齐，
+  不打开/抓取/读取 target。
+- 实现：`readDocumentLinks(maxResolutions=50)` 保留 raw link maps；仅当
+  `documentLinkProvider` 为 Map 且 `resolveProvider==true` 时，对 target 为 null
+  的链接按序只读调用 `documentLink/resolve`（最多 maxResolutions，<=0 跳过），
+  响应须为 Map 并重新经 `LspDocumentLink.fromJson` 严格校验，否则
+  `Unexpected documentLink/resolve result (not an object).` fail-closed。已有
+  target 或无 provider 不请求。`code_document_links` 传 `maxResolutions:maxItems`；
+  header 改为 `targets are reported only; they are never opened or fetched.`。
+- 输出/安全：resolve 只补 target/tooltip 元数据并继续作为不可信展示字符串
+  （单行裁剪、总输出预算不变）；data 不输出，不访问 target，不发起网络/读取
+  请求；无新工具/schema/权限/依赖。R1：仅 `code_document_links` description
+  516→619 ASCII 字符（+103，约25 token 本地粗估、非 provider tokenizer）。
+- 自动化证据（**293 测试**通过：domain43/contracts2/adapters196/UI29/app23；
+  格式130、架构67、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `multi_language_lsp_test.dart` 新增 1 个 fake LSP 测试：初始无 target 的 link
+  带 data；resolve 返回 target/tooltip 后输出 `range=3:1-3:4
+  target=https://example.invalid/resolved-link tooltip=Resolved fake link`，
+  data 不泄漏，日志恰一次 `documentLinkResolve`，源文件字节不变；无
+  resolveProvider 配置保持 `target=(none)` 且不新增 resolve 请求；数组型 resolve
+  响应明确 error 且文件不变。原有 gopls 3 链接、Dart、codeLens 测试保持通过。
+- 未验证/限制：未在真实 server 找到返回 unresolved document link 的样本；不
+  验证/访问任何 target URL；超过 max_items 的剩余 unresolved 链接不 resolve；
+  无重试/并行请求；仅 Windows 10 本机。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -138,6 +138,8 @@ bool _malformedResourceOp = false;
 bool _codeActionResourceOps = false;
 bool _resolveCodeActions = false;
 bool _malformedCodeActionResolve = false;
+bool _resolveDocumentLinks = false;
+bool _malformedDocumentLinkResolve = false;
 
 String _alternateDiagnosticUri(String uri) {
   try {
@@ -214,6 +216,13 @@ Future<void> _handle(Map<String, Object?> message) async {
           options['malformed_code_action_resolve'] == true) {
         _malformedCodeActionResolve = true;
       }
+      if (options is Map && options['resolve_document_links'] == true) {
+        _resolveDocumentLinks = true;
+      }
+      if (options is Map &&
+          options['malformed_document_link_resolve'] == true) {
+        _malformedDocumentLinkResolve = true;
+      }
       if (options is Map && options['session_log'] is String) {
         File(options['session_log'] as String).writeAsStringSync(
           'initialize\n',
@@ -243,7 +252,10 @@ Future<void> _handle(Map<String, Object?> message) async {
             if (!_omitCodeLens)
               'codeLensProvider': {'resolveProvider': _resolveCodeLens},
             if (!_omitDocumentLink)
-              'documentLinkProvider': <String, Object?>{},
+              'documentLinkProvider':
+                  _resolveDocumentLinks || _malformedDocumentLinkResolve
+                  ? {'resolveProvider': true}
+                  : <String, Object?>{},
           },
           'serverInfo': {'name': 'slh-fake-lsp', 'version': '1'},
         },
@@ -520,6 +532,7 @@ Future<void> _handle(Map<String, Object?> message) async {
           'start': {'line': 2, 'character': 0},
           'end': {'line': 2, 'character': 3},
         },
+        'data': {'secret': 'DOC_LINK_RESOLVE_SECRET'},
       },
     ];
     if (_malformedDocumentLink) {
@@ -532,6 +545,29 @@ Future<void> _handle(Map<String, Object?> message) async {
       });
     }
     await _send({'jsonrpc': '2.0', 'id': id, 'result': links});
+    return;
+  }
+  if (method == 'documentLink/resolve' && id != null) {
+    _log.writeAsStringSync('documentLinkResolve\n', mode: FileMode.append);
+    if (_malformedDocumentLinkResolve) {
+      await _send({
+        'jsonrpc': '2.0',
+        'id': id,
+        'result': ['not-an-object'],
+      });
+      return;
+    }
+    final params = message['params'];
+    final range = params is Map ? params['range'] : null;
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'range': range,
+        'target': 'https://example.invalid/resolved-link',
+        'tooltip': 'Resolved fake link',
+      },
+    });
     return;
   }
   if (method == 'textDocument/codeLens' && id != null) {
@@ -2339,7 +2375,7 @@ func main() { fmt.Println("hi") }
       );
       expect(links.text, contains('range=3:1-3:4 target=(none)'));
       expect(links.text, isNot(contains('DOCUMENT_LINK_DATA_SECRET')));
-      expect(links.text, contains('nothing was opened, resolved or fetched'));
+      expect(links.text, contains('they are never opened or fetched'));
       final boundedLinks = await linkedTools['code_document_links']!.call({
         'path': 'example.probe',
         'max_items': 1,
@@ -2786,6 +2822,100 @@ class FakeThing {
       expect(
         bad.text,
         contains('Unexpected codeAction/resolve result (not an object)'),
+      );
+      expect(source.readAsStringSync(), original);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'code_document_links resolves missing targets read-only and fails closed',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-link-resolve-');
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-link-resolve-server-',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      });
+      final source = File(p.join(root.path, 'example.fake'));
+      source.writeAsStringSync('''fake document link source
+second line
+third line
+''');
+      final original = source.readAsStringSync();
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+      script.writeAsStringSync(_fakeServerSource);
+      final log = File(p.join(serverDir.path, 'wire.log'));
+      Map<String, SlhAgentTool> toolsWith(Map<String, Object?> options) =>
+          _tools(
+            root.path,
+            environment: {
+              ...Platform.environment,
+              'SLH_LSP_SERVERS': jsonEncode({
+                'servers': [
+                  {
+                    'id': 'fake',
+                    'display_name': 'FakeLang',
+                    'command': Platform.resolvedExecutable,
+                    'args': [script.path, log.path],
+                    'extensions': ['.fake'],
+                    'language_id': 'fake-lang',
+                    'initialization_options': options,
+                  },
+                ],
+              }),
+            },
+          );
+
+      final resolvedTools = toolsWith({'resolve_document_links': true});
+      final links = await resolvedTools['code_document_links']!.call({
+        'path': 'example.fake',
+      });
+      expect(links.isError, isFalse, reason: links.text);
+      expect(links.text, contains('document links: 3 shown of 3'));
+      expect(
+        links.text,
+        contains(
+          'range=3:1-3:4 target=https://example.invalid/resolved-link '
+          'tooltip=Resolved fake link',
+        ),
+      );
+      expect(links.text, isNot(contains('DOC_LINK_RESOLVE_SECRET')));
+      expect(links.text, contains('they are never opened or fetched'));
+      expect(
+        log
+            .readAsLinesSync()
+            .where((line) => line == 'documentLinkResolve')
+            .length,
+        1,
+      );
+      expect(source.readAsStringSync(), original);
+
+      final noResolveTools = toolsWith({'resolve_document_links': false});
+      final noResolve = await noResolveTools['code_document_links']!.call({
+        'path': 'example.fake',
+      });
+      expect(noResolve.isError, isFalse, reason: noResolve.text);
+      expect(noResolve.text, contains('range=3:1-3:4 target=(none)'));
+      expect(
+        log
+            .readAsLinesSync()
+            .where((line) => line == 'documentLinkResolve')
+            .length,
+        1,
+      );
+      expect(source.readAsStringSync(), original);
+
+      final badTools = toolsWith({'malformed_document_link_resolve': true});
+      final bad = await badTools['code_document_links']!.call({
+        'path': 'example.fake',
+      });
+      expect(bad.isError, isTrue);
+      expect(
+        bad.text,
+        contains('Unexpected documentLink/resolve result (not an object)'),
       );
       expect(source.readAsStringSync(), original);
     },

@@ -304,3 +304,22 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   arguments/data 不泄漏、日志一次 resolve）、无 resolveProvider 不请求、数组
   响应 fail-closed。未在真实 server 上找到返回 unresolved action 的样本；
   gopls 既有真实 actions 走 direct 路径保持。
+
+## 补记（LH-81，2026-12-21）
+
+补齐 `code_document_links` 的延迟链接解析，仍严格只读：
+
+- `readDocumentLinks(maxResolutions=50)` 保存原始 link map；仅当
+  `documentLinkProvider` 为对象且 `resolveProvider:true` 时，对 `target==null`
+  的 link 按返回顺序调用 `documentLink/resolve`，最多 `maxResolutions`
+  （工具传入 `max_items`）；结果必须是 Map 并重新通过 `LspDocumentLink.fromJson`
+  校验，否则 `Unexpected documentLink/resolve result (not an object).`
+  fail-closed。已有 target 或无 provider 不请求；<=0 限额跳过。
+- resolve 只补 target/tooltip 元数据并仍作为不可信文本有界展示；不打开/抓取/
+  读取 target，不输出 data，不改变 capability 缺失的明确 error。工具 header 改
+  为 `targets are reported only; they are never opened or fetched.`，description
+  说明 resolveProvider 语义；无新工具/schema/依赖/权限。
+- 验证：脚本化 fake LSP 覆盖初始无 target + data 的 link 经 resolve 得到
+  target/tooltip、日志恰一次 resolve、data 不泄漏、文件不变；无
+  resolveProvider 维持 `(none)` 且不请求；数组型 resolve 响应明确 fail-closed。
+  未在真实 server 找到返回 unresolved link 的样本。

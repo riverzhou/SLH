@@ -1249,8 +1249,10 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         name: 'code_document_links',
         description:
             'Read-only document links via an LSP server selected by file '
-            'extension (real textDocument/documentLink). Built-ins: Dart, Go, '
-            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'extension (real textDocument/documentLink; when advertised, up '
+            'to max_items links lacking a target are filled via read-only '
+            'documentLink/resolve). Built-ins: Dart, Go, C/C++, Rust, '
+            'Python, TypeScript/JavaScript; trusted '
             'SLH_LSP_SERVERS can add others. path is a workspace-relative '
             'source file. Returns bounded 1-based ranges with target URI '
             '(reported only, never opened or fetched), optional tooltip and '
@@ -7626,6 +7628,7 @@ final class _Workspace {
         workspaceRoot: canonicalRoot,
         filePath: source.filePath,
         fileText: source.text,
+        maxResolutions: maxItems,
         timeout: Duration(milliseconds: timeoutMs),
       );
       final ordered = [...links]
@@ -7657,7 +7660,7 @@ final class _Workspace {
           '(at query time; re-run after edits)',
         )
         ..writeln(
-          'targets are reported only; nothing was opened, resolved or fetched.',
+          'targets are reported only; they are never opened or fetched.',
         );
       if (ordered.isEmpty) {
         out.writeln('No document links found.');

@@ -1302,6 +1302,7 @@ Future<List<LspDocumentLink>> readDocumentLinks({
   required String workspaceRoot,
   required String filePath,
   required String fileText,
+  int maxResolutions = 50,
   Duration timeout = const Duration(seconds: 20),
 }) {
   return _withLanguageServerDocumentConnection(
@@ -1324,7 +1325,41 @@ Future<List<LspDocumentLink>> readDocumentLinks({
           'Unexpected documentLink result (not a list).',
         );
       }
-      return [for (final raw in result) LspDocumentLink.fromJson(raw)];
+      final rawLinks = <Map<String, Object?>>[];
+      final links = <LspDocumentLink>[];
+      for (final raw in result) {
+        if (raw is! Map) {
+          throw const LspException('documentLink entry is not an object.');
+        }
+        final link = raw.cast<String, Object?>();
+        rawLinks.add(link);
+        links.add(LspDocumentLink.fromJson(link));
+      }
+      final provider = connection._capabilities['documentLinkProvider'];
+      final supportsResolve =
+          provider is Map && provider['resolveProvider'] == true;
+      if (!supportsResolve || maxResolutions <= 0) return links;
+      var resolvedCount = 0;
+      final resolvedLinks = <LspDocumentLink>[];
+      for (var index = 0; index < links.length; index++) {
+        final link = links[index];
+        if (link.target == null && resolvedCount < maxResolutions) {
+          final resolved = await connection._request(
+            'documentLink/resolve',
+            rawLinks[index],
+          );
+          if (resolved is! Map) {
+            throw const LspException(
+              'Unexpected documentLink/resolve result (not an object).',
+            );
+          }
+          resolvedLinks.add(LspDocumentLink.fromJson(resolved));
+          resolvedCount++;
+        } else {
+          resolvedLinks.add(link);
+        }
+      }
+      return resolvedLinks;
     },
   );
 }
