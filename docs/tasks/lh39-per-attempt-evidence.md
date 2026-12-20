@@ -70,4 +70,5 @@
 - **限制**：重试仍≤2；background job 当前输出不产生 attempt summary；每个
   capture 同时保留 attempt 日志与顶层最终日志（少量重复磁盘）；仅 parser 识别
   的测试 runner 有结构化 summary，其它检查仅逐 attempt 日志；其它平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`ce26b59` — `feat: preserve run_check evidence for
+  each attempt`；本卡收尾文档另见随后 `docs: close LH-39 ...` 提交。
