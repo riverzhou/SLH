@@ -64,4 +64,5 @@
   保持通过。初始 lint info `if (rev != null) rev` 已改为 `?rev`。
 - **限制/未验证**：只支持单个 revision，不支持 rev..rev/多 revision/区间/refspec；
   不自动 fetch/checkout/commit；rev 交给本地 git 解析；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`8623fb9` — `feat: add revision comparison to git
+  diff`；本卡收尾文档另见随后 `docs: close LH-63 ...` 提交。
