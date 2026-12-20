@@ -140,7 +140,10 @@ void main() {
         'dry_run': true,
       });
       expect(nonDart.isError, isTrue);
-      expect(nonDart.text, contains('only supports .dart'));
+      expect(
+        nonDart.text,
+        contains('No language server is configured for ".yaml" files'),
+      );
       final badDryRun = await tools['code_format']!.call({
         'path': 'lib/messy.dart',
         'dry_run': 'yes',

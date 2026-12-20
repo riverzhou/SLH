@@ -154,6 +154,8 @@ Future<void> _handle(Map<String, Object?> message) async {
             'hoverProvider': !_omitHover,
             'completionProvider': <String, Object?>{},
             'codeActionProvider': true,
+            'documentFormattingProvider': true,
+            'renameProvider': true,
             'workspaceSymbolProvider': true,
           },
           'serverInfo': {'name': 'slh-fake-lsp', 'version': '1'},
@@ -307,6 +309,46 @@ Future<void> _handle(Map<String, Object?> message) async {
           },
         },
       ],
+    });
+    return;
+  }
+  if (method == 'textDocument/formatting' && id != null) {
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': [
+        {
+          'range': {
+            'start': {'line': 0, 'character': 0},
+            'end': {'line': 0, 'character': 0},
+          },
+          'newText': '// formatted\n',
+        },
+      ],
+    });
+    return;
+  }
+  if (method == 'textDocument/rename' && id != null) {
+    final params = message['params'];
+    final newName = params is Map && params['newName'] is String
+        ? params['newName'] as String
+        : 'Renamed';
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'changes': {
+          _fileUri: [
+            {
+              'range': {
+                'start': {'line': 0, 'character': 6},
+                'end': {'line': 0, 'character': 15},
+              },
+              'newText': newName,
+            },
+          ],
+        },
+      },
     });
     return;
   }
@@ -836,11 +878,69 @@ class FakeThing {
       );
       expect(actions.text, contains('Preview only; nothing was applied.'));
 
+      final formatPreview = await tools['code_format']!.call({
+        'path': 'lib/example.fake',
+        'dry_run': true,
+      });
+      expect(formatPreview.isError, isFalse, reason: formatPreview.text);
+      expect(formatPreview.text, contains('FakeLang formatter preview'));
+      expect(formatPreview.text, contains('dry_run=true; no files modified'));
+      expect(source.readAsStringSync(), original);
+      final readSource = await tools['read_file']!.call({
+        'path': 'lib/example.fake',
+      });
+      expect(readSource.isError, isFalse, reason: readSource.text);
+      final formatApplied = await tools['code_format']!.call({
+        'path': 'lib/example.fake',
+      });
+      expect(formatApplied.isError, isFalse, reason: formatApplied.text);
+      expect(
+        formatApplied.text,
+        contains('Formatted lib/example.fake with FakeLang LSP'),
+      );
+      expect(source.readAsStringSync(), startsWith('// formatted\n'));
+      final restoredFormat = await tools['restore_file']!.call({
+        'path': 'lib/example.fake',
+      });
+      expect(restoredFormat.isError, isFalse, reason: restoredFormat.text);
+      expect(source.readAsStringSync(), original);
+
+      final renamePreview = await tools['code_rename_preview']!.call({
+        'path': 'lib/example.fake',
+        'line': 1,
+        'column': 7,
+        'new_name': 'RenamedFake',
+      });
+      expect(renamePreview.isError, isFalse, reason: renamePreview.text);
+      expect(renamePreview.text, contains('FakeLang rename preview'));
+      expect(
+        renamePreview.text,
+        contains('- lib/example.fake range=1:7-1:16 new=RenamedFake'),
+      );
+      expect(source.readAsStringSync(), original);
+      final renameApplied = await tools['code_rename_apply']!.call({
+        'path': 'lib/example.fake',
+        'line': 1,
+        'column': 7,
+        'new_name': 'RenamedFake',
+      });
+      expect(renameApplied.isError, isFalse, reason: renameApplied.text);
+      expect(
+        renameApplied.text,
+        contains('Applied FakeLang LSP rename to "RenamedFake"'),
+      );
+      expect(source.readAsStringSync(), contains('class RenamedFake'));
+      final restoredRename = await tools['restore_file']!.call({
+        'path': 'lib/example.fake',
+      });
+      expect(restoredRename.isError, isFalse, reason: restoredRename.text);
+      expect(source.readAsStringSync(), original);
+
       final records = log
           .readAsLinesSync()
           .map((line) => jsonDecode(line) as Map<String, Object?>)
           .toList();
-      expect(records, hasLength(10));
+      expect(records, hasLength(14));
       for (final record in records) {
         expect(record['languageId'], 'fake-lang');
         expect(record['initializationOptions'], {'marker': 'custom-ok'});
@@ -1092,4 +1192,232 @@ class FakeThing {
       );
     },
   );
+
+  test('Go built-in formats and applies a cross-file rename with gopls', () async {
+    if (!_commandAvailable('gopls')) return;
+    final root = _goFixture();
+    addTearDown(() => root.deleteSync(recursive: true));
+    final tools = _tools(root.path);
+    Directory(p.join(root.path, 'formatting')).createSync();
+    final messy = File(p.join(root.path, 'formatting', 'messy.go'));
+    messy.writeAsStringSync('''
+package formatting
+
+func messy( a int,b int)int{
+return a+b
+}
+''');
+    final use = File(p.join(root.path, 'use.go'));
+    use.writeAsStringSync('''
+package main
+
+func makeWidget() Widget { return Widget{Name: "x"} }
+''');
+    final messyOriginal = messy.readAsStringSync();
+    final messyHash = _hash(messy);
+
+    final preview = await tools['code_format']!.call({
+      'path': 'formatting/messy.go',
+      'dry_run': true,
+    });
+    expect(preview.isError, isFalse, reason: preview.text);
+    expect(preview.text, contains('Go formatter preview'));
+    expect(preview.text, contains('dry_run=true; no files modified'));
+    expect(preview.text, contains('sha256: $messyHash'));
+    expect(preview.text, contains('(proposed)'));
+    expect(messy.readAsStringSync(), messyOriginal);
+
+    final unreadEdit = await tools['edit_file']!.call({
+      'path': 'formatting/messy.go',
+      'old_string': 'func messy',
+      'new_string': 'func messy2',
+    });
+    expect(unreadEdit.isError, isTrue);
+    final unreadFormat = await tools['code_format']!.call({
+      'path': 'formatting/messy.go',
+    });
+    expect(unreadFormat.isError, isTrue);
+    expect(
+      unreadFormat.text,
+      contains('Read the file with read_file before formatting'),
+    );
+
+    final readMessy = await tools['read_file']!.call({
+      'path': 'formatting/messy.go',
+    });
+    expect(readMessy.isError, isFalse, reason: readMessy.text);
+    final applied = await tools['code_format']!.call({
+      'path': 'formatting/messy.go',
+    });
+    expect(applied.isError, isFalse, reason: applied.text);
+    expect(applied.text, contains('Formatted formatting/messy.go'));
+    expect(applied.text, contains('read-back verified'));
+    final formatted = messy.readAsStringSync();
+    expect(formatted, isNot(messyOriginal));
+    expect(formatted, contains('func messy(a int, b int) int {'));
+    expect(formatted, contains('return a + b'));
+    expect(_hash(messy), isNot(messyHash));
+    final again = await tools['code_format']!.call({
+      'path': 'formatting/messy.go',
+    });
+    expect(again.isError, isFalse, reason: again.text);
+    expect(again.text, contains('Already formatted'));
+    final restoredFormat = await tools['restore_file']!.call({
+      'path': 'formatting/messy.go',
+    });
+    expect(restoredFormat.isError, isFalse, reason: restoredFormat.text);
+    expect(messy.readAsStringSync(), messyOriginal);
+
+    final main = File(p.join(root.path, 'main.go'));
+    final mainOriginal = main.readAsStringSync();
+    final useOriginal = use.readAsStringSync();
+    final renamePreview = await tools['code_rename_preview']!.call({
+      'path': 'main.go',
+      'line': 5,
+      'column': 6,
+      'new_name': 'Gadget',
+    });
+    expect(renamePreview.isError, isFalse, reason: renamePreview.text);
+    expect(
+      renamePreview.text,
+      contains('Go rename preview (LSP textDocument/rename via gopls'),
+    );
+    expect(renamePreview.text, contains('- main.go range=5:6-5:12 new=Gadget'));
+    expect(renamePreview.text, contains('- use.go range=3:19-3:25 new=Gadget'));
+    expect(renamePreview.text, contains('IMPORTANT: preview only'));
+    expect(main.readAsStringSync(), mainOriginal);
+    expect(use.readAsStringSync(), useOriginal);
+
+    final badName = await tools['code_rename_preview']!.call({
+      'path': 'main.go',
+      'line': 5,
+      'column': 6,
+      'new_name': 'bad name',
+    });
+    expect(badName.isError, isTrue);
+    expect(badName.text, contains('without whitespace or control characters'));
+
+    final unreadSource = await tools['code_rename_apply']!.call({
+      'path': 'main.go',
+      'line': 5,
+      'column': 6,
+      'new_name': 'Gadget',
+    });
+    expect(unreadSource.isError, isTrue);
+    expect(
+      unreadSource.text,
+      contains('Read the source file with read_file before applying rename'),
+    );
+    await tools['read_file']!.call({'path': 'main.go'});
+    final unreadUse = await tools['code_rename_apply']!.call({
+      'path': 'main.go',
+      'line': 5,
+      'column': 6,
+      'new_name': 'Gadget',
+    });
+    expect(unreadUse.isError, isTrue);
+    expect(
+      unreadUse.text,
+      contains(
+        'Read the affected file with read_file before applying rename: use.go',
+      ),
+    );
+    expect(main.readAsStringSync(), mainOriginal);
+    expect(use.readAsStringSync(), useOriginal);
+    await tools['read_file']!.call({'path': 'use.go'});
+
+    final renameApplied = await tools['code_rename_apply']!.call({
+      'path': 'main.go',
+      'line': 5,
+      'column': 6,
+      'new_name': 'Gadget',
+    });
+    expect(renameApplied.isError, isFalse, reason: renameApplied.text);
+    expect(
+      renameApplied.text,
+      contains('Applied Go LSP rename to "Gadget" in 2 file(s)'),
+    );
+    expect(renameApplied.text, contains('read-back verified'));
+    expect(renameApplied.text, contains('Pre-edit bytes saved'));
+    expect(main.readAsStringSync(), contains('type Gadget struct'));
+    expect(use.readAsStringSync(), contains('makeWidget() Gadget'));
+    expect(main.readAsStringSync(), isNot(contains('Widget')));
+    expect(use.readAsStringSync(), isNot(contains('() Widget')));
+    expect(use.readAsStringSync(), isNot(contains('Widget{')));
+    final restoredMain = await tools['restore_file']!.call({'path': 'main.go'});
+    final restoredUse = await tools['restore_file']!.call({'path': 'use.go'});
+    expect(restoredMain.isError, isFalse, reason: restoredMain.text);
+    expect(restoredUse.isError, isFalse, reason: restoredUse.text);
+    expect(main.readAsStringSync(), mainOriginal);
+    expect(use.readAsStringSync(), useOriginal);
+  }, timeout: const Timeout(Duration(seconds: 180)));
+
+  test('C built-in formats and renames with clangd', () async {
+    if (!_commandAvailable('clangd')) return;
+    final root = _cFixture();
+    addTearDown(() => root.deleteSync(recursive: true));
+    final tools = _tools(root.path);
+    final messy = File(p.join(root.path, 'messy.c'));
+    messy.writeAsStringSync(
+      'int formatting_target(void){int value=1;return value;}\n',
+    );
+    final messyOriginal = messy.readAsStringSync();
+
+    final preview = await tools['code_format']!.call({
+      'path': 'messy.c',
+      'dry_run': true,
+    });
+    expect(preview.isError, isFalse, reason: preview.text);
+    expect(preview.text, contains('C/C++ formatter preview'));
+    expect(preview.text, contains('sha256: ${_hash(messy)}'));
+    expect(preview.text, contains('dry_run=true; no files modified'));
+    expect(messy.readAsStringSync(), messyOriginal);
+    await tools['read_file']!.call({'path': 'messy.c'});
+    final formatted = await tools['code_format']!.call({'path': 'messy.c'});
+    expect(formatted.isError, isFalse, reason: formatted.text);
+    expect(formatted.text, contains('Formatted messy.c'));
+    expect(formatted.text, contains('read-back verified'));
+    final formattedText = messy.readAsStringSync();
+    expect(formattedText, isNot(messyOriginal));
+    expect(formattedText, contains('int value = 1;'));
+    expect(formattedText, contains('return value;'));
+    final restoredFormat = await tools['restore_file']!.call({
+      'path': 'messy.c',
+    });
+    expect(restoredFormat.isError, isFalse, reason: restoredFormat.text);
+    expect(messy.readAsStringSync(), messyOriginal);
+
+    final cFile = File(p.join(root.path, 'main.c'));
+    final original = cFile.readAsStringSync();
+    final renamePreview = await tools['code_rename_preview']!.call({
+      'path': 'main.c',
+      'line': 7,
+      'column': 13,
+      'new_name': 'sum',
+    });
+    expect(renamePreview.isError, isFalse, reason: renamePreview.text);
+    expect(
+      renamePreview.text,
+      contains('C/C++ rename preview (LSP textDocument/rename via clangd'),
+    );
+    expect(renamePreview.text, contains('- main.c range=7:12-7:15 new=sum'));
+    expect(renamePreview.text, contains('- main.c range=13:31-13:34 new=sum'));
+    expect(cFile.readAsStringSync(), original);
+    await tools['read_file']!.call({'path': 'main.c'});
+    final appliedRename = await tools['code_rename_apply']!.call({
+      'path': 'main.c',
+      'line': 7,
+      'column': 13,
+      'new_name': 'sum',
+    });
+    expect(appliedRename.isError, isFalse, reason: appliedRename.text);
+    expect(appliedRename.text, contains('Applied C/C++ LSP rename to "sum"'));
+    expect(appliedRename.text, contains('read-back verified'));
+    expect(cFile.readAsStringSync(), contains('static int sum(int a, int b)'));
+    expect(cFile.readAsStringSync(), contains('sum(1, 2)'));
+    expect(cFile.readAsStringSync(), isNot(contains('add(')));
+    final restored = await tools['restore_file']!.call({'path': 'main.c'});
+    expect(restored.isError, isFalse, reason: restored.text);
+    expect(cFile.readAsStringSync(), original);
+  }, timeout: const Timeout(Duration(seconds: 180)));
 }

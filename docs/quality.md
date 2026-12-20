@@ -2219,6 +2219,60 @@ flutter analyze
   所有异步后续分析；Rust/Python/TypeScript 仅 preset/配置路径，无真实 server
   运行证据；gopls/clangd 其他平台未测；format/rename 仍 Dart-only。
 
+### 4.52 LH-25 多语言格式化与受控重命名（2026-12-20）
+- 范围：把 `code_format` / `code_rename_preview` / `code_rename_apply` 从
+  Dart-only 扩到 LH-22 的可信多语言 LSP 注册表；保留全部显式写入安全约束；无新
+  依赖/工具/prompt 资产/常驻 server。任务卡
+  `docs/tasks/lh25-multilang-format-rename.md`。
+- `code_format`：去掉 `.dart` 硬编码，按 `_readTextFileForLsp` +
+  `_languageServerForFile` 选 server，真实 `textDocument/formatting`（Dart 仍等
+  analyzerStatus idle；其他 server 按其响应）。`dry_run` 仍只预览/不写/不改 hash；
+  apply 需 fresh read_file+匹配 hash，写入前复核字节、`_originals` 首次原字节、
+  `_atomicWrite`、read-back、失败恢复原字节并报告/不更新 hash，成功更新 observed
+  hash；TextEdit 继续用共享 UTF-16 逆序应用/重叠拒绝（helper 更名
+  `_applyLspTextEdits`）。输出使用真实 server 标签，Dart 旧文本（“Dart formatter
+  preview”等）保持。
+- rename preview/apply：handler 改用 `_readPositionInput` + `_languageServerForFile`；
+  预览真实 `textDocument/rename`（gopls `documentChanges` 与 clangd `changes` 均
+  解析）、只读/不改 hash；`.dart` new_name 仍用严格 Dart 标识符规则，其他语言用
+  非空/≤200/无空白或控制字符的保守校验（最终由 server 决定）；应用仍要求 source
+  与全部受影响文件先 read_file 且 observed hash 匹配、source 查询时 hash 一致、
+  canonical/symlink containment、普通 file URI、UTF-16 range 校验/逆序应用；
+  全部预检成功后逐文件 `_atomicWrite`/read-back，失败逆序回滚且不更新 hash，成功
+  更新 observed hash 并保存 `_originals` 供 `restore_file`；不支持 resource ops/
+  任意 WorkspaceEdit/越界写入。Dart 既有输出/错误/测试语义保持。
+- 真实行为（Windows 11、Dart 3.14.0、gopls v0.23.0、clangd 21.1.8）：
+  - Go：`fmt/messy.go` dry_run 得 `Go formatter preview` + 7 edits + 原/新 hash；
+    read 后 apply 真实得到 `func messy(a int, b int) int {`/缩进正确、read-back、
+    `Already formatted`、restore 回原字节。`main.go` Widget 跨文件重命名：
+    `code_rename_preview(new_name=Gadget)` 得 main.go 5:6-5:12 与 use.go
+    3:19-3:25 等编辑、文件未变；未读 source/只读 main 未读 use 都拒绝且不写；
+    read 两文件后 apply 2 file(s) 成功，main/use 均变 Gadget，restore_file 两文件
+    回原字节。
+  - C：`messy.c` dry_run/read/apply 真格式化、read-back、restore；`main.c`
+    `add→sum` preview 得 7:12-7:15 与 13:31-13:34 两处，read 后 apply 改定义+调用，
+    restore 回原字节。
+  - fake LSP：新增 `documentFormattingProvider`/`renameProvider` 返回真实子进程
+    TextEdit/WorkspaceEdit；验证自定义语言的 format preview/apply/restore 与 rename
+    preview/apply/restore、languageId/initializationOptions 持续到达（wire log
+    14 次 didOpen）。无固定 sleep/新权限。
+- 测试：`multi_language_lsp_test.dart` 新增 Go/C 两个 format+rename 测试（7→9），
+  并在 fake LSP 用例扩展自定义格式/重命名路径；全量 **217 测试通过**（domain 38、
+  contracts 2、adapters 133、UI 26、app 18；adapters 131→133，+2）；Dart
+  format/rename 回归保持，仅将 unsupported-extension 断言更新到通用“无 server
+  配置”错误；无测试删除/弱化。
+- 成本/R1：description 源码字符：`code_rename_preview` 454→655（+201）、
+  `code_rename_apply` 568→828（+260）、`code_format` 543→647（+104），合计
+  1565→2130（+565）；displayName 的 Dart 专属字样改通用。无新常驻 prompt/工具/
+  资产。收益：模型知道三工具按扩展名使用可信 LSP、new_name 校验差异与写安全；回滚
+  为 revert feature commit，Dart 原行为不变。
+- 全量门禁：217 测试、格式 116 文件 0 待改、架构 61 文件 0 违规、
+  `flutter analyze` 无问题、`flutter build windows` Release 成功；无模型调用
+  （0 tokens）、无新依赖/许可变化；本地提交，未 push/tag。
+- 限制/未验证：gopls/clangd/fake 覆盖；Rust/Python/TypeScript 仍只有 preset/配置
+  路径；resource ops/rename file/copy/delete 不应用；不支持全仓格式化/自动保存/
+  后台常驻；其他平台未测；跨文件写失败回滚沿用既有实现，未新增确定性 IO 故障注入。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

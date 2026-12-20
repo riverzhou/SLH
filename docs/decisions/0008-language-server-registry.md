@@ -106,3 +106,19 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   不应用 edit/command。
 - `code_format` / `code_rename_preview` / `code_rename_apply` 仍 Dart-only；
   写操作/更多 notification 同步、pull diagnostics、后台索引另立任务卡。
+
+## 补记（LH-25，2026-12-20）
+
+在同一可信注册表、能力门与显式 edit 权限下，`code_format` /
+`code_rename_preview` / `code_rename_apply` 加入多语言路由：
+
+- `code_format` 按扩展名选 server 并调用真实 `textDocument/formatting`；
+  `dry_run` 不写文件/不改 hash；apply 保留 read-before-edit/hash、写入前复核、
+  `_atomicWrite`、read-back、失败恢复、`_originals`/restore_file。
+- rename preview/apply 用真实 `textDocument/rename`（changes/documentChanges
+  text edits）；preview 只读；apply 要求所有受影响文件 fresh read/hash、UTF-16
+  range 校验/逆序应用、原子写/回滚，不应用 resource ops/任意外部路径。
+- `.dart` 保留严格 Dart 标识符 new_name 校验；其他语言用非空/≤200/无空白或
+  控制字符的保守校验，语义由 server 决定。Dart 行为/输出兼容。
+- 仍不支持 rename file/copy/delete 等 resource operations、全仓格式化、常驻 server
+  或 didChangeConfiguration；不增加依赖/新命令来源。

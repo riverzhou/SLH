@@ -182,15 +182,12 @@ void main() {
         'path': 'pubspec.yaml',
         'line': 1,
         'column': 1,
+        if (name == 'code_rename_preview') 'new_name': 'renamed',
       });
       expect(nonDart.isError, isTrue);
       expect(
         nonDart.text,
-        contains(
-          name == 'code_completion'
-              ? 'No language server is configured for ".yaml" files'
-              : 'only workspace .dart files',
-        ),
+        contains('No language server is configured for ".yaml" files'),
       );
       final noLine = await tools[name]!.call({
         'path': 'lib/complete.dart',

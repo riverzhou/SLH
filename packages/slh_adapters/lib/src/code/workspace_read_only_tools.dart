@@ -653,14 +653,17 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_rename_preview',
         description:
-            'Read-only Dart rename PREVIEW from the official Dart language '
-            'server (LSP textDocument/rename). path is a workspace-relative '
-            '.dart file; line and column are 1-based (UTF-16 code units); '
-            'new_name must be a Dart identifier. Returns WorkspaceEdit text '
-            'edits (file/range/newText) and SHA-256 of workspace files, '
-            'bounded; NEVER modifies files or applies edits. max_items 1..100 '
-            '(default 50), timeout_ms 1000..60000. Requires Dart/Flutter SDK or '
-            'SLH_DART_PATH.',
+            'Read-only rename PREVIEW via an LSP server selected by file '
+            'extension (real textDocument/rename). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (UTF-16 code units). '
+            'new_name must be a Dart identifier for .dart files, otherwise a '
+            'non-empty identifier without whitespace/control characters (max '
+            '200). Returns bounded WorkspaceEdit text edits (file/range/'
+            'newText) and workspace file SHA-256; NEVER modifies files or '
+            'applies edits. max_items 1..100 (default 50), timeout_ms '
+            '1000..60000; a missing server or capability is an error.',
         displayName: '重命名预览',
         readOnly: true,
         maxOutputChars: 12000,
@@ -688,16 +691,20 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_rename_apply',
         description:
-            'Apply a Dart LSP rename (textDocument/rename) to workspace '
-            'files. path is a workspace-relative .dart file; line and column '
+            'Apply a real LSP rename (textDocument/rename) via a server '
+            'selected by file extension. Built-ins: Dart, Go, C/C++, Rust, '
+            'Python, TypeScript/JavaScript; trusted SLH_LSP_SERVERS can add '
+            'others. path is a workspace-relative source file; line and column '
             'are 1-based (UTF-16 code units); new_name must be a Dart '
-            'identifier. Every affected file must first be read with read_file '
-            'and still match that observation; all returned text edits must be '
-            'valid, non-overlapping workspace edits. Writes are atomic with '
-            'rollback on failure; hashes and session undo originals are '
-            'updated for restore_file. Does not apply arbitrary edits or touch '
-            'files outside the workspace. timeout_ms 1000..60000 (default '
-            '20000).',
+            'identifier for .dart files, otherwise a non-empty identifier '
+            'without whitespace/control characters (max 200). Every affected '
+            'file must first be read with read_file and still match that '
+            'observation; returned text edits must be valid, non-overlapping '
+            'workspace edits. Writes are atomic with rollback on failure; '
+            'hashes and session undo originals are updated for restore_file. '
+            'Does not apply arbitrary edits or touch files outside the '
+            'workspace. timeout_ms 1000..60000 (default 20000); missing '
+            'server/capability is an error.',
         displayName: '应用重命名',
         readOnly: false,
         maxOutputChars: 12000,
@@ -724,16 +731,18 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_format',
         description:
-            'Format one workspace-relative .dart file with the official Dart '
-            'language server (LSP textDocument/formatting; tabSize 2, insertSpaces '
-            'true). dry_run=true returns a read-only preview without changing '
-            'files or observed hashes and does not require read_file. '
-            'dry_run=false requires a fresh read_file observation and matching '
-            'hash; it atomically writes the formatted text, verifies read-back, '
-            'updates the observed hash and saves pre-format bytes for '
-            'restore_file. timeout_ms 1000..60000 (default 20000). Requires '
-            'Dart/Flutter SDK or SLH_DART_PATH.',
-        displayName: '格式化 Dart 文件',
+            'Format one workspace-relative source file via an LSP server '
+            'selected by file extension (real textDocument/formatting; tabSize '
+            '2, insertSpaces true). Built-ins: Dart, Go, C/C++, Rust, Python, '
+            'TypeScript/JavaScript; trusted SLH_LSP_SERVERS can add others. '
+            'dry_run=true returns a read-only preview without changing files '
+            'or observed hashes and does not require read_file. dry_run=false '
+            'requires a fresh read_file observation and matching hash; it '
+            'atomically writes formatted text, verifies read-back, updates the '
+            'observed hash and saves pre-format bytes for restore_file. '
+            'timeout_ms 1000..60000 (default 20000); missing server/capability '
+            'is an error.',
+        displayName: '格式化文件',
         readOnly: false,
         maxOutputChars: 12000,
         inputSchema: {
@@ -1459,7 +1468,7 @@ int _lspOffsetForPosition(String text, int line, int character) {
   return offset;
 }
 
-String _applyDartRenameTextEdits(String text, List<LspTextEdit> edits) {
+String _applyLspTextEdits(String text, List<LspTextEdit> edits) {
   final resolved = <({int start, int end, String newText})>[];
   for (final edit in edits) {
     final start = _lspOffsetForPosition(
@@ -2910,15 +2919,20 @@ final class _Workspace {
     );
   }
 
-  ({String filePath, String text, String hash, int line, int column})
-  _readDartPositionInput(Map<String, Object?> input) {
-    final source = _readPositionInput(input);
-    if (p.extension(source.filePath).toLowerCase() != '.dart') {
-      throw const _WorkspaceError(
-        'only workspace .dart files are supported for this LSP tool.',
-      );
+  String? _invalidRenameName(String name, String filePath) {
+    if (p.extension(filePath).toLowerCase() == '.dart') {
+      if (!RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(name)) {
+        return 'new_name must be a valid Dart identifier '
+            '(letters, digits, _ or \$, not starting with a digit).';
+      }
+      return null;
     }
-    return source;
+    if (name.length > 200 ||
+        RegExp(r'[\s\u0000-\u001F\u007F]').hasMatch(name)) {
+      return 'new_name must be a non-empty identifier without whitespace or '
+          'control characters (max 200 chars).';
+    }
+    return null;
   }
 
   Future<SlhToolResult> codeCompletion(Map<String, Object?> input) async {
@@ -2999,21 +3013,18 @@ final class _Workspace {
   }
 
   Future<SlhToolResult> codeRenamePreview(Map<String, Object?> input) async {
+    LanguageServerSpec? server;
     try {
-      final src = _readDartPositionInput(input);
+      final src = _readPositionInput(input);
       final rawNewName = input['new_name'];
       if (rawNewName is! String || rawNewName.isEmpty) {
         return _fail('new_name is required.');
       }
-      if (!RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(rawNewName)) {
-        return _fail(
-          'new_name must be a valid Dart identifier '
-          '(letters, digits, _ or \$, not starting with a digit).',
-        );
-      }
+      final invalidName = _invalidRenameName(rawNewName, src.filePath);
+      if (invalidName != null) return _fail(invalidName);
       final maxItems = _intArg(input, 'max_items', 50, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final server = _dartLanguageServer();
+      server = _languageServerForFile(src.filePath);
       final edits = await readRenamePreview(
         server: server,
         workspaceRoot: canonicalRoot,
@@ -3050,10 +3061,15 @@ final class _Workspace {
       }
 
       final versions = <String, String?>{};
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
       final out = StringBuffer()
         ..writeln(
-          'Dart rename preview (LSP textDocument/rename via dart '
-          'language-server; READ-ONLY — preview only, no files modified):',
+          '$serverName rename preview (LSP textDocument/rename via '
+          '$commandName language-server; READ-ONLY — preview only, no files '
+          'modified):',
         )
         ..writeln(
           'source: ${_relative(src.filePath)} line ${src.line} '
@@ -3119,27 +3135,27 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     } on LspException catch (e) {
-      return _fail('Dart rename preview failed: ${e.message}');
+      return _fail(
+        '${server?.displayName ?? 'Language server'} rename preview failed: '
+        '${e.message}',
+      );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
-      return _fail('Dart rename preview failed: ${e.runtimeType}.');
+      return _fail('code_rename_preview failed: ${e.runtimeType}.');
     }
   }
 
   Future<SlhToolResult> codeRenameApply(Map<String, Object?> input) async {
+    LanguageServerSpec? server;
     try {
-      final src = _readDartPositionInput(input);
+      final src = _readPositionInput(input);
       final rawNewName = input['new_name'];
       if (rawNewName is! String || rawNewName.isEmpty) {
         return _fail('new_name is required.');
       }
-      if (!RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(rawNewName)) {
-        return _fail(
-          'new_name must be a valid Dart identifier '
-          '(letters, digits, _ or \$, not starting with a digit).',
-        );
-      }
+      final invalidName = _invalidRenameName(rawNewName, src.filePath);
+      if (invalidName != null) return _fail(invalidName);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
       final observedSource = _observedHashes[src.filePath];
       if (observedSource == null) {
@@ -3154,7 +3170,7 @@ final class _Workspace {
           '${_relative(src.filePath)}',
         );
       }
-      final server = _dartLanguageServer();
+      server = _languageServerForFile(src.filePath);
       final edits = await readRenamePreview(
         server: server,
         workspaceRoot: canonicalRoot,
@@ -3249,7 +3265,7 @@ final class _Workspace {
         }
         final String newText;
         try {
-          newText = _applyDartRenameTextEdits(oldText, entry.value);
+          newText = _applyLspTextEdits(oldText, entry.value);
         } on FormatException catch (e) {
           return _fail(
             'Invalid or overlapping rename edits for $relative: ${e.message}',
@@ -3298,9 +3314,10 @@ final class _Workspace {
       for (final path in nextBytes.keys) {
         _observedHashes[path] = newHashes[path]!;
       }
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
       final out = StringBuffer()
         ..writeln(
-          'Applied Dart LSP rename to "$rawNewName" in '
+          'Applied $serverName LSP rename to "$rawNewName" in '
           '${nextBytes.length} file(s), ${editCounts.values.fold<int>(0, (a, b) => a + b)} text edit(s).',
         )
         ..writeln(
@@ -3322,13 +3339,16 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     } on LspException catch (e) {
-      return _fail('Dart rename apply failed: ${e.message}');
+      return _fail(
+        '${server?.displayName ?? 'Language server'} rename apply failed: '
+        '${e.message}',
+      );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on FormatException catch (e) {
       return _fail('Rename apply failed: ${e.message}');
     } on Object catch (e) {
-      return _fail('Dart rename apply failed: ${e.runtimeType}.');
+      return _fail('code_rename_apply failed: ${e.runtimeType}.');
     }
   }
 
@@ -3490,48 +3510,17 @@ final class _Workspace {
     }
   }
 
-  ({String filePath, String text, String hash}) _readDartFileForFormatting(
-    Map<String, Object?> input,
-  ) {
-    final rawPath = input['path'];
-    if (rawPath is! String || rawPath.trim().isEmpty) {
-      throw const _WorkspaceError('path is required.');
-    }
-    final filePath = _canonicalExisting(rawPath);
-    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
-        FileSystemEntityType.file) {
-      throw _WorkspaceError('Not a file: ${rawPath.trim()}');
-    }
-    if (p.extension(filePath).toLowerCase() != '.dart') {
-      throw const _WorkspaceError(
-        'code_format only supports .dart files in the workspace.',
-      );
-    }
-    final List<int> bytes;
-    try {
-      bytes = File(filePath).readAsBytesSync();
-    } on FileSystemException catch (e) {
-      throw _WorkspaceError('Cannot read file: ${e.message}');
-    }
-    final String text;
-    try {
-      text = utf8.decode(bytes);
-    } on FormatException catch (e) {
-      throw _WorkspaceError('Not valid UTF-8 text: ${e.message}');
-    }
-    return (filePath: filePath, text: text, hash: _hashBytes(bytes));
-  }
-
   Future<SlhToolResult> codeFormat(Map<String, Object?> input) async {
+    LanguageServerSpec? server;
     try {
-      final src = _readDartFileForFormatting(input);
+      final src = _readTextFileForLsp(input);
       final rawDryRun = input['dry_run'];
       if (rawDryRun != null && rawDryRun is! bool) {
         return _fail('dry_run must be a boolean.');
       }
       final dryRun = rawDryRun == true;
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final server = _dartLanguageServer();
+      server = _languageServerForFile(src.filePath);
       if (!dryRun) {
         final observed = _observedHashes[src.filePath];
         if (observed == null) {
@@ -3556,7 +3545,7 @@ final class _Workspace {
       );
       final String formatted;
       try {
-        formatted = _applyDartRenameTextEdits(src.text, edits);
+        formatted = _applyLspTextEdits(src.text, edits);
       } on FormatException catch (e) {
         return _fail('Invalid formatting edits: ${e.message}');
       }
@@ -3564,17 +3553,18 @@ final class _Workspace {
       final newHash = _hashBytes(newBytes);
       final changed = formatted != src.text;
       final relative = _relative(src.filePath);
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
       if (!changed) {
         return SlhToolResult(
           text:
-              '${dryRun ? 'Dart formatter dry-run' : 'Already formatted'}: '
+              '${dryRun ? '$serverName formatter dry-run' : 'Already formatted'}: '
               '$relative has no changes (sha256 ${src.hash}).',
         );
       }
       if (dryRun) {
         final out = StringBuffer()
           ..writeln(
-            'Dart formatter preview (LSP textDocument/formatting; '
+            '$serverName formatter preview (LSP textDocument/formatting; '
             'dry_run=true; no files modified):',
           )
           ..writeln('file: $relative')
@@ -3621,7 +3611,10 @@ final class _Workspace {
       }
       _observedHashes[src.filePath] = newHash;
       final out = StringBuffer()
-        ..writeln('Formatted $relative with Dart LSP textDocument/formatting.')
+        ..writeln(
+          'Formatted $relative with $serverName LSP '
+          'textDocument/formatting.',
+        )
         ..writeln(
           'edits: ${edits.length} TextEdit(s); bytes: ${oldBytes.length} → '
           '${newBytes.length}',
@@ -3637,11 +3630,14 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     } on LspException catch (e) {
-      return _fail('Dart formatter failed: ${e.message}');
+      return _fail(
+        '${server?.displayName ?? 'Language server'} formatter failed: '
+        '${e.message}',
+      );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
-      return _fail('Dart formatter failed: ${e.runtimeType}.');
+      return _fail('code_format failed: ${e.runtimeType}.');
     }
   }
 
