@@ -65,7 +65,7 @@ LH-75 的任意语言自定义检查此前可用，但 `run_check.test_filter` �
 - 全量门禁：**290 测试通过**（domain43/contracts2/adapters193/UI29/app23）、
   格式 130、架构 67、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：ADR 0009 补记、README/AGENTS/roadmap/architecture/quality §4.105 同步。
-- 本地提交（未 push/tag）：`<LH78_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`b9c31a3` —
   `feat: add custom check test filter templates`；随后
   `docs: close LH-78 custom filter template batch`。
 
