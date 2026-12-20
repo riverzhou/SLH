@@ -115,7 +115,7 @@
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功）。
   观察：首次紧凑全量 adapters 运行出现一次 transient failure（未捕获足够上下文），
   随后 expanded 与 compact 全量 adapters 均 214 通过；不宣称零 flake。
-- 本地提交（未 push/tag）：`<LH96_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`deeea2f` —
   `feat: add approved Windows UIA desktop interaction`；随后
   `docs: close LH-96 desktop UIA input batch`。
 
