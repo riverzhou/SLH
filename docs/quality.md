@@ -4274,6 +4274,27 @@ flutter analyze
   server 缺 workspaceSymbolProvider/不可用仍按单组 fail-closed；不做并发/跨组
   去重/分页/函数级查询；C4 受控输入仍等待确认。
 
+### 4.116 LH-90 run_check flaky retry evidence（2026-12-21）
+- 范围/实现：`run_check` 正常最终路径（非 background handoff）新增派生
+  `final flaky = passed && attempts.length > 1;`；正常完成 evidence JSON 新增
+  布尔 `flaky`（单次 PASS/FAIL=false，重试后 PASS=true）；background 分支保持
+  原样，不写虚假的 false/true。仅 `flaky` 为 true 时 human 输出在 attempts 行后
+  追加 `flaky: true (passed on attempt N after N-1 failing attempt(s);
+  per-attempt evidence retained)`。不改 attempts 1..2 循环/退出码/test_summary/
+  日志文件/失败提示/超时/background。
+- R1：`run_check` description 926→1028 ASCII字符（+102，约26 token本地粗估、
+  非 provider tokenizer）说明 evidence 标记与输出；无新工具/schema/依赖/prompt。
+  收益：直接识别“先失败、重试后通过”的 flaky 结果，不把它当一次直接通过，同时
+  保留 per-attempt 日志/摘要；不把一次重试成功当跨运行稳定性统计。
+- 自动化证据（**301 测试**通过：domain43/contracts2/adapters204/UI29/app23；
+  格式135、架构71、`flutter analyze` 无问题、Windows Release 构建通过）：
+  既有真实 flaky pytest retry 测试（第一次 marker/assert 失败、第二次通过）新增
+  断言 human 输出包含 flaky 行、evidence `flaky == true`；既有真实 pass/fail
+  evidence 测试分别断言 `flaky == false`；未新增/删除测试数量，全部旧断言保持。
+- 未验证/限制：flaky 仅表示本次 attempts 重试后成功，不是 cross-run 概率/
+  历史统计；background 未完成状态不标记；未验证其他语言 runner（标记只依赖
+  exit code/attempts，与 runner 无关）；不实现自动隔离/CI/coverage；C4 仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

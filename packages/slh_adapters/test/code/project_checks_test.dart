@@ -129,6 +129,7 @@ void main() {
     final passJson =
         jsonDecode(passEvidence.readAsStringSync()) as Map<String, Object?>;
     expect(passJson['passed'], isTrue);
+    expect(passJson['flaky'], isFalse);
     expect(passJson['exit_code'], 0);
     expect(passJson['attempts'], hasLength(1));
     expect(File(passJson['stdout_log']! as String).existsSync(), isTrue);
@@ -152,6 +153,7 @@ void main() {
     final failJson =
         jsonDecode(failEvidence.readAsStringSync()) as Map<String, Object?>;
     expect(failJson['passed'], isFalse);
+    expect(failJson['flaky'], isFalse);
     expect(failJson['attempts'], hasLength(2));
     expect(failJson['failure_hints'], isNotEmpty);
 

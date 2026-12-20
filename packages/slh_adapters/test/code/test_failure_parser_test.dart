@@ -641,6 +641,13 @@ def test_flaky():
       expect(result.text, contains('attempts: 1: exit=1, 2: exit=0'));
       expect(
         result.text,
+        contains(
+          'flaky: true (passed on attempt 2 after 1 failing attempt(s); '
+          'per-attempt evidence retained)',
+        ),
+      );
+      expect(
+        result.text,
         contains('attempt 1 test_summary: pytest failed=1 passed=0 skipped=0'),
       );
       expect(
@@ -655,6 +662,7 @@ def test_flaky():
 
       final json = _evidence(result.text);
       expect(json['passed'], isTrue);
+      expect(json['flaky'], isTrue);
       final attempts = (json['attempts']! as List).cast<Map<String, Object?>>();
       expect(attempts, hasLength(2));
       expect(attempts[0]['exit_code'], 1);

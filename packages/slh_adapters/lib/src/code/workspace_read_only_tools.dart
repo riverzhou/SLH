@@ -756,7 +756,9 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         description:
             'Run one check id discovered by project_checks with the real bash '
             'environment. Records attempts, duration, exit code, timeout and '
-            'failure hints in a local evidence artifact; never edits tests. '
+            'failure hints in a local evidence artifact; when a retry passes '
+            'after an earlier failure the evidence marks flaky:true and the '
+            'output reports it. Never edits tests. '
             'Optional workdir is a workspace-relative directory to discover '
             'and run the check in (for example .slh-worktrees/<name>); default '
             'is the workspace root. Optional test_filter narrows built-in '
@@ -4568,6 +4570,7 @@ final class _Workspace {
 
     if (last == null) return _fail('No attempt was executed.');
     final passed = last.exitCode == 0;
+    final flaky = passed && attempts.length > 1;
     final combined = '${last.stdoutText}\n${last.stderrText}';
     final testSummary = parseTestFailureSummary(
       checkId: check.id,
@@ -4600,6 +4603,7 @@ final class _Workspace {
         'source': check.source,
         'cwd': workdir,
         'passed': passed,
+        'flaky': flaky,
         'exit_code': last.exitCode,
         'timed_out': false,
         'output_complete': last.outputComplete,
@@ -4631,6 +4635,13 @@ final class _Workspace {
       )
       ..writeln(
         'attempts: ${attempts.map((a) => '${a['attempt']}: exit=${a['exit_code']}').join(', ')}',
+      )
+      ..write(
+        flaky
+            ? 'flaky: true (passed on attempt ${attempts.length} after '
+                  '${attempts.length - 1} failing attempt(s); per-attempt '
+                  'evidence retained)\n'
+            : '',
       )
       ..writeln(
         'last: exit code ${last.exitCode} · ${last.elapsedMs}ms$outputNote',
