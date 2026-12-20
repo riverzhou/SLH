@@ -120,3 +120,23 @@ Enter/Tab/Escape；最多 8 个动作/调用、总 timeout ≤30s（值待实现
 实现仍需遵守本 ADR 的默认总闸关闭、单次审批、无审批零动作、资源上限、
 取消/清理、文本脱敏、UI/CLI 审批交互测试与验收门；具体交付与限制记录在
 LH-95/LH-96 任务卡与 quality。ADR 0010 不再是阻塞项。
+
+## 7. 增补：LH-119 opt-in 审批后截图（2026-12-21）
+
+- **范围**：受控浏览器 `browser_interact` 新增可选 bool `screenshot`（默认
+  false，沿用原限制与默认关闭 gate）；不新增工具/权限/依赖/存储，不改变
+  desktop_interact 或只读 browser_screenshot。
+- **逐调用授权透明**：仅 `screenshot:true` 时审批 actions 追加
+  `capture one PNG screenshot after all actions (click/press plan only)`；默认
+  false 的审批计划不含抓图文字/不抓图。一次批准只授权该精确动作计划+一张图。
+- **禁止 fill 计划**：截图可能显示已输入文本，故 `screenshot:true` 与任何
+  fill 组合在审批前整体拒绝（零审批/零浏览器）；截图不是输入文本的脱敏通道。
+- **输出边界**：批准后同 CDP 会话 `Page.captureScreenshot` PNG；验签/大小
+  ≤16MiB/每轴≤16384px；只写系统临时 `slh_browser_screenshots/interact_*`
+  （唯一 nonce 文件名），输出 path/bytes/width/height/sha256 并附 MessageImage；
+  失败不返回成功图；不写 workspace、不持久化会话/截图、不自动带入后续轮次；
+  截图及页面内容视为 untrusted 数据；无 OCR/无页面 JS/无坐标键鼠/无下载上传。
+- **R1/验证/回滚**：gate 开才注入 description 831→1056 chars（+225，约56 token
+  本地粗估）+ bool schema 约33 token；真实 headless click+screenshot 测试与
+  pre-approval 非 bool/fill 拒绝测试见 quality §4.145；移除该可选参数/抓图
+  路径恢复 LH-118。ADR 增补不扩大用户已确认 C（AB 都授权）范围之外的能力。

@@ -108,6 +108,7 @@ void main() {
     expect(joined, contains('press key=Tab'));
     expect(joined, isNot(contains('Ada Lovelace')));
     expect(joined, contains('isolated temporary headless browser'));
+    expect(joined, isNot(contains('screenshot')));
     expect(requests, 1);
     expect(workspace.listSync(), isEmpty);
   }, timeout: const Timeout(Duration(seconds: 120)));
