@@ -46,7 +46,7 @@
 - 全量：**335 测试**通过（domain47/contracts2/adapters225/UI36/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.140。
-- 本地提交（未 push/tag）：`<LH114_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`c585e98` —
   `fix: scope pending approval settlement to the active stream`；随后
   `docs: close LH-114 approval settlement ownership batch`。
 
