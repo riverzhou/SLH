@@ -30,6 +30,14 @@ String _controlledPage(String otherOrigin) =>
 </body></html>
 ''';
 
+const _searchPage = '''
+<!doctype html><html><head><title>Search form</title></head><body>
+<form action="/search" method="get">
+<label for="q">Query</label><input id="q" name="q">
+<button id="go" type="submit">Go</button>
+</form></body></html>
+''';
+
 void main() {
   late Directory workspace;
   setUp(() {
@@ -102,6 +110,57 @@ void main() {
     expect(joined, contains('isolated temporary headless browser'));
     expect(requests, 1);
     expect(workspace.listSync(), isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('browser_interact redacts filled text from same-origin results URL and page', () async {
+    if (resolveBrowserExecutable() == null) return;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    String? submittedQuery;
+    server.listen((request) async {
+      if (request.uri.path == '/favicon.ico') {
+        request.response.statusCode = 404;
+        await request.response.close();
+        return;
+      }
+      request.response.headers.contentType = ContentType.html;
+      if (request.uri.path == '/search') {
+        submittedQuery = request.uri.queryParameters['q'];
+        final query = submittedQuery ?? '';
+        request.response.write(
+          '<title>Results for $query</title>'
+          '<p id="result">results for $query</p>',
+        );
+      } else {
+        request.response.write(_searchPage);
+      }
+      await request.response.close();
+    });
+    final broker = SlhInputApprovalBroker();
+    broker.setHandler(
+      (request, cancel) async => const SlhInputApprovalDecision.approved(),
+    );
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+    ).single;
+    final result = await tool.call({
+      'url': 'http://127.0.0.1:${server.port}/',
+      'actions': [
+        {'type': 'fill', 'selector': '#q', 'text': 'Ada Lovelace'},
+        {'type': 'click', 'selector': '#go'},
+      ],
+    });
+    expect(result.isError, isFalse, reason: result.text);
+    expect(submittedQuery, 'Ada Lovelace');
+    expect(result.text, contains('final URL: http://127.0.0.1:'));
+    expect(result.text, contains('/search?q=<redacted>'));
+    expect(result.text, contains('title: Results for <redacted>'));
+    expect(result.text, contains('results for <redacted>'));
+    expect(result.text, isNot(contains('Ada Lovelace')));
+    expect(result.text, isNot(contains('Ada+Lovelace')));
+    expect(result.text, isNot(contains('Ada%20Lovelace')));
+    expect(result.text, contains('per-call user approval; 2/2 actions'));
   }, timeout: const Timeout(Duration(seconds: 120)));
 
   test(

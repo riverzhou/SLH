@@ -4632,6 +4632,28 @@ flutter analyze
   减少（隐私优先）；未构造 URL query 编码变体真实 E2E（代码覆盖但测试只碰
   title/AX 原文）；无截图/其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.127 LH-101 同源 query 编码脱敏真实 E2E（2026-12-21）
+- 范围：仅测试/文档，不改生产 redaction/动作/审批/描述/schema/prompt/依赖
+  （R1+0）；补上 LH-100 明确未验证的 URL 查询编码变体真实浏览器路径。
+- 测试：`controlled_input_tools_test.dart` 新 `_searchPage`（真实同源 GET 表单
+  `#q` + `#go`，action `/search` method=get）及新真实 headless 测试
+  `browser_interact redacts filled text from same-origin results URL and page`：
+  - 本地 HttpServer 根返回表单；`/search` 记录
+    `request.uri.queryParameters['q']`，返回 title `Results for <q>` 与
+    `<p id="result">results for <q></p>`；
+  - broker 批准；browser_interact：`fill #q=Ada Lovelace` + `click #go`；
+  - 断言 isError=false、服务端收到解码后 `Ada Lovelace`（真实填写并提交，脱敏
+    不阻断动作）、final URL `/search?q=<redacted>`、title
+    `Results for <redacted>`、AX `results for <redacted>`、输出不含原文
+    `Ada Lovelace`/`Ada+Lovelace`/`Ada%20Lovelace`、2/2 actions；
+  - 原 fill 替换/bad selector/1s timeout/拒绝/无surface/敏感计划/跨域 5 tests保持。
+- 自动化证据（**322 测试**通过：domain45/contracts2/adapters217/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/code/controlled_input_tools_test.dart -r expanded` 6 tests全过。
+- 未验证/限制：仅 `Ada Lovelace` 的 `+`/`%20` 编码/同源 query 与页面反射；hash/
+  压缩/其他编码/跨源 query/其他平台/真实模型质量 A/B 未覆盖；完整 CUA/工程
+  深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
