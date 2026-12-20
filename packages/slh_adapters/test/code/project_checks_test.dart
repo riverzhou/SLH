@@ -49,6 +49,64 @@ void main() {
     expect(result.text, contains('go-test'));
   });
 
+  test(
+    'discovers .NET, Maven and Gradle checks with wrapper preference',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-check-dotnet-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'Demo.sln')).writeAsStringSync('solution\n');
+      File(p.join(root.path, 'pom.xml')).writeAsStringSync('<project/>\n');
+      File(p.join(root.path, 'build.gradle.kts'))
+          .writeAsStringSync('plugins {}\n');
+      final tools = _tools(root.path);
+      final direct = await tools['project_checks']!.call({});
+      expect(direct.isError, isFalse, reason: direct.text);
+      expect(
+        direct.text,
+        contains('dotnet-test [test]: `dotnet test` (source: Demo.sln)'),
+      );
+      expect(
+        direct.text,
+        contains('maven-test [test]: `mvn -q test` (source: pom.xml)'),
+      );
+      expect(
+        direct.text,
+        contains(
+          'gradle-test [test]: `gradle test` (source: build.gradle.kts)',
+        ),
+      );
+
+      File(p.join(root.path, 'gradlew')).writeAsStringSync('#!/bin/sh\n');
+      final wrapped = await tools['project_checks']!.call({});
+      expect(wrapped.isError, isFalse, reason: wrapped.text);
+      expect(
+        wrapped.text,
+        contains(
+          'gradle-test [test]: `./gradlew test` '
+          '(source: build.gradle.kts (./gradlew))',
+        ),
+      );
+
+      final windowsRoot = Directory.systemTemp.createTempSync(
+        'slh-check-gradle-bat-',
+      );
+      addTearDown(() => windowsRoot.deleteSync(recursive: true));
+      File(p.join(windowsRoot.path, 'build.gradle')).writeAsStringSync('');
+      File(p.join(windowsRoot.path, 'gradlew.bat')).writeAsStringSync('');
+      final batResult = await _tools(
+        windowsRoot.path,
+      )['project_checks']!.call({});
+      expect(batResult.isError, isFalse, reason: batResult.text);
+      expect(
+        batResult.text,
+        contains(
+          'gradle-test [test]: `./gradlew.bat test` '
+          '(source: build.gradle (./gradlew.bat))',
+        ),
+      );
+    },
+  );
+
   test('run_check records real pass/fail evidence, hints, exit code and bounded retry', () async {
     final root = Directory.systemTemp.createTempSync('slh-run-check-');
     addTearDown(() => root.deleteSync(recursive: true));

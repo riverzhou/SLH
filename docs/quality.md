@@ -2697,6 +2697,41 @@ flutter analyze
   shell-quote，不阻止 runner 自身按 regex 解释特殊字符；Go expr 无效时按真实
   runner exit 返回；Flutter 完整执行未自动化；其它平台 Bash/POSIX 未测。
 
+### 4.62 LH-35 project_checks 更多项目检查生态（2026-12-20）
+- 范围：`_discoverProjectChecks` 仅在 workspace/workdir 根读真实 manifest，新增：
+  - `.NET`：根目录存在 `.sln`/`.csproj`/`.fsproj`/`.vbproj` 文件（listSync
+    followLinks=false，仅 File）时发现 `dotnet-test [test]`，command `dotnet test`，
+    source 为文件名排序首个根项目/解决方案。无递归/多项目汇总。
+  - `Maven`：根 `pom.xml` 存在 → `maven-test [test]`，command `mvn -q test`，
+    source `pom.xml`。
+  - `Gradle`：`build.gradle.kts` 优先于 `build.gradle`；有 `gradlew` 用
+    `./gradlew test`，仅 `gradlew.bat` 用 `./gradlew.bat test`，都无则
+    `gradle test`；source 标 manifest（有 wrapper 时附 ` (./gradlew...)`）。
+  仅新增 project_checks description 330→351 字符（+21），无新工具/依赖/ADR/
+  prompt 资产；不改 run_check 执行/超时/后台/格式。任务卡
+  `docs/tasks/lh35-project-check-ecosystems.md`。
+- 测试/证据：`project_checks_test.dart` 新增 1 测试（→**228 测试**，
+  domain38/contracts2/adapters144/UI26/app18；格式120文件、架构62文件0违规、
+  analyze/Windows Release 通过；无模型调用0 tokens、无新 pub 依赖/许可变化）：
+  - discovery 断言 Demo.sln → `dotnet-test [test]: \`dotnet test\`
+    (source: Demo.sln)`、pom.xml → `maven-test ... mvn -q test`、kts/no wrapper
+    → `gradle test`；写 gradlew 后 → `./gradlew test (source: build.gradle.kts
+    (./gradlew))`；独立 bat-only workspace → `./gradlew.bat test (source:
+    build.gradle (./gradlew.bat))`。既有 discovery/run_check 测试保持。
+  - 真实 .NET 探针（ignored `.local/lh35_probe/dotnet/SlhProbe`，dotnet SDK
+    11.0.101，`dotnet new xunit` 临时项目 AddsOk+AddsWrong）：project_checks 输出
+    `dotnet-test [test]: \`dotnet test\` (source: SlhProbe.csproj)`；经临时
+    `.local/probe_dotnet_check.dart` 真实 run_check：`check dotnet-test [test] —
+    FAIL`、command `dotnet test`、attempts 1 exit1、last exit1 2018ms、
+    failure_hints `Expected: 3 | Actual: 2`（真实失败；dotnet 输出本地化为中文时
+    尚无结构化 test_summary，仍受 generic hints 支持）。
+  - Maven/Gradle 在本机未安装（`mvn`/`gradle` missing）；未执行其命令，未声称
+    通过；仅 discovery/wrapper 选择 unit 验证。
+- 限制/未验证：新三生态不在 `test_filter` 支持范围（四个内置 id 之外 error），
+  dotnet 无结构化 test_summary（本地化/多 target 未处理），Maven/Gradle 真实执行/
+  依赖下载/daemon/wrapper 可执行性未验证；只识别根 manifest，不递归多模块；其他
+  平台/未装工具未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

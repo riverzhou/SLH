@@ -423,7 +423,8 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         name: 'project_checks',
         description:
             'List check/test commands detected from real workspace manifests '
-            '(Dart/Flutter, Node scripts, Python/pytest, Rust Cargo, Go). '
+            '(Dart/Flutter, Node scripts, Python/pytest, Rust Cargo, Go, '
+            '.NET, Maven, Gradle). '
             'Returns stable check ids and sources; it does not run anything. '
             'Optional workdir is a workspace-relative directory (for example '
             '.slh-worktrees/<name>) to discover checks from instead of the '
@@ -1240,6 +1241,62 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
         kind: 'test',
         command: 'go test ./...',
         source: 'go.mod',
+      ),
+    );
+  }
+  final dotnetProjects =
+      Directory(root)
+          .listSync(followLinks: false)
+          .whereType<File>()
+          .where((file) {
+            final extension = p.extension(file.path).toLowerCase();
+            return extension == '.sln' ||
+                extension == '.csproj' ||
+                extension == '.fsproj' ||
+                extension == '.vbproj';
+          })
+          .map((file) => p.basename(file.path))
+          .toList()
+        ..sort();
+  if (dotnetProjects.isNotEmpty) {
+    checks.add(
+      _ProjectCheckSpec(
+        id: 'dotnet-test',
+        kind: 'test',
+        command: 'dotnet test',
+        source: dotnetProjects.first,
+      ),
+    );
+  }
+  if (File(p.join(root, 'pom.xml')).existsSync()) {
+    checks.add(
+      const _ProjectCheckSpec(
+        id: 'maven-test',
+        kind: 'test',
+        command: 'mvn -q test',
+        source: 'pom.xml',
+      ),
+    );
+  }
+  final gradleSource = File(p.join(root, 'build.gradle.kts')).existsSync()
+      ? 'build.gradle.kts'
+      : File(p.join(root, 'build.gradle')).existsSync()
+      ? 'build.gradle'
+      : null;
+  if (gradleSource != null) {
+    final hasPosixWrapper = File(p.join(root, 'gradlew')).existsSync();
+    final hasBatWrapper = File(p.join(root, 'gradlew.bat')).existsSync();
+    final wrapper = hasPosixWrapper
+        ? './gradlew'
+        : hasBatWrapper
+        ? './gradlew.bat'
+        : null;
+    checks.add(
+      _ProjectCheckSpec(
+        id: 'gradle-test',
+        kind: 'test',
+        command: '${wrapper ?? 'gradle'} test',
+        source: wrapper == null ? gradleSource : '$gradleSource ($wrapper)',
       ),
     );
   }
