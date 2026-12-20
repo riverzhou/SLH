@@ -48,7 +48,7 @@
 - 全量：**331 测试**通过（domain46/contracts2/adapters225/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.136。
-- 本地提交（未 push/tag）：`<LH110_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`50679c4` —
   `fix: reject late approval after dispose or cancellation`；随后
   `docs: close LH-110 pending approval fail-closed batch`。
 
