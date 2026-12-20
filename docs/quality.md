@@ -4867,6 +4867,29 @@ flutter analyze
 - 未验证/限制：仅 domain broker 单测；未做真实 UI/CLI 取消与迟到 handler 的端到端
   集成、进程退出/电源中断；完整 CUA/工程深化待续。
 
+### 4.137 LH-111 UI 新会话清理 pending approval（2026-12-21）
+- 漏洞（UI 状态生命周期，R1+0）：`ChatController.startNewSession` 原直接
+  `_activeCancel?.cancel()` 并重置状态，未 `_settlePendingApproval`。当受控输入
+  审批 pending 时开新会话：若 gateway/工具把 cancel token 传给 broker，可能经
+  domain 取消；当前真实工具 broker.request 不传 cancel token，pending completer
+  可永不完成、旧 stream 挂起、handler 占 broker、面板/旧状态残留。
+- 修复：`packages/slh_ui/lib/src/chat/chat_controller.dart` startNewSession 首行
+  `_settlePendingApproval(denied('new_session'))`，再 activeCancel.cancel/清
+  active/重置 state；若同时传 cancel token，domain LH-110 await 后规范 reason
+  为 cancelled（仍 approved=false）。其余 respond/cancel/stream finally 不变。
+- 新 UI 测试 `chat_controller_test.dart`：
+  `starting a new session while approval is pending denies input`：
+  ApprovalGateway+broker；send→等待 pendingInputApproval→startNewSession→await
+  turn 完成（修复前挂起）；断言 decision approved=false、reason cancelled（因
+  cancel token 规范化；new_session 已先 settle）、pendingInputApproval null、
+  entries empty、isStreaming false、broker.hasHandler false。原批准/拒绝/取消
+  三个 UI 审批测试保持。
+- 自动化证据（**332 测试**通过：domain46/contracts2/adapters225/UI34/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `packages/slh_ui/test/chat_controller_test.dart` 14 tests全过；无新依赖。
+- 未验证/限制：仅 test fake gateway UI 状态；未做真实 CLI/Windows UI 点新会话+
+  真实 browser/desktop tool 端到端；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -394,6 +394,9 @@ class ChatController extends Notifier<ChatState> {
   }
 
   void startNewSession() {
+    _settlePendingApproval(
+      const SlhInputApprovalDecision.denied('new_session'),
+    );
     _activeCancel?.cancel();
     _activeCancel = null;
     _activeAssistantId = null;
