@@ -49,3 +49,45 @@
 
 - LH-11：把 rename preview 变成可审阅的受控应用（exact edits/hash/原子写/回读），
   或 code actions/completion resolve 等；worktree/子代理等保持待确认。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`e3ba8f9` — `feat: add Dart LSP completion and
+  rename preview tools`。
+- `dart_lsp_client.dart` 新增 CompletionList/CompletionItem 解析与
+  `readDartCompletion`、`DartLspTextEdit`/WorkspaceEdit（changes/documentChanges）
+  解析与 `readDartRenamePreview`；复用 `_withDartDocumentConnection` 的 LSP
+  framing/timeout/stderr drain/shutdown/kill。**发现并处理真实 Dart server 行为**：
+  didOpen 后立即 completion 返回空列表；先发 documentSymbol 作为分析 barrier 后
+  返回 6 items（测试实测，未使用固定 sleep）；completion 实现已采用 barrier。
+- edit 工具面新增只读 `code_completion` / `code_rename_preview`（readonly 不暴露）：
+  - 共享 path/1-based line/column 范围校验与 `_canonicalExisting` containment；
+    `max_items` 1–100（默认20/50）、`timeout_ms` 1000–60000（默认20000）。
+  - completion 输出 6 种实际字段：label/kind/detail/insertText/preselect、
+    `is_incomplete`、source sha256、Summary/max_items 截断、≤12000 字符。
+  - rename preview 需 `new_name`（Dart 标识符正则校验），输出源/目标 SHA-256、
+    `range=… new=…`、workspace 外 URI 标注不 hash、仅预览不修改（READ-ONLY —
+    preview only, no files modified）、Summary/max_items 截断、≤12000 字符。
+    不写文件、不调用 applyEdit、不建 `.dart_tool`、不改 `_observedHashes`；
+    预览后未 read 的 edit_file 仍被拒。
+- 测试：新 `test/code/code_completion_rename_test.dart` 4 个，真实临时 Dart 包 +
+  真实 language server（不 mock）：
+  1. completion at line8 col5 返回 6 实际 items（greet/name/…）、is_incomplete、
+     source sha256、无根绝对路径/无 `.dart_tool`；max_items=1 只 1 条 + item budget
+     截断、≤12000。
+  2. rename preview at line4 col10 new_name=welcome → 真实 edits
+     `range=4:10-4:15 new=welcome` 与 `range=12:11-12:16 new=welcome`、源文件
+     逐字未变、哈希完整、无 `.dart_tool`；max_items=1 截断。
+  3. readonly 不暴露/edit 有；missing/escape/目录/非 .dart/line=0/line 越界都
+     error；new_name 缺失/非法格式 error；缺 dartPath “Dart executable not found”。
+  4. Windows 假慢 `.bat` + timeout_ms=1000 → timed out after 1000ms（<6s）。
+  - 全量：**177 测试通过**（domain 38、contracts 2、adapters 93、UI 26、app 18；
+    adapters 89→93，+4）、格式 104 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 成本：无新依赖/无 prompt 资产；`code_completion` ~1245 +
+  `code_rename_preview` ~1342 = ~2587 源码字符进入 edit 工具面每请求（非零
+  token，未精确 tokenizer 测量）。
+- 限制：只读 completion 与 rename 预览；不自动应用 WorkspaceEdit/不自动插入；无
+  code actions/completion resolve；只支持单 `.dart` source；每调用新起 language
+  server；completion 需要 documentSymbol 分析 barrier（Dart server 行为）；仅
+  Windows 11 实测；timeout 直接杀 server 进程（非 job object）。
