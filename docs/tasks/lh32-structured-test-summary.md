@@ -87,4 +87,5 @@
   自定义 reporter 仍靠 generic hints；英文默认格式/版本/颜色/自定义 reporter
   不匹配时返回 null；Flutter test 未单独真实运行（同 dart-test 进度格式假设）；
   Go 无 passed/skipped；只取最后 attempt；解析失败不推断 pass/fail。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`962ef67` — `feat: summarize structured test
+  failures in run_check`；本卡收尾文档另见随后 `docs: close LH-32 ...` 提交。
