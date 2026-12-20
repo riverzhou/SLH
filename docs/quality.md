@@ -4141,6 +4141,43 @@ flutter analyze
   未验证其他 Go 版本/OS；仅 statement/block 摘要，不支持函数级/HTML/diff coverage/
   阈值 gate/报告合并；未执行/验证其他语言 coverage runner；C4 受控输入仍等待确认。
 
+### 4.112 LH-86 coverage_summary 支持 Python coverage.py JSON（2026-12-21）
+- 范围/实现：新增 `coverage_python_json.dart`，`coverage_summary` 首非空字符
+  `{`/`[` 时按 JSON 解析（不做扩展名猜测）；JSON decode 错误包装
+  `not valid JSON: ...`；顶层须 Map、`files` 须非空 Map（≤5000）、文件值须 Map
+  且有 `summary` Map；`num_statements`/`covered_lines` 必填 int≥0 且
+  covered≤num_statements，`num_branches`/`covered_branches` 可选（默认0，校验
+  covered≤num），`missing_lines` 可选 List<int≥1> 去重排序；其余字段忽略。
+  文件 key 仅展示，workspace 内绝对路径归一相对、外部/`..` 脱敏
+  `basename [outside workspace]`，不打开/不读取/不哈希 Python 源文件。
+- 输出：`Python coverage.py JSON summary (read-only; no tests or coverage
+  command was run):`、report/报告 SHA-256、`format: coverage.py JSON`、files、
+  `statement coverage: hit/found (%)`、`branch coverage: hit/found (%)`、按最差
+  statement 覆盖率排序文件行 `statements hit/found (pct), branches hit/found (pct)`
+  与最多 12 个 `uncovered_lines`（超出 `(+N more)`）；max_files1..100默认20/
+  截断/summary/总输出≤12000/报告≤2MiB/UTF-8/workspace containment 不变。
+  不运行 Python/coverage.py、不写文件/不改 `_observedHashes`；statement/branch
+  不与 LCOV line/branch 或 Go statement 混称。R1：`coverage_summary`
+  description 698→852 ASCII字符（+154，约39 token本地粗估、非 provider
+  tokenizer）；无新工具/schema/依赖/prompt。
+- 自动化证据（**298 测试**通过：domain43/contracts2/adapters201/UI29/app23；
+  格式134、架构70、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `coverage_summary_test.dart` 非法输入测试追加 10 个 JSON 用例（not-json、
+  顶层数组、files空/值非对象/缺summary、num_statements非int、covered_lines超
+  num_statements、covered_branches超num_branches、missing_lines元素非int/负/
+  非list）；新增真实 Python 测试（python/coverage.py 不可用则跳过；本机
+  coverage.py 7.16.1 可用）：临时 calc.py（add/classify/unused 分支）与
+  test_calc.py unittest；`python -m coverage run --branch --source=. -m unittest
+  test_calc.py` 与 `python -m coverage json -o coverage.json` exit0；断言输出
+  Python header、report/hash、format、files、statement/branch coverage、calc.py、
+  statements、uncovered_lines、非100%、≤12000；源文件与报告字节不变。原有
+  4 个测试（LCOV 2/Go 真实1/Python 真实1）均通过。
+- 未验证/限制：Python 端到端只在本机 Windows + coverage.py 7.16.1 的临时
+  module 运行一次；不验证其他 Python/coverage.py 版本/OS；仅 coverage.py JSON
+  的 statement/branch 摘要与 missing_lines 样本，未支持 Istanbul/JS JSON、
+  Cobertura/XML/HTML、函数级/HTML 报告、diff coverage、阈值或报告合并。
+  C4 受控输入仍等待用户确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
