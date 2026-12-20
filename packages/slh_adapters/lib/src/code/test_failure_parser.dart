@@ -67,6 +67,7 @@ TestFailureSummary? parseTestFailureSummary({
     'python-pytest' => _parsePytest(text),
     'go-test' => _parseGoTest(text),
     'rust-test' => _parseCargoTest(text),
+    'dotnet-test' => _parseDotnetTest(text),
     _ => null,
   };
 }
@@ -321,6 +322,60 @@ TestFailureSummary? _parseCargoTest(String text) {
   failedCount ??= failures.length;
   return TestFailureSummary(
     framework: 'cargo-test',
+    failedTests: failures,
+    failedCount: failedCount,
+    passedCount: passed,
+    skippedCount: skipped,
+  );
+}
+
+TestFailureSummary? _parseDotnetTest(String text) {
+  final failed = <String>[];
+  final failedLine = RegExp(
+    r'^\s*(?:Failed|失败)\s+(.+?)\s+\[\d+\s*ms\]\s*$',
+    multiLine: true,
+  );
+  for (final match in failedLine.allMatches(text)) {
+    failed.add(match.group(1)!);
+  }
+  final xunitFailure = RegExp(
+    r'^\s*\[xUnit\.net [^\]]*\]\s+(.+?)\s+\[FAIL\]\s*$',
+    multiLine: true,
+  );
+  for (final match in xunitFailure.allMatches(text)) {
+    failed.add(match.group(1)!);
+  }
+
+  int? failedCount;
+  int? passed;
+  int? skipped;
+  var parsedSummary = false;
+  final englishCounts = RegExp(r'\b(Failed|Passed|Skipped)\s*:\s*(\d+)');
+  final chineseCounts = RegExp(r'(失败|通过|已跳过)\s*[:：]\s*(\d+)');
+  for (final line in text.split(RegExp(r'\r?\n')).reversed) {
+    final english = englishCounts.allMatches(line).toList(growable: false);
+    final chinese = chineseCounts.allMatches(line).toList(growable: false);
+    final matches = english.length >= chinese.length ? english : chinese;
+    if (matches.length < 2) continue;
+    parsedSummary = true;
+    for (final match in matches) {
+      final count = int.tryParse(match.group(2)!);
+      switch (match.group(1)) {
+        case 'Failed' || '失败':
+          failedCount = count;
+        case 'Passed' || '通过':
+          passed = count;
+        case 'Skipped' || '已跳过':
+          skipped = count;
+      }
+    }
+    break;
+  }
+  final failures = _uniqueClipped(failed);
+  if (!parsedSummary && failures.isEmpty) return null;
+  failedCount ??= failures.length;
+  return TestFailureSummary(
+    framework: 'dotnet-test',
     failedTests: failures,
     failedCount: failedCount,
     passedCount: passed,

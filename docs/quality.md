@@ -2732,6 +2732,41 @@ flutter analyze
   依赖下载/daemon/wrapper 可执行性未验证；只识别根 manifest，不递归多模块；其他
   平台/未装工具未测。
 
+### 4.63 LH-36 dotnet test 结构化摘要（2026-12-20）
+- 范围：`test_failure_parser.dart` 在 `checkKind==test` 且 `checkId=='dotnet-test'`
+  路由 `_parseDotnetTest`；只解析计数/失败测试名，未改 run_check 执行/exit code/
+  isError/timeout/background/test_filter，不新增工具/依赖/prompt/schema/
+  description（R1 固定模型可见输入 +0）。任务卡
+  `docs/tasks/lh36-dotnet-test-summary.md`。
+- 解析：从末行向前找同时含至少两个 计数的行：英文
+  `Failed:/Passed:/Skipped:` 与中文 `失败:/通过:/已跳过:`（半/全角冒号）；返回
+  failed/passed/skipped（pass-only 有 failed=0）。失败名取
+  `Failed <name> [N ms]` / `失败 <name> [N ms]` 与
+  `[xUnit.net ...] <name> [FAIL]` 行，去重/规范空白/≤20/裁剪240；无计数或失败名
+  （如 restore/build error）返回 null，不把无法识别当通过。
+- 证据：
+  - unit（`test_failure_parser_test.dart` 原测试新增断言，未新增测试函数→
+    **228 测试**，domain38/contracts2/adapters144/UI26/app18；格式120文件、架构
+    62文件0违规、analyze/Windows Release 通过；无模型调用0 tokens、无新 pub 依赖/
+    许可变化）：使用真实 dotnet SDK 11.0.101 英文（`DOTNET_CLI_UI_LANGUAGE=en
+    VSLANG=1033`）与中文输出样例，断言 framework dotnet-test、failed_tests
+    `SlhProbe.UnitTest1.AddsWrong`、failed1 passed1 skipped0；pass-only
+    `Passed! - Failed: 0, Passed: 2, Skipped: 0...` → failed0/passed2；纯 build
+    error 返回 null。
+  - ignored `.local/lh35_probe/dotnet/SlhProbe`（xUnit AddsOk/AddsWrong）经
+    `.local/probe_dotnet_check.dart` 真实 run_check：
+    默认中文 locale → `isError=true`、`check dotnet-test [test] — FAIL`、
+    last exit1 1851ms、`test_summary: dotnet-test failed=1 passed=1 skipped=0`、
+    `failed_tests: SlhProbe.UnitTest1.AddsWrong`；
+    设 `DOTNET_CLI_UI_LANGUAGE=en VSLANG=1033` → 同 summary/name，last 1850ms，
+    generic hints 为英文 `Error Message: | Expected: 3 | Actual: 2`。真实探针/
+    临时 fixture 都在 ignored `.local`，未提交。
+- 限制/未验证：只支持实测的英文/简体中文 xUnit 风格 `Failed/失败 name [ms]` 与
+  `[xUnit.net ...] [FAIL]` 行；MSTest/NUnit 的其它格式/语言未验证；test_summary
+  不含 error message/stack trace（仍在原始日志与 generic hints）；失败的
+  `dotnet test` 多 target/project 汇总只取最后汇总行；dotnet-test 不在
+  test_filter 支持范围；其他平台未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

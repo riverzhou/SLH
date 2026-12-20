@@ -221,6 +221,67 @@ not ok 1 - adds wrong
     expect(nodeTap.failedCount, 1);
     expect(nodeTap.passedCount, 1);
 
+    const dotnetEnglish = r'''
+[xUnit.net 00:00:00.08]     SlhProbe.UnitTest1.AddsWrong [FAIL]
+  Failed SlhProbe.UnitTest1.AddsWrong [3 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 3
+Actual:   2
+
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 16 ms - SlhProbe.dll (net11.0)
+''';
+    final dotnetEn = parseTestFailureSummary(
+      checkId: 'dotnet-test',
+      checkKind: 'test',
+      output: dotnetEnglish,
+    )!;
+    expect(dotnetEn.framework, 'dotnet-test');
+    expect(dotnetEn.failedTests, ['SlhProbe.UnitTest1.AddsWrong']);
+    expect(dotnetEn.failedCount, 1);
+    expect(dotnetEn.passedCount, 1);
+    expect(dotnetEn.skippedCount, 0);
+
+    const dotnetChinese = r'''
+[xUnit.net 00:00:00.08]     SlhProbe.UnitTest1.AddsWrong [FAIL]
+  失败 SlhProbe.UnitTest1.AddsWrong [3 ms]
+  错误消息:
+   Assert.Equal() Failure: Values differ
+Expected: 3
+Actual:   2
+
+失败!  - 失败:     1，通过:     1，已跳过:     0，总计:     2，持续时间: 17 ms - SlhProbe.dll (net11.0)
+''';
+    final dotnetZh = parseTestFailureSummary(
+      checkId: 'dotnet-test',
+      checkKind: 'test',
+      output: dotnetChinese,
+    )!;
+    expect(dotnetZh.framework, 'dotnet-test');
+    expect(dotnetZh.failedTests, ['SlhProbe.UnitTest1.AddsWrong']);
+    expect(dotnetZh.failedCount, 1);
+    expect(dotnetZh.passedCount, 1);
+    expect(dotnetZh.skippedCount, 0);
+    final dotnetPass = parseTestFailureSummary(
+      checkId: 'dotnet-test',
+      checkKind: 'test',
+      output:
+          'Passed!  - Failed:     0, Passed:     2, Skipped:     0, '
+          'Total:     2, Duration: 12 ms - SlhProbe.dll (net11.0)\n',
+    )!;
+    expect(dotnetPass.failedTests, isEmpty);
+    expect(dotnetPass.failedCount, 0);
+    expect(dotnetPass.passedCount, 2);
+    expect(dotnetPass.skippedCount, 0);
+    expect(
+      parseTestFailureSummary(
+        checkId: 'dotnet-test',
+        checkKind: 'test',
+        output: 'error MSB1003: Specify a project or solution file.',
+      ),
+      isNull,
+    );
+
     expect(
       parseTestFailureSummary(
         checkId: 'dart-test',
