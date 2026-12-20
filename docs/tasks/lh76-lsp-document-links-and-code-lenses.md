@@ -70,7 +70,11 @@
      保留、arguments/data 不输出；能力缺失、非法 range 明确 error；源文件不变。
   3) 内置 Dart language server 两个查询真实执行成功（真实返回可为空集），无错误。
 - 文档：ADR 0008 补记、README/AGENTS/roadmap/architecture/quality §4.103 同步。
-- 全量门禁：见收尾验证；无新依赖、无新 prompt 资产、未 push/tag。
+- 全量门禁：**288 测试通过**（domain43/contracts2/adapters191/UI29/app23）、
+  格式 130 文件 0 待改、架构 67 文件 0 违规、`flutter analyze` 无问题、Windows
+  Release 构建通过；无新依赖、无新 prompt 资产、未 push/tag。
+- 本地提交（未 push/tag）：`dc95b52` — `feat: add read-only LSP links and code
+  lenses`；本卡收尾文档见随后 `docs: close LH-76 LSP links and lenses batch`。
 
 ## 6. 未验证与后续
 
