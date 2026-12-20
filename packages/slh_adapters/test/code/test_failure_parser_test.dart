@@ -282,6 +282,87 @@ Actual:   2
       isNull,
     );
 
+    const mavenFailed = r'''
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.023 s <<< FAILURE! -- in demo.MathTest
+[ERROR] demo.MathTest.addsWrong -- Time elapsed: 0.011 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: expected: <3> but was: <2>
+
+[ERROR] Failures:
+[ERROR]   MathTest.addsWrong:15 expected: <3> but was: <2>
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.3:test
+''';
+    final maven = parseTestFailureSummary(
+      checkId: 'maven-test',
+      checkKind: 'test',
+      output: mavenFailed,
+    )!;
+    expect(maven.framework, 'maven-test');
+    expect(maven.failedTests, ['demo.MathTest.addsWrong']);
+    expect(maven.failedCount, 1);
+    expect(maven.passedCount, 0);
+    expect(maven.skippedCount, 0);
+    final mavenBoth = parseTestFailureSummary(
+      checkId: 'maven-test',
+      checkKind: 'test',
+      output: '''
+[ERROR] demo.MathTest.addsWrong -- Time elapsed: 0.003 s <<< FAILURE!
+[ERROR] Tests run: 2, Failures: 1, Errors: 0, Skipped: 0
+''',
+    )!;
+    expect(mavenBoth.failedCount, 1);
+    expect(mavenBoth.passedCount, 1);
+    expect(mavenBoth.skippedCount, 0);
+    expect(
+      parseTestFailureSummary(
+        checkId: 'maven-test',
+        checkKind: 'test',
+        output: 'WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\n',
+      ),
+      isNull,
+    );
+
+    const gradleFailed = r'''
+> Task :testClasses UP-TO-DATE
+> Task :test FAILED
+
+MathTest > addsWrong() FAILED
+    org.opentest4j.AssertionFailedError at MathTest.java:15
+
+1 test completed, 1 failed
+
+BUILD FAILED in 2s
+''';
+    final gradle = parseTestFailureSummary(
+      checkId: 'gradle-test',
+      checkKind: 'test',
+      output: gradleFailed,
+    )!;
+    expect(gradle.framework, 'gradle-test');
+    expect(gradle.failedTests, ['MathTest.addsWrong']);
+    expect(gradle.failedCount, 1);
+    expect(gradle.passedCount, 0);
+    expect(gradle.skippedCount, 0);
+    final gradleBoth = parseTestFailureSummary(
+      checkId: 'gradle-test',
+      checkKind: 'test',
+      output: '''
+MathTest > addsWrong() FAILED
+2 tests completed, 1 failed
+''',
+    )!;
+    expect(gradleBoth.failedCount, 1);
+    expect(gradleBoth.passedCount, 1);
+    expect(gradleBoth.skippedCount, 0);
+    expect(
+      parseTestFailureSummary(
+        checkId: 'gradle-test',
+        checkKind: 'test',
+        output: 'BUILD SUCCESSFUL in 2s\n2 actionable tasks: 1 executed\n',
+      ),
+      isNull,
+    );
+
     expect(
       parseTestFailureSummary(
         checkId: 'dart-test',

@@ -68,6 +68,8 @@ TestFailureSummary? parseTestFailureSummary({
     'go-test' => _parseGoTest(text),
     'rust-test' => _parseCargoTest(text),
     'dotnet-test' => _parseDotnetTest(text),
+    'maven-test' => _parseMavenTest(text),
+    'gradle-test' => _parseGradleTest(text),
     _ => null,
   };
 }
@@ -383,5 +385,108 @@ TestFailureSummary? _parseDotnetTest(String text) {
     failedCount: failedCount,
     passedCount: passed,
     skippedCount: skipped,
+  );
+}
+
+TestFailureSummary? _parseMavenTest(String text) {
+  final failed = <String>[];
+  final methodFailure = RegExp(
+    r'^(?:\[(?:ERROR|WARNING)\]\s+)?(.+?)\s+--\s+Time elapsed:.*<<<\s+(?:FAILURE|ERROR)!\s*$',
+    multiLine: true,
+  );
+  for (final match in methodFailure.allMatches(text)) {
+    failed.add(match.group(1)!);
+  }
+  if (failed.isEmpty) {
+    final summaryFailure = RegExp(
+      r'^\[(?:ERROR|WARNING)\]\s{2,}([^\s:]+):\d+\s+',
+      multiLine: true,
+    );
+    for (final match in summaryFailure.allMatches(text)) {
+      failed.add(match.group(1)!);
+    }
+  }
+  int? total;
+  int? failures;
+  int? errors;
+  int? skipped;
+  final countLine = RegExp(
+    r'Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+),\s*Skipped:\s*(\d+)',
+  );
+  for (final match in countLine.allMatches(text)) {
+    total = int.tryParse(match.group(1)!);
+    failures = int.tryParse(match.group(2)!);
+    errors = int.tryParse(match.group(3)!);
+    skipped = int.tryParse(match.group(4)!);
+  }
+  final names = _uniqueClipped(failed);
+  final parsedSummary = total != null;
+  if (!parsedSummary && names.isEmpty) return null;
+  final failedCount = parsedSummary
+      ? (failures ?? 0) + (errors ?? 0)
+      : names.length;
+  int? passed;
+  if (total != null) {
+    final remaining = total - failedCount - (skipped ?? 0);
+    passed = remaining < 0 ? 0 : remaining;
+  }
+  return TestFailureSummary(
+    framework: 'maven-test',
+    failedTests: names,
+    failedCount: failedCount,
+    passedCount: passed,
+    skippedCount: parsedSummary ? skipped : null,
+  );
+}
+
+TestFailureSummary? _parseGradleTest(String text) {
+  final failed = <String>[];
+  final failureLine = RegExp(
+    r'^[ \t]*(\S[^\r\n]*?)[ \t]+>[ \t]+(.+?)[ \t]+FAILED[ \t]*\r?$',
+    multiLine: true,
+  );
+  for (final match in failureLine.allMatches(text)) {
+    final suite = match.group(1)!.trim();
+    final test = match.group(2)!.trim().replaceFirst(RegExp(r'\(\)$'), '');
+    failed.add('$suite.$test');
+  }
+  int? total;
+  int? failedCount;
+  int? skipped;
+  var parsedSummary = false;
+  for (final line in text.split(RegExp(r'\r?\n')).reversed) {
+    final totalMatch = RegExp(
+      r'(\d+)\s+tests?\s+completed',
+      caseSensitive: false,
+    ).firstMatch(line);
+    if (totalMatch == null) continue;
+    total = int.tryParse(totalMatch.group(1)!);
+    final failedMatch = RegExp(
+      r'(\d+)\s+failed',
+      caseSensitive: false,
+    ).firstMatch(line);
+    final skippedMatch = RegExp(
+      r'(\d+)\s+skipped',
+      caseSensitive: false,
+    ).firstMatch(line);
+    failedCount = int.tryParse(failedMatch?.group(1) ?? '') ?? 0;
+    skipped = int.tryParse(skippedMatch?.group(1) ?? '') ?? 0;
+    parsedSummary = true;
+    break;
+  }
+  final names = _uniqueClipped(failed);
+  if (!parsedSummary && names.isEmpty) return null;
+  failedCount ??= names.length;
+  int? passed;
+  if (total != null) {
+    final remaining = total - failedCount - (skipped ?? 0);
+    passed = remaining < 0 ? 0 : remaining;
+  }
+  return TestFailureSummary(
+    framework: 'gradle-test',
+    failedTests: names,
+    failedCount: failedCount,
+    passedCount: passed,
+    skippedCount: parsedSummary ? skipped : null,
   );
 }

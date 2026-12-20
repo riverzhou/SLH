@@ -2893,6 +2893,46 @@ flutter analyze
   Maven/Gradle structured test_summary、其它平台/其它 JDK；真实工具路径不在
   PATH 时仍按 missing-tool 真实失败（见 §4.64）。
 
+### 4.68 LH-41 Maven / Gradle 结构化测试摘要（2026-12-20）
+- 范围：`parseTestFailureSummary` 增 `maven-test` → `_parseMavenTest` 与
+  `gradle-test` → `_parseGradleTest`（仍仅 `kind==test`），复用既有
+  test_summary/failed_tests 输出；不改 run_check/test_filter/attempts/背景/
+  exit/hints，无新工具/schema/description/依赖/ADR（R1 固定模型输入不变）。
+- Maven：取输出中最后一条 `Tests run: T, Failures: F, Errors: E, Skipped: S`
+  汇总；failed=F+E，passed=T-failed-S（负值截0），skipped=S；失败名取
+  `name -- Time elapsed: ... <<< FAILURE!/ERROR!`，无方法行时回退
+  `[ERROR]   Name:line ...` 名单行；无计数/名字（例如 `mvn -q` 成功只有 JDK
+  warning）→ null，不推断通过。
+- Gradle：解析 `Suite > method() FAILED` 并规范成 `Suite.method`（去末尾 `()`），
+  解析 `N tests completed[, F failed][, S skipped]` → total/failed/skipped，
+  passed=total-failed-skipped（负值截0）；无计数/名字（默认 `BUILD SUCCESSFUL`
+  pass-only）→ null。初版失败名正则用 `\s` 跨行，真 run_check 出现
+  `> Task :testClasses UP-TO-DATE.Task :test` 伪名；改为同行 `[ \t]` 分隔并在
+  unit 样本加入 `> Task :testClasses UP-TO-DATE` 行，真 run_check 复查只剩
+  `MathTest.addsWrong`。
+- 证据：
+  - unit（`test_failure_parser_test.dart` 既有测试新增断言，无新增测试函数→
+    **231 测试**，domain38/contracts2/adapters147/UI26/app18；格式120、架构62、
+    analyze/Windows Release通过；无模型调用0 tokens、无新 pub 依赖/许可）：
+    LH-40 真实 Maven/Gradle 失败输出样本 → maven-test failed1 passed0 skipped0/
+    failed_tests `demo.MathTest.addsWrong`；gradle-test failed1 passed0 skipped0/
+    failed_tests `MathTest.addsWrong`；两者多测试计数样本 failed1 passed1
+    skipped0；Maven warnings-only 与 Gradle `BUILD SUCCESSFUL` 均 null。
+  - ignored 真 run_check（`.local/probe_lh40_jvm.dart` + LH-40 临时工具/fixture）：
+    Maven `MathTest#addsOk` PASS/1751ms/无 test_summary（pass-only 无计数）；
+    `MathTest#addsWrong` FAIL/1750ms/summary `maven-test failed=1 passed=0
+    skipped=0`/failed_tests `demo.MathTest.addsWrong`；`MathTest#*` FAIL/
+    1746ms/summary failed1 passed1 skipped0/同 name。
+    Gradle `MathTest.addsOk` PASS/3134ms/无 test_summary；
+    `MathTest.addsWrong` FAIL/3223ms（修后跑）/summary `gradle-test failed=1
+    passed=0 skipped=0`/failed_tests `MathTest.addsWrong`；`MathTest` FAIL/
+    3178ms/summary failed1 passed1 skipped0/同 name。探针结束 `gradle --stop`。
+    临时工具/fixture 未入库。
+- 限制/未验证：Maven `-q` 成功与 Gradle 默认成功不打印计数 → summary null；
+  Maven 只取最后汇总行（多模块聚合/并行输出未验证），Errors 并入 failed；
+  Gradle 参数化/嵌套显示名只做保守规范化；仅实测 Maven 3.9.11/Gradle 9.9.4
+  默认 console 输出、Windows；其它平台/reporters 未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
