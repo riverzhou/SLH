@@ -234,13 +234,11 @@ List<LspLocation> _parseLspLocations(Object? result) {
   throw const LspException('Unexpected LSP location result (not a list).');
 }
 
-Future<T> _withLanguageServerDocumentConnection<T>({
+Future<T> _withLanguageServerConnection<T>({
   required LanguageServerSpec server,
   required String workspaceRoot,
-  required String filePath,
-  required String fileText,
   required Duration timeout,
-  required Future<T> Function(_LspConnection connection, String fileUri) action,
+  required Future<T> Function(_LspConnection connection) action,
 }) async {
   final deadline = DateTime.now().add(timeout);
   Process? process;
@@ -258,20 +256,16 @@ Future<T> _withLanguageServerDocumentConnection<T>({
       server.args,
       workingDirectory: workspaceRoot,
     );
-    connection = _LspConnection(
+    final liveConnection = _LspConnection(
       process,
       workspaceRoot,
       deadline,
       timeout,
       server,
     );
-    final fileUri = Uri.file(filePath).toString();
-    await connection.initializeDocument(fileUri, fileText);
-    if (server.waitForServerStatus) {
-      await connection.waitUntilQuiescent();
-    }
-    final value = await action(connection, fileUri);
-    await connection.gracefulShutdown();
+    connection = liveConnection;
+    final value = await action(liveConnection);
+    await liveConnection.gracefulShutdown();
     return value;
   } on ProcessException catch (e) {
     throw LspException(
@@ -300,6 +294,29 @@ Future<T> _withLanguageServerDocumentConnection<T>({
     }
     connection?.dispose();
   }
+}
+
+Future<T> _withLanguageServerDocumentConnection<T>({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required Duration timeout,
+  required Future<T> Function(_LspConnection connection, String fileUri) action,
+}) {
+  final fileUri = Uri.file(filePath).toString();
+  return _withLanguageServerConnection<T>(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    timeout: timeout,
+    action: (connection) async {
+      await connection.initializeDocument(fileUri, fileText);
+      if (server.waitForServerStatus) {
+        await connection.waitUntilQuiescent();
+      }
+      return action(connection, fileUri);
+    },
+  );
 }
 
 /// Runs one bounded `documentSymbol` query with a fresh language server.
@@ -1091,27 +1108,74 @@ final class LspDiagnostic {
   };
 }
 
+final class LspFileDiagnostics {
+  const LspFileDiagnostics({required this.filePath, required this.diagnostics});
+
+  final String filePath;
+  final List<LspDiagnostic> diagnostics;
+}
+
+Future<List<LspFileDiagnostics>> readDiagnosticsBatch({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required List<({String filePath, String fileText})> files,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  if (files.isEmpty) {
+    return Future.value(const <LspFileDiagnostics>[]);
+  }
+  return _withLanguageServerConnection<List<LspFileDiagnostics>>(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    timeout: timeout,
+    action: (connection) async {
+      await connection.initializeSession();
+      final results = <LspFileDiagnostics>[];
+      for (var index = 0; index < files.length; index++) {
+        final file = files[index];
+        final fileUri = Uri.file(file.filePath).toString();
+        await connection.openDocument(fileUri, file.fileText);
+        if (server.waitForAnalyzerIdle) {
+          await connection.waitForAnalysisIdle();
+          results.add(
+            LspFileDiagnostics(
+              filePath: file.filePath,
+              diagnostics: _parseDiagnostics(
+                connection.diagnosticsFor(fileUri),
+              ),
+            ),
+          );
+          continue;
+        }
+        if (server.waitForServerStatus && index == 0) {
+          await connection.waitUntilQuiescent();
+        }
+        results.add(
+          LspFileDiagnostics(
+            filePath: file.filePath,
+            diagnostics: await connection.waitForInitialDiagnostics(fileUri),
+          ),
+        );
+      }
+      return results;
+    },
+  );
+}
+
 Future<List<LspDiagnostic>> readDiagnostics({
   required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
   Duration timeout = const Duration(seconds: 20),
-}) {
-  return _withLanguageServerDocumentConnection(
+}) async {
+  final results = await readDiagnosticsBatch(
     server: server,
     workspaceRoot: workspaceRoot,
-    filePath: filePath,
-    fileText: fileText,
+    files: [(filePath: filePath, fileText: fileText)],
     timeout: timeout,
-    action: (connection, fileUri) async {
-      if (server.waitForAnalyzerIdle) {
-        await connection.waitForAnalysisIdle();
-        return _parseDiagnostics(connection.diagnosticsFor(fileUri));
-      }
-      return connection.waitForInitialDiagnostics(fileUri);
-    },
   );
+  return results.isEmpty ? const <LspDiagnostic>[] : results.first.diagnostics;
 }
 
 List<LspDiagnostic> _parseDiagnostics(List<Object?> rawDiagnostics) {
@@ -1373,19 +1437,8 @@ final class _LspConnection {
     }
   }
 
-  Future<void> initializeDocument(String fileUri, String fileText) async {
+  Future<void> initializeSession() async {
     final rootUri = Uri.directory(workspaceRoot).toString();
-    String languageId = 'plaintext';
-    try {
-      final parsed = Uri.parse(fileUri);
-      if (parsed.scheme == 'file') {
-        languageId = server.languageIdForExtension(
-          p.extension(parsed.toFilePath()).toLowerCase(),
-        );
-      }
-    } on FormatException {
-      // The outer request still fails closed if the URI is malformed.
-    }
     final init = await _request('initialize', {
       'processId': pid,
       'rootUri': rootUri,
@@ -1441,6 +1494,20 @@ final class _LspConnection {
         ? capabilities.cast<String, Object?>()
         : const {};
     _notify('initialized', const {});
+  }
+
+  Future<void> openDocument(String fileUri, String fileText) async {
+    String languageId = 'plaintext';
+    try {
+      final parsed = Uri.parse(fileUri);
+      if (parsed.scheme == 'file') {
+        languageId = server.languageIdForExtension(
+          p.extension(parsed.toFilePath()).toLowerCase(),
+        );
+      }
+    } on FormatException {
+      // The outer request still fails closed if the URI is malformed.
+    }
     _notify('textDocument/didOpen', {
       'textDocument': {
         'uri': fileUri,
@@ -1449,6 +1516,11 @@ final class _LspConnection {
         'text': fileText,
       },
     });
+  }
+
+  Future<void> initializeDocument(String fileUri, String fileText) async {
+    await initializeSession();
+    await openDocument(fileUri, fileText);
   }
 
   Future<void> gracefulShutdown() async {

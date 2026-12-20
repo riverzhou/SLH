@@ -190,3 +190,19 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   与逐个文件 LSP 连接不变。
 - 不实现单调用混合多语言 server 分组（需拆调用）；不新增工具/依赖/prompt 资产；
   只更新 `code_diagnostics` description。工具输出 hash 来自发送给 server 的字节。
+
+## 补记（LH-30，2026-12-20）
+
+多文件非 Dart 诊断复用单 server 会话：
+
+- client 把生命周期抽为 `_withLanguageServerConnection`（启动/错误映射/finally
+  清理），拆分 `initializeSession` 与 `openDocument`，保留
+  `initializeDocument`/`readDiagnostics` 单文件语义。`readDiagnosticsBatch` 在
+  一个 process/connection 内 initialize 一次，逐文件 didOpen 并等该 URI 首个
+  publishDiagnostics；Rust waitForServerStatus 只对首个 didOpen 后 quiescent
+  一次，Dart waitForAnalyzerIdle 逐文件；结果顺序与输入一致。
+- `_codeDiagnosticsLsp` 对所有文件先读 UTF-8/hash 并扣减总 timeout，再单次 batch；
+  仍受 min_severity/max_items/≤20文件/≤20000 输出限制；错误/超时 finally 用
+  原 taskkill 树/直接 kill 清理。footer 标出 one server session。
+- 不实现跨调用常驻连接/缓存、并行多连接或单调用多 server 分组；不新增依赖/
+  工具/prompt 资产/description 变更（R1 +0）；仍不做 didChange/pull diagnostics。

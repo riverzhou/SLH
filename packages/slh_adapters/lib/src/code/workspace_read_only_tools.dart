@@ -5345,6 +5345,9 @@ final class _Workspace {
     final matched =
         <({String relative, String hash, LspDiagnostic diagnostic})>[];
     var skippedBelow = 0;
+    final prepared =
+        <({String filePath, String relative, String text, String hash})>[];
+    late final List<LspFileDiagnostics> results;
     try {
       for (final file in files) {
         final remaining = timeoutMs - stopwatch.elapsedMilliseconds;
@@ -5366,14 +5369,38 @@ final class _Workspace {
         } on FormatException catch (e) {
           return _fail('Not valid UTF-8 text: ${e.message}');
         }
-        final hash = _hashBytes(bytes);
-        final diagnostics = await readDiagnostics(
-          server: server,
-          workspaceRoot: canonicalRoot,
+        prepared.add((
           filePath: file.filePath,
-          fileText: text,
-          timeout: Duration(milliseconds: remaining),
+          relative: file.relative,
+          text: text,
+          hash: _hashBytes(bytes),
+        ));
+      }
+      final remaining = timeoutMs - stopwatch.elapsedMilliseconds;
+      if (remaining <= 0) {
+        return _fail(
+          '${server.displayName} diagnostics timed out after ${timeoutMs}ms; '
+          'the language server was stopped.',
         );
+      }
+      results = await readDiagnosticsBatch(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        files: [
+          for (final file in prepared)
+            (filePath: file.filePath, fileText: file.text),
+        ],
+        timeout: Duration(milliseconds: remaining),
+      );
+      if (results.length != prepared.length) {
+        return _fail(
+          '${server.displayName} diagnostics failed: unexpected result count '
+          '(${results.length} of ${prepared.length} files).',
+        );
+      }
+      for (var index = 0; index < prepared.length; index++) {
+        final file = prepared[index];
+        final diagnostics = results[index].diagnostics;
         for (final diagnostic in diagnostics) {
           if (diagnostic.severityRank < minRank) {
             skippedBelow++;
@@ -5381,7 +5408,7 @@ final class _Workspace {
           }
           matched.add((
             relative: file.relative,
-            hash: hash,
+            hash: file.hash,
             diagnostic: diagnostic,
           ));
         }
@@ -5446,6 +5473,7 @@ final class _Workspace {
     }
     out.writeln(
       '[LSP diagnostics: $commandName · ${stopwatch.elapsedMilliseconds}ms; '
+      '${prepared.length} file(s) over one server session; '
       'first publish after didOpen]',
     );
     return SlhToolResult(

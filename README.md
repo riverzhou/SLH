@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航、LH-23 多语言补全与工作区符号、LH-24 多语言诊断与 Code Actions、LH-25 多语言格式化与受控重命名、LH-26 真实多语言 server 验证与协议兼容加固、LH-27 任意语言 LSP 的 settings 与 readiness 配置、LH-28 工作区符号自动语言选择、LH-29 非 Dart 诊断的目录/工作区扫描
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航、LH-23 多语言补全与工作区符号、LH-24 多语言诊断与 Code Actions、LH-25 多语言格式化与受控重命名、LH-26 真实多语言 server 验证与协议兼容加固、LH-27 任意语言 LSP 的 settings 与 readiness 配置、LH-28 工作区符号自动语言选择、LH-29 非 Dart 诊断的目录/工作区扫描、LH-30 单 server 会话批量诊断
 > 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -144,7 +144,9 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   server/超时明确 error；只读不改 hash。LH-29 起显式非 Dart 文件可带目录，
   目录或无 paths 会按固定 manifest 优先级（go.mod/Cargo/Python/tsconfig/
   C/C++）选 server 并扫描匹配源文件，**每次最多 20 个文件**，超限/空匹配明确
-  error；多 server 需拆调用；见 quality §4.51/§4.56）。
+  error；LH-30 起这些多文件共用**一次 LSP 会话**（initialize 一次、逐文件
+  didOpen 等首个 publishDiagnostics，减少逐文件启动 server）；多 server 需拆
+  调用；见 quality §4.51/§4.56/§4.57）。
   `code_symbols`（仅 edit 工具面、只读；真实 Dart language server LSP
   documentSymbol 大纲：name/kind/range/selection/detail/container + 文件 SHA-256，
   `max_items` 1–100、`timeout_ms` 1000–60000、输出≤12000 字符；见 quality §4.35）。
@@ -265,7 +267,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-20 LH-29 后）：**220 测试通过**（domain 38、contracts 2、adapters 136、
+最近全量验证（2026-12-20 LH-30 后）：**221 测试通过**（domain 38、contracts 2、adapters 137、
 UI 26、app 18），格式 117 文件 0 变更、架构 61 库文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 
@@ -294,7 +296,7 @@ legacy 用法（无 `SLH_PROFILE`）：`SLH_PROVIDER=openai`（默认）或 `ant
 [docs/config/README.md](docs/config/README.md)。本地/私网凭据只能用于本地端点；
 私网明文 HTTP 需显式 opt-in，云端默认不允许。
 
-### 多语言 LSP（可选，LH-22–LH-29）
+### 多语言 LSP（可选，LH-22–LH-30）
 
 `code_symbols` / `code_definition` / `code_references` / `code_hover` /
 `code_completion` 按 path 扩展名选择真实 LSP server；`code_workspace_symbols`
@@ -302,7 +304,7 @@ legacy 用法（无 `SLH_PROFILE`）：`SLH_PROVIDER=openai`（默认）或 `ant
 都不识别才回退 Dart）；`code_actions` / `code_format` /
 `code_rename_preview` / `code_rename_apply` 按 path 扩展名选择；
 `code_diagnostics` 对非 Dart 使用显式文件/目录或按 manifest 自动扫描（同一
-server、每次最多 20 个文件）。写工具仍要求
+server、每次最多 20 个文件、LH-30 起多文件共享一个 LSP 会话）。写工具仍要求
 read-before-edit/hash 校验/原子写/失败回滚；preview/dry_run 不写文件。内置 presets：Dart、Go（`gopls`）、C/C++（`clangd`）、Rust
 （`rust-analyzer`）、Python（`pyright-langserver --stdio`）、TypeScript/JavaScript
 （`typescript-language-server --stdio`）；找不到可执行文件会明确报错，不会自动下载。
@@ -454,7 +456,7 @@ apps/slh_app/                 平台壳 + composition root：
 | C2 受控编辑 + bash + 验证 | **最小闭环完成（含 LH-6 超时转后台 job）** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill、Windows 超时先转后台 job，bash_job status/wait/kill）、显式 edit consent；正式审批/显式后台启动/TTL 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
 | C4 浏览器/PC 自动化 | **只读观察（DOM/窗口枚举/UIA AX/浏览器诊断/无障碍树）** | `SLH_OBSERVE=1` 下 `browser_snapshot`、`browser_diagnostics`、`browser_accessibility_tree`、`desktop_list_windows`、`desktop_accessibility_tree`（headless CDP/Windows UIA，均有界）；无输入/无截图/无控制；受控输入待确认 |
-| C5 长任务/工程深化 | **C5a–C5d + LH-2…LH-29 完成（2026-12-20）** | working_set/restore_file/动态上下文、真实本地 Qwen、CLI、checkpoint；Dart LSP 全套诊断/导航/补全/重命名/格式化/actions/hover，worktree 隔离、批量编辑、补丁；LH-22–LH-25 把代码智能工具逐步多语言化（写工具保留 read-before-edit/hash/原子回滚）；LH-26 以真实 pyright/TS5/rust-analyzer 补齐 Python/TS/Rust presets 并修复 URI/capability/quiescence/进程树兼容；LH-27 支持可信 server `settings` 与自定义 `wait_for_server_status`；LH-28 workspace symbols 自动 manifest 语言/seed；LH-29 非 Dart diagnostics 目录/工作区扫描（单 server、≤20 文件 fail-closed）；子代理/其余长任务深化待做 |
+| C5 长任务/工程深化 | **C5a–C5d + LH-2…LH-30 完成（2026-12-20）** | working_set/restore_file/动态上下文、真实本地 Qwen、CLI、checkpoint；Dart LSP 全套诊断/导航/补全/重命名/格式化/actions/hover，worktree 隔离、批量编辑、补丁；LH-22–LH-25 把代码智能工具逐步多语言化（写工具保留 read-before-edit/hash/原子回滚）；LH-26 以真实 pyright/TS5/rust-analyzer 补齐 Python/TS/Rust presets 并修复 URI/capability/quiescence/进程树兼容；LH-27 支持可信 server `settings` 与自定义 `wait_for_server_status`；LH-28 workspace symbols 自动 manifest 语言/seed；LH-29 非 Dart diagnostics 目录/工作区扫描（单 server、≤20 文件 fail-closed）；LH-30 多文件诊断复用单 server 会话（initialize 一次/逐文件 didOpen）；子代理/其余长任务深化待做 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 
 每阶段范围/非目标/验收/退出条件以 roadmap 为准；**LH-1–LH-6 长程批次已完成**，下一门为受控输入 ADR/确认。调研参考

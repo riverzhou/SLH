@@ -173,6 +173,13 @@ Future<void> _handle(Map<String, Object?> message) async {
       if (options is Map && options['request_settings'] == true) {
         _requestSettings = true;
       }
+      if (options is Map && options['session_log'] is String) {
+        File(options['session_log'] as String).writeAsStringSync(
+          'initialize\n',
+          mode: FileMode.append,
+          flush: true,
+        );
+      }
     }
     if (id != null) {
       await _send({
@@ -1221,6 +1228,73 @@ class FakeThing {
     expect(diagnostics.text, contains('FakeLang diagnostics failed'));
     expect(stopwatch.elapsedMilliseconds, lessThan(6000));
   });
+
+  test(
+    'diagnostics batch reuses one server session for multiple files',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-batch-diag-');
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-fake-batch-lsp-',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      });
+      for (final name in ['a.batch', 'b.batch']) {
+        File(p.join(root.path, name))
+            .writeAsStringSync('class ${name[0].toUpperCase()} {}\n');
+      }
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+      script.writeAsStringSync(_fakeServerSource);
+      final wire = File(p.join(serverDir.path, 'wire.log'));
+      final sessions = File(p.join(serverDir.path, 'sessions.log'));
+      final env = <String, String>{
+        ...Platform.environment,
+        'SLH_LSP_SERVERS': jsonEncode({
+          'servers': [
+            {
+              'id': 'batchfake',
+              'display_name': 'BatchFake',
+              'command': Platform.resolvedExecutable,
+              'args': [script.path, wire.path],
+              'extensions': ['.batch'],
+              'language_id': 'batch-lang',
+              'initialization_options': {
+                'alternate_diagnostic_uri': true,
+                'require_publish_capability': true,
+                'session_log': sessions.path,
+              },
+            },
+          ],
+        }),
+      };
+      final tools = _tools(root.path, environment: env);
+      final result = await tools['code_diagnostics']!.call({
+        'paths': ['a.batch', 'b.batch'],
+        'timeout_ms': 30000,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains('ERROR a.batch:3:1 [FAKE_ERROR] fake error'),
+      );
+      expect(
+        result.text,
+        contains('ERROR b.batch:3:1 [FAKE_ERROR] fake error'),
+      );
+      expect(result.text, contains('2 file(s) over one server session'));
+      expect(sessions.readAsLinesSync(), hasLength(1));
+      final opens = wire
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+      expect(opens, hasLength(2));
+      for (final open in opens) {
+        expect(open['languageId'], 'batch-lang');
+      }
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 
   test('SLH_LSP_SERVERS rejects malformed or unsafe definitions', () async {
     final root = Directory.systemTemp.createTempSync('slh-multilang-config-');

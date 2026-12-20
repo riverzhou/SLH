@@ -306,6 +306,11 @@ fn main() {
     println!("{}", w.greet("hi "));
 }
 ''',
+      'src/util.rs': '''
+pub fn helper(value: i32) -> i32 {
+    value + 1
+}
+''',
     });
     addTearDown(() => _deleteWithRetry(root));
     final tools = _tools(root.path);

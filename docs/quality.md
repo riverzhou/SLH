@@ -2471,6 +2471,48 @@ flutter analyze
   文件直接失败而不是分批；每文件新起 LSP 的耗时可能使大目录触及总 timeout；
   其他平台/未装 server 未验证。
 
+### 4.57 LH-30 单 server 会话批量诊断（2026-12-20）
+- 范围：把非 Dart `code_diagnostics` 的多文件读取从每文件新起 LSP 进程改为
+  **一次进程/连接**：initialize 一次、逐文件 didOpen 并等该 URI 首个
+  `publishDiagnostics`；保留原有总 timeout/severity/max_items/20文件/输出限制。
+  R1 +0 模型可见 token（description/schema 未改；仅 footer 输出文字改）。
+  无新依赖/工具/prompt 资产。任务卡
+  `docs/tasks/lh30-batch-diagnostics-session.md`。
+- client 重构：抽出 `_withLanguageServerConnection`（Process.start、LspException/
+  timeout 映射、finally stdin close/taskkill 树/exit wait/dispose 集中）；
+  `_withLanguageServerDocumentConnection` 变薄包装并保留 initializeDocument→
+  waitForServerStatus quiescent→action→graceful shutdown 语义。`initializeDocument`
+  拆为 `initializeSession`（initialize/capabilities/initialized）与 `openDocument`
+  （语言 id + didOpen 版本1），wrapper 保持原顺序；所有旧工具共享 helper 后回归
+  通过。新增 `LspFileDiagnostics(filePath, diagnostics)` 与
+  `readDiagnosticsBatch(server, workspaceRoot, files[(filePath,fileText)], timeout)`：
+  一会话 initializeSession；每文件 openDocument；Rust waitForServerStatus 只在
+  首个文件 didOpen 后 waitUntilQuiescent 一次；Dart waitForAnalyzerIdle 逐文件；
+  其它 server 逐文件 waitForInitialDiagnostics；结果顺序与 files 一致。
+  `readDiagnostics` 改为单文件 batch wrapper。
+- `_codeDiagnosticsLsp`：先按原规则读文件名/UTF-8/hash 并逐次扣减总 timeout，
+  再一次 readDiagnosticsBatch 分析全部文件；校验结果数量对应，按原 min_severity/
+  max_items 过滤/截断/版本 SHA-256；捕获 LspException/TimeoutException 仍明确
+  error/taskkill。footer 变为
+  `N file(s) over one server session; first publish after didOpen`；header/paths/
+  server/输出上限保持。超时/编码错/读文件错不启动或终止会话（finally 清理）。
+- 证据（真实 server env 设置时执行）：Go root no-paths 扫 broken/bad.go + main.go
+  两文件、C/C++ CMake root 扫 bad.c/counter.cpp/main.c 三文件、Rust 新增
+  src/util.rs 后 `paths=['src']` 扫 main.rs+util.rs 两文件，均通过；fake 新测试
+  `diagnostics batch reuses one server session for multiple files` 用两个 `.batch`
+  文件 + alternateDiagnosticUri + require_publish_capability，断言 sessions.log
+  只有一次 initialize、wire.log 两个 didOpen 均 batch-lang、结果含
+  `ERROR a.batch:3:1 [FAKE_ERROR]` 与 `ERROR b.batch:3:1`、footer
+  `2 file(s) over one server session`。新增 1 测试：**221 测试**（domain38/
+  contracts2/adapters137/UI26/app18）；格式 117 文件、架构 61 文件 0 违规、
+  analyze/Windows Release 通过；无模型调用 0 tokens、无新 pub 依赖/许可变化；
+  本地提交未 push/tag。
+- 限制/未验证：仍是单 server/调用、≤20 文件上限（不自动分批，跨调用无常驻
+  连接/缓存）；每文件仍 didOpen，同一 server 的索引/发布策略决定结果；若某文件
+  不发布诊断，整个 batch 会按原 timeout 语义失败；Python/TypeScript 当前真实
+  多文件覆盖仍是单文件 fixture（Go/C/C++/Rust/fake 多文件）；未测其它平台；
+  未增加并行/跨文件结果排序变化。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
