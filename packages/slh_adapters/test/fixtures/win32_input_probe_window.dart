@@ -177,6 +177,7 @@ void main(List<String> arguments) {
     107,
     0x08000000,
   );
+  _child(window, 'SCROLLBAR', '', 450, 70, 20, 120, 109, 1);
 
   final wndProc = NativeCallable<_WndProcNative>.isolateLocal((
     Pointer<Void> hwnd,
@@ -229,7 +230,7 @@ Pointer<Void> _child(
   const wsChild = 0x40000000;
   const wsTabStop = 0x00010000;
   final baseStyle = className == 'EDIT'
-      ? wsChild | wsVisible | wsTabStop | 0x80 | 0x00200000
+      ? wsChild | wsVisible | wsTabStop | 0x80
       : wsChild | wsVisible | (className == 'BUTTON' ? wsTabStop : 0);
   final style = baseStyle | extraStyle;
   final cls = _utf16(className);

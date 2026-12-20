@@ -425,6 +425,40 @@ void main() {
     },
   );
 
+  test(
+    'desktop_interact refuses an offscreen UIA target before approval',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      var approvals = 0;
+      broker.setHandler((request, cancel) async {
+        approvals++;
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).single;
+      final result = await tool.call({
+        'hwnd': hwnd,
+        'automation_id': 'UpPageButton',
+        'action': 'invoke',
+      });
+      expect(result.isError, isTrue);
+      expect(result.text, contains('offscreen; no action was performed'));
+      expect(approvals, 0);
+    },
+  );
+
   test('desktop_interact fails closed for password, read-only and disabled targets', () async {
     if (!Platform.isWindows) return;
     final probe = await _startInputProbe();

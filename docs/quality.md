@@ -4955,6 +4955,26 @@ flutter analyze
   `packages/slh_ui/test/chat_controller_test.dart` 16 tests全过；无新依赖。
 - 未验证/限制：未真实 UI 高速跨会话点击/CLI 端到端；完整 CUA/工程深化待续。
 
+### 4.141 LH-115 真实 offscreen UIA 目标审批前拒绝（2026-12-21）
+- 仅测试 fixture/测试/文档，不改生产（已有 target.offscreen preflight guard）。
+  补上 LH-96/98/102 长期列为未验证的真实 UIA `CurrentIsOffscreen=true` 目标。
+- `win32_input_probe_window.dart`：EDIT baseStyle 移除 WS_VSCROLL
+  `0x00200000`，避免多个 EDIT 产生重复 UIA scrollbar children；新增独立标准
+  Win32 SCROLLBAR（x450,y70,w20,h120,id109，extraStyle SBS_VERT=1）。临时读取
+  UIA tree 确认真实节点：`Button name="向上翻页" id="UpPageButton" off=true`
+  （诊断打印已删除）。
+- 新真实测试 `desktop_interact refuses an offscreen UIA target before approval`：
+  正常探针、allowlist 包含进程、broker approvals 计数；desktop_interact
+  `{hwnd,automation_id:'UpPageButton',action:'invoke'}` → isError、含
+  `offscreen; no action was performed`、approvals==0（审批前拒绝，不请求审批/
+  不执行 UIA 动作）。其余9个 desktop tests 保持。
+- 自动化证据（**336 测试**通过：domain47/contracts2/adapters226/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `desktop_input_tools_test.dart -r expanded` 10 tests全过；无新依赖。
+- 未验证/限制：仅标准 Win32 SCROLLBAR 的 offscreen UpPageButton；不覆盖自定义
+  provider offscreen 语义/第三方应用/其他平台/真实模型质量 A/B；完整 CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
