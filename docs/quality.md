@@ -3670,6 +3670,26 @@ flutter analyze
   单字符串，不新增 fixed-strings/大小写/日期范围/多作者 union；保持
   workdir/path containment/max_items/输出格式；仅 Windows git 实测。
 
+### 4.97 LH-70 git_log since/until 日期过滤（2026-12-20）
+- 范围：`git_log` schema 增可选 `since`/`until` string；description 566→709
+  字符；`gitLog` 校验两日期字符串（非空 trim、≤200、无 NUL/控制字符/NL）；
+  合法时 args 在 `--` path 前追加 `--since=<since>`/`--until=<until>`；header
+  显示 `; since: ...`/`; until: ...`；未设/其它过滤组合旧行为不变；只读/无新
+  依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**256 测试**，
+  domain38/contracts2/adapters172/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  commit（当前日期2026-12-21）：since 2000-01-01 → header since/含提交；
+  until 2000-01-01 → header until/`(git log: no output)`；since 2030-01-01 →
+  `(git log: no output)`；since 2000-01-01+until 2030-01-01 → 两 header/含提交；
+  空 since → `since must be a non-empty single-line string`；含换行 until →
+  `until must be...`；201 字符 since → at most 200 characters；旧 git_log 与
+  其它 git 测试保持通过。
+- 限制/未验证：日期解析完全交给 git --since/--until；实测 Windows git
+  `--since=2999-01-01`（远未来年份）意外仍返回提交（日期解析溢出），测试用
+  git 可正确处理的 2030-01-01；不做日期格式/时区/相对时间校验；不新增 range/
+  --all/自定义 format；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

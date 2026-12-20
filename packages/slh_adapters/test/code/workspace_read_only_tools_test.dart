@@ -413,6 +413,61 @@ void main() {
     expect(longAuthor.text, contains('at most 200 characters'));
   });
 
+  test('git_log since and until date filters are validated', () async {
+    ProcessResult git(List<String> args) => Process.runSync(
+      'git',
+      args,
+      workingDirectory: workspace.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    expect(git(['init', '-q']).exitCode, 0);
+    expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+    expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'first: dated commit']).exitCode, 0);
+    final tools = _tools(workspace.path);
+
+    final since = await _call(tools, 'git_log', {'since': '2000-01-01'});
+    expect(since.isError, isFalse, reason: since.text);
+    expect(since.text, contains('since: 2000-01-01'));
+    expect(since.text, contains('first: dated commit'));
+
+    final oldUntil = await _call(tools, 'git_log', {'until': '2000-01-01'});
+    expect(oldUntil.isError, isFalse, reason: oldUntil.text);
+    expect(oldUntil.text, contains('until: 2000-01-01'));
+    expect(oldUntil.text, contains('(git log: no output)'));
+
+    final futureSince = await _call(tools, 'git_log', {'since': '2030-01-01'});
+    expect(futureSince.isError, isFalse, reason: futureSince.text);
+    expect(futureSince.text, contains('(git log: no output)'));
+
+    final both = await _call(tools, 'git_log', {
+      'since': '2000-01-01',
+      'until': '2030-01-01',
+    });
+    expect(both.isError, isFalse, reason: both.text);
+    expect(both.text, contains('since: 2000-01-01'));
+    expect(both.text, contains('until: 2030-01-01'));
+    expect(both.text, contains('first: dated commit'));
+
+    final badSince = await _call(tools, 'git_log', {'since': '   '});
+    expect(badSince.isError, isTrue);
+    expect(
+      badSince.text,
+      contains('since must be a non-empty single-line string'),
+    );
+    final badUntil = await _call(tools, 'git_log', {'until': '2000\n01'});
+    expect(badUntil.isError, isTrue);
+    expect(
+      badUntil.text,
+      contains('until must be a non-empty single-line string'),
+    );
+    final longSince = await _call(tools, 'git_log', {'since': 'a' * 201});
+    expect(longSince.isError, isTrue);
+    expect(longSince.text, contains('at most 200 characters'));
+  });
+
   test('git_branch_list returns local branches with current marker', () async {
     ProcessResult git(List<String> args) => Process.runSync(
       'git',

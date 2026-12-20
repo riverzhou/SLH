@@ -235,7 +235,10 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'file/directory. Optional author filters via git --author; optional '
             'grep filters the commit message via git --grep. Each is a single '
             'non-empty string of at most 200 characters without control '
-            'characters. Disables pager/external helpers; no commit/edit.',
+            'characters. Optional since/until filter by git --since/--until '
+            '(for example 2026-12-20 or "2 days ago") and obey the same '
+            'single-line≤200/no-control rule. Disables pager/external helpers; '
+            'no commit/edit.',
         displayName: '查看 Git 历史',
         maxOutputChars: 16000,
         inputSchema: {
@@ -261,6 +264,14 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'grep': {
               'type': 'string',
               'description': 'Optional git --grep commit message filter',
+            },
+            'since': {
+              'type': 'string',
+              'description': 'Optional git --since date filter (single line)',
+            },
+            'until': {
+              'type': 'string',
+              'description': 'Optional git --until date filter (single line)',
             },
           },
           'additionalProperties': false,
@@ -2976,6 +2987,36 @@ final class _Workspace {
       }
       grep = rawGrep.trim();
     }
+    String? since;
+    final rawSince = input['since'];
+    if (rawSince != null) {
+      if (rawSince is! String ||
+          rawSince.trim().isEmpty ||
+          rawSince.length > 200 ||
+          rawSince.contains('\u0000') ||
+          rawSince.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        return _fail(
+          'since must be a non-empty single-line string of at most 200 '
+          'characters without control characters.',
+        );
+      }
+      since = rawSince.trim();
+    }
+    String? until;
+    final rawUntil = input['until'];
+    if (rawUntil != null) {
+      if (rawUntil is! String ||
+          rawUntil.trim().isEmpty ||
+          rawUntil.length > 200 ||
+          rawUntil.contains('\u0000') ||
+          rawUntil.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        return _fail(
+          'until must be a non-empty single-line string of at most 200 '
+          'characters without control characters.',
+        );
+      }
+      until = rawUntil.trim();
+    }
     final args = <String>[
       'log',
       '--no-color',
@@ -2984,6 +3025,8 @@ final class _Workspace {
       '--max-count=$maxItems',
       if (author != null) '--author=$author',
       if (grep != null) '--grep=$grep',
+      if (since != null) '--since=$since',
+      if (until != null) '--until=$until',
     ];
     String? pathFilter;
     final raw = input['path'];
@@ -3021,7 +3064,9 @@ final class _Workspace {
         'Read-only git log (newest first; max_items $maxItems'
         '${pathFilter == null ? '' : '; path: $pathFilter'}'
         '${author == null ? '' : '; author: $author'}'
-        '${grep == null ? '' : '; grep: $grep'}).',
+        '${grep == null ? '' : '; grep: $grep'}'
+        '${since == null ? '' : '; since: $since'}'
+        '${until == null ? '' : '; until: $until'}).',
       )
       ..writeln('format: short-hash<TAB>date<TAB>author<TAB>subject');
     return SlhToolResult(text: _clipBashOutput('$header${result.text}', 16000));
