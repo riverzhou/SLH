@@ -4782,6 +4782,26 @@ flutter analyze
 - 未验证/限制：旧命名本机未复现碰撞/临时目录攻击/磁盘满/跨机器；完整 CUA/
   工程深化待续。
 
+### 4.133 LH-107 checkpoint id 并发碰撞加固（2026-12-21）
+- 审计：`checkpointCreate` id 原 `cp_<UTC 微秒>`，exists fallback
+  `id='${id}_${suffix++}'`（累积追加）。跨进程/隔离可同时通过 exists 检查并写
+  同一 checkpoint 目录覆盖 manifest/blob；fallback 还存在 `_0_1` 累积小 bug。
+- 修复（生产，R1+0/无 schema/格式/目录/权限）：`baseId=
+  'cp_<UTC微秒>_${_bashTempRandom.nextInt(0x100000000)}'`（共享 Random.secure）；
+  `id=baseId`；fallback `id='${baseId}_${suffix++}'` 不再累积。manifest id 校验、
+  checkpoint 读写/删除/大小/路径限制/依赖不变。
+- 回归：`workspace_read_only_tools_test.dart` 新
+  `parallel checkpoint_create calls return distinct ids`：同一 coding tools map
+  上 `Future.wait` 8 个 checkpoint_create（docs.md，label parallel-checkpoint-$i）；
+  解析 `Created checkpoint cp_[A-Za-z0-9_]+`，断言8 ids 互异；逐一
+  checkpoint_delete 清理本次创建的快照。旧同 isolate fallback 仍会使属性测试
+  通过；未做跨 isolate/进程稳定复现，记录为代码审计触发加固。
+- 自动化证据（**328 测试**通过：domain45/contracts2/adapters223/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向新测试1 passed；无新依赖。
+- 未验证/限制：未真实复现跨进程 checkpoint 覆盖/磁盘满/目录抢占/随机数学不碰撞；
+  完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

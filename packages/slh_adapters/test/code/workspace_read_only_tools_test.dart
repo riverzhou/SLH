@@ -1208,6 +1208,32 @@ void main() {
     expect(evidencePaths.toSet().length, 2);
   }, timeout: const Timeout(Duration(seconds: 120)));
 
+  test('parallel checkpoint_create calls return distinct ids', () async {
+    final tools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final results = await Future.wait([
+      for (var i = 0; i < 8; i++)
+        _call(tools, 'checkpoint_create', {
+          'label': 'parallel-checkpoint-$i',
+          'paths': ['docs.md'],
+        }),
+    ]);
+    final ids = <String>[];
+    for (final result in results) {
+      expect(result.isError, isFalse, reason: result.text);
+      final match = RegExp(r'Created checkpoint (cp_[A-Za-z0-9_]+)')
+          .firstMatch(result.text);
+      expect(match, isNotNull, reason: result.text);
+      ids.add(match!.group(1)!);
+    }
+    expect(ids.toSet().length, results.length);
+    for (final id in ids) {
+      await _call(tools, 'checkpoint_delete', {'id': id});
+    }
+  });
+
   test('bash timeout hands off to a background job that can be inspected and awaited', () async {
     if (!Platform.isWindows) return;
     final tools = {

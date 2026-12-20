@@ -9665,10 +9665,13 @@ final class _Workspace {
       return _fail('Cannot create checkpoint: ${e.message}');
     }
     final root = _checkpointRoot();
-    var id = 'cp_${DateTime.now().toUtc().microsecondsSinceEpoch}';
+    final baseId =
+        'cp_${DateTime.now().toUtc().microsecondsSinceEpoch}_'
+        '${_bashTempRandom.nextInt(0x100000000)}';
+    var id = baseId;
     var suffix = 0;
     while (Directory(p.join(root.path, id)).existsSync()) {
-      id = '${id}_${suffix++}';
+      id = '${baseId}_${suffix++}';
     }
     final dir = Directory(p.join(root.path, id));
     final filesDir = Directory(p.join(dir.path, 'files'));
