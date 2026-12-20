@@ -16,6 +16,10 @@ engine，SLH 负责上下文、提示资产、工具、安全边界、可观测�
 > 当前目标是 SLH 编程 Harness：C1 只读理解 + C2 受控编辑/统一 bash + C3 项目检查/证据 + C4 只读观察（headless DOM/Windows 窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树/只读截图）已落地；
 > 接下来是受控输入/截图、长任务/可选插件。**三 PC 平台统一 bash；Windows 必须安装 MSYS2/Git Bash，缺失时
 > 明确失败并给修复指引，不退回 cmd/PowerShell。**
+>
+> C4 受控输入仍是独立确认门：[ADR 0010 提议](docs/decisions/0010-c4-controlled-input-proposal.md)
+> 与 [LH-82 决策卡](docs/tasks/lh82-c4-controlled-input-decision.md) 列出可选首切片
+> （推荐浏览器隔离 headless 点击/输入、UI+CLI 逐调用审批），**等待用户选择，尚未实施**。
 
 核心文档：
 [路线图](docs/roadmap.md) ·

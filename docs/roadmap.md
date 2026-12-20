@@ -1233,6 +1233,20 @@ Windows 窗口枚举返回真实窗口；非法 URL 拒绝；测试 137（qualit
 56/Windows Release 通过。输入/完整 CUA 仍待后续明确实现和审批（只读 UIA AX 树见 LH-1.1），不把观察层写成
 完整 PC 自动化；OSWorld/其他基准未运行。
 
+**LH-82 C4 受控输入决策卡（2026-12-21，等待用户确认；未实施）**：路线图 C4 的
+输入仍走独立确认门。当前代码核对：`SlhAgentTool.call` 立即执行且
+`SlhToolSpec` 只有 `readOnly` 等通用字段，`ModelEvent` 没有待审批事件，UI/CLI
+没有逐调用确认；`SLH_OBSERVE=1`/edit 只是能力级开关，不能当逐调用审批。
+提议 [ADR 0010](decisions/0010-c4-controlled-input-proposal.md) 与决策卡
+[lh82-c4-controlled-input-decision.md](tasks/lh82-c4-controlled-input-decision.md)
+供用户选择：推荐 **A 仅对 SLH 自己启动的临时 headless Chrome/Edge 做无状态有界
+`browser_interact`（click/fill/press）**；要求 UI+CLI 逐调用审批、默认总闸关闭、
+隔离 profile/进程树清理、无密码/支付/上传下载/剪贴板/持久会话、文本/动作/时间
+有界。备选 B 为 Windows UIA 语义输入，需另案窗口 allowlist/焦点/权限；全系统
+坐标键鼠与连接用户日常浏览器明确拒绝。**用户确认前不实现任何输入工具/审批事件/
+提示资产，不把本决策卡计入已完成实现或测试基线**；只继续无须扩大权限边界的
+小步。待答问题见 ADR 0010 §6（Q1 切片 A/B/C/D、Q2 审批面、Q3 动作集合/限额）。
+
 ### C5. 长任务与工程深化 — C5a 工作台、C5b 真实模型验证、C5c CLI、C5d 持久化 checkpoint 已完成（2026-12-20）
 
 **实际已交付**：`working_set`（goal/decisions/next_steps/files/constraints 本地状态文件，get/set/clear，workspace hash 隔离、边界校验、不存 secret）；`restore_file`（会话首次 edit/write 原始字节快照，还原/删除本轮新文件，拒绝覆盖外部改动；仅当前连接内存，重启不保留）；设置对话框 `settings-code-edit`/`settings-code-observe` 持久化开关（关闭 edit 会级联关闭 observe；legacy/profile 两路径传 env）；`code_workspace.v4`（非观察）/`v5`（观察）。全量139测试。**C5b**：真实本地 Qwen（low reasoning 覆盖/8192 max output）经真实 gateway 完成临时 Dart 包 `list/read/edit/check` 修复分类测试（`a - b`→`a + b`），独立 `dart test` exit0，TTFT 11.3s/elapsed38.5s/prompt50,368/completion640/cached43,019；错误 check id 被反馈后自行纠正，报告脱敏（quality §4.22）。**C5c**：纯 Dart CLI `bin/slh_chat.dart` 接入 `--workspace`/`SLH_WORKSPACE`、`--code-mode readonly|edit`、`--observe`、`--bash-path`/`--browser-path`/`--prompt-assets`、版本化 prompt、AGENTS/QWEN/CLAUDE loader、同一个 codeTools gateway；真实 CLI 本地 Qwen 修复 fixture（list→project_checks→glob→read→edit→run_check→独立 dart test PASS），见 quality §4.23。**C5d**：`checkpoint_create/list/restore` 本机持久快照（显式路径、限制/sha/canonical、只覆盖快照文件、跨工具实例恢复）；`code_workspace.v6/v7`；见 quality §4.24。**未做**：完整 git worktree 管理/checkpoint 自动 GC/UI、LSP、子代理、默认 xhigh 的统计 code gate、C4 输入/截图；以下候选仍需逐项设计/确认。
@@ -1358,7 +1372,9 @@ manifest/switch/budget 纯 domain 骨架可供接缝，但尚无真实插件安�
 2. C1 的语料优先级/仓库类型/是否含多语言/是否允许读取用户真实仓库；
 3. Windows bash 前置政策细节：Git for Windows 与 MSYS2 哪个为首选、安装/检测检测点
    （启动 preflight vs 首次 code 工具）、错误提示内容；
-4. C4 自动化优先级：浏览器 vs Windows 桌面 CUA 先做哪个；是否先只读观察；
+4. C4 受控输入：见 [ADR 0010 提议](decisions/0010-c4-controlled-input-proposal.md)
+   与 LH-82 决策卡；请选择首个切片 A 浏览器隔离 headless / B Windows UIA /
+   C 两者 / D 暂缓，并确认 UI+CLI 逐调用审批与初始动作/限额；未确认前不实施；
 5. 设置/安全后续：macOS/Linux/移动端密钥库适配、会话历史是否持久化的时间点；
 6. 模型提示实验预算、云端真实调用额度（之前 150k authorization 是否仍适用）与
    质量语料来源；
