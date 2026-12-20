@@ -57,7 +57,7 @@
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.129（含观察到的
   compact 失败原文摘要）。
-- 本地提交（未 push/tag）：`<LH102_103_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`9ef1dc9` —
   `fix: reject minimized desktop windows and isolate bash scripts`；
   随后 `docs: close LH-102 and LH-103 robustness batches`。
 

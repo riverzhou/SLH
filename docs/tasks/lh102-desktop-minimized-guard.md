@@ -60,7 +60,7 @@
 - 观察：compact 全量 adapters 首次暴露现有 bash 临时脚本碰撞串扰（详见 LH-103）；
   已在本轮修复并回归，不将其归为本功能逻辑失败或忽略。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.128。
-- 本地提交（未 push/tag）：`<LH102_103_FEAT_HASH>`（与 LH-103 同批）—
+- 本地提交（未 push/tag）：`9ef1dc9`（与 LH-103 同批）—
   `fix: reject minimized desktop windows and isolate bash scripts`；随后
   `docs: close LH-102 and LH-103 robustness batches`。
 
