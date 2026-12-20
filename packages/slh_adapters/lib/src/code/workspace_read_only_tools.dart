@@ -181,7 +181,8 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'with staged=true compares the index to rev. stat_only=true returns '
             'only the diffstat instead of the patch; name_only=true lists '
             'changed paths only (stat_only and name_only cannot be combined). '
-            'Disables pager and external diff helpers.',
+            'ignore_whitespace=true adds --ignore-all-space. Disables pager '
+            'and external diff helpers.',
         displayName: '查看 Git 差异',
         maxOutputChars: 24000,
         inputSchema: {
@@ -210,6 +211,12 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'name_only': {
               'type': 'boolean',
               'description': 'List changed paths only',
+            },
+            'ignore_whitespace': {
+              'type': 'boolean',
+              'description':
+                  'Ignore all whitespace when comparing lines '
+                  '(git --ignore-all-space)',
             },
             'rev': {
               'type': 'string',
@@ -2914,6 +2921,7 @@ final class _Workspace {
       if (input['staged'] == true) '--cached',
       if (statOnly) '--stat',
       if (nameOnly) '--name-only',
+      if (input['ignore_whitespace'] == true) '--ignore-all-space',
       ?rev,
     ];
     final raw = input['path'];

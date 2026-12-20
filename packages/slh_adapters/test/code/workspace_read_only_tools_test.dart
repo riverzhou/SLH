@@ -264,6 +264,46 @@ void main() {
     },
   );
 
+  test('git_diff ignore_whitespace ignores spacing-only changes', () async {
+    ProcessResult git(List<String> args) => Process.runSync(
+      'git',
+      args,
+      workingDirectory: workspace.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    expect(git(['init', '-q']).exitCode, 0);
+    expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+    expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+    final source = File(p.join(workspace.path, 'lib', 'a.dart'));
+    source.writeAsStringSync('final a = 1;\n');
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'baseline spacing']).exitCode, 0);
+    source.writeAsStringSync('final  a  =  1;\n');
+    final tools = _tools(workspace.path);
+
+    final normal = await _call(tools, 'git_diff', {'path': 'lib/a.dart'});
+    expect(normal.isError, isFalse, reason: normal.text);
+    expect(normal.text, contains('-final a = 1;'));
+    expect(normal.text, contains('+final  a  =  1;'));
+
+    final ignored = await _call(tools, 'git_diff', {
+      'path': 'lib/a.dart',
+      'ignore_whitespace': true,
+    });
+    expect(ignored.isError, isFalse, reason: ignored.text);
+    expect(ignored.text, contains('(git diff: no output)'));
+
+    source.writeAsStringSync('final changed = 2;\n');
+    final changed = await _call(tools, 'git_diff', {
+      'path': 'lib/a.dart',
+      'ignore_whitespace': true,
+    });
+    expect(changed.isError, isFalse, reason: changed.text);
+    expect(changed.text, contains('-final a = 1;'));
+    expect(changed.text, contains('+final changed = 2;'));
+  });
+
   test(
     'git_log returns bounded newest-first history with path filters',
     () async {

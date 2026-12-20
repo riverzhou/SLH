@@ -3690,6 +3690,23 @@ flutter analyze
   git 可正确处理的 2030-01-01；不做日期格式/时区/相对时间校验；不新增 range/
   --all/自定义 format；仅 Windows git 实测。
 
+### 4.98 LH-71 git_diff ignore_whitespace（2026-12-20）
+- 范围：`git_diff` schema 增可选 `ignore_whitespace` bool；description 558→606
+  字符；`gitDiff` args 追加 `if (input['ignore_whitespace'] == true)
+  '--ignore-all-space'`；兼容 rev/staged/stat_only/name_only/workdir/path；
+  未设/false 旧行为不变；只读/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**257 测试**，
+  domain38/contracts2/adapters173/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  commit `final a = 1;` 后仅改空白为 `final  a  =  1;`：普通 diff 含
+  `-final a = 1;`/`+final  a  =  1;`；ignore_whitespace:true →
+  `(git diff: no output)`；再改为 `final changed = 2;` 后 ignore_whitespace:true
+  仍返回 `-final a = 1;`/`+final changed = 2;`；旧 git diff/rev/stat_only/
+  name_only 与其它测试保持通过。
+- 限制/未验证：忽略策略完全按 git `--ignore-all-space` 原义；不新增
+  --ignore-space-change/--ignore-blank-lines 独立开关；不改变其它 diff 参数
+  语义；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
