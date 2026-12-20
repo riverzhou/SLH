@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-74 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-75 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-74，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-75，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -615,6 +615,15 @@ slh/
   `visionEnabled`（`SLH_VISION` 覆盖）；app 注入 `chatImagePickerProvider`
   （Windows Win32 原生选择器 + Linux/macOS fallback 未实测）；CLI 交互
   `/image`/`/images`/`/clear-images`。
+- LH-75 为没有内置 manifest 预设的语言新增可信进程环境
+  `SLH_PROJECT_CHECKS`（ADR 0009）：`trusted_project_checks.dart` 严格解析
+  `checks[]` 的 `id`/`kind`/`command`/可选 `manifest`（64KiB、64 项、未知字段/
+  坏类型/控制字符/越界路径/重复 id 全部 fail-closed）。`project_checks` 在
+  本次发现目录（根或 `workdir`）相对解析 manifest：不存在则跳过，存在但非普通
+  文件或符号链 escape 则 error；新增项与当前内置 id 冲突时 error。`run_check`
+  继续走真实 bash/timeout/后台/attempts/日志/evidence，`source` 标明
+  `SLH_PROJECT_CHECKS`；自定义项不接受 `test_filter` 或内置摘要 parser。
+  命令源只来自用户进程环境/嵌入覆盖，不读工作区；未设置时旧行为不变，无新依赖。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

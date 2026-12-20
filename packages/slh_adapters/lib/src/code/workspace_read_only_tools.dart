@@ -11,6 +11,7 @@ import 'language_server_client.dart';
 import 'language_server_registry.dart';
 import 'slh_agent_tool.dart';
 import 'test_failure_parser.dart';
+import 'trusted_project_checks.dart';
 
 const int _maxLspDiagnosticFiles = 20;
 
@@ -515,9 +516,10 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
 /// Callers must obtain user consent before exposing this set; the tool layer
 /// enforces workspace containment for file edits and hash-scoped edits.
 ///
-/// [environment] optionally overrides language-server discovery/configuration
-/// for embedding and tests; it defaults to the current process environment.
-/// It must never be populated from model-visible workspace content.
+/// [environment] optionally overrides trusted language-server and custom check
+/// configuration for embedding and tests; it defaults to the current process
+/// environment. It must never be populated from model-visible workspace
+/// content.
 List<SlhAgentTool> createCodingWorkspaceTools(
   String workspaceRoot, {
   String? bashPath,
@@ -726,7 +728,8 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         description:
             'List check/test commands detected from real workspace manifests '
             '(Dart/Flutter, Node scripts, Python/pytest, Rust Cargo, Go, '
-            '.NET, Maven, Gradle, CTest). '
+            '.NET, Maven, Gradle, CTest), plus manifest-scoped entries from '
+            'the trusted SLH_PROJECT_CHECKS environment JSON. '
             'Returns stable check ids and sources; it does not run anything. '
             'Optional workdir is a workspace-relative directory (for example '
             '.slh-worktrees/<name>) to discover checks from instead of the '
@@ -1783,6 +1786,7 @@ final class _ProjectCheckSpec {
     required this.source,
     this.nodeManager,
     this.nodeScriptBody,
+    this.isCustom = false,
   });
   final String id;
   final String kind;
@@ -1790,9 +1794,20 @@ final class _ProjectCheckSpec {
   final String source;
   final String? nodeManager;
   final String? nodeScriptBody;
+  final bool isCustom;
 }
 
-List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
+List<_ProjectCheckSpec> _discoverProjectChecks(
+  String root, {
+  required Map<String, String> environment,
+}) {
+  final trustedChecks = TrustedProjectCheckRegistry.fromEnvironment(
+    environment: environment,
+  );
+  final trustedError = trustedChecks.configurationError;
+  if (trustedError != null) {
+    throw _WorkspaceError(trustedError);
+  }
   final checks = <_ProjectCheckSpec>[];
   final pubspec = File(p.join(root, 'pubspec.yaml'));
   if (pubspec.existsSync()) {
@@ -1978,6 +1993,47 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
       ),
     );
   }
+  for (final custom in trustedChecks.checks) {
+    final manifest = custom.manifest;
+    if (manifest != null) {
+      final manifestPath = p.join(root, manifest);
+      final manifestType = FileSystemEntity.typeSync(
+        manifestPath,
+        followLinks: true,
+      );
+      if (manifestType == FileSystemEntityType.notFound) continue;
+      if (manifestType != FileSystemEntityType.file) {
+        throw _WorkspaceError(
+          '$projectChecksEnvironmentKey check "${custom.id}" manifest '
+          '"$manifest" is not a file.',
+        );
+      }
+      final resolved = File(manifestPath).resolveSymbolicLinksSync();
+      if (resolved != root && !p.isWithin(root, resolved)) {
+        throw _WorkspaceError(
+          '$projectChecksEnvironmentKey check "${custom.id}" manifest '
+          '"$manifest" escapes the workspace.',
+        );
+      }
+    }
+    if (checks.any((check) => check.id == custom.id)) {
+      throw _WorkspaceError(
+        '$projectChecksEnvironmentKey check id "${custom.id}" conflicts '
+        'with a detected built-in check; use a unique id.',
+      );
+    }
+    checks.add(
+      _ProjectCheckSpec(
+        id: custom.id,
+        kind: custom.kind,
+        command: custom.command,
+        source:
+            '$projectChecksEnvironmentKey'
+            '${manifest == null ? '' : ' (manifest: $manifest)'}',
+        isCustom: true,
+      ),
+    );
+  }
   return checks;
 }
 
@@ -1997,6 +2053,7 @@ String? _nodeTestRunner(String scriptBody) {
 }
 
 String? _commandWithTestFilter(_ProjectCheckSpec check, String filter) {
+  if (check.isCustom) return null;
   final nodeTestCheck =
       check.id.startsWith('node-') && check.kind.contains('test');
   if (check.kind != 'test' && !nodeTestCheck) return null;
@@ -4095,7 +4152,10 @@ final class _Workspace {
   Future<SlhToolResult> projectChecks(Map<String, Object?> input) async {
     try {
       final workdir = _resolveCheckWorkdir(input);
-      final checks = _discoverProjectChecks(workdir);
+      final checks = _discoverProjectChecks(
+        workdir,
+        environment: _languageServerEnvironment,
+      );
       if (checks.isEmpty) {
         if (workdir == canonicalRoot) {
           return const SlhToolResult(
@@ -4144,7 +4204,15 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     }
-    final checks = _discoverProjectChecks(workdir);
+    final List<_ProjectCheckSpec> checks;
+    try {
+      checks = _discoverProjectChecks(
+        workdir,
+        environment: _languageServerEnvironment,
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
     final matches = checks.where((check) => check.id == id);
     if (matches.isEmpty) {
       return _fail(

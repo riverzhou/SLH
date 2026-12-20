@@ -3802,6 +3802,46 @@ flutter analyze
   旋转/极低对比/小字、动画 GIF 多帧、图片持久化/裁剪/压缩/剪贴板/拖放仍未做；
   图片只存内存会话，不写盘。
 
+### 4.102 LH-75 任意语言可信项目检查注册表（2026-12-21）
+- 范围：给没有内置 manifest 发现器的语言提供同一条 `project_checks` →
+  `run_check` 证据闭环。新增 `trusted_project_checks.dart` 严格解析用户进程
+  环境 `SLH_PROJECT_CHECKS`（最大 64 KiB、最多 64 项；根只含 `checks`；每项只含
+  `id`/`kind`/`command`/可选 `manifest`），值也可由嵌入/测试的
+  `createCodingWorkspaceTools(... environment:)` 覆盖。配置/命令不读工作区
+  README/AGENTS/manifest，不接受模型输入，不落盘/不入 prompt 或 evidence 内容；
+  非法 JSON/字段/类型/字符集/重复 id/内置冲突/控制字符/超限/绝对或 `..` 路径
+  全部 fail-closed（`project_checks` 与 `run_check` 返回带环境键的错误；其他工具
+  不受影响）。
+- manifest 语义：相对本次发现目录（默认根，`workdir` 时相对它），文件不存在
+  不显示该项；非普通文件或符号链接解析后逃出发现目录则明确 error。省略
+  manifest 表示配置后总在该发现目录出现。
+- 执行：自定义项的命令原样交给既有真实 bash 路径，沿用 timeout、后台 handoff、
+  attempts≤2、每个 attempt 日志、spill、evidence 的 `source`/`command`/
+  `executed_command` 字段；`source` 标明 `SLH_PROJECT_CHECKS` 及可选 manifest。
+  自定义项无论 id/kind 都不接受 `test_filter`，也不会套用内置测试摘要解析器；
+  id 与当前发现到的内置检查冲突时 error，不静默覆盖。tool description 的
+  `project_checks` 段增加 83 个 ASCII 字符（约 21 token 的本地粗估，非 provider
+  tokenizer；说明可选可信环境注册表，避免模型不知道输出里出现的新来源）；
+  没有新增 schema 属性、prompt 资产、依赖、后台常驻或权限。环境变量未设置时
+  零自定义检查、零执行，原内置发现行为不变。
+- 自动化证据：新增 `packages/slh_adapters/test/code/trusted_project_checks_test.dart`
+  5 个测试：真实 `project_checks`/`run_check` pass 与 exit 7 fail/evidence；
+  `workdir` 相对 manifest 门控、缺 manifest 隐藏、无 manifest 全局项；17 组坏
+  配置解析拒绝（bad JSON/根/未知字段/空或过多 checks/重复 id/大小写/类型/
+  多行或超长命令/绝对、盘符、`..` 路径/超 64KiB 等）且 `read_file` 仍可用；
+  与内置 `dart-test` 冲突拒绝；非普通文件与符号链接逃逸（支持创建链接的主机）；
+  自定义 test 不接受 `test_filter` 且不带 filter 时真实执行+证据无
+  `test_summary`。**285 测试通过**（domain43/contracts2/adapters188/UI29/app23）、
+  格式 130 文件 0 待改、架构 67 文件 0 违规、`flutter analyze` 无问题、Windows
+  Release 构建通过；无新依赖。
+- 真实/模拟边界：本机 Windows 的真实 bash 执行了合成 `Gemfile`/`mix.exs`
+  manifest 下的自定义命令与退出码；未安装/未运行 Ruby、PHP、Swift、Elixir 等
+  真实语言 toolchain，不能把 plumbing 测试说成这些语言 runner 已验证。
+- 限制/未验证：自定义项没有结构化 test_summary/test_filter/coverage、自动发现或
+  安装 runner、UI/CLI 配置写入或跨进程持久化；manifest 只能选择配置文件存在与否，
+  不能提供命令。未知/失败路径保留错误与未运行状态；未测平台不声称通过。
+  配置格式、备选与重审条件见 [ADR 0009](decisions/0009-trusted-project-check-registry.md)。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
