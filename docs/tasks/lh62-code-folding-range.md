@@ -71,4 +71,5 @@
 - **限制/未验证**：只真实测 Go gopls；其它内置/自定义 server/平台未逐一验证，
   未声明 foldingRangeProvider 按能力门 error；不展开/应用折叠、不做语义块
   重写/kind 本地化；保留 server 顺序/可选字符原样；只 Windows 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`14a6ea0` — `feat: add code_folding_range LSP
+  navigation`；本卡收尾文档另见随后 `docs: close LH-62 ...` 提交。
