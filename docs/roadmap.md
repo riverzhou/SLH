@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（code_symbols / code_definition / code_references / code_hover；Dart/Go/C/C++ 实测、可信 `SLH_LSP_SERVERS` 注册表）已完成；C4 输入/截图、其余 LSP 写操作/诊断与子代理待继续**（用户已总体批准本次编程助手长程目标）。
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-21 后）：**208 个测试通过**（domain 38、contracts 2、
-adapters 124、UI 26、app 18）、格式 114 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-22 后）：**214 个测试通过**（domain 38、contracts 2、
+adapters 130、UI 26、app 18）、格式 116 文件、`flutter analyze` 无问题、架构 61 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -509,6 +509,19 @@ path/non-dart/缺 Dart error；readonly 不暴露；假慢 .bat 1000ms timeout k
 全量 208 测试（adapters 124）、格式 114 文件、架构 60 文件、analyze/Windows
 Release 通过；见 quality §4.48。仅 Dart；MarkedString[] 归一化未被真实响应
 直接覆盖；每次新起 server 等 analysis idle。
+
+**LH-22 补充（2026-12-20，多语言 LSP 只读导航）**：`dart_lsp_client.dart` 抽为
+纯 Dart 共享 `language_server_client.dart`，新增 `language_server_registry.dart`
+与 ADR 0008。`code_symbols` / `code_definition` / `code_references` / `code_hover`
+按 workspace 文件扩展名选择可信 LSP server；内置 Dart、Go（gopls）、C/C++
+（clangd）、Rust、Python、TypeScript/JavaScript presets，`SLH_LSP_SERVERS`
+进程环境 JSON（≤64KiB，严格校验）可添加任意语言 server；工作区文件/模型输入不能
+提供 command/args/env，无 shell/新依赖/常驻 server。Dart 保留 analyzerStatus
+readiness 与既有输出/测试；Go/C/C++ 用真实 gopls/clangd 验证 symbols/hover/
+definition/references；自定义 fake LSP 子进程验证 languageId、
+initialization_options、capability 门和配置拒绝。其余 LSP 工具仍 Dart-only。
+全量 214 测试（adapters 130）、格式 116 文件、架构 61 文件、analyze/Windows
+Release 通过；见 quality §4.49、task card `lh22-multilang-code-intelligence.md`。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

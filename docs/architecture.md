@@ -1,12 +1,10 @@
 # 架构
 
-> 当前阶段：**Stage C0 — code 编程开发系统规划完成，等待用户确认 C1；C1 尚未实现。**
-> 原始五步与 Stage B 基础已落地：三个 gateway/契约、真实流式 UI、摘要/截断/质量门、
-> model profile/提示资产/capability 预算骨架、本地设置 JSON/Windows DPAPI 密钥库/
-> 设置界面/时间戳（ADR 0006）。完整阶段/验收/非目标以 [roadmap.md](roadmap.md) 为
-> 唯一真源，详见 [methodology.md](methodology.md) 与
-> [四家 Harness 调研](references/open-source-harness-prompt-and-code-system-research.md)。
-> 当前 code 工具/工作区 loader/统一 bash/测试自动化/PC CUA 均为规划，不是已实现。
+> 当前阶段（2026-12-20）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
+> LH-2…LH-22 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
+> 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
+> [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
+> 与契约设计；代码工具实际落地后的结构见 §8（LH-22 更新）。
 
 ## 1. 要保护的不变量
 
@@ -508,3 +506,24 @@ slh/
   发布渠道也尚未定。
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
+
+## 8. 代码工具与多语言 LSP 现状（LH-22，2026-12-20）
+
+- 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
+  是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
+  是显式 `SLH_OBSERVE=1` 的只读浏览器/桌面观察；工具只经 `SlhAgentTool` 暴露，不
+  把第三方类型带出 adapters。
+- `language_server_client.dart` 是共享 LSP stdio/JSON-RPC 传输与查询实现；
+  `language_server_registry.dart` 是可信 server 注册表。按扩展名选择
+  languageId/server；内置 Dart、Go（gopls）、C/C++（clangd）、Rust
+  （rust-analyzer）、Python（pyright-langserver）、TypeScript/JavaScript
+  （typescript-language-server）presets，并允许用户进程环境 `SLH_LSP_SERVERS`
+  添加任意语言 server（ADR 0008）。工作区文件/模型输入不能提供 command/args/env。
+- LH-22 仅把只读 `code_symbols`、`code_definition`、`code_references`、
+  `code_hover` 多语言化；Dart 仍用 `$/analyzerStatus` readiness，其他 server 用
+  capability 门与 timeout/cleanup，不等待 Dart 私有通知。其余 LSP 写工具
+  （completion/rename/format/code action/diagnostics/workspace symbol）仍按 Dart
+  server/analyzer 的既有边界工作；不要把 LH-22 误读为“所有语言的所有工具已完成”。
+- 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
+  worktree、observation 等）的实现与证据仍以 [README](../README.md)、
+  [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

@@ -6,7 +6,8 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 
 import '../platform/win32_job.dart';
-import 'dart_lsp_client.dart';
+import 'language_server_client.dart';
+import 'language_server_registry.dart';
 import 'slh_agent_tool.dart';
 
 /// Bounded read-only tools for one verified workspace root.
@@ -208,12 +209,21 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
 ///
 /// Callers must obtain user consent before exposing this set; the tool layer
 /// enforces workspace containment for file edits and hash-scoped edits.
+///
+/// [environment] optionally overrides language-server discovery/configuration
+/// for embedding and tests; it defaults to the current process environment.
+/// It must never be populated from model-visible workspace content.
 List<SlhAgentTool> createCodingWorkspaceTools(
   String workspaceRoot, {
   String? bashPath,
   String? dartPath,
+  Map<String, String>? environment,
 }) {
-  final workspace = _Workspace(workspaceRoot, dartPath: dartPath);
+  final workspace = _Workspace(
+    workspaceRoot,
+    dartPath: dartPath,
+    environment: environment,
+  );
   return [
     ..._readOnlyTools(workspace),
     _CallbackTool(
@@ -500,14 +510,14 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_symbols',
         description:
-            'Read-only Dart document symbol outline from the official Dart '
-            'language server (LSP textDocument/documentSymbol). path is a '
-            'workspace-relative .dart file. Returns hierarchical classes, '
-            'functions, methods, fields and enum members with 1-based ranges, '
-            'selection ranges, detail and container plus the file SHA-256 at '
-            'query time. max_items 1..100; output is bounded to 12000 chars. '
-            'Does not edit files or execute project code; requires Dart/Flutter '
-            'SDK or SLH_DART_PATH.',
+            'Read-only document symbol outline via an LSP server selected by '
+            'file extension (real textDocument/documentSymbol). Built-ins: '
+            'Dart, Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file. Returns hierarchical symbols with 1-based ranges, '
+            'selection, detail and container plus query-time SHA-256. '
+            'max_items 1..100; output <=12000 chars. Does not edit files or '
+            'run project code; a missing server or capability is an error.',
         displayName: '代码符号大纲',
         readOnly: true,
         maxOutputChars: 12000,
@@ -532,13 +542,15 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_definition',
         description:
-            'Read-only Dart go-to-definition from the official Dart language '
-            'server (LSP textDocument/definition). path is a workspace-relative '
-            '.dart file; line and column are 1-based (column in UTF-16 code '
+            'Read-only go-to-definition via an LSP server selected by file '
+            'extension (real textDocument/definition). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
             'units). Returns target locations with 1-based range/selection '
-            'ranges plus SHA-256 of workspace target files; max_items 1..100 '
+            'plus SHA-256 of workspace target files; max_items 1..100 '
             '(default 20), timeout_ms 1000..60000. Does not edit files or '
-            'execute project code; requires Dart/Flutter SDK or SLH_DART_PATH.',
+            'run project code; a missing server or capability is an error.',
         displayName: '转到定义',
         readOnly: true,
         maxOutputChars: 12000,
@@ -565,14 +577,16 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_references',
         description:
-            'Read-only Dart find-references from the official Dart language '
-            'server (LSP textDocument/references). path is a workspace-relative '
-            '.dart file; line and column are 1-based (column in UTF-16 code '
+            'Read-only find-references via an LSP server selected by file '
+            'extension (real textDocument/references). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
             'units). Returns reference locations with 1-based range and '
             'selection ranges plus SHA-256 of workspace files; '
-            'include_declarations defaults false; max_items 1..100 (default 20), '
-            'timeout_ms 1000..60000. Does not edit files or execute project '
-            'code; requires Dart/Flutter SDK or SLH_DART_PATH.',
+            'include_declarations defaults false; max_items 1..100 (default '
+            '20), timeout_ms 1000..60000. Does not edit files or run project '
+            'code; a missing server or capability is an error.',
         displayName: '查找引用',
         readOnly: true,
         maxOutputChars: 12000,
@@ -774,16 +788,17 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_hover',
         description:
-            'Read-only Dart hover information from the official Dart language '
-            'server (LSP textDocument/hover). path is a workspace-relative '
-            '.dart file; line and column are 1-based (UTF-16 code units). '
-            'Returns markdown/plain hover contents (types, signatures, docs) '
-            'at the position, optionally with the hover range, bounded to '
-            '12000 chars. Returns a clear no-hover result when the server has '
-            'none. Does not write files or change observed hashes. Optional '
-            'timeout_ms 1000..60000 (default 20000); requires Dart/Flutter '
-            'SDK or SLH_DART_PATH.',
-        displayName: 'Dart 悬停信息',
+            'Read-only hover information via an LSP server selected by file '
+            'extension (real textDocument/hover). Built-ins: Dart, Go, C/C++, '
+            'Rust, Python, TypeScript/JavaScript; trusted SLH_LSP_SERVERS can '
+            'add others. path is a workspace-relative source file; line and '
+            'column are 1-based (column in UTF-16 code units). Returns '
+            'markdown/plain hover contents (types, signatures, docs), '
+            'optionally with the hover range, bounded to 12000 chars. A '
+            'clear no-hover result is not an error. Does not write files or '
+            'change observed hashes. Optional timeout_ms 1000..60000 '
+            '(default 20000); a missing server or capability is an error.',
+        displayName: '代码悬停信息',
         readOnly: true,
         maxOutputChars: 12000,
         inputSchema: {
@@ -1428,7 +1443,7 @@ int _lspOffsetForPosition(String text, int line, int character) {
   return offset;
 }
 
-String _applyDartRenameTextEdits(String text, List<DartLspTextEdit> edits) {
+String _applyDartRenameTextEdits(String text, List<LspTextEdit> edits) {
   final resolved = <({int start, int end, String newText})>[];
   for (final edit in edits) {
     final start = _lspOffsetForPosition(
@@ -1601,9 +1616,10 @@ String _singleLineClip(String value, int maxChars) {
 }
 
 final class _Workspace {
-  _Workspace(String root, {String? dartPath})
+  _Workspace(String root, {String? dartPath, Map<String, String>? environment})
     : root = Directory(p.canonicalize(root)).absolute,
-      _dartPathOverride = dartPath {
+      _dartPathOverride = dartPath,
+      _languageServerEnvironmentOverride = environment {
     if (!this.root.existsSync()) {
       throw ArgumentError.value(
         root,
@@ -1616,7 +1632,18 @@ final class _Workspace {
 
   final Directory root;
   final String? _dartPathOverride;
+  final Map<String, String>? _languageServerEnvironmentOverride;
   late final String canonicalRoot;
+  late final Map<String, String> _languageServerEnvironment =
+      _languageServerEnvironmentOverride ?? Platform.environment;
+  late final LanguageServerRegistry _languageServers =
+      LanguageServerRegistry.fromEnvironment(
+        environment: _languageServerEnvironment,
+        dartExecutable: resolveDartExecutable(
+          override: _dartPathOverride,
+          environment: _languageServerEnvironment,
+        ),
+      );
   final Map<String, String> _observedHashes = {};
 
   /// First-edit originals for session-scoped safe undo. Null means new file.
@@ -1637,6 +1664,52 @@ final class _Workspace {
   static const int maxFileBytesForSearch = 2 * 1024 * 1024;
 
   SlhToolResult _fail(String message) => SlhToolResult.error(message);
+
+  void _throwIfLanguageServerConfigInvalid() {
+    final error = _languageServers.configurationError;
+    if (error != null) {
+      throw _WorkspaceError(error);
+    }
+  }
+
+  LanguageServerSpec _dartLanguageServer() {
+    _throwIfLanguageServerConfigInvalid();
+    final server = _languageServers.dartServer;
+    if (server == null) {
+      throw const _WorkspaceError(
+        'Dart language server is not registered in this build.',
+      );
+    }
+    if (server.executable == null) {
+      throw _WorkspaceError(
+        server.unavailableReason ?? 'Dart executable not found.',
+      );
+    }
+    return server;
+  }
+
+  LanguageServerSpec _languageServerForFile(String filePath) {
+    _throwIfLanguageServerConfigInvalid();
+    final extension = p.extension(filePath).toLowerCase();
+    final server = _languageServers.serverForFile(filePath);
+    if (server == null) {
+      final supported = _languageServers.supportedExtensions;
+      final shown = supported.length <= 24
+          ? supported.join(', ')
+          : '${supported.take(24).join(', ')}, …';
+      throw _WorkspaceError(
+        'No language server is configured for "$extension" files. '
+        'Supported extensions: $shown. Configure additional servers in the '
+        'trusted $languageServersEnvironmentKey environment JSON.',
+      );
+    }
+    if (server.executable == null) {
+      throw _WorkspaceError(
+        server.unavailableReason ?? 'Language server is unavailable.',
+      );
+    }
+    return server;
+  }
 
   String _canonicalExisting(String relativeOrAbsolute) {
     final raw = relativeOrAbsolute.trim();
@@ -2759,29 +2832,17 @@ final class _Workspace {
     );
   }
 
-  ({String filePath, String text, String hash, int line, int column})
-  _readDartPositionInput(Map<String, Object?> input) {
+  ({String filePath, String text, String hash}) _readTextFileForLsp(
+    Map<String, Object?> input,
+  ) {
     final rawPath = input['path'];
     if (rawPath is! String || rawPath.trim().isEmpty) {
       throw const _WorkspaceError('path is required.');
-    }
-    final rawLine = input['line'];
-    if (rawLine is! int || rawLine < 1) {
-      throw const _WorkspaceError('line must be a positive 1-based integer.');
-    }
-    final rawColumn = input['column'];
-    if (rawColumn is! int || rawColumn < 1) {
-      throw const _WorkspaceError('column must be a positive 1-based integer.');
     }
     final filePath = _canonicalExisting(rawPath);
     if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
         FileSystemEntityType.file) {
       throw _WorkspaceError('Not a file: ${rawPath.trim()}');
-    }
-    if (p.extension(filePath).toLowerCase() != '.dart') {
-      throw const _WorkspaceError(
-        'only workspace .dart files are supported for this LSP tool.',
-      );
     }
     final List<int> bytes;
     try {
@@ -2795,6 +2856,22 @@ final class _Workspace {
     } on FormatException catch (e) {
       throw _WorkspaceError('Not valid UTF-8 text: ${e.message}');
     }
+    return (filePath: filePath, text: text, hash: _hashBytes(bytes));
+  }
+
+  ({String filePath, String text, String hash, int line, int column})
+  _readPositionInput(Map<String, Object?> input) {
+    final rawLine = input['line'];
+    if (rawLine is! int || rawLine < 1) {
+      throw const _WorkspaceError('line must be a positive 1-based integer.');
+    }
+    final rawColumn = input['column'];
+    if (rawColumn is! int || rawColumn < 1) {
+      throw const _WorkspaceError('column must be a positive 1-based integer.');
+    }
+    final source = _readTextFileForLsp(input);
+    final text = source.text;
+    final filePath = source.filePath;
     final lines = const LineSplitter().convert(text);
     if (rawLine > lines.length) {
       throw _WorkspaceError(
@@ -2811,10 +2888,21 @@ final class _Workspace {
     return (
       filePath: filePath,
       text: text,
-      hash: _hashBytes(bytes),
+      hash: source.hash,
       line: rawLine,
       column: rawColumn,
     );
+  }
+
+  ({String filePath, String text, String hash, int line, int column})
+  _readDartPositionInput(Map<String, Object?> input) {
+    final source = _readPositionInput(input);
+    if (p.extension(source.filePath).toLowerCase() != '.dart') {
+      throw const _WorkspaceError(
+        'only workspace .dart files are supported for this LSP tool.',
+      );
+    }
+    return source;
   }
 
   Future<SlhToolResult> codeCompletion(Map<String, Object?> input) async {
@@ -2822,15 +2910,9 @@ final class _Workspace {
       final src = _readDartPositionInput(input);
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final executable = resolveDartExecutable(override: _dartPathOverride);
-      if (executable == null) {
-        return _fail(
-          'Dart executable not found. Install the Dart or Flutter SDK '
-          '(dart on PATH) or set SLH_DART_PATH.',
-        );
-      }
-      final completion = await readDartCompletion(
-        executable: executable,
+      final server = _dartLanguageServer();
+      final completion = await readCompletion(
+        server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
         fileText: src.text,
@@ -2883,7 +2965,7 @@ final class _Workspace {
       );
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
-    } on DartLspException catch (e) {
+    } on LspException catch (e) {
       return _fail('Dart completion failed: ${e.message}');
     } on TimeoutException {
       return _fail('Dart language server timed out and was stopped.');
@@ -2907,15 +2989,9 @@ final class _Workspace {
       }
       final maxItems = _intArg(input, 'max_items', 50, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final executable = resolveDartExecutable(override: _dartPathOverride);
-      if (executable == null) {
-        return _fail(
-          'Dart executable not found. Install the Dart or Flutter SDK '
-          '(dart on PATH) or set SLH_DART_PATH.',
-        );
-      }
-      final edits = await readDartRenamePreview(
-        executable: executable,
+      final server = _dartLanguageServer();
+      final edits = await readRenamePreview(
+        server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
         fileText: src.text,
@@ -2924,7 +3000,7 @@ final class _Workspace {
         newName: rawNewName,
         timeout: Duration(milliseconds: timeoutMs),
       );
-      final unique = <DartLspTextEdit>[];
+      final unique = <LspTextEdit>[];
       final seen = <String>{};
       for (final edit in edits) {
         final key =
@@ -3018,7 +3094,7 @@ final class _Workspace {
       );
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
-    } on DartLspException catch (e) {
+    } on LspException catch (e) {
       return _fail('Dart rename preview failed: ${e.message}');
     } on TimeoutException {
       return _fail('Dart language server timed out and was stopped.');
@@ -3054,15 +3130,9 @@ final class _Workspace {
           '${_relative(src.filePath)}',
         );
       }
-      final executable = resolveDartExecutable(override: _dartPathOverride);
-      if (executable == null) {
-        return _fail(
-          'Dart executable not found. Install the Dart or Flutter SDK '
-          '(dart on PATH) or set SLH_DART_PATH.',
-        );
-      }
-      final edits = await readDartRenamePreview(
-        executable: executable,
+      final server = _dartLanguageServer();
+      final edits = await readRenamePreview(
+        server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
         fileText: src.text,
@@ -3076,7 +3146,7 @@ final class _Workspace {
           'No rename edits returned at that position; nothing was changed.',
         );
       }
-      final byFile = <String, List<DartLspTextEdit>>{};
+      final byFile = <String, List<LspTextEdit>>{};
       final seen = <String>{};
       for (final edit in edits) {
         final uri = Uri.tryParse(edit.uri);
@@ -3227,7 +3297,7 @@ final class _Workspace {
       );
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
-    } on DartLspException catch (e) {
+    } on LspException catch (e) {
       return _fail('Dart rename apply failed: ${e.message}');
     } on TimeoutException {
       return _fail('Dart language server timed out and was stopped.');
@@ -3250,20 +3320,14 @@ final class _Workspace {
           : trimmedQuery.substring(0, 300);
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final executable = resolveDartExecutable(override: _dartPathOverride);
-      if (executable == null) {
-        return _fail(
-          'Dart executable not found. Install the Dart or Flutter SDK '
-          '(dart on PATH) or set SLH_DART_PATH.',
-        );
-      }
-      final symbols = await readDartWorkspaceSymbols(
-        executable: executable,
+      final server = _dartLanguageServer();
+      final symbols = await readWorkspaceSymbols(
+        server: server,
         workspaceRoot: canonicalRoot,
         query: query,
         timeout: Duration(milliseconds: timeoutMs),
       );
-      final unique = <DartLspWorkspaceSymbol>[];
+      final unique = <LspWorkspaceSymbol>[];
       final seen = <String>{};
       for (final symbol in symbols) {
         final key =
@@ -3360,7 +3424,9 @@ final class _Workspace {
       return SlhToolResult(
         text: _clipBashOutput(out.toString().trimRight(), 12000),
       );
-    } on DartLspException catch (e) {
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on LspException catch (e) {
       return _fail('Dart workspace symbols failed: ${e.message}');
     } on TimeoutException {
       return _fail('Dart language server timed out and was stopped.');
@@ -3410,13 +3476,7 @@ final class _Workspace {
       }
       final dryRun = rawDryRun == true;
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final executable = resolveDartExecutable(override: _dartPathOverride);
-      if (executable == null) {
-        return _fail(
-          'Dart executable not found. Install the Dart or Flutter SDK '
-          '(dart on PATH) or set SLH_DART_PATH.',
-        );
-      }
+      final server = _dartLanguageServer();
       if (!dryRun) {
         final observed = _observedHashes[src.filePath];
         if (observed == null) {
@@ -3432,8 +3492,8 @@ final class _Workspace {
           );
         }
       }
-      final edits = await readDartFormattingEdits(
-        executable: executable,
+      final edits = await readFormattingEdits(
+        server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
         fileText: src.text,
@@ -3521,7 +3581,7 @@ final class _Workspace {
       );
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
-    } on DartLspException catch (e) {
+    } on LspException catch (e) {
       return _fail('Dart formatter failed: ${e.message}');
     } on TimeoutException {
       return _fail('Dart language server timed out and was stopped.');
@@ -3572,15 +3632,9 @@ final class _Workspace {
       }
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final executable = resolveDartExecutable(override: _dartPathOverride);
-      if (executable == null) {
-        return _fail(
-          'Dart executable not found. Install the Dart or Flutter SDK '
-          '(dart on PATH) or set SLH_DART_PATH.',
-        );
-      }
-      final actions = await readDartCodeActions(
-        executable: executable,
+      final server = _dartLanguageServer();
+      final actions = await readCodeActions(
+        server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
         fileText: src.text,
@@ -3590,7 +3644,7 @@ final class _Workspace {
         endColumn: rawEndColumn == null ? null : rawEndColumn - 1,
         timeout: Duration(milliseconds: timeoutMs),
       );
-      final unique = <DartLspCodeAction>[];
+      final unique = <LspCodeAction>[];
       final seen = <String>{};
       for (final action in actions) {
         final editSummary = action.edits
@@ -3690,7 +3744,7 @@ final class _Workspace {
       );
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
-    } on DartLspException catch (e) {
+    } on LspException catch (e) {
       return _fail('Dart code actions failed: ${e.message}');
     } on TimeoutException {
       return _fail('Dart language server timed out and was stopped.');
@@ -4393,18 +4447,13 @@ final class _Workspace {
   }
 
   Future<SlhToolResult> codeHover(Map<String, Object?> input) async {
+    LanguageServerSpec? server;
     try {
-      final src = _readDartPositionInput(input);
+      final src = _readPositionInput(input);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final executable = resolveDartExecutable(override: _dartPathOverride);
-      if (executable == null) {
-        return _fail(
-          'Dart executable not found. Install the Dart or Flutter SDK '
-          '(dart on PATH) or set SLH_DART_PATH.',
-        );
-      }
-      final hover = await readDartHover(
-        executable: executable,
+      server = _languageServerForFile(src.filePath);
+      final hover = await readHover(
+        server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
         fileText: src.text,
@@ -4412,10 +4461,14 @@ final class _Workspace {
         column: src.column - 1,
         timeout: Duration(milliseconds: timeoutMs),
       );
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
       final out = StringBuffer()
         ..writeln(
-          'Dart hover (LSP textDocument/hover via dart language-server; '
-          'read-only):',
+          '$serverName hover (LSP textDocument/hover via $commandName '
+          'language-server; read-only):',
         )
         ..writeln(
           'source: ${_relative(src.filePath)} line ${src.line} '
@@ -4455,12 +4508,15 @@ final class _Workspace {
       );
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
-    } on DartLspException catch (e) {
-      return _fail('Dart hover failed: ${e.message}');
+    } on LspException catch (e) {
+      return _fail(
+        '${server?.displayName ?? 'Language server'} hover failed: '
+        '${e.message}',
+      );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
-      return _fail('Dart hover failed: ${e.runtimeType}.');
+      return _fail('code_hover failed: ${e.runtimeType}.');
     }
   }
 
@@ -4506,12 +4562,6 @@ final class _Workspace {
         FileSystemEntityType.file) {
       return _fail('Not a file: ${rawPath.trim()}');
     }
-    if (p.extension(filePath).toLowerCase() != '.dart') {
-      return _fail(
-        '${references ? 'code_references' : 'code_definition'} only supports '
-        '.dart files.',
-      );
-    }
     final List<int> bytes;
     try {
       bytes = File(filePath).readAsBytesSync();
@@ -4537,18 +4587,17 @@ final class _Workspace {
         '(${lines[rawLine - 1].length + 1} columns allowed).',
       );
     }
-    final executable = resolveDartExecutable(override: _dartPathOverride);
-    if (executable == null) {
-      return _fail(
-        'Dart executable not found. Install the Dart or Flutter SDK '
-        '(dart on PATH) or set SLH_DART_PATH.',
-      );
+    final LanguageServerSpec server;
+    try {
+      server = _languageServerForFile(filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
     }
     final hash = _hashBytes(bytes);
     try {
       final locations = references
-          ? await readDartReferences(
-              executable: executable,
+          ? await readReferences(
+              server: server,
               workspaceRoot: canonicalRoot,
               filePath: filePath,
               fileText: text,
@@ -4557,8 +4606,8 @@ final class _Workspace {
               includeDeclaration: includeDeclaration,
               timeout: Duration(milliseconds: timeoutMs),
             )
-          : await readDartDefinitions(
-              executable: executable,
+          : await readDefinitions(
+              server: server,
               workspaceRoot: canonicalRoot,
               filePath: filePath,
               fileText: text,
@@ -4566,7 +4615,7 @@ final class _Workspace {
               column: rawColumn - 1,
               timeout: Duration(milliseconds: timeoutMs),
             );
-      final unique = <DartLspLocation>[];
+      final unique = <LspLocation>[];
       final seen = <String>{};
       for (final location in locations) {
         final key =
@@ -4594,7 +4643,7 @@ final class _Workspace {
         return null;
       }
 
-      String locationLine(DartLspLocation location) {
+      String locationLine(LspLocation location) {
         final relative = workspaceRelative(location.uri);
         final display = relative ?? _singleLineClip(location.uri, 300);
         final range =
@@ -4609,11 +4658,15 @@ final class _Workspace {
             '${relative == null ? ' [outside workspace; not hashed]' : ''}';
       }
 
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
       final out = StringBuffer()
         ..writeln(
-          'Dart ${references ? 'references' : 'definition'} '
+          '$serverName ${references ? 'references' : 'definition'} '
           '(LSP textDocument/${references ? 'references' : 'definition'} via '
-          'dart language-server; read-only):',
+          '$commandName language-server; read-only):',
         )
         ..writeln(
           'source: ${_relative(filePath)} line $rawLine column $rawColumn',
@@ -4671,73 +4724,51 @@ final class _Workspace {
       return SlhToolResult(
         text: _clipBashOutput(out.toString().trimRight(), 12000),
       );
-    } on DartLspException catch (e) {
+    } on LspException catch (e) {
       return _fail(
-        'Dart ${references ? 'references' : 'definition'} failed: '
+        '${server.displayName} ${references ? 'references' : 'definition'} '
+        'failed: '
         '${e.message}',
       );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
       return _fail(
-        'Dart ${references ? 'references' : 'definition'} failed: '
+        '${server.displayName} ${references ? 'references' : 'definition'} '
+        'failed: '
         '${e.runtimeType}.',
       );
     }
   }
 
   Future<SlhToolResult> codeSymbols(Map<String, Object?> input) async {
-    final rawPath = input['path'];
-    if (rawPath is! String || rawPath.trim().isEmpty) {
-      return _fail('path is required.');
-    }
     final maxItems = _intArg(input, 'max_items', 50, 1, 100);
     final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-    final String filePath;
+    late final String filePath;
+    late final String text;
+    late final String hash;
+    late final LanguageServerSpec server;
     try {
-      filePath = _canonicalExisting(rawPath);
+      final source = _readTextFileForLsp(input);
+      filePath = source.filePath;
+      text = source.text;
+      hash = source.hash;
+      server = _languageServerForFile(filePath);
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     }
-    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
-        FileSystemEntityType.file) {
-      return _fail('Not a file: ${rawPath.trim()}');
-    }
-    if (p.extension(filePath).toLowerCase() != '.dart') {
-      return _fail('code_symbols only supports .dart files.');
-    }
-    final executable = resolveDartExecutable(override: _dartPathOverride);
-    if (executable == null) {
-      return _fail(
-        'Dart executable not found. Install the Dart or Flutter SDK '
-        '(dart on PATH) or set SLH_DART_PATH.',
-      );
-    }
-    final List<int> bytes;
     try {
-      bytes = File(filePath).readAsBytesSync();
-    } on FileSystemException catch (e) {
-      return _fail('Cannot read file: ${e.message}');
-    }
-    final String text;
-    try {
-      text = utf8.decode(bytes);
-    } on FormatException catch (e) {
-      return _fail('Not valid UTF-8 text: ${e.message}');
-    }
-    final hash = _hashBytes(bytes);
-    try {
-      final symbols = await readDartDocumentSymbols(
-        executable: executable,
+      final symbols = await readDocumentSymbols(
+        server: server,
         workspaceRoot: canonicalRoot,
         filePath: filePath,
         fileText: text,
         timeout: Duration(milliseconds: timeoutMs),
       );
       final entries =
-          <({DartLspDocumentSymbol node, int depth, String container})>[];
+          <({LspDocumentSymbol node, int depth, String container})>[];
       var total = 0;
-      void walk(DartLspDocumentSymbol node, int depth, String container) {
+      void walk(LspDocumentSymbol node, int depth, String container) {
         total++;
         if (entries.length < maxItems) {
           entries.add((node: node, depth: depth, container: container));
@@ -4750,9 +4781,14 @@ final class _Workspace {
       for (final symbol in symbols) {
         walk(symbol, 0, '');
       }
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
       final out = StringBuffer()
         ..writeln(
-          'Dart symbol outline (LSP documentSymbol via dart language-server; '
+          '$serverName symbol outline (LSP documentSymbol via $commandName '
+          'language-server; '
           'read-only):',
         )
         ..writeln('file: ${_relative(filePath)}')
@@ -4797,12 +4833,12 @@ final class _Workspace {
       return SlhToolResult(
         text: _clipBashOutput(out.toString().trimRight(), 12000),
       );
-    } on DartLspException catch (e) {
-      return _fail('Dart symbol outline failed: ${e.message}');
+    } on LspException catch (e) {
+      return _fail('${server.displayName} symbol outline failed: ${e.message}');
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
-      return _fail('Dart symbol outline failed: ${e.runtimeType}.');
+      return _fail('code_symbols failed: ${e.runtimeType}.');
     }
   }
 

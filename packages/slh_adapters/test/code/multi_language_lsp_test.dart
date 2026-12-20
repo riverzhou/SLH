@@ -1,0 +1,696 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:path/path.dart' as p;
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:test/test.dart';
+
+Map<String, SlhAgentTool> _tools(
+  String root, {
+  Map<String, String>? environment,
+}) => {
+  for (final tool in createCodingWorkspaceTools(root, environment: environment))
+    tool.spec.name: tool,
+};
+
+bool _commandAvailable(String command) {
+  try {
+    final result = Platform.isWindows
+        ? Process.runSync('where', [command])
+        : Process.runSync('which', [command]);
+    return result.exitCode == 0;
+  } on Object {
+    return false;
+  }
+}
+
+String _hash(File file) => sha256.convert(file.readAsBytesSync()).toString();
+
+Directory _goFixture() {
+  final root = Directory.systemTemp.createTempSync('slh-multilang-go-');
+  File(p.join(root.path, 'go.mod')).writeAsStringSync('''
+module example.com/slhgo
+
+go 1.23
+''');
+  File(p.join(root.path, 'main.go')).writeAsStringSync('''
+package main
+
+import "fmt"
+
+type Widget struct {
+\tName string
+}
+
+func (w Widget) Greet(prefix string) string {
+\treturn prefix + w.Name
+}
+
+func main() {
+\tw := Widget{Name: "SLH"}
+\tfmt.Println(w.Greet("hi "))
+}
+''');
+  return root;
+}
+
+Directory _cFixture() {
+  final root = Directory.systemTemp.createTempSync('slh-multilang-c-');
+  File(p.join(root.path, 'main.c')).writeAsStringSync('''
+#include <stdio.h>
+
+typedef struct {
+    const char *name;
+} Widget;
+
+static int add(int a, int b) {
+    return a + b;
+}
+
+int main(void) {
+    Widget w = {"SLH"};
+    printf("%s %d\\n", w.name, add(1, 2));
+    return 0;
+}
+''');
+  File(p.join(root.path, 'counter.cpp')).writeAsStringSync('''
+class Counter {
+public:
+    int add(int a, int b) { return a + b; }
+};
+
+int useCounter() {
+    Counter c;
+    return c.add(1, 2);
+}
+''');
+  return root;
+}
+
+const String _fakeServerSource = r'''
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+final List<int> _buffer = [];
+late final File _log;
+String _languageId = 'unknown';
+Object? _initializationOptions;
+String _fileUri = '';
+bool _omitHover = false;
+
+Future<void> _send(Map<String, Object?> message) async {
+  final bytes = utf8.encode(jsonEncode(message));
+  stdout.add(utf8.encode('Content-Length: ${bytes.length}\r\n\r\n'));
+  stdout.add(bytes);
+  await stdout.flush();
+}
+
+Future<void> _handle(Map<String, Object?> message) async {
+  final method = message['method'];
+  final id = message['id'];
+  if (method == 'initialize') {
+    final params = message['params'];
+    if (params is Map) {
+      _initializationOptions = params['initializationOptions'];
+      final options = _initializationOptions;
+      if (options is Map && options['omit_hover'] == true) {
+        _omitHover = true;
+      }
+    }
+    if (id != null) {
+      await _send({
+        'jsonrpc': '2.0',
+        'id': id,
+        'result': {
+          'capabilities': {
+            'textDocumentSync': 1,
+            'documentSymbolProvider': true,
+            'definitionProvider': true,
+            'referencesProvider': true,
+            'hoverProvider': !_omitHover,
+          },
+          'serverInfo': {'name': 'slh-fake-lsp', 'version': '1'},
+        },
+      });
+    }
+    return;
+  }
+  if (method == 'textDocument/didOpen') {
+    final params = message['params'];
+    if (params is Map) {
+      final document = params['textDocument'];
+      if (document is Map) {
+        _languageId = '${document['languageId']}';
+        _fileUri = '${document['uri']}';
+      }
+    }
+    _log.writeAsStringSync(
+      '${jsonEncode({'languageId': _languageId, 'initializationOptions': _initializationOptions})}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+    return;
+  }
+  if (method == 'textDocument/documentSymbol' && id != null) {
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': [
+        {
+          'name': 'FakeThing',
+          'detail': 'fake detail',
+          'kind': 5,
+          'range': {
+            'start': {'line': 0, 'character': 0},
+            'end': {'line': 2, 'character': 1},
+          },
+          'selectionRange': {
+            'start': {'line': 0, 'character': 6},
+            'end': {'line': 0, 'character': 15},
+          },
+          'children': [],
+        },
+      ],
+    });
+    return;
+  }
+  if (method == 'textDocument/hover' && id != null) {
+    final marker = _initializationOptions is Map
+        ? '${(_initializationOptions as Map)['marker']}'
+        : 'missing';
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'contents': {
+          'kind': 'markdown',
+          'value':
+              'fake-hover lang=$_languageId marker=$marker',
+        },
+        'range': {
+          'start': {'line': 0, 'character': 6},
+          'end': {'line': 0, 'character': 15},
+        },
+      },
+    });
+    return;
+  }
+  if ((method == 'textDocument/definition' ||
+          method == 'textDocument/references') &&
+      id != null) {
+    final locations = [
+      {
+        'uri': _fileUri,
+        'range': {
+          'start': {'line': 0, 'character': 6},
+          'end': {'line': 0, 'character': 15},
+        },
+      },
+      {
+        'uri': _fileUri,
+        'range': {
+          'start': {'line': 1, 'character': 2},
+          'end': {'line': 1, 'character': 6},
+        },
+      },
+    ];
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': method == 'textDocument/references'
+          ? locations
+          : [locations.first],
+    });
+    return;
+  }
+  if (method == 'shutdown' && id != null) {
+    await _send({'jsonrpc': '2.0', 'id': id, 'result': null});
+    return;
+  }
+  if (method == 'exit') {
+    exit(0);
+  }
+}
+
+void _consume() {
+  while (true) {
+    final headerEnd = _findHeaderEnd();
+    if (headerEnd < 0) return;
+    final header = latin1.decode(_buffer.sublist(0, headerEnd));
+    final match = RegExp(r'Content-Length:\s*(\d+)', caseSensitive: false)
+        .firstMatch(header);
+    if (match == null) exit(2);
+    final length = int.parse(match.group(1)!);
+    final total = headerEnd + 4 + length;
+    if (_buffer.length < total) return;
+    final body = utf8.decode(_buffer.sublist(headerEnd + 4, total));
+    _buffer.removeRange(0, total);
+    final decoded = jsonDecode(body);
+    if (decoded is Map) {
+      unawaited(_handle(decoded.cast<String, Object?>()));
+    }
+  }
+}
+
+int _findHeaderEnd() {
+  for (var i = 0; i + 3 < _buffer.length; i++) {
+    if (_buffer[i] == 13 &&
+        _buffer[i + 1] == 10 &&
+        _buffer[i + 2] == 13 &&
+        _buffer[i + 3] == 10) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+Future<void> main(List<String> args) async {
+  _log = File(args.first);
+  stdin.listen((chunk) {
+    _buffer.addAll(chunk);
+    _consume();
+  });
+}
+''';
+
+void main() {
+  test(
+    'Go built-in uses real gopls for symbols, hover, definition and references',
+    () async {
+      if (!_commandAvailable('gopls')) return;
+      final root = _goFixture();
+      addTearDown(() => root.deleteSync(recursive: true));
+      final tools = _tools(root.path);
+      final source = File(p.join(root.path, 'main.go'));
+      final original = source.readAsStringSync();
+      final hash = _hash(source);
+
+      final symbols = await tools['code_symbols']!.call({'path': 'main.go'});
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(
+        symbols.text,
+        contains('Go symbol outline (LSP documentSymbol via gopls'),
+      );
+      expect(symbols.text, contains('Struct Widget'));
+      expect(symbols.text, contains('Widget).Greet'));
+      expect(symbols.text, contains('Function main'));
+      expect(symbols.text, contains('file sha256: $hash'));
+      expect(symbols.text.length, lessThanOrEqualTo(12000));
+
+      final hover = await tools['code_hover']!.call({
+        'path': 'main.go',
+        'line': 15,
+        'column': 16,
+      });
+      expect(hover.isError, isFalse, reason: hover.text);
+      expect(
+        hover.text,
+        contains('Go hover (LSP textDocument/hover via gopls'),
+      );
+      expect(hover.text, contains('func (w Widget) Greet'));
+      expect(hover.text, contains('source sha256: $hash'));
+      expect(hover.text.length, lessThanOrEqualTo(12000));
+
+      final definition = await tools['code_definition']!.call({
+        'path': 'main.go',
+        'line': 15,
+        'column': 16,
+      });
+      expect(definition.isError, isFalse, reason: definition.text);
+      expect(
+        definition.text,
+        contains('Go definition (LSP textDocument/definition via gopls'),
+      );
+      expect(definition.text, contains('- main.go range=9:'));
+      expect(definition.text, contains('selection=9:17-9:22'));
+      expect(definition.text, contains('sha256:$hash'));
+
+      final references = await tools['code_references']!.call({
+        'path': 'main.go',
+        'line': 5,
+        'column': 6,
+        'include_declarations': true,
+      });
+      expect(references.isError, isFalse, reason: references.text);
+      expect(
+        references.text,
+        contains('Go references (LSP textDocument/references via gopls'),
+      );
+      expect(references.text, contains('include_declarations: true'));
+      expect(references.text, contains('- main.go range='));
+      expect(references.text, contains('sha256:$hash'));
+
+      expect(source.readAsStringSync(), original);
+      expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+      final unreadEdit = await tools['edit_file']!.call({
+        'path': 'main.go',
+        'old_string': 'Widget',
+        'new_string': 'RenamedWidget',
+      });
+      expect(unreadEdit.isError, isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'C and C++ built-ins use real clangd for symbols, hover and navigation',
+    () async {
+      if (!_commandAvailable('clangd')) return;
+      final root = _cFixture();
+      addTearDown(() => root.deleteSync(recursive: true));
+      final tools = _tools(root.path);
+      final cFile = File(p.join(root.path, 'main.c'));
+      final original = cFile.readAsStringSync();
+
+      final symbols = await tools['code_symbols']!.call({'path': 'main.c'});
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(
+        symbols.text,
+        contains('C/C++ symbol outline (LSP documentSymbol via clangd'),
+      );
+      expect(symbols.text, contains('Function add'));
+      expect(symbols.text, contains('Function main'));
+
+      final hover = await tools['code_hover']!.call({
+        'path': 'main.c',
+        'line': 13,
+        'column': 37,
+      });
+      expect(hover.isError, isFalse, reason: hover.text);
+      expect(
+        hover.text,
+        contains('C/C++ hover (LSP textDocument/hover via clangd'),
+      );
+      expect(hover.text, contains('function add'));
+      expect(hover.text, contains('int a'));
+
+      final definition = await tools['code_definition']!.call({
+        'path': 'main.c',
+        'line': 13,
+        'column': 37,
+      });
+      expect(definition.isError, isFalse, reason: definition.text);
+      expect(definition.text, contains('C/C++ definition'));
+      expect(definition.text, contains('- main.c range=7:'));
+
+      final cppSymbols = await tools['code_symbols']!.call({
+        'path': 'counter.cpp',
+      });
+      expect(cppSymbols.isError, isFalse, reason: cppSymbols.text);
+      expect(cppSymbols.text, contains('Class Counter'));
+      expect(cppSymbols.text, contains('Function useCounter'));
+      expect(cppSymbols.text, contains('Method add'));
+
+      final cppHover = await tools['code_hover']!.call({
+        'path': 'counter.cpp',
+        'line': 8,
+        'column': 14,
+      });
+      expect(cppHover.isError, isFalse, reason: cppHover.text);
+      expect(cppHover.text, contains('add'));
+      expect(cFile.readAsStringSync(), original);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'trusted SLH_LSP_SERVERS adds a language and passes languageId/options',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-multilang-fake-');
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-fake-lsp-server-',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      });
+      Directory(p.join(root.path, 'lib')).createSync();
+      final source = File(p.join(root.path, 'lib', 'example.fake'));
+      source.writeAsStringSync('''
+class FakeThing {
+  int value = 1;
+}
+''');
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+      script.writeAsStringSync(_fakeServerSource);
+      final log = File(p.join(serverDir.path, 'wire.log'));
+      final env = <String, String>{
+        ...Platform.environment,
+        'SLH_LSP_SERVERS': jsonEncode({
+          'servers': [
+            {
+              'id': 'fake',
+              'display_name': 'FakeLang',
+              'command': Platform.resolvedExecutable,
+              'args': [script.path, log.path],
+              'extensions': ['.fake'],
+              'language_id': 'fake-lang',
+              'initialization_options': {'marker': 'custom-ok'},
+            },
+          ],
+        }),
+      };
+      final tools = _tools(root.path, environment: env);
+      final original = source.readAsStringSync();
+      final hash = _hash(source);
+
+      final symbols = await tools['code_symbols']!.call({
+        'path': 'lib/example.fake',
+      });
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(symbols.text, contains('FakeLang symbol outline'));
+      expect(symbols.text, contains('Class FakeThing'));
+      expect(symbols.text, contains('detail=fake detail'));
+      expect(symbols.text, contains('file sha256: $hash'));
+
+      final hover = await tools['code_hover']!.call({
+        'path': 'lib/example.fake',
+        'line': 1,
+        'column': 7,
+      });
+      expect(hover.isError, isFalse, reason: hover.text);
+      expect(hover.text, contains('FakeLang hover'));
+      expect(
+        hover.text,
+        contains('fake-hover lang=fake-lang marker=custom-ok'),
+      );
+      expect(hover.text, contains('range: 1:7-1:16'));
+
+      final definition = await tools['code_definition']!.call({
+        'path': 'lib/example.fake',
+        'line': 1,
+        'column': 7,
+      });
+      expect(definition.isError, isFalse, reason: definition.text);
+      expect(definition.text, contains('FakeLang definition'));
+      expect(definition.text, contains('- lib/example.fake range=1:7-1:16'));
+      expect(definition.text, contains('sha256:$hash'));
+
+      final references = await tools['code_references']!.call({
+        'path': 'lib/example.fake',
+        'line': 1,
+        'column': 7,
+        'include_declarations': true,
+      });
+      expect(references.isError, isFalse, reason: references.text);
+      expect(references.text, contains('FakeLang references'));
+      expect(references.text, contains('Summary: 2 shown of 2'));
+
+      final records = log
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+      expect(records, hasLength(4));
+      for (final record in records) {
+        expect(record['languageId'], 'fake-lang');
+        expect(record['initializationOptions'], {'marker': 'custom-ok'});
+      }
+      expect(source.readAsStringSync(), original);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test('a language server capability is enforced before the request', () async {
+    final root = Directory.systemTemp.createTempSync('slh-multilang-cap-');
+    final serverDir = Directory.systemTemp.createTempSync('slh-fake-lsp-cap-');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    });
+    final source = File(p.join(root.path, 'example.nohover'));
+    source.writeAsStringSync('class FakeThing {}\n');
+    final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+    script.writeAsStringSync(_fakeServerSource);
+    final env = <String, String>{
+      ...Platform.environment,
+      'SLH_LSP_SERVERS': jsonEncode({
+        'servers': [
+          {
+            'id': 'fake',
+            'display_name': 'FakeLang',
+            'command': Platform.resolvedExecutable,
+            'args': [script.path, p.join(serverDir.path, 'wire.log')],
+            'extensions': ['.nohover'],
+            'language_id': 'fake-lang',
+            'initialization_options': {'omit_hover': true},
+          },
+        ],
+      }),
+    };
+    final tools = _tools(root.path, environment: env);
+    final symbols = await tools['code_symbols']!.call({
+      'path': 'example.nohover',
+    });
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(symbols.text, contains('Class FakeThing'));
+
+    final hover = await tools['code_hover']!.call({
+      'path': 'example.nohover',
+      'line': 1,
+      'column': 1,
+    });
+    expect(hover.isError, isTrue);
+    expect(
+      hover.text,
+      contains('does not advertise hoverProvider; cannot run'),
+    );
+    expect(File(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+  });
+
+  test('SLH_LSP_SERVERS rejects malformed or unsafe definitions', () async {
+    final root = Directory.systemTemp.createTempSync('slh-multilang-config-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final source = File(p.join(root.path, 'example.fake'));
+    source.writeAsStringSync('class Example {}\n');
+    final dartSource = File(p.join(root.path, 'example.dart'));
+    dartSource.writeAsStringSync('class Example {}\n');
+
+    Future<void> expectConfigError(String config, String needle) async {
+      final tools = _tools(
+        root.path,
+        environment: {...Platform.environment, 'SLH_LSP_SERVERS': config},
+      );
+      final result = await tools['code_hover']!.call({
+        'path': 'example.dart',
+        'line': 1,
+        'column': 1,
+      });
+      expect(result.isError, isTrue, reason: result.text);
+      expect(result.text, contains(needle));
+    }
+
+    await expectConfigError('{not json', 'SLH_LSP_SERVERS is not valid JSON');
+    await expectConfigError(
+      '{"servers":[]}',
+      'SLH_LSP_SERVERS.servers must be a non-empty list',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+          },
+          {
+            'id': 'b',
+            'command': 'tool-b',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+          },
+        ],
+      }),
+      'Duplicate custom language server extension: .fake',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake', '.fake2'],
+            'language_id': 'fake',
+            'unexpected': true,
+          },
+        ],
+      }),
+      'unknown field(s): unexpected',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake', '.fake2'],
+            'language_ids': {'.fake': 'fake'},
+          },
+        ],
+      }),
+      'language_ids is missing mapping(s) for .fake2',
+    );
+  });
+
+  test(
+    'missing language servers and unsupported extensions fail clearly',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-multilang-miss-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'main.go')).writeAsStringSync('package main\n');
+      final missingGo = p.join(root.path, 'missing-gopls.exe');
+      final goTools = _tools(
+        root.path,
+        environment: {'SLH_GOPLS_PATH': missingGo},
+      );
+      final goResult = await goTools['code_symbols']!.call({'path': 'main.go'});
+      expect(goResult.isError, isTrue);
+      expect(
+        goResult.text,
+        contains('Go language server executable not found'),
+      );
+      expect(goResult.text, contains('SLH_GOPLS_PATH'));
+
+      File(p.join(root.path, 'notes.txt')).writeAsStringSync('hello\n');
+      final tools = _tools(root.path);
+      final unsupported = await tools['code_hover']!.call({
+        'path': 'notes.txt',
+        'line': 1,
+        'column': 1,
+      });
+      expect(unsupported.isError, isTrue);
+      expect(
+        unsupported.text,
+        contains('No language server is configured for ".txt" files'),
+      );
+      expect(unsupported.text, contains('SLH_LSP_SERVERS'));
+
+      final custom = jsonEncode({
+        'servers': [
+          {
+            'id': 'fake',
+            'display_name': 'FakeLang',
+            'command': 'definitely-missing-slh-lsp-executable',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+          },
+        ],
+      });
+      File(p.join(root.path, 'example.fake')).writeAsStringSync('x\n');
+      final missingCustom = _tools(
+        root.path,
+        environment: {...Platform.environment, 'SLH_LSP_SERVERS': custom},
+      );
+      final result = await missingCustom['code_symbols']!.call({
+        'path': 'example.fake',
+      });
+      expect(result.isError, isTrue);
+      expect(
+        result.text,
+        contains('FakeLang language server executable not found'),
+      );
+    },
+  );
+}

@@ -1,0 +1,602 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+/// A trusted, process-local language server choice.
+///
+/// The workspace can select a file path, but it can never choose the command,
+/// arguments, environment or initialization options. Those come from built-in
+/// presets or the user's process environment ([languageServersEnvironmentKey]).
+final class LanguageServerSpec {
+  const LanguageServerSpec({
+    required this.id,
+    required this.displayName,
+    required this.command,
+    required this.args,
+    required this.languageIds,
+    required this.executable,
+    required this.unavailableReason,
+    this.initializationOptions,
+    this.waitForAnalyzerIdle = false,
+    this.isBuiltinDart = false,
+  });
+
+  final String id;
+  final String displayName;
+  final String command;
+  final List<String> args;
+
+  /// Normalized lowercase extension (with leading dot) to LSP languageId.
+  final Map<String, String> languageIds;
+
+  /// Resolved executable path, or null when the preset is unavailable.
+  final String? executable;
+  final String? unavailableReason;
+  final Object? initializationOptions;
+
+  /// Dart's server has a private `$/analyzerStatus` notification. Other LSP
+  /// servers must not be made to wait for a notification they never send.
+  final bool waitForAnalyzerIdle;
+  final bool isBuiltinDart;
+
+  List<String> get extensions => languageIds.keys.toList(growable: false);
+
+  bool get isAvailable => executable != null;
+
+  String languageIdForExtension(String extension) =>
+      languageIds[extension.toLowerCase()] ?? 'plaintext';
+
+  String get commandLabel {
+    final resolved = executable;
+    if (resolved == null) return command;
+    return p.basename(resolved);
+  }
+}
+
+/// Environment key for user-trusted additional language server definitions.
+const languageServersEnvironmentKey = 'SLH_LSP_SERVERS';
+
+/// Upper bound for the raw JSON value of [languageServersEnvironmentKey].
+const maxLanguageServersConfigChars = 64 * 1024;
+
+const int _maxConfiguredServers = 32;
+const int _maxExtensionsPerServer = 32;
+const int _maxServerArgs = 64;
+
+final class LanguageServerRegistry {
+  LanguageServerRegistry._({
+    required List<LanguageServerSpec> servers,
+    required this.configurationError,
+  }) : _servers = List.unmodifiable(servers);
+
+  factory LanguageServerRegistry.fromEnvironment({
+    Map<String, String>? environment,
+    String? dartExecutable,
+  }) {
+    final env = environment ?? Platform.environment;
+    final customResult = _parseCustomServers(env);
+    if (customResult.error != null) {
+      return LanguageServerRegistry._(
+        servers: const [],
+        configurationError: customResult.error,
+      );
+    }
+    final custom = customResult.servers;
+    final builtins = _buildBuiltinServers(env, dartExecutable);
+    return LanguageServerRegistry._(
+      servers: [...custom, ...builtins],
+      configurationError: null,
+    );
+  }
+
+  final List<LanguageServerSpec> _servers;
+  final String? configurationError;
+
+  /// The built-in Dart server, independent of any custom extension override.
+  LanguageServerSpec? get dartServer {
+    for (final server in _servers) {
+      if (server.isBuiltinDart) return server;
+    }
+    return null;
+  }
+
+  /// Custom servers precede built-ins, so a user config can replace a preset.
+  LanguageServerSpec? serverForFile(String filePath) {
+    final extension = p.extension(filePath).toLowerCase();
+    if (extension.isEmpty) return null;
+    for (final server in _servers) {
+      if (server.languageIds.containsKey(extension)) return server;
+    }
+    return null;
+  }
+
+  List<String> get supportedExtensions {
+    final seen = <String>{};
+    for (final server in _servers) {
+      seen.addAll(server.extensions);
+    }
+    final extensions = seen.toList()..sort();
+    return extensions;
+  }
+}
+
+({List<LanguageServerSpec> servers, String? error}) _parseCustomServers(
+  Map<String, String> env,
+) {
+  final raw = _lookupEnvironment(env, languageServersEnvironmentKey)?.trim();
+  if (raw == null || raw.isEmpty) {
+    return (servers: const <LanguageServerSpec>[], error: null);
+  }
+  if (raw.length > maxLanguageServersConfigChars) {
+    return (
+      servers: const <LanguageServerSpec>[],
+      error:
+          '$languageServersEnvironmentKey exceeds '
+          '$maxLanguageServersConfigChars characters.',
+    );
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(raw);
+  } on FormatException catch (e) {
+    return (
+      servers: const <LanguageServerSpec>[],
+      error: '$languageServersEnvironmentKey is not valid JSON: ${e.message}',
+    );
+  }
+  if (decoded is! Map) {
+    return (
+      servers: const <LanguageServerSpec>[],
+      error: '$languageServersEnvironmentKey must be a JSON object.',
+    );
+  }
+  final root = decoded.cast<String, Object?>();
+  final unknownRoot = root.keys.where((key) => key != 'servers').toList();
+  if (unknownRoot.isNotEmpty) {
+    return (
+      servers: const <LanguageServerSpec>[],
+      error:
+          '$languageServersEnvironmentKey has unknown field(s): '
+          '${unknownRoot.join(', ')}.',
+    );
+  }
+  final rawServers = root['servers'];
+  if (rawServers is! List || rawServers.isEmpty) {
+    return (
+      servers: const <LanguageServerSpec>[],
+      error: '$languageServersEnvironmentKey.servers must be a non-empty list.',
+    );
+  }
+  if (rawServers.length > _maxConfiguredServers) {
+    return (
+      servers: const <LanguageServerSpec>[],
+      error:
+          '$languageServersEnvironmentKey allows at most '
+          '$_maxConfiguredServers servers.',
+    );
+  }
+  final servers = <LanguageServerSpec>[];
+  final ids = <String>{};
+  final extensions = <String>{};
+  for (var index = 0; index < rawServers.length; index++) {
+    final where = 'servers[$index]';
+    final rawServer = rawServers[index];
+    if (rawServer is! Map) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where must be a JSON object.',
+      );
+    }
+    final server = rawServer.cast<String, Object?>();
+    final allowedFields = {
+      'id',
+      'display_name',
+      'command',
+      'args',
+      'extensions',
+      'language_id',
+      'language_ids',
+      'initialization_options',
+      'wait_for_analyzer_idle',
+    };
+    final unknown = server.keys.where((k) => !allowedFields.contains(k));
+    if (unknown.isNotEmpty) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where has unknown field(s): ${unknown.join(', ')}.',
+      );
+    }
+    final id = server['id'];
+    if (id is! String || !RegExp(r'^[a-z][a-z0-9_-]{0,31}$').hasMatch(id)) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error:
+            '$where.id must be 1-32 lowercase letters, digits, _ or -, '
+            'starting with a letter.',
+      );
+    }
+    if (!ids.add(id)) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: 'Duplicate language server id: $id.',
+      );
+    }
+    final rawDisplay = server['display_name'];
+    final String displayName;
+    if (rawDisplay == null) {
+      displayName = id;
+    } else if (rawDisplay is String &&
+        rawDisplay.trim().isNotEmpty &&
+        rawDisplay.length <= 60) {
+      displayName = rawDisplay.trim();
+    } else {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where.display_name must be a non-empty string (<=60 chars).',
+      );
+    }
+    final command = server['command'];
+    if (command is! String ||
+        command.trim().isEmpty ||
+        command.length > 1024 ||
+        command.contains('\u0000') ||
+        command.contains('\n') ||
+        command.contains('\r')) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where.command must be a non-empty executable string.',
+      );
+    }
+    final rawArgs = server['args'];
+    final args = <String>[];
+    if (rawArgs != null) {
+      if (rawArgs is! List || rawArgs.length > _maxServerArgs) {
+        return (
+          servers: const <LanguageServerSpec>[],
+          error:
+              '$where.args must be an array of at most $_maxServerArgs strings.',
+        );
+      }
+      for (final arg in rawArgs) {
+        if (arg is! String || arg.length > 2048 || arg.contains('\u0000')) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error:
+                '$where.args entries must be strings (<=2048 chars, no NUL).',
+          );
+        }
+        args.add(arg);
+      }
+    }
+    final rawExtensions = server['extensions'];
+    if (rawExtensions is! List ||
+        rawExtensions.isEmpty ||
+        rawExtensions.length > _maxExtensionsPerServer) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error:
+            '$where.extensions must be a non-empty array of at most '
+            '$_maxExtensionsPerServer extensions.',
+      );
+    }
+    final normalizedExtensions = <String>[];
+    for (final rawExtension in rawExtensions) {
+      if (rawExtension is! String) {
+        return (
+          servers: const <LanguageServerSpec>[],
+          error: '$where.extensions entries must be strings.',
+        );
+      }
+      final extension = rawExtension.trim().toLowerCase();
+      if (!RegExp(r'^\.[a-z0-9_+.-]{1,31}$').hasMatch(extension)) {
+        return (
+          servers: const <LanguageServerSpec>[],
+          error:
+              '$where.extensions entry "$rawExtension" must start with a dot '
+              'and contain only letters, digits, _, +, . or -.',
+        );
+      }
+      if (extensions.contains(extension)) {
+        return (
+          servers: const <LanguageServerSpec>[],
+          error: 'Duplicate custom language server extension: $extension.',
+        );
+      }
+      extensions.add(extension);
+      normalizedExtensions.add(extension);
+    }
+    final rawLanguageId = server['language_id'];
+    final rawLanguageIds = server['language_ids'];
+    if (rawLanguageId != null && rawLanguageIds != null) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where must use either language_id or language_ids, not both.',
+      );
+    }
+    final languageIds = <String, String>{};
+    if (rawLanguageId != null) {
+      if (rawLanguageId is! String ||
+          rawLanguageId.trim().isEmpty ||
+          rawLanguageId.length > 128) {
+        return (
+          servers: const <LanguageServerSpec>[],
+          error: '$where.language_id must be a non-empty string (<=128 chars).',
+        );
+      }
+      for (final extension in normalizedExtensions) {
+        languageIds[extension] = rawLanguageId.trim();
+      }
+    } else if (rawLanguageIds is Map) {
+      for (final entry in rawLanguageIds.entries) {
+        if (entry.key is! String ||
+            entry.value is! String ||
+            (entry.value as String).trim().isEmpty ||
+            (entry.value as String).length > 128) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error:
+                '$where.language_ids must map extensions to non-empty '
+                'languageId strings (<=128 chars).',
+          );
+        }
+        final extension = (entry.key as String).trim().toLowerCase();
+        if (!normalizedExtensions.contains(extension)) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error:
+                '$where.language_ids key "$extension" is not listed in '
+                'extensions.',
+          );
+        }
+        languageIds[extension] = (entry.value as String).trim();
+      }
+      final missing = normalizedExtensions
+          .where((extension) => !languageIds.containsKey(extension))
+          .toList();
+      if (missing.isNotEmpty) {
+        return (
+          servers: const <LanguageServerSpec>[],
+          error:
+              '$where.language_ids is missing mapping(s) for '
+              '${missing.join(', ')}.',
+        );
+      }
+    } else if (normalizedExtensions.length == 1) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where requires language_id or language_ids.',
+      );
+    } else {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error:
+            '$where requires language_ids for multiple extensions (or '
+            'language_id when all share one id).',
+      );
+    }
+    final initializationOptions = server['initialization_options'];
+    if (initializationOptions != null && initializationOptions is! Map) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where.initialization_options must be a JSON object.',
+      );
+    }
+    final rawWaitForAnalyzerIdle = server['wait_for_analyzer_idle'];
+    if (rawWaitForAnalyzerIdle != null && rawWaitForAnalyzerIdle is! bool) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where.wait_for_analyzer_idle must be a boolean.',
+      );
+    }
+    final explicitCommandPath = command.trim();
+    final executable = _resolveConfiguredExecutable(explicitCommandPath, env);
+    servers.add(
+      LanguageServerSpec(
+        id: id,
+        displayName: displayName,
+        command: explicitCommandPath,
+        args: List<String>.unmodifiable(args),
+        languageIds: Map<String, String>.unmodifiable(languageIds),
+        executable: executable,
+        unavailableReason: executable == null
+            ? '$displayName language server executable not found: '
+                  '$explicitCommandPath. Install it on PATH or point command '
+                  'at the executable in $languageServersEnvironmentKey.'
+            : null,
+        initializationOptions: initializationOptions,
+        waitForAnalyzerIdle: rawWaitForAnalyzerIdle == true,
+      ),
+    );
+  }
+  return (servers: servers, error: null);
+}
+
+String? _resolveConfiguredExecutable(String command, Map<String, String> env) {
+  if (command.contains('/') || command.contains(r'\')) {
+    final file = File(command);
+    return file.existsSync() ? p.absolute(command) : null;
+  }
+  return _findExecutableOnPath(command, env);
+}
+
+List<LanguageServerSpec> _buildBuiltinServers(
+  Map<String, String> env,
+  String? dartExecutable,
+) {
+  final servers = <LanguageServerSpec>[
+    LanguageServerSpec(
+      id: 'dart',
+      displayName: 'Dart',
+      command: 'dart',
+      args: const [
+        'language-server',
+        '--protocol=lsp',
+        '--client-id=slh-code-intel',
+        '--client-version=0.1',
+      ],
+      languageIds: const {'.dart': 'dart'},
+      executable: dartExecutable,
+      unavailableReason: dartExecutable == null
+          ? 'Dart executable not found. Install the Dart or Flutter SDK '
+                '(dart on PATH) or set SLH_DART_PATH.'
+          : null,
+      initializationOptions: null,
+      waitForAnalyzerIdle: true,
+      isBuiltinDart: true,
+    ),
+  ];
+  for (final preset in _builtinPresets) {
+    final value = _lookupEnvironment(env, preset.pathEnvironmentKey)?.trim();
+    final hasOverride = value != null && value.isNotEmpty;
+    final executable = hasOverride
+        ? _resolveConfiguredExecutable(value, env)
+        : _findExecutableOnPath(preset.command, env);
+    final source = hasOverride ? value : preset.command;
+    servers.add(
+      LanguageServerSpec(
+        id: preset.id,
+        displayName: preset.displayName,
+        command: source,
+        args: preset.args,
+        languageIds: preset.languageIds,
+        executable: executable,
+        unavailableReason: executable == null
+            ? '${preset.displayName} language server executable not found: '
+                  '$source. ${preset.installHint} '
+                  '${preset.pathEnvironmentKey}=<path> or configure '
+                  '$languageServersEnvironmentKey.'
+            : null,
+        waitForAnalyzerIdle: false,
+      ),
+    );
+  }
+  return servers;
+}
+
+final class _BuiltinPreset {
+  const _BuiltinPreset({
+    required this.id,
+    required this.displayName,
+    required this.command,
+    required this.args,
+    required this.languageIds,
+    required this.pathEnvironmentKey,
+    required this.installHint,
+  });
+
+  final String id;
+  final String displayName;
+  final String command;
+  final List<String> args;
+  final Map<String, String> languageIds;
+  final String pathEnvironmentKey;
+  final String installHint;
+}
+
+const List<_BuiltinPreset> _builtinPresets = [
+  _BuiltinPreset(
+    id: 'go',
+    displayName: 'Go',
+    command: 'gopls',
+    args: [],
+    languageIds: {'.go': 'go'},
+    pathEnvironmentKey: 'SLH_GOPLS_PATH',
+    installHint: 'Install gopls (go install golang.org/x/tools/gopls@latest).',
+  ),
+  _BuiltinPreset(
+    id: 'clangd',
+    displayName: 'C/C++',
+    command: 'clangd',
+    args: [],
+    languageIds: {
+      '.c': 'c',
+      '.h': 'c',
+      '.cc': 'cpp',
+      '.cpp': 'cpp',
+      '.cxx': 'cpp',
+      '.c++': 'cpp',
+      '.hh': 'cpp',
+      '.hpp': 'cpp',
+      '.hxx': 'cpp',
+      '.h++': 'cpp',
+    },
+    pathEnvironmentKey: 'SLH_CLANGD_PATH',
+    installHint: 'Install clangd (LLVM).',
+  ),
+  _BuiltinPreset(
+    id: 'rust',
+    displayName: 'Rust',
+    command: 'rust-analyzer',
+    args: [],
+    languageIds: {'.rs': 'rust'},
+    pathEnvironmentKey: 'SLH_RUST_ANALYZER_PATH',
+    installHint: 'Install the rust-analyzer component.',
+  ),
+  _BuiltinPreset(
+    id: 'python',
+    displayName: 'Python',
+    command: 'pyright-langserver',
+    args: ['--stdio'],
+    languageIds: {'.py': 'python', '.pyi': 'python'},
+    pathEnvironmentKey: 'SLH_PYRIGHT_PATH',
+    installHint: 'Install pyright (pyright-langserver on PATH).',
+  ),
+  _BuiltinPreset(
+    id: 'typescript',
+    displayName: 'TypeScript/JavaScript',
+    command: 'typescript-language-server',
+    args: ['--stdio'],
+    languageIds: {
+      '.ts': 'typescript',
+      '.tsx': 'typescriptreact',
+      '.mts': 'typescript',
+      '.cts': 'typescript',
+      '.js': 'javascript',
+      '.jsx': 'javascriptreact',
+      '.mjs': 'javascript',
+      '.cjs': 'javascript',
+    },
+    pathEnvironmentKey: 'SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install typescript-language-server (npm i -g '
+        'typescript-language-server typescript).',
+  ),
+];
+
+String? _lookupEnvironment(Map<String, String> env, String key) {
+  final direct = env[key];
+  if (direct != null) return direct;
+  for (final entry in env.entries) {
+    if (entry.key.toLowerCase() == key.toLowerCase()) return entry.value;
+  }
+  return null;
+}
+
+String? _findExecutableOnPath(String command, Map<String, String> env) {
+  final pathValue = _lookupEnvironment(env, 'PATH') ?? '';
+  final separator = Platform.isWindows ? ';' : ':';
+  final suffixes = <String>[''];
+  if (Platform.isWindows) {
+    final extensions = _lookupEnvironment(env, 'PATHEXT');
+    if (extensions != null && extensions.trim().isNotEmpty) {
+      for (final extension in extensions.split(';')) {
+        final trimmed = extension.trim().toLowerCase();
+        if (trimmed.isNotEmpty && !suffixes.contains(trimmed)) {
+          suffixes.add(trimmed);
+        }
+      }
+    } else {
+      suffixes.addAll(const ['.exe', '.cmd', '.bat', '.com']);
+    }
+  }
+  for (final rawDirectory in pathValue.split(separator)) {
+    final directory = rawDirectory.trim().replaceAll('"', '');
+    if (directory.isEmpty) continue;
+    for (final suffix in suffixes) {
+      final candidate = p.join(directory, '$command$suffix');
+      if (File(candidate).existsSync()) return p.absolute(candidate);
+    }
+  }
+  return null;
+}

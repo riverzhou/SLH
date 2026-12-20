@@ -2040,6 +2040,74 @@ flutter analyze
   直接覆盖）；不提供 hover 内嵌编辑/跳转；每次新起 server + 等 analyzer idle；
   仅 Windows 11 实测。
 
+### 4.49 LH-22 多语言 LSP 只读导航（2026-12-20）
+- 背景/授权：用户本轮明确要求以完备强大的编程助手为阶段目标、自行排期并持续推进；
+  既有 LH-7…LH-21 的代码智能全部 Dart-only，因此先做“任意语言可配置 LSP”的只读
+  最小垂直切片，不声称所有语言/所有工具已完成。任务卡
+  `docs/tasks/lh22-multilang-code-intelligence.md`，决策 ADR 0008。
+- 架构/安全：
+  - 旧 `dart_lsp_client.dart` 抽为 `language_server_client.dart`（共享
+    Content-Length/JSON-RPC/stdio、initialize/initialized/didOpen、请求关联、
+    有界 stderr、每请求 timeout、finally 关 stdin/kill/2s 等待退出）；
+    `language_server_registry.dart` 只从内置 presets 或用户进程环境解析
+    `LanguageServerSpec`（id/display/command/args/extensions→languageId/
+    initialization_options/readiness）。
+  - 内置 presets：Dart、Go（gopls）、C/C++（clangd）、Rust（rust-analyzer）、
+    Python（pyright-langserver --stdio）、TypeScript/JavaScript
+    （typescript-language-server --stdio）；按扩展名匹配，找不到可执行文件给明确
+    安装/路径错误。`SLH_*_PATH`（DART/GOPLS/CLANGD/RUST_ANALYZER/PYRIGHT/
+    TYPESCRIPT_LANGUAGE_SERVER）可覆盖内置路径。
+  - 环境配置 `SLH_LSP_SERVERS`：仅进程环境，JSON ≤64KiB、至多 32 server；严格拒绝
+    未知字段、重复自定义扩展、非法 id/扩展名/command/args/初始化类型、缺失
+    language_ids 映射；错误 fail-closed（Dart 工具也报配置错误）。自定义项优先于
+    同扩展内置项。工作区文件/README/AGENTS/模型 tool input 不能提供 command/args/
+    env；无 shell 拼接，参数数组直传，不自定义子进程环境，不落盘/不写日志/不打印
+    配置，要求文档不要将 secret 放入该变量。无新依赖、无网络、无常驻 server。
+  - initialize 结果保存 capabilities；`documentSymbolProvider` / `hoverProvider` /
+    `definitionProvider` / `referencesProvider`（以及现有 Dart 其余工具用到的
+    capability）缺失时在请求前返回明确 error。Dart 保留原 initialize capabilities、
+    `$/analyzerStatus` readiness；其他 server 不等待 Dart 私有通知。Dart 仍用
+    `dart language-server`；扩展名未知/无 server 返回支持扩展列表与配置指引。
+- 工具范围：`code_symbols`、`code_definition`、`code_references`、`code_hover`
+  输入 schema 不变；`.dart` 输出与既有测试语义保持；非 Dart 输出标题为
+  `<displayName> ... via <command> language-server; read-only`，仍带 source/
+  query-time SHA-256、1-based ranges/selection、include_declarations、max_items/
+  12000 字符边界；不写文件/不改 `_observedHashes`/不建 `.dart_tool`。
+  `code_completion` / `code_rename_*` / `code_format` / `code_actions` /
+  `code_workspace_symbols` / `code_diagnostics` 仍按原 Dart 行为，未在描述中宣称
+  多语言。既有 Dart readonly（不暴露 LSP 工具）与 edit-only 边界不变。
+- 真实机/协议证据（Windows 11，Dart 3.14.0，gopls v0.23.0，clangd 21.1.8）：
+  - Go 临时模块经真实 gopls：`code_symbols` 得 Struct Widget / Method
+    `(Widget).Greet` / Field Name / Function main + file sha256；`code_hover`
+    `func (w Widget) Greet`；`code_definition` 指回 main.go:9；`code_references`
+    include true 返回真实位置；文件未变、无 `.dart_tool`，未 read 的 edit_file 仍拒。
+  - C 临时项目经真实 clangd：symbols 得 Function add/main；`add` 调用 hover 得
+    `function add` + `int a/b`；definition 指回 main.c:7；C++ `counter.cpp` 经
+    `.cpp→cpp` 得 Class Counter / Method add / Function useCounter + hover 含 add。
+  - 新增 `test/code/multi_language_lsp_test.dart` 6 测试（不 mock 真实 gopls/clangd/
+    Dart；自定义路径用真实 Dart fake LSP 子进程）：Go 四工具、C/C++、可信
+    SLH_LSP_SERVERS 四工具（证明 initializeOptions marker 与 didOpen languageId 到达
+    server；definition/references 真正路由）、capability 缺失时 symbols 可用而
+    hover 明确拒绝、坏 JSON/重复扩展/未知字段/缺 language_ids 映射等配置拒绝、缺
+    Go executable/未知扩展/自定义缺 executable 错误。原 Dart hover/navigation/
+    symbols 测试仅改 unsupported-extension 断言到新明确错误；原测试无删减。
+- 成本/R1：没有稳定提示词、prompt 资产、工具数量或 schema 属性变更；只改四个
+  工具 description，使模型知道可对非 Dart 源文件使用并理解缺少 server/能力的错误。
+  实测源码字符串长度合计 1917→2231 字符（+314；无精确 tokenizer 估算），换来的
+  行为是 Go/C/C++/自定义语言可发现并使用同一只读 LSP 导航工具；关闭方式为不
+  配置扩展或 revert 本批 commit（关闭后 Dart 保持旧行为）。
+- 验证：全量 **214 测试通过**（domain 38、contracts 2、adapters 130、UI 26、
+  app 18；adapters 124→130，+6）、格式 116 文件 0 待改、架构 61 文件 0 违规、
+  `flutter analyze` 无问题、Windows Release 构建通过；无模型调用（0 tokens）、
+  无新依赖/许可变化；本地提交，未 push/tag。
+- 限制/未验证：只支持四个只读工具；Dart/Go/C/C++ 是已真实验证的 server；Rust/
+  Python/TypeScript 只验证到 preset 与配置路径（本机 rust-analyzer component 不可用，
+  pyright/typescript-language-server 未安装），不宣称运行通过；自定义 server 用
+  fake LSP 验证协议/配置，不代表任意 LSP server 的初始化/索引差异已解决；未测
+  macOS/Linux/其他平台；仍每次调用新起 server，不支持常驻/后台索引；不读取
+  workspace 提供的 server 配置；无 UI 配置字段（只能通过进程环境）；只传
+  `initialization_options`，不实现 didChangeConfiguration/server-specific settings。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

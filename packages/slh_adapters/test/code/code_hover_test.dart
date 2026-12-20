@@ -147,7 +147,7 @@ void main() {
       'path': 'pubspec.yaml',
       'line': 1,
       'column': 1,
-    }, 'only workspace .dart');
+    }, 'No language server is configured for ".yaml" files');
 
     final noDart = _tools(
       root.path,

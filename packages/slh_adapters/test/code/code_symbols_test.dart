@@ -136,7 +136,10 @@ void main() {
         'path': 'pubspec.yaml',
       });
       expect(notDart.isError, isTrue);
-      expect(notDart.text, contains('only supports .dart'));
+      expect(
+        notDart.text,
+        contains('No language server is configured for ".yaml" files'),
+      );
 
       final noDart = _tools(
         root.path,

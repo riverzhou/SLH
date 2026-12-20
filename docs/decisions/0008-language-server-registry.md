@@ -1,0 +1,79 @@
+# ADR 0008：可信语言服务器注册表与多语言 LSP
+
+> 状态：**已接受（2026-12-20）**。依据：用户本轮明确要求以完善、完备、强大的
+> 编程助手为阶段目标，自主排期持续执行，并明确要覆盖所有编程语言。本 ADR 只
+> 决定语言服务器如何被选择和启动；不扩大密钥、网络、发布或键鼠权限。
+
+## 背景
+
+LH-7…LH-21 的真实代码智能全部绑定 Dart：工具输入校验 `.dart`，启动参数写死
+`dart language-server`，并依赖 `$/analyzerStatus` 判断 ready。要让同一组工具
+服务多语言/未来任意语言，必须回答两个新问题：
+
+1. 如何在不复制工具/协议实现的前提下，按文件选择 server、languageId、参数和
+   initialization options？
+2. 谁能决定要执行的本地可执行文件与参数？模型可写的工作区文件不能成为命令来源，
+   否则读一个仓库文件就可能升级为任意进程执行。
+
+## 决定
+
+1. **纯 Dart LSP 传输层**：把既有 JSON-RPC/Content-Length/stdio 连接抽成共享
+   `language_server_client.dart`；每个请求有硬 timeout，`finally` 关 stdin、kill
+   并在 2s 内等待退出；stderr 最多保留 2000 字符（错误只显示清洗后 500 字符）。
+   不引入第三方 LSP 客户端依赖，不保留常驻 server。
+2. **注册表按扩展名选择**：`LanguageServerSpec` 含 id、显示名、命令、参数、
+   扩展名→languageId、可执行文件/不可用原因、可选 initialization options、Dart
+   analyzer idle 兼容位。内置保守 presets：Dart、Go（`gopls`）、C/C++
+   （`clangd`）、Rust（`rust-analyzer`）、Python（`pyright-langserver --stdio`）、
+   TypeScript/JavaScript（`typescript-language-server --stdio`）。agent 不能传
+   server 名/命令/参数；只传 workspace 文件路径。
+3. **配置只来自用户进程环境**：新增 `SLH_LSP_SERVERS` JSON（最大 64KiB），
+   `servers` 数组每项必须显式给 id/command/extensions/languageId（单一
+   `language_id` 或多扩展的 `language_ids`），可选 display name、args、
+   `initialization_options`、`wait_for_analyzer_idle`。严格拒绝未知字段、重复
+   自定义扩展、越界/空值/坏类型；任何配置错误 fail-closed。自定义项优先于同扩展的
+   内置项。工作区文件、README、AGENTS、tool input 都不能定义 command/args/env。
+   内置路径可用 `SLH_DART_PATH`（既有）以及 `SLH_GOPLS_PATH`、
+   `SLH_CLANGD_PATH`、`SLH_RUST_ANALYZER_PATH`、`SLH_PYRIGHT_PATH`、
+   `SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH` 覆盖。
+4. **无 shell 拼接**：`Process.start(executable, args, workingDirectory: workspace)`
+   直接执行；args 必须已是列表；不传递自定义环境、不改变凭据。自定义 command 可以
+   是绝对路径或 PATH 上可执行文件名；不把 workspace 相对脚本作为自动发现。
+   启动的第三方 server 继承当前进程环境，这是用户选择本地开发工具的正常信任链；
+   文档提醒不要把 secret 放入 `SLH_LSP_SERVERS`（配置只存非敏感命令/参数）。
+5. **能力门**：initialize 结果里的 `documentSymbolProvider`、`hoverProvider`、
+   `definitionProvider`、`referencesProvider` 等必须被 server 明确声明，否则工具在
+   发请求前返回明确 error；Dart 的 `$/analyzerStatus` 等待只在 Dart 内置 server
+   启用，其他 server 不等 Dart 私有通知。
+6. **范围**：本 ADR 只放行 `code_symbols`、`code_definition`、`code_references`、
+   `code_hover` 的按扩展名路由。其余 LSP 工具在 LH-22 仍是 Dart-only；写操作/
+   diagnostics/多语言 completion 等另立任务卡并保持能力检查、read-before-edit、
+   事务回滚约束。仅 Windows 实测；其他平台不宣称通过。
+
+## 备选与拒绝
+
+- **从工作区 `.slh/lsp.json` 自动加载命令**：拒绝。模型/外部仓库可写文件会变成
+  任意进程执行与参数注入面；UI 级显式授权是未来候选，需要独立威胁模型/存储/审批。
+- **按语言硬编码 if/else**：拒绝。每加一门语言都改工具逻辑，无法实现“任意语言”；
+  注册表+配置由用户选择标准 LSP server，新语言不改核心代码。
+- **引入第三方 LSP client/下载 server**：本批拒绝。无新依赖、无自动下载；缺
+  server 时给安装提示。未来若需自动安装必须另立 ADR/确认。
+- **把 server 常驻共享**：拒绝（本批）。每次调用新起并按 timeout 清理，避免生命周期、
+  缓存陈旧、跨调用数据残留和后台常驻；以后若证明必要，先有取消/清理/隔离证据。
+
+## 后果
+
+- 正面：模型可对真实 `.go`/`.c`/`.cpp`/自定义扩展做只读代码导航；工具名、schema
+  输入与安全边界不变；关闭/未配置的扩展明确 error，不偷偷调用别的东西。
+- 成本：四个工具 description 变长以便模型知道多语言可用（R1 记录见 quality
+  §4.49）；仅 edit 工具面，无新常驻 prompt/tool；默认/无配置时 Python/TS/Rust
+  只是存在 preset，缺 server 报错而非静默。
+- 限制：Dart/Go/C/C++ 本机实测；Rust/Python/TS presets 及自定义 server 只验证到
+  配置/协议层（自定义用真实 fake LSP 子进程），未实测真实 server；未解决每个
+  server 的索引/初始化差异；只传 `initialization_options`，不实现各 server 的
+  `workspace/didChangeConfiguration`/settings；非 Dart 写入与其余 LSP 工具未开启。
+
+## 重审
+
+当要增加 LSP 写操作、持久化 server、工作区级配置/UI、自动安装/下载、新平台或
+真实 Rust/Python/TS 回归时重审。

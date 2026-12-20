@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// A bounded failure talking to the Dart language server (LSP over stdio).
-final class DartLspException implements Exception {
-  const DartLspException(this.message);
+import 'package:path/path.dart' as p;
+
+import 'language_server_registry.dart';
+
+/// A bounded failure talking to a language server (LSP over stdio).
+final class LspException implements Exception {
+  const LspException(this.message);
 
   final String message;
 
@@ -13,8 +17,8 @@ final class DartLspException implements Exception {
 }
 
 /// One LSP DocumentSymbol, including the server's hierarchical children.
-final class DartLspDocumentSymbol {
-  const DartLspDocumentSymbol({
+final class LspDocumentSymbol {
+  const LspDocumentSymbol({
     required this.name,
     required this.detail,
     required this.kind,
@@ -29,32 +33,30 @@ final class DartLspDocumentSymbol {
     required this.children,
   });
 
-  factory DartLspDocumentSymbol.fromJson(Object? raw) {
+  factory LspDocumentSymbol.fromJson(Object? raw) {
     if (raw is! Map) {
-      throw const DartLspException('documentSymbol entry is not an object.');
+      throw const LspException('documentSymbol entry is not an object.');
     }
     final name = raw['name'];
     final kind = raw['kind'];
     final range = raw['range'] ?? raw['location']?['range'];
     final selectionRange = raw['selectionRange'] ?? range;
     if (name is! String || kind is! int) {
-      throw const DartLspException(
-        'documentSymbol entry is missing name or kind.',
-      );
+      throw const LspException('documentSymbol entry is missing name or kind.');
     }
     final rangeFields = _positionFields(range, 'range');
     final selectionFields = _positionFields(selectionRange, 'selectionRange');
     final detail = raw['detail'];
     final rawChildren = raw['children'];
-    final children = <DartLspDocumentSymbol>[];
+    final children = <LspDocumentSymbol>[];
     if (rawChildren is List) {
       for (final child in rawChildren) {
-        children.add(DartLspDocumentSymbol.fromJson(child));
+        children.add(LspDocumentSymbol.fromJson(child));
       }
     } else if (rawChildren != null) {
-      throw const DartLspException('documentSymbol children is not a list.');
+      throw const LspException('documentSymbol children is not a list.');
     }
-    return DartLspDocumentSymbol(
+    return LspDocumentSymbol(
       name: name,
       detail: detail is String ? detail : '',
       kind: kind,
@@ -81,24 +83,24 @@ final class DartLspDocumentSymbol {
   final int selectionStartColumn;
   final int selectionEndLine;
   final int selectionEndColumn;
-  final List<DartLspDocumentSymbol> children;
+  final List<LspDocumentSymbol> children;
 }
 
 (int, int, int, int) _positionFields(Object? range, String label) {
   if (range is! Map) {
-    throw DartLspException('documentSymbol $label is not an object.');
+    throw LspException('documentSymbol $label is not an object.');
   }
   final start = range['start'];
   final end = range['end'];
   if (start is! Map || end is! Map) {
-    throw DartLspException('documentSymbol $label is missing start/end.');
+    throw LspException('documentSymbol $label is missing start/end.');
   }
   final sl = start['line'];
   final sc = start['character'];
   final el = end['line'];
   final ec = end['character'];
   if (sl is! int || sc is! int || el is! int || ec is! int) {
-    throw DartLspException('documentSymbol $label has non-integer positions.');
+    throw LspException('documentSymbol $label has non-integer positions.');
   }
   return (sl, sc, el, ec);
 }
@@ -106,8 +108,8 @@ final class DartLspDocumentSymbol {
 /// One LSP Location (definition target or reference occurrence).
 ///
 /// Positions are zero-based UTF-16 code units exactly as sent by the server.
-final class DartLspLocation {
-  const DartLspLocation({
+final class LspLocation {
+  const LspLocation({
     required this.uri,
     required this.rangeStartLine,
     required this.rangeStartColumn,
@@ -119,9 +121,9 @@ final class DartLspLocation {
     required this.selectionEndColumn,
   });
 
-  factory DartLspLocation.fromJson(Object? raw) {
+  factory LspLocation.fromJson(Object? raw) {
     if (raw is! Map) {
-      throw const DartLspException('location entry is not an object.');
+      throw const LspException('location entry is not an object.');
     }
     final targetUri = raw['targetUri'];
     if (targetUri is String) {
@@ -131,7 +133,7 @@ final class DartLspLocation {
         raw['targetSelectionRange'] ?? raw['targetRange'],
         'targetSelectionRange',
       );
-      return DartLspLocation(
+      return LspLocation(
         uri: targetUri,
         rangeStartLine: range.$1,
         rangeStartColumn: range.$2,
@@ -145,10 +147,10 @@ final class DartLspLocation {
     }
     final uri = raw['uri'];
     if (uri is! String) {
-      throw const DartLspException('location entry is missing uri.');
+      throw const LspException('location entry is missing uri.');
     }
     final range = _positionFields(raw['range'], 'range');
-    return DartLspLocation(
+    return LspLocation(
       uri: uri,
       rangeStartLine: range.$1,
       rangeStartColumn: range.$2,
@@ -172,57 +174,68 @@ final class DartLspLocation {
   final int selectionEndColumn;
 }
 
-List<DartLspLocation> _parseDartLocations(Object? result) {
-  if (result == null) return const <DartLspLocation>[];
+List<LspLocation> _parseLspLocations(Object? result) {
+  if (result == null) return const <LspLocation>[];
   if (result is List) {
-    return [for (final raw in result) DartLspLocation.fromJson(raw)];
+    return [for (final raw in result) LspLocation.fromJson(raw)];
   }
   if (result is Map) {
-    return [DartLspLocation.fromJson(result)];
+    return [LspLocation.fromJson(result)];
   }
-  throw const DartLspException('Unexpected LSP location result (not a list).');
+  throw const LspException('Unexpected LSP location result (not a list).');
 }
 
-Future<T> _withDartDocumentConnection<T>({
-  required String executable,
+Future<T> _withLanguageServerDocumentConnection<T>({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
   required Duration timeout,
-  required Future<T> Function(_DartLspConnection connection, String fileUri)
-  action,
+  required Future<T> Function(_LspConnection connection, String fileUri) action,
 }) async {
   final deadline = DateTime.now().add(timeout);
   Process? process;
-  _DartLspConnection? connection;
+  _LspConnection? connection;
   try {
-    process = await Process.start(executable, [
-      'language-server',
-      '--protocol=lsp',
-      '--client-id=slh-code-intel',
-      '--client-version=0.1',
-    ], workingDirectory: workspaceRoot);
-    connection = _DartLspConnection(process, workspaceRoot, deadline, timeout);
+    final executable = server.executable;
+    if (executable == null) {
+      throw LspException(
+        server.unavailableReason ??
+            '${server.displayName} language server is unavailable.',
+      );
+    }
+    process = await Process.start(
+      executable,
+      server.args,
+      workingDirectory: workspaceRoot,
+    );
+    connection = _LspConnection(
+      process,
+      workspaceRoot,
+      deadline,
+      timeout,
+      server,
+    );
     final fileUri = Uri.file(filePath).toString();
     await connection.initializeDocument(fileUri, fileText);
     final value = await action(connection, fileUri);
     await connection.gracefulShutdown();
     return value;
   } on ProcessException catch (e) {
-    throw DartLspException(
-      'Dart language server failed to start: ${e.message}. '
-      'Install the Dart or Flutter SDK or set SLH_DART_PATH.',
+    throw LspException(
+      '${server.displayName} language server failed to start: ${e.message}.',
     );
   } on TimeoutException {
-    throw DartLspException(
-      'Dart language server timed out after ${timeout.inMilliseconds}ms; '
+    throw LspException(
+      '${server.displayName} language server timed out after '
+      '${timeout.inMilliseconds}ms; '
       'the server was stopped.',
     );
-  } on DartLspException {
+  } on LspException {
     rethrow;
   } on FormatException catch (e) {
-    throw DartLspException(
-      'Invalid Dart language server response: ${e.message}',
+    throw LspException(
+      'Invalid ${server.displayName} language server response: ${e.message}',
     );
   } finally {
     try {
@@ -242,43 +255,47 @@ Future<T> _withDartDocumentConnection<T>({
   }
 }
 
-/// Runs one bounded `documentSymbol` query with a fresh Dart language server.
+/// Runs one bounded `documentSymbol` query with a fresh language server.
 ///
 /// The server is started for this call, receives initialize/initialized,
 /// didOpen, documentSymbol, shutdown, exit, and is killed in `finally` if it
 /// did not exit. It never edits documents or invokes any LSP pattern/action.
-Future<List<DartLspDocumentSymbol>> readDartDocumentSymbols({
-  required String executable,
+Future<List<LspDocumentSymbol>> readDocumentSymbols({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
+      connection.requireCapability(
+        'documentSymbolProvider',
+        'textDocument/documentSymbol',
+      );
       final result = await connection._request('textDocument/documentSymbol', {
         'textDocument': {'uri': fileUri},
       });
-      if (result == null) return const <DartLspDocumentSymbol>[];
+      if (result == null) return const <LspDocumentSymbol>[];
       if (result is! List) {
-        throw const DartLspException(
+        throw const LspException(
           'Unexpected documentSymbol result (not a list).',
         );
       }
-      return [for (final raw in result) DartLspDocumentSymbol.fromJson(raw)];
+      return [for (final raw in result) LspDocumentSymbol.fromJson(raw)];
     },
   );
 }
 
 /// Runs one read-only LSP `textDocument/definition` query at a zero-based
 /// line/column (UTF-16 code units).
-Future<List<DartLspLocation>> readDartDefinitions({
-  required String executable,
+Future<List<LspLocation>> readDefinitions({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
@@ -286,18 +303,22 @@ Future<List<DartLspLocation>> readDartDefinitions({
   required int column,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
+      connection.requireCapability(
+        'definitionProvider',
+        'textDocument/definition',
+      );
       final result = await connection._request('textDocument/definition', {
         'textDocument': {'uri': fileUri},
         'position': {'line': line, 'character': column},
       });
-      return _parseDartLocations(result);
+      return _parseLspLocations(result);
     },
   );
 }
@@ -305,8 +326,8 @@ Future<List<DartLspLocation>> readDartDefinitions({
 /// Runs one read-only LSP `textDocument/references` query at a zero-based
 /// line/column (UTF-16 code units). `includeDeclaration` mirrors the LSP
 /// context flag (whether the declaration site itself is included).
-Future<List<DartLspLocation>> readDartReferences({
-  required String executable,
+Future<List<LspLocation>> readReferences({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
@@ -315,25 +336,29 @@ Future<List<DartLspLocation>> readDartReferences({
   required bool includeDeclaration,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
+      connection.requireCapability(
+        'referencesProvider',
+        'textDocument/references',
+      );
       final result = await connection._request('textDocument/references', {
         'textDocument': {'uri': fileUri},
         'position': {'line': line, 'character': column},
         'context': {'includeDeclaration': includeDeclaration},
       });
-      return _parseDartLocations(result);
+      return _parseLspLocations(result);
     },
   );
 }
 
-final class DartLspCompletionItem {
-  const DartLspCompletionItem({
+final class LspCompletionItem {
+  const LspCompletionItem({
     required this.label,
     required this.kind,
     required this.detail,
@@ -341,13 +366,13 @@ final class DartLspCompletionItem {
     required this.preselect,
   });
 
-  factory DartLspCompletionItem.fromJson(Object? raw) {
+  factory LspCompletionItem.fromJson(Object? raw) {
     if (raw is! Map) {
-      throw const DartLspException('completion item is not an object.');
+      throw const LspException('completion item is not an object.');
     }
     final label = raw['label'];
     if (label is! String) {
-      throw const DartLspException('completion item is missing label.');
+      throw const LspException('completion item is missing label.');
     }
     final kind = raw['kind'];
     final detail = raw['detail'];
@@ -355,7 +380,7 @@ final class DartLspCompletionItem {
     final textEdit = raw['textEdit'];
     final textEditNewText = textEdit is Map ? textEdit['newText'] : null;
     final preselect = raw['preselect'];
-    return DartLspCompletionItem(
+    return LspCompletionItem(
       label: label,
       kind: kind is int ? kind : 0,
       detail: detail is String ? detail : '',
@@ -375,48 +400,41 @@ final class DartLspCompletionItem {
   final bool preselect;
 }
 
-final class DartLspCompletionList {
-  const DartLspCompletionList({
-    required this.items,
-    required this.isIncomplete,
-  });
+final class LspCompletionList {
+  const LspCompletionList({required this.items, required this.isIncomplete});
 
-  factory DartLspCompletionList.fromJson(Object? raw) {
+  factory LspCompletionList.fromJson(Object? raw) {
     if (raw == null) {
-      return const DartLspCompletionList(
-        items: <DartLspCompletionItem>[],
+      return const LspCompletionList(
+        items: <LspCompletionItem>[],
         isIncomplete: false,
       );
     }
     if (raw is List) {
-      return DartLspCompletionList(
-        items: [for (final item in raw) DartLspCompletionItem.fromJson(item)],
+      return LspCompletionList(
+        items: [for (final item in raw) LspCompletionItem.fromJson(item)],
         isIncomplete: false,
       );
     }
     if (raw is Map) {
       final rawItems = raw['items'];
       if (rawItems is! List) {
-        throw const DartLspException(
-          'completion list is missing an items array.',
-        );
+        throw const LspException('completion list is missing an items array.');
       }
-      return DartLspCompletionList(
-        items: [
-          for (final item in rawItems) DartLspCompletionItem.fromJson(item),
-        ],
+      return LspCompletionList(
+        items: [for (final item in rawItems) LspCompletionItem.fromJson(item)],
         isIncomplete: raw['isIncomplete'] == true,
       );
     }
-    throw const DartLspException('Unexpected completion result.');
+    throw const LspException('Unexpected completion result.');
   }
 
-  final List<DartLspCompletionItem> items;
+  final List<LspCompletionItem> items;
   final bool isIncomplete;
 }
 
-Future<DartLspCompletionList> readDartCompletion({
-  required String executable,
+Future<LspCompletionList> readCompletion({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
@@ -424,31 +442,37 @@ Future<DartLspCompletionList> readDartCompletion({
   required int column,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
-      // The Dart server can answer the very first completion request before
-      // its analysis of the just-opened document is ready (empty list).
-      // documentSymbol acts as an analysis barrier for that document.
-      await connection._request('textDocument/documentSymbol', {
-        'textDocument': {'uri': fileUri},
-      });
+      connection.requireCapability(
+        'completionProvider',
+        'textDocument/completion',
+      );
+      if (server.waitForAnalyzerIdle) {
+        // The Dart server can answer the very first completion request before
+        // its analysis of the just-opened document is ready (empty list).
+        // documentSymbol acts as an analysis barrier for that document.
+        await connection._request('textDocument/documentSymbol', {
+          'textDocument': {'uri': fileUri},
+        });
+      }
       final result = await connection._request('textDocument/completion', {
         'textDocument': {'uri': fileUri},
         'position': {'line': line, 'character': column},
         'context': {'triggerKind': 1},
       });
-      return DartLspCompletionList.fromJson(result);
+      return LspCompletionList.fromJson(result);
     },
   );
 }
 
-final class DartLspTextEdit {
-  const DartLspTextEdit({
+final class LspTextEdit {
+  const LspTextEdit({
     required this.uri,
     required this.rangeStartLine,
     required this.rangeStartColumn,
@@ -457,16 +481,16 @@ final class DartLspTextEdit {
     required this.newText,
   });
 
-  factory DartLspTextEdit.fromJson(String uri, Object? raw) {
+  factory LspTextEdit.fromJson(String uri, Object? raw) {
     if (raw is! Map) {
-      throw const DartLspException('text edit is not an object.');
+      throw const LspException('text edit is not an object.');
     }
     final newText = raw['newText'];
     if (newText is! String) {
-      throw const DartLspException('text edit is missing newText.');
+      throw const LspException('text edit is missing newText.');
     }
     final range = _positionFields(raw['range'], 'range');
-    return DartLspTextEdit(
+    return LspTextEdit(
       uri: uri,
       rangeStartLine: range.$1,
       rangeStartColumn: range.$2,
@@ -484,18 +508,18 @@ final class DartLspTextEdit {
   final String newText;
 }
 
-List<DartLspTextEdit> _parseDartWorkspaceEdit(Object? raw) {
-  if (raw == null) return const <DartLspTextEdit>[];
+List<LspTextEdit> _parseWorkspaceEdit(Object? raw) {
+  if (raw == null) return const <LspTextEdit>[];
   if (raw is! Map) {
-    throw const DartLspException('Unexpected workspace edit result.');
+    throw const LspException('Unexpected workspace edit result.');
   }
-  final out = <DartLspTextEdit>[];
+  final out = <LspTextEdit>[];
   void parseTextEdits(String uri, Object? edits) {
     if (edits is! List) {
-      throw const DartLspException('workspace edit edits is not a list.');
+      throw const LspException('workspace edit edits is not a list.');
     }
     for (final edit in edits) {
-      out.add(DartLspTextEdit.fromJson(uri, edit));
+      out.add(LspTextEdit.fromJson(uri, edit));
     }
   }
 
@@ -503,7 +527,7 @@ List<DartLspTextEdit> _parseDartWorkspaceEdit(Object? raw) {
   if (changes is Map) {
     for (final entry in changes.entries) {
       if (entry.key is! String) {
-        throw const DartLspException('workspace edit has a non-string URI.');
+        throw const LspException('workspace edit has a non-string URI.');
       }
       parseTextEdits(entry.key as String, entry.value);
     }
@@ -512,7 +536,7 @@ List<DartLspTextEdit> _parseDartWorkspaceEdit(Object? raw) {
   if (documentChanges is List) {
     for (final change in documentChanges) {
       if (change is! Map) {
-        throw const DartLspException('documentChanges entry is not an object.');
+        throw const LspException('documentChanges entry is not an object.');
       }
       // TextDocumentEdit: {"textDocument":{"uri":...},"edits":[...]}.
       final textDocument = change['textDocument'];
@@ -528,8 +552,8 @@ List<DartLspTextEdit> _parseDartWorkspaceEdit(Object? raw) {
   return out;
 }
 
-Future<List<DartLspTextEdit>> readDartRenamePreview({
-  required String executable,
+Future<List<LspTextEdit>> readRenamePreview({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
@@ -538,25 +562,26 @@ Future<List<DartLspTextEdit>> readDartRenamePreview({
   required String newName,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
+      connection.requireCapability('renameProvider', 'textDocument/rename');
       final result = await connection._request('textDocument/rename', {
         'textDocument': {'uri': fileUri},
         'position': {'line': line, 'character': column},
         'newName': newName,
       });
-      return _parseDartWorkspaceEdit(result);
+      return _parseWorkspaceEdit(result);
     },
   );
 }
 
-final class DartLspWorkspaceSymbol {
-  const DartLspWorkspaceSymbol({
+final class LspWorkspaceSymbol {
+  const LspWorkspaceSymbol({
     required this.name,
     required this.kind,
     required this.containerName,
@@ -567,26 +592,26 @@ final class DartLspWorkspaceSymbol {
     required this.rangeEndColumn,
   });
 
-  factory DartLspWorkspaceSymbol.fromJson(Object? raw) {
+  factory LspWorkspaceSymbol.fromJson(Object? raw) {
     if (raw is! Map) {
-      throw const DartLspException('workspace symbol is not an object.');
+      throw const LspException('workspace symbol is not an object.');
     }
     final name = raw['name'];
     final kind = raw['kind'];
     if (name is! String || kind is! int) {
-      throw const DartLspException('workspace symbol is missing name or kind.');
+      throw const LspException('workspace symbol is missing name or kind.');
     }
     final location = raw['location'];
     if (location is! Map) {
-      throw const DartLspException('workspace symbol is missing location.');
+      throw const LspException('workspace symbol is missing location.');
     }
     final uri = location['uri'];
     if (uri is! String) {
-      throw const DartLspException('workspace symbol location is missing uri.');
+      throw const LspException('workspace symbol location is missing uri.');
     }
     final range = _positionFields(location['range'], 'location.range');
     final container = raw['containerName'];
-    return DartLspWorkspaceSymbol(
+    return LspWorkspaceSymbol(
       name: name,
       kind: kind,
       containerName: container is String ? container : '',
@@ -608,43 +633,57 @@ final class DartLspWorkspaceSymbol {
   final int rangeEndColumn;
 }
 
-Future<T> _withDartWorkspaceConnection<T>({
-  required String executable,
+Future<T> _withLanguageServerWorkspaceConnection<T>({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required Duration timeout,
-  required Future<T> Function(_DartLspConnection connection) action,
+  required Future<T> Function(_LspConnection connection) action,
 }) async {
   final deadline = DateTime.now().add(timeout);
   Process? process;
-  _DartLspConnection? connection;
+  _LspConnection? connection;
   try {
-    process = await Process.start(executable, [
-      'language-server',
-      '--protocol=lsp',
-      '--client-id=slh-code-workspace-symbols',
-      '--client-version=0.1',
-    ], workingDirectory: workspaceRoot);
-    connection = _DartLspConnection(process, workspaceRoot, deadline, timeout);
+    final executable = server.executable;
+    if (executable == null) {
+      throw LspException(
+        server.unavailableReason ??
+            '${server.displayName} language server is unavailable.',
+      );
+    }
+    process = await Process.start(
+      executable,
+      server.args,
+      workingDirectory: workspaceRoot,
+    );
+    connection = _LspConnection(
+      process,
+      workspaceRoot,
+      deadline,
+      timeout,
+      server,
+    );
     await connection.initializeWorkspace();
-    await connection.waitForAnalysisIdle();
+    if (server.waitForAnalyzerIdle) {
+      await connection.waitForAnalysisIdle();
+    }
     final value = await action(connection);
     await connection.gracefulShutdown();
     return value;
   } on ProcessException catch (e) {
-    throw DartLspException(
-      'Dart language server failed to start: ${e.message}. '
-      'Install the Dart or Flutter SDK or set SLH_DART_PATH.',
+    throw LspException(
+      '${server.displayName} language server failed to start: ${e.message}.',
     );
   } on TimeoutException {
-    throw DartLspException(
-      'Dart language server timed out after ${timeout.inMilliseconds}ms; '
+    throw LspException(
+      '${server.displayName} language server timed out after '
+      '${timeout.inMilliseconds}ms; '
       'the server was stopped.',
     );
-  } on DartLspException {
+  } on LspException {
     rethrow;
   } on FormatException catch (e) {
-    throw DartLspException(
-      'Invalid Dart language server response: ${e.message}',
+    throw LspException(
+      'Invalid ${server.displayName} language server response: ${e.message}',
     );
   } finally {
     try {
@@ -664,63 +703,71 @@ Future<T> _withDartWorkspaceConnection<T>({
   }
 }
 
-Future<List<DartLspWorkspaceSymbol>> readDartWorkspaceSymbols({
-  required String executable,
+Future<List<LspWorkspaceSymbol>> readWorkspaceSymbols({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String query,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartWorkspaceConnection(
-    executable: executable,
+  return _withLanguageServerWorkspaceConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     timeout: timeout,
     action: (connection) async {
+      connection.requireCapability(
+        'workspaceSymbolProvider',
+        'workspace/symbol',
+      );
       final result = await connection._request('workspace/symbol', {
         'query': query,
       });
-      if (result == null) return const <DartLspWorkspaceSymbol>[];
+      if (result == null) return const <LspWorkspaceSymbol>[];
       if (result is! List) {
-        throw const DartLspException(
+        throw const LspException(
           'Unexpected workspace/symbol result (not a list).',
         );
       }
-      return [for (final raw in result) DartLspWorkspaceSymbol.fromJson(raw)];
+      return [for (final raw in result) LspWorkspaceSymbol.fromJson(raw)];
     },
   );
 }
 
-Future<List<DartLspTextEdit>> readDartFormattingEdits({
-  required String executable,
+Future<List<LspTextEdit>> readFormattingEdits({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
-      await connection.waitForAnalysisIdle();
+      connection.requireCapability(
+        'documentFormattingProvider',
+        'textDocument/formatting',
+      );
+      if (server.waitForAnalyzerIdle) {
+        await connection.waitForAnalysisIdle();
+      }
       final result = await connection._request('textDocument/formatting', {
         'textDocument': {'uri': fileUri},
         'options': {'tabSize': 2, 'insertSpaces': true},
       });
-      if (result == null) return const <DartLspTextEdit>[];
+      if (result == null) return const <LspTextEdit>[];
       if (result is! List) {
-        throw const DartLspException(
-          'Unexpected formatting result (not a list).',
-        );
+        throw const LspException('Unexpected formatting result (not a list).');
       }
-      return [for (final raw in result) DartLspTextEdit.fromJson(fileUri, raw)];
+      return [for (final raw in result) LspTextEdit.fromJson(fileUri, raw)];
     },
   );
 }
 
-final class DartLspCodeAction {
-  const DartLspCodeAction({
+final class LspCodeAction {
+  const LspCodeAction({
     required this.title,
     required this.kind,
     required this.isPreferred,
@@ -729,13 +776,13 @@ final class DartLspCodeAction {
     required this.command,
   });
 
-  factory DartLspCodeAction.fromJson(Object? raw) {
+  factory LspCodeAction.fromJson(Object? raw) {
     if (raw is! Map) {
-      throw const DartLspException('code action is not an object.');
+      throw const LspException('code action is not an object.');
     }
     final title = raw['title'];
     if (title is! String) {
-      throw const DartLspException('code action is missing title.');
+      throw const LspException('code action is missing title.');
     }
     final kind = raw['kind'];
     final disabled = raw['disabled'];
@@ -754,14 +801,12 @@ final class DartLspCodeAction {
     } else if (rawCommand is Map && rawCommand['command'] is String) {
       command = rawCommand['command'] as String;
     }
-    return DartLspCodeAction(
+    return LspCodeAction(
       title: title,
       kind: kind is String ? kind : null,
       isPreferred: raw['isPreferred'] == true,
       disabledReason: disabledReason,
-      edits: edit == null
-          ? const <DartLspTextEdit>[]
-          : _parseDartWorkspaceEdit(edit),
+      edits: edit == null ? const <LspTextEdit>[] : _parseWorkspaceEdit(edit),
       command: command,
     );
   }
@@ -770,7 +815,7 @@ final class DartLspCodeAction {
   final String? kind;
   final bool isPreferred;
   final String? disabledReason;
-  final List<DartLspTextEdit> edits;
+  final List<LspTextEdit> edits;
   final String command;
 }
 
@@ -803,7 +848,7 @@ Map<String, Object?>? _diagnosticAt(
       if (afterStart >= 0 && beforeEnd <= 0) {
         return raw.cast<String, Object?>();
       }
-    } on DartLspException {
+    } on LspException {
       // Ignore a malformed diagnostic from the server while locating context.
     }
   }
@@ -830,15 +875,15 @@ List<Map<String, Object?>> _diagnosticsInRange(
       if (startsBeforeRangeEnd && endsAfterRangeStart) {
         out.add(raw.cast<String, Object?>());
       }
-    } on DartLspException {
+    } on LspException {
       // Ignore malformed diagnostics; they are not sent to codeAction context.
     }
   }
   return out;
 }
 
-Future<List<DartLspCodeAction>> readDartCodeActions({
-  required String executable,
+Future<List<LspCodeAction>> readCodeActions({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
@@ -848,14 +893,20 @@ Future<List<DartLspCodeAction>> readDartCodeActions({
   required int? endColumn,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
-      await connection.waitForAnalysisIdle();
+      connection.requireCapability(
+        'codeActionProvider',
+        'textDocument/codeAction',
+      );
+      if (server.waitForAnalyzerIdle) {
+        await connection.waitForAnalysisIdle();
+      }
       final diagnostics = connection.diagnosticsFor(fileUri);
       final context = <Map<String, Object?>>[];
       var startLine = line;
@@ -894,19 +945,17 @@ Future<List<DartLspCodeAction>> readDartCodeActions({
         },
         'context': {'diagnostics': context, 'triggerKind': 1},
       });
-      if (result == null) return const <DartLspCodeAction>[];
+      if (result == null) return const <LspCodeAction>[];
       if (result is! List) {
-        throw const DartLspException(
-          'Unexpected codeAction result (not a list).',
-        );
+        throw const LspException('Unexpected codeAction result (not a list).');
       }
-      return [for (final raw in result) DartLspCodeAction.fromJson(raw)];
+      return [for (final raw in result) LspCodeAction.fromJson(raw)];
     },
   );
 }
 
-final class DartLspHover {
-  const DartLspHover({
+final class LspHover {
+  const LspHover({
     required this.contents,
     required this.rangeStartLine,
     required this.rangeStartColumn,
@@ -914,9 +963,9 @@ final class DartLspHover {
     required this.rangeEndColumn,
   });
 
-  factory DartLspHover.fromJson(Object? raw) {
+  factory LspHover.fromJson(Object? raw) {
     if (raw is! Map) {
-      throw const DartLspException('hover result is not an object.');
+      throw const LspException('hover result is not an object.');
     }
     final contents = _hoverContentsToText(raw['contents']);
     final rawRange = raw['range'];
@@ -931,7 +980,7 @@ final class DartLspHover {
       endLine = range.$3;
       endColumn = range.$4;
     }
-    return DartLspHover(
+    return LspHover(
       contents: contents,
       rangeStartLine: startLine,
       rangeStartColumn: startColumn,
@@ -952,7 +1001,7 @@ String _hoverContentsToText(Object? raw) {
   if (raw is Map) {
     final value = raw['value'];
     if (value is String) return value;
-    throw const DartLspException('hover contents.value is not a string.');
+    throw const LspException('hover contents.value is not a string.');
   }
   if (raw is List) {
     final parts = <String>[];
@@ -962,9 +1011,7 @@ String _hoverContentsToText(Object? raw) {
       } else if (item is Map) {
         final value = item['value'];
         if (value is! String) {
-          throw const DartLspException(
-            'hover MarkedString.value is not a string.',
-          );
+          throw const LspException('hover MarkedString.value is not a string.');
         }
         final language = item['language'];
         if (language is String && language.isNotEmpty) {
@@ -973,18 +1020,18 @@ String _hoverContentsToText(Object? raw) {
           parts.add(value);
         }
       } else {
-        throw const DartLspException(
+        throw const LspException(
           'hover contents has an unsupported array item.',
         );
       }
     }
     return parts.join('\n\n');
   }
-  throw const DartLspException('hover contents has an unsupported shape.');
+  throw const LspException('hover contents has an unsupported shape.');
 }
 
-Future<DartLspHover?> readDartHover({
-  required String executable,
+Future<LspHover?> readHover({
+  required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
@@ -992,30 +1039,34 @@ Future<DartLspHover?> readDartHover({
   required int column,
   Duration timeout = const Duration(seconds: 20),
 }) {
-  return _withDartDocumentConnection(
-    executable: executable,
+  return _withLanguageServerDocumentConnection(
+    server: server,
     workspaceRoot: workspaceRoot,
     filePath: filePath,
     fileText: fileText,
     timeout: timeout,
     action: (connection, fileUri) async {
-      await connection.waitForAnalysisIdle();
+      connection.requireCapability('hoverProvider', 'textDocument/hover');
+      if (server.waitForAnalyzerIdle) {
+        await connection.waitForAnalysisIdle();
+      }
       final result = await connection._request('textDocument/hover', {
         'textDocument': {'uri': fileUri},
         'position': {'line': line, 'character': column},
       });
       if (result == null) return null;
-      return DartLspHover.fromJson(result);
+      return LspHover.fromJson(result);
     },
   );
 }
 
-final class _DartLspConnection {
-  _DartLspConnection(
+final class _LspConnection {
+  _LspConnection(
     this.process,
     this.workspaceRoot,
     this.deadline,
     this.timeout,
+    this.server,
   ) {
     _stderrSub = process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
@@ -1035,12 +1086,27 @@ final class _DartLspConnection {
   final String workspaceRoot;
   final DateTime deadline;
   final Duration timeout;
+  final LanguageServerSpec server;
   final List<int> _buffer = [];
   final StringBuffer _stderr = StringBuffer();
   late final StreamIterator<List<int>> _stdout;
   StreamSubscription<String>? _stderrSub;
   var _nextId = 1;
   final Map<String, List<Object?>> _publishedDiagnostics = {};
+  Map<String, Object?> _capabilities = const {};
+
+  bool _advertises(String capability) {
+    final value = _capabilities[capability];
+    return value == true || value is Map;
+  }
+
+  void requireCapability(String capability, String method) {
+    if (_advertises(capability)) return;
+    throw LspException(
+      '${server.displayName} language server does not advertise '
+      '$capability; cannot run $method.',
+    );
+  }
 
   void dispose() {
     _stderrSub?.cancel();
@@ -1065,6 +1131,7 @@ final class _DartLspConnection {
     final init = await _request('initialize', {
       'processId': pid,
       'rootUri': rootUri,
+      'initializationOptions': ?server.initializationOptions,
       'workspaceFolders': [
         {'uri': rootUri, 'name': 'slh-workspace-symbols'},
       ],
@@ -1079,8 +1146,12 @@ final class _DartLspConnection {
       },
     });
     if (init is! Map) {
-      throw const DartLspException('Unexpected initialize result.');
+      throw const LspException('Unexpected initialize result.');
     }
+    final capabilities = init['capabilities'];
+    _capabilities = capabilities is Map
+        ? capabilities.cast<String, Object?>()
+        : const {};
     _notify('initialized', const {});
   }
 
@@ -1102,9 +1173,21 @@ final class _DartLspConnection {
 
   Future<void> initializeDocument(String fileUri, String fileText) async {
     final rootUri = Uri.directory(workspaceRoot).toString();
+    String languageId = 'plaintext';
+    try {
+      final parsed = Uri.parse(fileUri);
+      if (parsed.scheme == 'file') {
+        languageId = server.languageIdForExtension(
+          p.extension(parsed.toFilePath()).toLowerCase(),
+        );
+      }
+    } on FormatException {
+      // The outer request still fails closed if the URI is malformed.
+    }
     final init = await _request('initialize', {
       'processId': pid,
       'rootUri': rootUri,
+      'initializationOptions': ?server.initializationOptions,
       'workspaceFolders': [
         {'uri': rootUri, 'name': 'slh-code-intel'},
       ],
@@ -1113,17 +1196,22 @@ final class _DartLspConnection {
           'documentSymbol': {'hierarchicalDocumentSymbolSupport': true},
           'definition': {'linkSupport': true},
           'references': <String, Object?>{},
+          'hover': <String, Object?>{},
         },
       },
     });
     if (init is! Map) {
-      throw const DartLspException('Unexpected initialize result.');
+      throw const LspException('Unexpected initialize result.');
     }
+    final capabilities = init['capabilities'];
+    _capabilities = capabilities is Map
+        ? capabilities.cast<String, Object?>()
+        : const {};
     _notify('initialized', const {});
     _notify('textDocument/didOpen', {
       'textDocument': {
         'uri': fileUri,
-        'languageId': 'dart',
+        'languageId': languageId,
         'version': 1,
         'text': fileText,
       },
@@ -1159,7 +1247,7 @@ final class _DartLspConnection {
         final error = message['error'];
         if (error != null) {
           final text = error is Map ? '${error['message'] ?? error}' : '$error';
-          throw DartLspException('LSP $method failed: $text');
+          throw LspException('LSP $method failed: $text');
         }
         return message['result'];
       }
@@ -1195,7 +1283,7 @@ final class _DartLspConnection {
       process.stdin.add(utf8.encode('Content-Length: ${bytes.length}\r\n\r\n'));
       process.stdin.add(bytes);
     } on Object catch (e) {
-      throw DartLspException('Failed to send LSP message: $e');
+      throw LspException('Failed to send LSP message: $e');
     }
   }
 
@@ -1209,13 +1297,13 @@ final class _DartLspConnection {
           caseSensitive: false,
         ).firstMatch(header);
         if (match == null) {
-          throw const DartLspException(
+          throw const LspException(
             'Invalid LSP frame: missing Content-Length header.',
           );
         }
         final length = int.tryParse(match.group(1)!);
         if (length == null || length < 0 || length > 4 * 1024 * 1024) {
-          throw const DartLspException('Invalid LSP Content-Length.');
+          throw const LspException('Invalid LSP Content-Length.');
         }
         final total = headerEnd + 4 + length;
         if (_buffer.length >= total) {
@@ -1228,7 +1316,7 @@ final class _DartLspConnection {
           try {
             decoded = jsonDecode(body);
           } on FormatException catch (e) {
-            throw DartLspException('Invalid LSP JSON: ${e.message}');
+            throw LspException('Invalid LSP JSON: ${e.message}');
           }
           final Map<String, Object?> message;
           if (decoded is Map<String, Object?>) {
@@ -1236,7 +1324,7 @@ final class _DartLspConnection {
           } else if (decoded is Map) {
             message = decoded.cast<String, Object?>();
           } else {
-            throw const DartLspException('Invalid message (not an object).');
+            throw const LspException('Invalid message (not an object).');
           }
           _recordDiagnostics(message);
           return message;
@@ -1244,17 +1332,24 @@ final class _DartLspConnection {
       }
       final remaining = deadline.difference(DateTime.now());
       if (remaining <= Duration.zero) {
-        throw TimeoutException('Dart language server timed out', timeout);
+        throw TimeoutException(
+          '${server.displayName} language server timed out',
+          timeout,
+        );
       }
       final bool hasMore;
       try {
         hasMore = await _stdout.moveNext().timeout(remaining);
       } on TimeoutException {
-        throw TimeoutException('Dart language server timed out', timeout);
+        throw TimeoutException(
+          '${server.displayName} language server timed out',
+          timeout,
+        );
       }
       if (!hasMore) {
-        throw DartLspException(
-          'Dart language server closed its output before responding.'
+        throw LspException(
+          '${server.displayName} language server closed its output before '
+          'responding.'
           '${_stderrText.isEmpty ? '' : ' stderr: $_stderrText'}',
         );
       }

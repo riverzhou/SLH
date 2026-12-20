@@ -197,7 +197,10 @@ void main() {
           'column': 1,
         });
         expect(nonDart.isError, isTrue);
-        expect(nonDart.text, contains('only supports .dart'));
+        expect(
+          nonDart.text,
+          contains('No language server is configured for ".yaml" files'),
+        );
         final noPath = await tools[name]!.call({'line': 1, 'column': 1});
         expect(noPath.isError, isTrue);
         expect(noPath.text, contains('path is required'));

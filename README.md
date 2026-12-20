@@ -192,6 +192,12 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   `code_hover`（edit 工具面只读；真实 LSP `textDocument/hover`，1-based
   line/column；heading/source hash/可选 range/真实 markdown 类型签名与文档；
   No hover isError=false；不写文件/不改 `_observedHashes`；见 quality §4.48）。
+  LH-22 起 `code_symbols` / `code_definition` / `code_references` / `code_hover`
+  不再只限 `.dart`：工具按扩展名选择真实 LSP server（内置 Dart、Go/gopls、
+  C/C++/clangd、Rust、Python、TypeScript；已验证 Dart/Go/C/C++），用户放入
+  **进程环境** `SLH_LSP_SERVERS` 的 JSON 可添加任意语言的 LSP server（不读
+  工作区配置、不走 shell、不新增依赖/常驻进程）；其余 LSP 工具仍是 Dart-only。
+  见 [ADR 0008](docs/decisions/0008-language-server-registry.md) 与 quality §4.49。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
   `code_workspace.v6`（`SLH_OBSERVE=1` 时 `code_workspace.v10`）。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
   另外 `working_set` 持久化长任务目标/决策/下一步/约束（设 `SLH_WORKING_SET_CONTEXT=1` 时可作为 opt-in 有界动态上下文注入，默认关；stablePrefix 不变），`restore_file` 可回滚当前会话
@@ -205,7 +211,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   不收集 body/header/cookie）；`browser_accessibility_tree` 对同一显式 URL 输出有界
   role/name 无障碍 outline（`max_depth` 0–8、`max_nodes` 1–200、`max_chars`
   1000–16000，ignored/噪声节点折叠，超出标 Truncated）。
-  **正式逐调用审批、完整用例级测试解析/coverage、LSP、键鼠控制/完整 CUA、子代理尚未实现**；
+  **正式逐调用审批、完整用例级测试解析/coverage、非 Dart LSP 写操作/诊断、键鼠控制/完整 CUA、子代理尚未实现**；
   不提供假 demo。
 - 官方 OpenAI 官方端点/Anthropic 端点的 live 验证未做；完成的是云端 DeepSeek
   兼容端点、本地 Qwen/Strata 真实验证与 mock-HTTP 测试。
@@ -240,8 +246,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-20 C5d 后）：**144 测试通过**（domain 38、contracts 2、adapters 62、
-UI 26、app 16），格式 95 文件 0 变更、架构 57 库文件 0 违规、analyze 无问题、
+最近全量验证（2026-12-20 LH-22 后）：**214 测试通过**（domain 38、contracts 2、adapters 130、
+UI 26、app 18），格式 116 文件 0 变更、架构 61 库文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 
 ### 通过界面配置模型（推荐）
@@ -268,6 +274,32 @@ legacy 用法（无 `SLH_PROFILE`）：`SLH_PROVIDER=openai`（默认）或 `ant
 `SLH_REASONING_EFFORT`、`SLH_ALLOW_PRIVATE_HTTP`、`SLH_SYSTEM_PROMPT`。详见
 [docs/config/README.md](docs/config/README.md)。本地/私网凭据只能用于本地端点；
 私网明文 HTTP 需显式 opt-in，云端默认不允许。
+
+### 多语言 LSP（可选，LH-22）
+
+`code_symbols` / `code_definition` / `code_references` / `code_hover` 按扩展名选择
+真实 LSP server。内置 presets：Dart、Go（`gopls`）、C/C++（`clangd`）、Rust
+（`rust-analyzer`）、Python（`pyright-langserver --stdio`）、TypeScript/JavaScript
+（`typescript-language-server --stdio`）；找不到可执行文件会明确报错，不会自动下载。
+路径可用 `SLH_DART_PATH`、`SLH_GOPLS_PATH`、`SLH_CLANGD_PATH`、
+`SLH_RUST_ANALYZER_PATH`、`SLH_PYRIGHT_PATH`、
+`SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH` 覆盖。
+
+任意有 LSP server 的语言可从**进程环境**（不是工作区文件）添加，例如 `.py`
+覆盖为 pylsp：
+
+```bash
+SLH_LSP_SERVERS='{"servers":[{"id":"pylsp","display_name":"Python (pylsp)","command":"pylsp","extensions":[".py",".pyi"],"language_id":"python"}]}' \
+  flutter run -d windows
+```
+
+`extensions`、`command` 必填；单 languageId 用 `language_id`，多 languageId 用
+`language_ids` 映射（每个扩展都要覆盖），可加 `args` 数组、
+`initialization_options` 对象、可选 `display_name`；未知字段/重复扩展/非法类型
+fail-closed。命令直接以参数数组启动（无 shell），继承当前进程环境；不要在此环境
+变量里放 secret。详细约束、边界与回滚见
+[ADR 0008](docs/decisions/0008-language-server-registry.md)；当前只读四个工具支持
+多语言，其余 LSP 工具/诊断仍为 Dart-only。
 
 ### CLI 与质量 runner
 
@@ -384,7 +416,7 @@ apps/slh_app/                 平台壳 + composition root：
 | C2 受控编辑 + bash + 验证 | **最小闭环完成（含 LH-6 超时转后台 job）** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill、Windows 超时先转后台 job，bash_job status/wait/kill）、显式 edit consent；正式审批/显式后台启动/TTL 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
 | C4 浏览器/PC 自动化 | **只读观察（DOM/窗口枚举/UIA AX/浏览器诊断/无障碍树）** | `SLH_OBSERVE=1` 下 `browser_snapshot`、`browser_diagnostics`、`browser_accessibility_tree`、`desktop_list_windows`、`desktop_accessibility_tree`（headless CDP/Windows UIA，均有界）；无输入/无截图/无控制；受控输入待确认 |
-| C5 长任务/工程深化 | **C5a–C5d + LH-2.1/2.2 完成（2026-12-20）** | working_set/restore_file、opt-in working_set 动态上下文、设置持久化 edit/observe、真实本地 Qwen、CLI code-mode、持久化 checkpoint/restore、显式 checkpoint_delete；worktree/LSP/子代理待做 |
+| C5 长任务/工程深化 | **C5a–C5d + LH-2…LH-22 完成（2026-12-20）** | working_set/restore_file/动态上下文、真实本地 Qwen、CLI、checkpoint；Dart LSP 全套真实诊断/导航/补全/重命名/格式化/actions/hover，worktree 隔离、批量编辑、补丁；LH-22 多语言只读导航（Dart/Go/C/C++ 实测，任意 LSP 可信环境配置）；其余多语言写操作/子代理待做 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 
 每阶段范围/非目标/验收/退出条件以 roadmap 为准；**LH-1–LH-6 长程批次已完成**，下一门为受控输入 ADR/确认。调研参考
@@ -443,7 +475,7 @@ tool/                架构检查、质量 runner/reports、语料等
 | [docs/references/open-source-harness-prompt-and-code-system-research.md](docs/references/open-source-harness-prompt-and-code-system-research.md) | 设计 / 评审 | 四家开源 Harness 提示词与代码系统调研（固定 commit、机制对照、SLH 设计、bash/自动化路线） |
 | [docs/tasks/pluggable-capabilities.md](docs/tasks/pluggable-capabilities.md) | 维护者 / 评审 | MCP/ACP/多 agent/后台/长期 memory/轨迹候选：默认关闭/预算/安全/排期 |
 | [docs/tasks/model-capability-profiles.md](docs/tasks/model-capability-profiles.md) | 维护者 / 评审 | 两模型能力档案/分档提示/A-B 任务分析 |
-| [ADR 0001](docs/decisions/0001-agentic-harness-distribution.md) ~ [ADR 0007](docs/decisions/0007-win32-job-objects-in-adapters.md) | 维护者 | vendor 分发、异步压缩、provider 范围、云端 subagent、私有 LAN opt-in、本地设置/DPAPI、adapters 窄 FFI/Job Object |
+| [ADR 0001](docs/decisions/0001-agentic-harness-distribution.md) ~ [ADR 0008](docs/decisions/0008-language-server-registry.md) | 维护者 | vendor 分发、异步压缩、provider 范围、云端 subagent、私有 LAN opt-in、本地设置/DPAPI、adapters 窄 FFI/Job Object、可信多语言 LSP 注册表 |
 | [docs/third-party-notices.md](docs/third-party-notices.md) | 维护者 | agentic_harness/highlight_fork/flutter_markdown_plus/markdown/ffi/win32 与随包字体的许可全文 |
 | [docs/roadmap.md](docs/roadmap.md) | 所有人 | Stage C0–C6、阶段门、下一步 |
 
