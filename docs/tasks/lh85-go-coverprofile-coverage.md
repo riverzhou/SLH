@@ -81,7 +81,7 @@ LH-84 的 `coverage_summary` 只支持 LCOV；Go 的 `go test -coverprofile` 是
   格式 133、架构 69、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README（总览、工具说明、覆盖率小节改 LCOV+Go）、AGENTS（LH-85 bullet
   与基线）、roadmap、architecture、quality §4.111。
-- 本地提交（未 push/tag）：`<LH85_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`3d8c68e` —
   `feat: support Go coverprofile in coverage summary`；随后
   `docs: close LH-85 Go coverprofile batch`。
 
