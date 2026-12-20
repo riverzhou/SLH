@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 
 import '../platform/win32_job.dart';
+import 'dart_lsp_client.dart';
 import 'slh_agent_tool.dart';
 
 /// Bounded read-only tools for one verified workspace root.
@@ -388,6 +389,38 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         },
       ),
       run: (input) => workspace.codeDiagnostics(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'code_symbols',
+        description:
+            'Read-only Dart document symbol outline from the official Dart '
+            'language server (LSP textDocument/documentSymbol). path is a '
+            'workspace-relative .dart file. Returns hierarchical classes, '
+            'functions, methods, fields and enum members with 1-based ranges, '
+            'selection ranges, detail and container plus the file SHA-256 at '
+            'query time. max_items 1..100; output is bounded to 12000 chars. '
+            'Does not edit files or execute project code; requires Dart/Flutter '
+            'SDK or SLH_DART_PATH.',
+        displayName: '代码符号大纲',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeSymbols(input),
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -886,6 +919,36 @@ String _clipBashOutput(String text, int maxChars) {
   }
   return text.substring(0, maxChars);
 }
+
+String _lspSymbolKindName(int kind) => switch (kind) {
+  1 => 'File',
+  2 => 'Module',
+  3 => 'Namespace',
+  4 => 'Package',
+  5 => 'Class',
+  6 => 'Method',
+  7 => 'Property',
+  8 => 'Field',
+  9 => 'Constructor',
+  10 => 'Enum',
+  11 => 'Interface',
+  12 => 'Function',
+  13 => 'Variable',
+  14 => 'Constant',
+  15 => 'String',
+  16 => 'Number',
+  17 => 'Boolean',
+  18 => 'Array',
+  19 => 'Object',
+  20 => 'Key',
+  21 => 'Null',
+  22 => 'EnumMember',
+  23 => 'Struct',
+  24 => 'Event',
+  25 => 'Operator',
+  26 => 'TypeParameter',
+  _ => 'Symbol($kind)',
+};
 
 final class _DartDiagnostic {
   const _DartDiagnostic({
@@ -2046,6 +2109,126 @@ final class _Workspace {
       text: summary.toString().trimRight(),
       isError: !passed,
     );
+  }
+
+  Future<SlhToolResult> codeSymbols(Map<String, Object?> input) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final maxItems = _intArg(input, 'max_items', 50, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    if (p.extension(filePath).toLowerCase() != '.dart') {
+      return _fail('code_symbols only supports .dart files.');
+    }
+    final executable = resolveDartExecutable(override: _dartPathOverride);
+    if (executable == null) {
+      return _fail(
+        'Dart executable not found. Install the Dart or Flutter SDK '
+        '(dart on PATH) or set SLH_DART_PATH.',
+      );
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+    final hash = _hashBytes(bytes);
+    try {
+      final symbols = await readDartDocumentSymbols(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        filePath: filePath,
+        fileText: text,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final entries =
+          <({DartLspDocumentSymbol node, int depth, String container})>[];
+      var total = 0;
+      void walk(DartLspDocumentSymbol node, int depth, String container) {
+        total++;
+        if (entries.length < maxItems) {
+          entries.add((node: node, depth: depth, container: container));
+        }
+        for (final child in node.children) {
+          walk(child, depth + 1, node.name);
+        }
+      }
+
+      for (final symbol in symbols) {
+        walk(symbol, 0, '');
+      }
+      final out = StringBuffer()
+        ..writeln(
+          'Dart symbol outline (LSP documentSymbol via dart language-server; '
+          'read-only):',
+        )
+        ..writeln('file: ${_relative(filePath)}')
+        ..writeln('file sha256: $hash (at query time; re-run after edits)');
+      if (entries.isEmpty) {
+        out.writeln('No document symbols returned.');
+      }
+      for (final entry in entries) {
+        final node = entry.node;
+        final detail = node.detail.trim();
+        final line = StringBuffer(
+          '${'  ' * entry.depth}- ${_lspSymbolKindName(node.kind)} '
+          '${_singleLineClip(node.name, 120)}',
+        );
+        if (detail.isNotEmpty) {
+          line.write(' detail=${_singleLineClip(detail, 120)}');
+        }
+        if (entry.container.isNotEmpty) {
+          line.write(' container=${_singleLineClip(entry.container, 80)}');
+        }
+        line.write(
+          ' range=${node.rangeStartLine + 1}:${node.rangeStartColumn + 1}-'
+          '${node.rangeEndLine + 1}:${node.rangeEndColumn + 1}',
+        );
+        line.write(
+          ' selection=${node.selectionStartLine + 1}:'
+          '${node.selectionStartColumn + 1}-${node.selectionEndLine + 1}:'
+          '${node.selectionEndColumn + 1}',
+        );
+        out.writeln(line);
+      }
+      out.writeln(
+        'Summary: ${entries.length} shown of $total symbols '
+        '(max_items $maxItems).',
+      );
+      if (total > entries.length) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; $total total symbols '
+          'in this file. Increase max_items if needed.',
+        );
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on DartLspException catch (e) {
+      return _fail('Dart symbol outline failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail('Dart symbol outline failed: ${e.runtimeType}.');
+    }
   }
 
   Future<SlhToolResult> codeDiagnostics(Map<String, Object?> input) async {

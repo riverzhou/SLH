@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-7 后）：**166 个测试通过**（domain 38、contracts 2、
-adapters 82、UI 26、app 18）、格式 100 文件、`flutter analyze` 无问题、架构 59 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-8 后）：**169 个测试通过**（domain 38、contracts 2、
+adapters 85、UI 26、app 18）、格式 102 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -224,6 +224,24 @@ token）；无 prompt 资产/依赖/权限变化。全量 163 测试（adapters 
 ≤20000 字符）/修好重诊断/越界与非法输入/缺 Dart/慢 analyzer 超时。
 全量 166 测试（adapters 82）、格式 100 文件、架构 59 文件、analyze/Windows
 Release 通过；见 quality §4.34。后续 LH-8 LSP 符号/定义/引用等另卡确认。
+
+**LH-8 补充（2026-12-20，Dart LSP 符号大纲 code_symbols）**：新增
+`packages/slh_adapters/lib/src/code/dart_lsp_client.dart`（纯 Dart）；edit 工具面
+只读 `code_symbols`（readonly 不暴露），每次新起 `dart language-server
+--protocol=lsp`：Content-Length framing、initialize/initialized/didOpen/
+documentSymbol/shutdown/exit、timeout_ms（1000–60000，默认 20000）与 finally kill。
+输入 workspace 相对 `.dart` 文件（`_canonicalExisting` containment/symlink 校验）
+与 max_items 1–100（默认 50）；返回按 LSP children 递归的分层大纲
+（Kind/name/range/selection/detail/container，1-based line:col）、查询时文件
+SHA-256、Summary 与 max_items 截断；整段 ≤12000 字符。不写文件/不建
+`.dart_tool`/不改 `_observedHashes`；无新依赖、无 prompt 资产变化；工具 schema
+约 +1161 源码字符（非零 token）。真实临时 Dart 包 + 真实 language server 回归
+（不 mock）：9 个符号（Class/Field/Constructor/Method/Enum/Function/Variable）、
+嵌套 container/range/selection、sha256、max_items=1、大文件 12000 字截断、
+readonly/edit 暴露、缺/坏路径、缺 Dart、假慢 `.bat` 1000ms 超时 kill、假关闭
+server error。全量 169 测试（adapters 85）、格式 102 文件、架构 60 文件、
+analyze/Windows Release 通过；见 quality §4.35。后续 definitions/references/
+rename/completion 等另卡确认。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

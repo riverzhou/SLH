@@ -1263,6 +1263,81 @@ flutter analyze
   无子进程残留；测试的慢 .bat 其子 ping 会短暂占 cwd，teardown 已重试）；
   仅 Windows 11 实测，其他平台未验证；未做 `flutter analyze` 专用前端。
 
+### 4.35 LH-8 Dart LSP 符号大纲（code_symbols，2026-12-20）
+- C5 Code intelligence 第二步：在真实诊断（LH-7）之上，新增 edit 工具面只读
+  `code_symbols`，用**官方 Dart language server**（`dart language-server
+  --protocol=lsp`，LSP JSON-RPC over stdio）拿真实 `textDocument/documentSymbol`
+  大纲；不是正则/近似/假数据。readonly 工具面不含；无新依赖、无 prompt 资产改动。
+- 新文件 `packages/slh_adapters/lib/src/code/dart_lsp_client.dart`（纯 Dart）：
+  - `DartLspDocumentSymbol.fromJson`：解析 LSP DocumentSymbol（name/detail/kind、
+    range start/end、selectionRange start/end、children），位置整数校验；缺字段
+    明确 `DartLspException`。`readDartDocumentSymbols` 每次启动独立 server：
+    `dart language-server --protocol=lsp --client-id=slh-code-symbols --client-version=0.1`；
+    send initialize（rootUri/workspaceFolders/processId；advertise
+    hierarchicalDocumentSymbolSupport）→ 等 response → initialized → didOpen
+    (languageId dart, version 1, text) → documentSymbol → shutdown → exit →
+    finally kill/等 exit≤2s。不会调用编辑/rename/completion 等。
+  - `Content-Length` framing：自行读 stdout 字节、找 `\r\n\r\n`、解析
+    `Content-Length`（0..4MiB，非法→明确 error）、UTF-8 JSON 解码；`_readMessage`
+    用总体 deadline（默认 20s，可由工具 `timeout_ms` 1000–60000 配置）并在
+    `process.stdin` 不 flush 下发送；server stderr 后台 drain（最多 2000 字符用于
+    错误）；
+  - server-to-client request：`workspace/configuration` 回 null 数组、
+    `workspace/workspaceFolders` 回 rootUri；其它给 null 防协议阻塞；通知
+    （`$/analyzerStatus`、publishDiagnostics 等）忽略；坏帧/坏 JSON/缺字段/
+    initialize 超时/EOF 关闭/客户端发送失败 → `DartLspException`，最终 error；
+  - 超时中止：`StreamIterator.moveNext().timeout(remaining)` → TimeoutException，
+    外层 `DartLspException('Dart language server timed out after Nms; the server
+    was stopped.')`；finally close stdin、kill、等退出、dispose stderr。
+- 新工具 `code_symbols`（edit 工具面、readOnly=true）：
+  - 输入 `path`（必填，经 `_canonicalExisting` containment + symlink 校验，必须
+    为现存普通 `.dart` 文件；目录/非 dart/不存在/越界明确 error）、`max_items`
+    1–100（默认 50）、`timeout_ms` 1000–60000（默认 20000）。
+  - 调用 `resolveDartExecutable(override: dartPath)`（LH-7 的同一解析器）；缺
+    SDK 时 “Dart executable not found … set SLH_DART_PATH”。
+  - 读取文件字节 → `utf8.decode` → 计算 SHA-256 → 把同一文本交给 LSP didOpen；
+    不写文件、不建 `.dart_tool`、**不修改 `_observedHashes`**（测试确认
+    code_symbols 后直接 edit_file 仍因未 read_file 被拒）。
+  - 输出：标题（LSP documentSymbol via dart language-server; read-only）；
+    `file: <rel>`；`file sha256: <64hex> (at query time; re-run after edits)`；
+    按 LSP `children` 递归的缩进大纲，每行 `- <Kind> <name> [detail=…]
+    [container=…] range=L:C-L:C selection=L:C-L:C`（1-based line:col）；
+    `Summary: N shown of M symbols (max_items X).`；`max_items` 截断写
+    `Truncated: item budget N reached; M total symbols in this file.`；空结果
+    “No document symbols returned.”。整个文本 `_clipBashOutput(..., 12000)` 严格
+    ≤12000 字符并带 `chars omitted` 注记。SymbolKind 1–26 映射（Class/Method/
+    Constructor/Field/Enum/Function/Variable 等）。
+  - 无缓存/无常驻 server，每次新起进程；`timeout_ms` 作用到整次方言（含
+    shutdown 前的响应等待；shutdown best-effort）。
+- 成本/R1：无新依赖/无 prompt 资产/无审批变化。`code_symbols` 源码块约 1161 字符
+  加入 edit 工具面每请求 schema（非零 token，未精确 tokenizer 测量）；换来真实
+  LSP 符号大纲/范围/层级以支持结构化定位（而不是 grep 猜测）。
+- 测试：新 `test/code/code_symbols_test.dart` 3 个用例，真实临时 Dart 包 +
+  真实 Dart language server（不 mock）：
+  1. 基础 sample.dart（class/field/ctor/method/enum/enum entries/top-level
+     function/const）真实 9 symbols：断言 `Class Greeter`、`Field name`、
+     `Constructor Greeter`、`Method greet`、`Enum Mood`、`Function topLevel`、
+     `Variable answer`、`detail=(String who)`、`container=Greeter`、
+     `range=1:1-5:2`、`selection=1:7-1:14`、文件 sha256、无 host 绝对根路径、
+     无 `.dart_tool`、诊断后未 read 的 edit 被拒；`max_items:1` → 1 个符号行、
+     `Truncated: item budget 1 reached`、≤12000；生成 big.dart（30 classes×4
+     长名 methods）`max_items:100` → 输出 ≤12000 且 `chars omitted`。
+  2. 输入/安全/暴露：readonly 无 code_symbols、edit 有；缺 path、missing file、
+     `../outside.dart`、目录、pubspec.yaml 非 dart、dartPath 不存在均明确 error。
+  3. Windows 假慢 `.bat` + `timeout_ms=1000` → `timed out after 1000ms`，
+     耗时<6s；假 closed `.bat` `exit /b 3` → `closed its output` error（清理由
+     teardown retry 防子 ping 短暂占用 cwd）。
+  - 全量：**169 测试通过**（domain 38、contracts 2、adapters 85、UI 26、app 18；
+    adapters 82→85，+3 测试）、格式 102 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    166 基线保持并 +3。
+- 限制：只支持单个 `.dart` 文件 documentSymbol（Flutter 项目里 Flutter widget
+  也由 Dart analyzer 给出）；不做 definitions/references/rename/completion/
+  workspace symbol；每次新起 server（开销 ~秒级，未精确基准）；依赖项目
+  analysis_options/SDK；LSP 响应未知/扩展字段忽略；只 Windows 11 实测；输入
+  大文件会直接交给 LSP（输出有界但不限制文件字节）；超时/进程清理为直接
+  kill（非 job object）；stdout EOF 时错误包含 server stderr 截断。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
