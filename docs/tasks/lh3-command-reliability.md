@@ -54,3 +54,31 @@
 
 后台 job 执行层、受控输入 ADR/确认、LSP/worktree/子代理、C6 插件。每项按
 roadmap 阶段门单独确认。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`5f77714` — `fix: terminate timed-out bash
+  process trees with job objects`；本收尾文档见所在提交。
+- 最终方案：`bash`/`run_check` 共用 `_runBash`；Windows 经一次性 PowerShell
+  Job Object helper（`KILL_ON_JOB_CLOSE`）运行 bash；helper ready 文件就绪后
+  才开始 `timeoutMs`；超时 kill helper → job 关闭 → 整个后代树终止；等待 helper
+  退出 ≤2s、等待 stdout/stderr 关闭 ≤3s；`bash` 状态行明确
+  `process tree terminated` / `termination not confirmed` / `output streams did
+  not close within 3s (partial output shown)`；`run_check` 的 attempts 与 evidence
+  JSON 新增 `tree_terminated`（顶层+attempts）与 `output_complete`（顶层+attempts），文本
+  `last:` 行同步附注。命令文本用临时 `.sh` 文件传入（避免 PowerShell 5.1 对带
+  引号 command 的参数拆分）；ready/命令临时文件在 finally 清理；失败真实 error。
+- 问题实测：修复前 `timeoutMs=1000` 的 `sleep 8; echo late-after-child` 8059ms
+  才返回且读到晚到输出；修复后探针返回 1202ms、`process tree terminated`、无晚到
+  输出。中间尝试 `taskkill /T /F` 与 MSYS `ps -W` 进程组 kill 分别漏掉 `sleep`
+  或 Windows 原生 `cmd.exe/node.exe`，因此采用 Job Object（证据见 quality §4.30）。
+- 回归测试：adapters +2（bash 超时真实子进程 + 延迟写标记不出现；Node/npm 挂起
+  run_check 超时证据字段），总 **160 测试通过**（domain 38、contracts 2、
+  adapters 76、UI 26、app 18）；格式 95 文件、架构 57 文件、analyze 无问题、
+  Windows Release 成功。跑后检查无 hang 残留、无 ready/cmd 临时文件残留。
+- 成本：不改 prompt/工具 schema/预算 → 零新增常驻 token；无新依赖；Windows
+  每次 bash/check 多一次性 PowerShell helper 启动（本机 echo 探针 185–210ms）。
+- 未验证/限制：仅 Windows 11 + Git Bash 实测；macOS/Linux 仍是直接 signal（无树
+  保证）；helper 依赖 Windows PowerShell 5.1/.NET；超时 kill 后 exit code -1；
+  无后台 job；命令正常退出也会清掉后台遗留后代（只支持前台）；Node 超时测试在
+  缺 npm/node 时跳过。下一步确认门仍是 C4 受控输入 ADR 与其余 C5/C6 候选。
