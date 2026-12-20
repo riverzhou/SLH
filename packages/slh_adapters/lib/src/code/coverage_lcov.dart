@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 
-/// Hard cap for one LCOV report read by the read-only coverage tool.
-const int maxLcovReportBytes = 2 * 1024 * 1024;
+/// Hard cap for one coverage report read by the read-only coverage tool.
+const int maxCoverageReportBytes = 8 * 1024 * 1024;
 
 const int _maxLcovFiles = 5000;
 

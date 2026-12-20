@@ -123,6 +123,18 @@ end_of_record
             .toList(),
         ['coverage${p.separator}lcov.info'],
       );
+
+      final large = File(p.join(root.path, 'coverage', 'large.info'));
+      large.writeAsStringSync(
+        'VER:${'x' * (2 * 1024 * 1024 + 100)}\n'
+        'SF:lib/big.dart\nDA:1,1\nDA:2,0\nend_of_record\n',
+      );
+      final largeResult = await tools['coverage_summary']!.call({
+        'path': 'coverage/large.info',
+      });
+      expect(largeResult.isError, isFalse, reason: largeResult.text);
+      expect(largeResult.text, contains('files: 1'));
+      expect(largeResult.text, contains('line coverage: 1/2 (50.0%)'));
     },
   );
 
@@ -184,7 +196,7 @@ end_of_record
       expect(badUtf8.isError, isTrue);
       expect(badUtf8.text, contains('not valid UTF-8'));
 
-      report.writeAsStringSync('x' * (2 * 1024 * 1024 + 1));
+      report.writeAsStringSync('x' * (8 * 1024 * 1024 + 1));
       final tooLarge = await tools['coverage_summary']!.call({
         'path': 'coverage/lcov.info',
       });

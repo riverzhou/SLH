@@ -815,7 +815,7 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'for Istanbul JSON it returns line/branch totals and up to 12 '
             'uncovered lines per file. Does not run tests, invoke coverage '
             'tools, open referenced source paths, or modify files. max_files '
-            '1..100 (default 20); output <=12000 chars; malformed or >2 MiB '
+            '1..100 (default 20); output <=12000 chars; malformed or >8 MiB '
             'reports fail closed.',
         displayName: '汇总覆盖率报告',
         readOnly: true,
@@ -4722,10 +4722,10 @@ final class _Workspace {
     } on FileSystemException catch (e) {
       return _fail('Cannot read coverage report: ${e.message}');
     }
-    if (declaredSize > maxLcovReportBytes) {
+    if (declaredSize > maxCoverageReportBytes) {
       return _fail(
         'Coverage report is too large ($declaredSize bytes; maximum '
-        '$maxLcovReportBytes).',
+        '$maxCoverageReportBytes).',
       );
     }
     final List<int> bytes;
@@ -4734,10 +4734,10 @@ final class _Workspace {
     } on FileSystemException catch (e) {
       return _fail('Cannot read coverage report: ${e.message}');
     }
-    if (bytes.length > maxLcovReportBytes) {
+    if (bytes.length > maxCoverageReportBytes) {
       return _fail(
         'Coverage report is too large (${bytes.length} bytes; maximum '
-        '$maxLcovReportBytes).',
+        '$maxCoverageReportBytes).',
       );
     }
     final String decodedText;

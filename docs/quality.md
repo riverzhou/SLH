@@ -4316,6 +4316,26 @@ flutter analyze
   Rust/Python/TS/自定义 server 组合、全 package/seed 覆盖、并发/超时/大仓库
   性能；假测试负责 budgets/错误参数，真实测试负责正常路径；C4 受控输入仍等待确认。
 
+### 4.118 LH-92 coverage_summary 报告上限 8 MiB（2026-12-21）
+- 范围：将 `coverage_summary` 共享单文件硬上限由 2 MiB 提高到 8 MiB；旧上限对
+  真实 Istanbul coverage-final.json/大仓库报告偏小。共享常量为
+  `coverage_lcov.dart` 的 `maxCoverageReportBytes=8*1024*1024`（原
+  `maxLcovReportBytes=2MiB`），`coverageSummary` 的声明长度和实际读取长度两处
+  校验使用它，description `>2 MiB`→`>8 MiB`（同长度，R1 +0）。其它校验不变：
+  workspace canonical/containment、UTF-8 严格解码、单个前导 BOM、各 parser
+  字段/区间/≤5000文件、max_files 1..100默认20、输出≤12000、报告 SHA-256 原
+  bytes、只读/不打开引用源文件/不运行测试或 coverage 工具。
+- 自动化证据（**302 测试**通过：domain43/contracts2/adapters205/UI29/app23；
+  格式135、架构71、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `coverage_summary_test.dart` 首个测试追加 `coverage/large.info`：
+  `VER:` + 2 MiB+100 个 `x` 的忽略行 + `SF:lib/big.dart` + DA1 hits1 + DA2 hits0
+  + end；文件 >2MiB 且 <8MiB，断言 `isError=false`、`files: 1`、
+  `line coverage: 1/2 (50.0%)`；既有超限用例改为 `'x' * (8MiB+1)` 仍报
+  too large；全部 6 个 coverage 测试通过（真实 Go/Python/BOM/Istanbul 等保持）。
+- 未验证/限制：未用真实 >2MiB 的 Istanbul/coverage.py/Go 报告验证（大 LCOV 为
+  手工构造的有效 fixture，覆盖共享读取/大小路径）；不做流式/更大报告；未测
+  内存峰值/其他平台；C4 受控输入仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
