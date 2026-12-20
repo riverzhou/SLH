@@ -77,4 +77,5 @@
 - **未验证/限制**：单 server/调用、≤20 文件上限（不自动分批/跨调用常驻缓存）；
   每文件仍 didOpen；若某文件不发布诊断整批按 timeout 失败；Python/TS 当前真实
   多文件证据仍单文件（Go/C/C++/Rust/fake 多文件覆盖）；不并行/不跨平台实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`8f8ac17` — `perf: batch diagnostics over one
+  language server session`；本卡收尾文档另见随后 `docs: close LH-30 ...` 提交。
