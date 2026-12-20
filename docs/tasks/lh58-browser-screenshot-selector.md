@@ -67,4 +67,5 @@
 - **限制/未验证**：只取 querySelector 首个匹配元素；不处理 shadow DOM/iframe/
   伪元素/多元素；不点击/输入/页面自定义脚本；不做 OCR/视觉回归；每轴>16384px/
   产物>16MiB error；依赖 CDP 与 Chrome/Edge；只 Windows 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`8816d12` — `feat: add selector screenshot
+  capture`；本卡收尾文档另见随后 `docs: close LH-58 ...` 提交。
