@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）已完成。** C2 edit/write/bash
+- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）已完成。** C2 edit/write/bash
   有 read-before-edit/sha256/原子写；C3 `project_checks`/`run_check` 有 manifest 来源、
   exit/timeout/attempts≤2/failure hints/evidence；C4 只读 `browser_snapshot`（http(s)
   URL、headless DOM、无点击/输入）、Windows `desktop_list_windows`（窗口标题+hwnd）与
@@ -143,6 +143,11 @@
   输入、1-based range/selection、目标 workspace 文件 SHA-256、
   `include_declarations`、`max_items`/`timeout_ms`、≤12000 字符；不改
   `_observedHashes`/不写文件）；见 quality §4.36。
+- **补全/重命名预览**：edit 工具面只读 `code_completion` / `code_rename_preview`（真实
+  Dart language server LSP `textDocument/completion` / `rename`；completion 先发
+  documentSymbol 分析 barrier；rename 仅预览 WorkspaceEdit，**不应用/不写文件**；
+  label/kind/detail/insert、files/edits/newText、SHA-256、`max_items`/`timeout_ms`、
+  ≤12000 字符；不改 `_observedHashes`）；见 quality §4.37。
 - 从 README/manifest/现有 CI 发现真实验证命令，不猜、不删失败测试/弱化断言/伪造
   绿色；测试失败/超时/取消/未跑都如实上报并给 artifact/原文路径。
 - 先观察后动作自动化：浏览器/PC CUA 先只读/截图/AX 有界；后续输入仅授权 app/
@@ -209,8 +214,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-20 LH-9 后）：173 测试（domain 38/contracts 2/adapters 89/UI 26/app 18）、
-格式 103 文件、架构 60 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-20 LH-10 后）：177 测试（domain 38/contracts 2/adapters 93/UI 26/app 18）、
+格式 104 文件、架构 60 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

@@ -332,6 +332,229 @@ Future<List<DartLspLocation>> readDartReferences({
   );
 }
 
+final class DartLspCompletionItem {
+  const DartLspCompletionItem({
+    required this.label,
+    required this.kind,
+    required this.detail,
+    required this.insertText,
+    required this.preselect,
+  });
+
+  factory DartLspCompletionItem.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const DartLspException('completion item is not an object.');
+    }
+    final label = raw['label'];
+    if (label is! String) {
+      throw const DartLspException('completion item is missing label.');
+    }
+    final kind = raw['kind'];
+    final detail = raw['detail'];
+    final insertText = raw['insertText'];
+    final textEdit = raw['textEdit'];
+    final textEditNewText = textEdit is Map ? textEdit['newText'] : null;
+    final preselect = raw['preselect'];
+    return DartLspCompletionItem(
+      label: label,
+      kind: kind is int ? kind : 0,
+      detail: detail is String ? detail : '',
+      insertText: insertText is String
+          ? insertText
+          : textEditNewText is String
+          ? textEditNewText
+          : label,
+      preselect: preselect == true,
+    );
+  }
+
+  final String label;
+  final int kind;
+  final String detail;
+  final String insertText;
+  final bool preselect;
+}
+
+final class DartLspCompletionList {
+  const DartLspCompletionList({
+    required this.items,
+    required this.isIncomplete,
+  });
+
+  factory DartLspCompletionList.fromJson(Object? raw) {
+    if (raw == null) {
+      return const DartLspCompletionList(
+        items: <DartLspCompletionItem>[],
+        isIncomplete: false,
+      );
+    }
+    if (raw is List) {
+      return DartLspCompletionList(
+        items: [for (final item in raw) DartLspCompletionItem.fromJson(item)],
+        isIncomplete: false,
+      );
+    }
+    if (raw is Map) {
+      final rawItems = raw['items'];
+      if (rawItems is! List) {
+        throw const DartLspException(
+          'completion list is missing an items array.',
+        );
+      }
+      return DartLspCompletionList(
+        items: [
+          for (final item in rawItems) DartLspCompletionItem.fromJson(item),
+        ],
+        isIncomplete: raw['isIncomplete'] == true,
+      );
+    }
+    throw const DartLspException('Unexpected completion result.');
+  }
+
+  final List<DartLspCompletionItem> items;
+  final bool isIncomplete;
+}
+
+Future<DartLspCompletionList> readDartCompletion({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      // The Dart server can answer the very first completion request before
+      // its analysis of the just-opened document is ready (empty list).
+      // documentSymbol acts as an analysis barrier for that document.
+      await connection._request('textDocument/documentSymbol', {
+        'textDocument': {'uri': fileUri},
+      });
+      final result = await connection._request('textDocument/completion', {
+        'textDocument': {'uri': fileUri},
+        'position': {'line': line, 'character': column},
+        'context': {'triggerKind': 1},
+      });
+      return DartLspCompletionList.fromJson(result);
+    },
+  );
+}
+
+final class DartLspTextEdit {
+  const DartLspTextEdit({
+    required this.uri,
+    required this.rangeStartLine,
+    required this.rangeStartColumn,
+    required this.rangeEndLine,
+    required this.rangeEndColumn,
+    required this.newText,
+  });
+
+  factory DartLspTextEdit.fromJson(String uri, Object? raw) {
+    if (raw is! Map) {
+      throw const DartLspException('text edit is not an object.');
+    }
+    final newText = raw['newText'];
+    if (newText is! String) {
+      throw const DartLspException('text edit is missing newText.');
+    }
+    final range = _positionFields(raw['range'], 'range');
+    return DartLspTextEdit(
+      uri: uri,
+      rangeStartLine: range.$1,
+      rangeStartColumn: range.$2,
+      rangeEndLine: range.$3,
+      rangeEndColumn: range.$4,
+      newText: newText,
+    );
+  }
+
+  final String uri;
+  final int rangeStartLine;
+  final int rangeStartColumn;
+  final int rangeEndLine;
+  final int rangeEndColumn;
+  final String newText;
+}
+
+List<DartLspTextEdit> _parseDartWorkspaceEdit(Object? raw) {
+  if (raw == null) return const <DartLspTextEdit>[];
+  if (raw is! Map) {
+    throw const DartLspException('Unexpected workspace edit result.');
+  }
+  final out = <DartLspTextEdit>[];
+  void parseTextEdits(String uri, Object? edits) {
+    if (edits is! List) {
+      throw const DartLspException('workspace edit edits is not a list.');
+    }
+    for (final edit in edits) {
+      out.add(DartLspTextEdit.fromJson(uri, edit));
+    }
+  }
+
+  final changes = raw['changes'];
+  if (changes is Map) {
+    for (final entry in changes.entries) {
+      if (entry.key is! String) {
+        throw const DartLspException('workspace edit has a non-string URI.');
+      }
+      parseTextEdits(entry.key as String, entry.value);
+    }
+  }
+  final documentChanges = raw['documentChanges'];
+  if (documentChanges is List) {
+    for (final change in documentChanges) {
+      if (change is! Map) {
+        throw const DartLspException('documentChanges entry is not an object.');
+      }
+      // TextDocumentEdit: {"textDocument":{"uri":...},"edits":[...]}.
+      final textDocument = change['textDocument'];
+      if (textDocument is Map) {
+        final uri = textDocument['uri'];
+        if (uri is String) parseTextEdits(uri, change['edits']);
+      }
+      // Resource operations (createFile/renameFile/deleteFile) are not
+      // produced for symbol rename in tests; they are ignored rather than
+      // applied because this is a read-only preview.
+    }
+  }
+  return out;
+}
+
+Future<List<DartLspTextEdit>> readDartRenamePreview({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  required String newName,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      final result = await connection._request('textDocument/rename', {
+        'textDocument': {'uri': fileUri},
+        'position': {'line': line, 'character': column},
+        'newName': newName,
+      });
+      return _parseDartWorkspaceEdit(result);
+    },
+  );
+}
+
 final class _DartLspConnection {
   _DartLspConnection(
     this.process,

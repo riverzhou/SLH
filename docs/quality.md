@@ -1407,6 +1407,78 @@ flutter analyze
   hash；位置 validation 只用行长度近似列边界；分析过程中文件变化存在位置/hash
   竞争，需重跑；仅 Windows 11 实测；timeout 直接 kill 子进程（非 job object）。
 
+### 4.37 LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview，2026-12-20）
+- C5 Code intelligence 第四步：在真实只读定义/引用导航之外，新增只读补全
+  `code_completion` 与重命名**预览** `code_rename_preview`（edit 工具面；readonly
+  不暴露）。仍不应用 WorkspaceEdit、不写文件、不改 `_observedHashes`、不新增依赖、
+  不改 prompt 资产。
+- `dart_lsp_client.dart` 扩展：
+  - `DartLspCompletionItem`/`DartLspCompletionList.fromJson` 解析 CompletionList
+    (`isIncomplete`+items) 或 CompletionItem[]；读取 label/kind/detail、insertText
+    （无则 textEdit.newText 或 label）、preselect；
+  - `readDartCompletion` 请求 LSP `textDocument/completion`（position 0-based +
+    context.triggerKind=1）。**真实 Dart server 在 didOpen 后立即 completion 会
+    返回空列表（分析未就绪）；测试证明 1.5s 后同请求返回 6 items，而先发一个
+    `textDocument/documentSymbol` 分析 barrier 后 completion 立即返回 6 items（约
+    0.7s 总耗时）。因此实现先发 documentSymbol（结果丢弃）作为分析屏障，再发
+    completion；测试不依赖固定 sleep**；
+  - `DartLspTextEdit` + `_parseDartWorkspaceEdit` 解析 `changes` map 与
+    `documentChanges` 的 TextDocumentEdit（`textDocument.uri`+`edits`），支持
+    AnnotatedTextEdit 同形字段；资源操作不应用；`readDartRenamePreview` 请求
+    LSP `textDocument/rename`（newName）；无变更返回空；
+  - 复用 `_withDartDocumentConnection` 的 stdio framing、initialize/initialized/
+    didOpen、timeout、stderr drain、shutdown/exit、finally kill。新客户端 capabilities
+    保持 definition linkSupport/references/documentSymbol。
+- 两个新工具（edit 工具面只读，readOnly=true）：
+  - 共享 `_readDartPositionInput`：path 经 `_canonicalExisting` containment/
+    symlink 校验并必须现存普通 `.dart` 文件；line/column 必须 1-based positive
+    且在文件行数/列长度内；不合法/越界明确 error；读字节 UTF-8 解码、计算源
+    SHA-256，但**不写 `_observedHashes`**。
+  - `code_completion`：输入 path/line/column + `max_items` 1–100（默认20）/
+    `timeout_ms` 1000–60000（默认20000）；输出 source line/column、source sha256、
+    `completion list: N shown of M returned; is_incomplete=…`、每项
+    `- label [Kind] detail=… insert=… [preselect=true]`（label/insert 截断 160/200
+    字符，detail 200），Summary、max_items 截断注记；空结果明确；整段严格
+    ≤12000 字符。
+  - `code_rename_preview`：输入 path/line/column + `new_name`（必填；正则
+    `^[A-Za-z_$][A-Za-z0-9_$]*$` 校验，纯 ASCII 标识符，不查关键字交 LSP）+
+    max_items 1–100（默认50）/timeout_ms；输出 header（READ-ONLY — preview only,
+    no files modified）、source line/column+sha256、new_name、edits count、每个
+    edit 的 workspace 相对 path/1-based `range=L:C-L:C new=<newText>`（newText 240
+    字符截断）、workspace 外 URI 截断标 `[outside workspace; not hashed]`、目标
+    workspace 文件 SHA-256、max_items 截断、IMPORTANT 仅预览不修改；
+    整段≤12000 字符。**不写任何文件，不调用 applyEdit**。
+  - 无结果：completion 返回空+is_incomplete=false；rename 返回
+    `No rename edits returned at that position.`（isError=false）。
+  - 成本/R1：无新依赖/无 prompt；code_completion 源码块约 1245 字符 +
+    code_rename_preview 约 1342 字符 = ~2587 字符 edit 工具面每请求 schema
+    成本（非零 token；未精确 tokenizer）。
+- 测试：新 `test/code/code_completion_rename_test.dart` 4 个，真实临时 Dart 包 +
+  真实 language server 不 mock：
+  1. completion at `lib/complete.dart` line8 col5（`g.`）→ 6 实际 items，包含
+     `greet`/`name` 与 `is_incomplete`；source sha256、无 root 绝对路径、无
+     `.dart_tool`；`max_items:1` → Summary 1 shown of、item budget 1 截断、仅
+     1 条 `- ` 行、≤12000。
+  2. rename preview at `lib/nav.dart` line4 col10 `new_name=welcome` → 真实
+     WorkspaceEdit preview 含 `range=4:10-4:15 new=welcome` 与
+     `range=12:11-12:16 new=welcome`、source/目标 SHA-256、无根路径、文件内容
+     与 before 逐字相等、无 `.dart_tool`；`max_items:1` → 1 shown of + Truncated；
+     预览后未 read 的 edit_file 仍被拒（不改 `_observedHashes`）。
+  3. 两工具 readonly 不暴露/edit 有；missing/`../outside`/目录/非 .dart/line=0/
+     line 越界 错误；`new_name` 缺/bad-name 错误；dartPath 不存在 “Dart
+     executable not found”。
+  4. Windows 假慢 `.bat` + completion `timeout_ms=1000` → `timed out after
+     1000ms`（<6s），清理 retry 防子 ping 占 cwd。
+  - 全量：**177 测试通过**（domain 38、contracts 2、adapters 93、UI 26、app 18；
+    adapters 89→93，+4）、格式 104 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    173 基线保持并 +4。
+- 限制：只读 completion + rename 预览；不应用 WorkspaceEdit、不自动插入代码、
+  不调用 code actions/rename apply；只支持单个 `.dart` source；每调用新起 language
+  server；completion 依赖 documentSymbol 分析 barrier（Dart server 行为，已实测）；
+  workspace 外 edit URI 只显示不 hash；查询期间文件变化有竞争需重跑；仅 Windows
+  11 实测；timeout 直接杀 language server（非 job object）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

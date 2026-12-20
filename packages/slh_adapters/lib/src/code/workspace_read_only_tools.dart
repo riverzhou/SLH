@@ -492,6 +492,74 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_completion',
+        description:
+            'Read-only Dart completion suggestions from the official Dart '
+            'language server (LSP textDocument/completion). path is a '
+            'workspace-relative .dart file; line and column are 1-based '
+            '(column in UTF-16 code units). Returns bounded label/kind/detail/'
+            'insertText items and is_incomplete; max_items 1..100 (default 20), '
+            'timeout_ms 1000..60000. Does not insert text/edit files or execute '
+            'project code; requires Dart/Flutter SDK or SLH_DART_PATH.',
+        displayName: '代码补全',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeCompletion(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'code_rename_preview',
+        description:
+            'Read-only Dart rename PREVIEW from the official Dart language '
+            'server (LSP textDocument/rename). path is a workspace-relative '
+            '.dart file; line and column are 1-based (UTF-16 code units); '
+            'new_name must be a Dart identifier. Returns WorkspaceEdit text '
+            'edits (file/range/newText) and SHA-256 of workspace files, '
+            'bounded; NEVER modifies files or applies edits. max_items 1..100 '
+            '(default 50), timeout_ms 1000..60000. Requires Dart/Flutter SDK or '
+            'SLH_DART_PATH.',
+        displayName: '重命名预览',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'new_name': {'type': 'string'},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column', 'new_name'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeRenamePreview(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'restore_file',
         description:
             'Restore one file changed in this session to its first observed '
@@ -987,6 +1055,35 @@ String _clipBashOutput(String text, int maxChars) {
   }
   return text.substring(0, maxChars);
 }
+
+String _lspCompletionKindName(int kind) => switch (kind) {
+  1 => 'Text',
+  2 => 'Method',
+  3 => 'Function',
+  4 => 'Constructor',
+  5 => 'Field',
+  6 => 'Variable',
+  7 => 'Class',
+  8 => 'Interface',
+  9 => 'Module',
+  10 => 'Property',
+  11 => 'Unit',
+  12 => 'Value',
+  13 => 'Enum',
+  14 => 'Keyword',
+  15 => 'Snippet',
+  16 => 'Color',
+  17 => 'File',
+  18 => 'Reference',
+  19 => 'Folder',
+  20 => 'EnumMember',
+  21 => 'Constant',
+  22 => 'Struct',
+  23 => 'Event',
+  24 => 'Operator',
+  25 => 'TypeParameter',
+  _ => 'Completion',
+};
 
 String _lspSymbolKindName(int kind) => switch (kind) {
   1 => 'File',
@@ -2177,6 +2274,274 @@ final class _Workspace {
       text: summary.toString().trimRight(),
       isError: !passed,
     );
+  }
+
+  ({String filePath, String text, String hash, int line, int column})
+  _readDartPositionInput(Map<String, Object?> input) {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      throw const _WorkspaceError('path is required.');
+    }
+    final rawLine = input['line'];
+    if (rawLine is! int || rawLine < 1) {
+      throw const _WorkspaceError('line must be a positive 1-based integer.');
+    }
+    final rawColumn = input['column'];
+    if (rawColumn is! int || rawColumn < 1) {
+      throw const _WorkspaceError('column must be a positive 1-based integer.');
+    }
+    final filePath = _canonicalExisting(rawPath);
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw _WorkspaceError('Not a file: ${rawPath.trim()}');
+    }
+    if (p.extension(filePath).toLowerCase() != '.dart') {
+      throw const _WorkspaceError(
+        'only workspace .dart files are supported for this LSP tool.',
+      );
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      throw _WorkspaceError('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      throw _WorkspaceError('Not valid UTF-8 text: ${e.message}');
+    }
+    final lines = const LineSplitter().convert(text);
+    if (rawLine > lines.length) {
+      throw _WorkspaceError(
+        'line $rawLine is outside ${lines.length} lines in '
+        '${_relative(filePath)}.',
+      );
+    }
+    if (rawColumn > lines[rawLine - 1].length + 1) {
+      throw _WorkspaceError(
+        'column $rawColumn is outside line $rawLine '
+        '(${lines[rawLine - 1].length + 1} columns allowed).',
+      );
+    }
+    return (
+      filePath: filePath,
+      text: text,
+      hash: _hashBytes(bytes),
+      line: rawLine,
+      column: rawColumn,
+    );
+  }
+
+  Future<SlhToolResult> codeCompletion(Map<String, Object?> input) async {
+    try {
+      final src = _readDartPositionInput(input);
+      final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+      final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final executable = resolveDartExecutable(override: _dartPathOverride);
+      if (executable == null) {
+        return _fail(
+          'Dart executable not found. Install the Dart or Flutter SDK '
+          '(dart on PATH) or set SLH_DART_PATH.',
+        );
+      }
+      final completion = await readDartCompletion(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        filePath: src.filePath,
+        fileText: src.text,
+        line: src.line - 1,
+        column: src.column - 1,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final shown = completion.items.take(maxItems).toList(growable: false);
+      final out = StringBuffer()
+        ..writeln(
+          'Dart completions (LSP textDocument/completion via dart '
+          'language-server; read-only):',
+        )
+        ..writeln(
+          'source: ${_relative(src.filePath)} line ${src.line} '
+          'column ${src.column}',
+        )
+        ..writeln(
+          'source sha256: ${src.hash} (at query time; re-run after edits)',
+        )
+        ..writeln(
+          'completion list: ${shown.length} shown of '
+          '${completion.items.length} returned; '
+          'is_incomplete=${completion.isIncomplete}',
+        );
+      if (shown.isEmpty) out.writeln('No completion items returned.');
+      for (final item in shown) {
+        final line = StringBuffer(
+          '- ${_singleLineClip(item.label, 160)} '
+          '[${_lspCompletionKindName(item.kind)}]',
+        );
+        final detail = _singleLineClip(item.detail, 200);
+        if (detail.isNotEmpty) line.write(' detail=$detail');
+        line.write(' insert=${_singleLineClip(item.insertText, 200)}');
+        if (item.preselect) line.write(' preselect=true');
+        out.writeln(line);
+      }
+      out.writeln(
+        'Summary: ${shown.length} shown of ${completion.items.length} '
+        'completion items (max_items $maxItems).',
+      );
+      if (completion.items.length > shown.length) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; '
+          '${completion.items.length} total items. Increase max_items if needed.',
+        );
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on DartLspException catch (e) {
+      return _fail('Dart completion failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail('Dart completion failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> codeRenamePreview(Map<String, Object?> input) async {
+    try {
+      final src = _readDartPositionInput(input);
+      final rawNewName = input['new_name'];
+      if (rawNewName is! String || rawNewName.isEmpty) {
+        return _fail('new_name is required.');
+      }
+      if (!RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(rawNewName)) {
+        return _fail(
+          'new_name must be a valid Dart identifier '
+          '(letters, digits, _ or \$, not starting with a digit).',
+        );
+      }
+      final maxItems = _intArg(input, 'max_items', 50, 1, 100);
+      final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final executable = resolveDartExecutable(override: _dartPathOverride);
+      if (executable == null) {
+        return _fail(
+          'Dart executable not found. Install the Dart or Flutter SDK '
+          '(dart on PATH) or set SLH_DART_PATH.',
+        );
+      }
+      final edits = await readDartRenamePreview(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        filePath: src.filePath,
+        fileText: src.text,
+        line: src.line - 1,
+        column: src.column - 1,
+        newName: rawNewName,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final unique = <DartLspTextEdit>[];
+      final seen = <String>{};
+      for (final edit in edits) {
+        final key =
+            '${edit.uri}|${edit.rangeStartLine}:${edit.rangeStartColumn}-'
+            '${edit.rangeEndLine}:${edit.rangeEndColumn}|${edit.newText}';
+        if (seen.add(key)) unique.add(edit);
+      }
+      final shown = unique.take(maxItems).toList(growable: false);
+
+      String? workspaceRelative(String uriText) {
+        try {
+          final uri = Uri.parse(uriText);
+          if (uri.scheme != 'file') return null;
+          final target = p.normalize(uri.toFilePath());
+          if (p.isWithin(canonicalRoot, target) ||
+              p.equals(canonicalRoot, target)) {
+            return _relative(target);
+          }
+        } on Object {
+          // Keep malformed/non-file URIs as opaque clipped text.
+        }
+        return null;
+      }
+
+      final versions = <String, String?>{};
+      final out = StringBuffer()
+        ..writeln(
+          'Dart rename preview (LSP textDocument/rename via dart '
+          'language-server; READ-ONLY — preview only, no files modified):',
+        )
+        ..writeln(
+          'source: ${_relative(src.filePath)} line ${src.line} '
+          'column ${src.column}',
+        )
+        ..writeln(
+          'source sha256: ${src.hash} (at query time; re-run after edits)',
+        )
+        ..writeln('new_name: $rawNewName')
+        ..writeln(
+          'edits: ${shown.length} shown of ${unique.length} returned '
+          '(max_items $maxItems)',
+        );
+      if (unique.isEmpty) {
+        out.writeln('No rename edits returned at that position.');
+      }
+      for (final edit in shown) {
+        final relative = workspaceRelative(edit.uri);
+        final display = relative ?? _singleLineClip(edit.uri, 300);
+        out.writeln(
+          '- $display '
+          'range=${edit.rangeStartLine + 1}:${edit.rangeStartColumn + 1}-'
+          '${edit.rangeEndLine + 1}:${edit.rangeEndColumn + 1} '
+          'new=${_singleLineClip(edit.newText, 240)}'
+          '${relative == null ? ' [outside workspace; not hashed]' : ''}',
+        );
+        if (relative != null && !versions.containsKey(relative)) {
+          try {
+            final uri = Uri.parse(edit.uri);
+            final target = p.normalize(uri.toFilePath());
+            final file = File(target);
+            versions[relative] = file.existsSync()
+                ? _hashBytes(file.readAsBytesSync())
+                : null;
+          } on Object {
+            versions[relative] = null;
+          }
+        }
+      }
+      if (unique.length > shown.length) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; ${unique.length} total '
+          'edits. Increase max_items if needed.',
+        );
+      }
+      if (versions.isNotEmpty) {
+        out.writeln(
+          'File versions (sha256 at query time; re-run after edits):',
+        );
+        for (final entry in versions.entries) {
+          out.writeln(
+            '- ${entry.key} sha256:${entry.value ?? '(unavailable)'}',
+          );
+        }
+      }
+      out.writeln(
+        'IMPORTANT: preview only; no files were modified. Apply any accepted '
+        'edits explicitly after reading the affected files.',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on DartLspException catch (e) {
+      return _fail('Dart rename preview failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail('Dart rename preview failed: ${e.runtimeType}.');
+    }
   }
 
   Future<SlhToolResult> codeDefinition(Map<String, Object?> input) =>
