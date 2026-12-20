@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）与 LH-2.2 checkpoint_delete 已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete 与 LH-3 bash 超时进程树收尾已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-2.2 后）：**158 个测试通过**（domain 38、contracts 2、
-adapters 74、UI 26、app 18）、格式 95 文件、`flutter analyze` 无问题、架构 57 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-3 后）：**160 个测试通过**（domain 38、contracts 2、
+adapters 76、UI 26、app 18）、格式 95 文件、`flutter analyze` 无问题、架构 57 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -131,8 +131,8 @@ Windows 仅 MSYS2/Git for Windows bash.exe，可 `SLH_BASH_PATH` 覆盖；缺失
 合并标记；exit code；24000 字符显示上限+临时 spill；非交互无 TTY）。`HarnessModelGateway`
 仅对传入 codeTools 显式 allow；`SLH_CODE_MODE=edit` 是用户显式编辑/bash 同意开关并选择
 `code_workspace.v1` prompt；默认仍只读，避免静默扩大权限。Edit/bash 仅前台、无逐调用
-UI 审批、无 Windows Job Object/完整进程树 kill、无后台 job（这些属于后续审批/工程深化，
-不冒充完成）；工作区写仍只能通过受控 edit/write/bash 的显式模式。
+UI 审批、无后台 job（这些属于后续审批/工程深化，不冒充完成）；Windows 超时进程树收尾
+见下文 LH-3 补充；工作区写仍只能通过受控 edit/write/bash 的显式模式。
 
 **目标**：首个端到端“代码任务可交付”闭环：改得准、跑得动、结果真实。
 
@@ -159,7 +159,16 @@ UI 审批、无 Windows Job Object/完整进程树 kill、无后台 job（这些
 路径逃逸拒绝、bash 成功/失败 exit code/cwd/stderr/spill、Windows 缺 bash 提示、
 只读 disabled/显式 edit prompt 选择、workspace 持久恢复均测试通过；`flutter analyze`/
 架构 55/Windows Release 构建通过；总测试 132（quality §4.18）。正式逐调用审批/进程树
-kill/后台 job/多平台 bash 实测仍未做，下一阶段继续验证；不把这些未验证能力写成已支持。
+kill/后台 job/多平台 bash 实测仍未做（Windows 进程树收尾见下文 LH-3 补充），下一阶段继续验证；不把这些未验证能力写成已支持。
+
+**LH-3 补充（2026-12-20，bash 超时进程树收尾）**：`bash`/`run_check` 共用 `_runBash`；
+Windows 经一次性 PowerShell Job Object helper（KILL_ON_JOB_CLOSE，自身入 job 后
+启动 bash，ready 文件后才开始 timeoutMs）运行命令；超时 kill helper 关闭 job handle
+→ OS 终止全部后代（含 cmd.exe/node.exe），等待退出≤2s、管道关闭≤3s；`bash` 状态行
+新增 process tree terminated / not confirmed 与 output incomplete 注记；`run_check`
+evidence/attempts 新增 `tree_terminated`/`output_complete`。正常退出也清掉后台遗留
+后代（前台语义）。无 prompt/tool schema 改动→零新增 token；无新依赖。真实 sleep
+超时探针 8.0s→约 1.2s 且无晚到输出；Node/npm hang 超时测试通过；见 quality §4.30。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

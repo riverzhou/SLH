@@ -935,6 +935,68 @@ flutter analyze
   需模型或用户从 `checkpoint_list` 自行选 id；无法恢复已删 checkpoint；无真实模型
   调用该新工具的端到端证据；未涉及 workspace 文件删除或 git 历史改写。
 
+### 4.30 LH-3 bash/run_check 超时进程树终止与有界收尾（2026-12-20）
+- 问题实测（修复前）：`timeoutMs=1000` 的 `sleep 8; echo late-after-child`
+  8059ms 才返回，并读到 `late-after-child`。根因是 bash 本身被 kill 后，子进程
+  仍持有 stdout/stderr 管道，旧的 `.join()` 等到子进程自然结束；超时语义被拖长
+  且晚到输出污染结果。
+- 设计验证（记录失败尝试，避免回归）：(1) 直接 `taskkill /PID <bash> /T /F`
+  返回 exit 0 并声称终止了子进程，但 `sleep` 仍存活、管道未关闭；
+  (2) MSYS `ps -W` 的 PGID + `kill.exe -s KILL -- -<pgid>` 能杀掉
+  `/usr/bin/sleep`（探针从 8s 缩到约 1.5s），但对 `npm run test` 的 Windows
+  原生 `cmd.exe`/`node.exe` 无效（`output_complete=false`，残留进程占用临时目录）。
+  最终选择 **PowerShell Job Object helper**，统一覆盖 Git Bash/MSYS2 与其原生后代。
+- 最终实现：新增 `_runBash` 供 `bash` 与 `_captureBash` 共用；用 StringBuffer +
+  Completer 增量捕获 stdout/stderr。Windows 上：
+  - `Process.start('powershell.exe', ['-NoProfile','-NonInteractive','-EncodedCommand',
+    <Job helper script>])`；helper（一次性 C# P/Invoke）调用 `CreateJobObject`、
+    `SetInformationJobObject(JobObjectExtendedLimitInformation=9, LimitFlags=0x2000
+    KILL_ON_JOB_CLOSE)`、`AssignProcessToJobObject(GetCurrentProcess())` 把自身放入
+    job；随后 bash 及所有后代自动继承 job。helper 用临时 ready 文件通知就绪，
+    再从 env 读取 base64 的工作目录/原始 bash 路径；命令文本写到临时
+    `slh_bash_cmd_<pid>_<stamp>.sh`，以 `& $exe --noprofile --norc $script`
+    执行（避免 PowerShell 5.1 对带引号 command 的参数拆分），以 `$LASTEXITCODE`
+    退出；helper 内清理自己的 SLH_BASH_JOB_* env。
+  - 就绪等待最多 10s，**ready 之后才开始 `timeoutMs` 计时**（PowerShell 启动不占
+    命令预算）；超时 `process.kill(helper)` → 进程退出关闭 job handle → OS 终止
+    整个 job（含原生 cmd/node）；等待 helper 退出 ≤2s，等待 stdout/stderr 关闭
+    ≤3s。`tree_terminated` 只有在 Windows 超时 + helper 退出已观察 + 两管道已关闭
+    时才为 true；`output_complete=false` 时结果注明只展示 partial 输出。
+    正常 helper 退出也会清掉遗留后代（bash 工具只有前台语义，不再留孤儿进程）。
+    helper 启动失败/就绪前退出→ `_WorkspaceError`（stderr 摘要≤500 字符），失败
+    结果如实；ready/命令临时文件在 finally 清理，实测无残留。
+  - `bash` 结果的状态行改为 `TIMED OUT after … · process tree terminated` 或
+    `… · process tree termination not confirmed`；管道未关时追加 `output streams
+    did not close within 3s (partial output shown)`；exit code 取 helper 的
+    `$LASTEXITCODE`（超时 kill 时为 -1）。正常 stdout/stderr 合并标记、cwd、spill、
+    exit code 语义保持。
+  - `run_check` 的 attempts 与证据 JSON 新增 `tree_terminated`、`output_complete`
+    （顶层与最后一次 attempt）；文本 `last:` 行附树终止/输出完整性说明。
+- R1/R2：未改 prompt 资产、工具 schema 或预算默认值，零新增常驻 token；无新依赖
+  （PowerShell 5.1/.NET 为 Windows 自带）。成本是 Windows 每次 bash/run_check 多
+  一次 helper 启动：本机两次 echo 探针 185–210ms（非基准）；换来可证实终止树与
+  有界返回，并以超时路径的 8.0s→约 1.2s、晚到输出消失为证据。
+- 测试：adapters 新增 2 个（总 76）——
+  (1) `bash timeout kills the Windows child tree, stays bounded and drops late
+  output`：真实 `sleep 3; printf late > late-marker.txt; echo late-after-child`
+  + `timeoutMs=1000`，断言 TIMED OUT、process tree terminated、无 late-after-child、
+  有 exit code 行、<6s 返回；再等 2.5s 标记文件不存在。
+  (2) `run_check times out a hanging Node check with bounded tree termination fields`：
+  npm+node 可用时创建 `package.json` + `hang.js`（无限 setInterval），`timeout_ms=2000`
+  断言 FAIL/TIMED OUT/process tree terminated/hang-start/`<10s`，证据 JSON 与 attempts
+  的 `timed_out`/`tree_terminated`/`output_complete` 均 true；跑后人工检查
+  `hang_leftovers=0`、`ready_leftover=0`、`cmd_leftover=0`。
+- 全量实际运行：**160 测试通过**（domain 38、contracts 2、adapters 76、UI 26、
+  app 18），格式 95 文件 0 待改、架构 57 文件 0 违规、`flutter analyze` 无问题，
+  `flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制：只在 Windows 11 + Git Bash 实测；macOS/Linux 仍是原来的直接 signal（无
+  树保证，未验证）。helper 依赖 Windows PowerShell 5.1/.NET；每个 bash/check 有
+  约 0.2s helper 启动开销；超时后退出码为 -1 而不再保留被终止命令的退出码；没有
+  外部 CancelToken 路径（bash 工具只有 timeout）；没有后台 job/审批层改动；命令
+  正常退出时会终止其后台遗留后代（只支持前台），不再保留旧的潜在孤儿泄漏；Node
+  超时测试在缺少 npm/node 时跳过（本机实际执行并通过）。
+
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾
 > 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -133,7 +133,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
 
 - **C1/C2/C3 + C4 只读观察 + C5a 工作台最小切片已实现**：只读 6 工具 + `edit_file`/`write_file`（read-before-edit、
   sha256 陈旧检测、原子替换、路径 containment）+ `bash`（Windows MSYS2/Git for
-  Windows 前置、缺则指引、cwd/timeout/exit code/stderr/spill、无 TTY）+ `project_checks`
+  Windows 前置、缺则指引、cwd/timeout/exit code/stderr/spill、无 TTY；Windows 超时经 PowerShell Job Object helper 终止进程树并有界收尾）+ `project_checks`
   （manifest 命令发现：Dart/Flutter、Node scripts、pytest、Cargo、Go）+ `run_check`
   （exit code/timeout/attempts≤2/失败 hints/JSON+stdout/stderr 本机 evidence）。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
@@ -323,7 +323,7 @@ apps/slh_app/                 平台壳 + composition root：
 | Stage B 运行时基础 | 完成最小版 | profiles/prompt asset/capability 骨架；本地设置/DPAPI/设置界面/时间戳 |
 | **C0 code 规划** | **完成** | 调研报告/路线/方法论；C1 prompt/tool/语料/任务卡 |
 | C1 只读代码理解 MVP | **完成（2026-12-20）** | 6 个只读工具、AGENTS/QWEN/CLAUDE loader、`code_readonly.v1`、多步 Runner 循环、设置工作区持久化；不写/不 shell |
-| C2 受控编辑 + bash + 验证 | **最小闭环完成** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill）、显式 edit consent；正式审批/测试 runner 待后续 |
+| C2 受控编辑 + bash + 验证 | **最小闭环完成（含 LH-3 超时收尾）** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill、Windows 超时 Job Object 树终止）、显式 edit consent；正式审批/后台 job 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
 | C4 浏览器/PC 自动化 | **只读观察（DOM/窗口枚举/UIA AX/浏览器诊断/无障碍树）** | `SLH_OBSERVE=1` 下 `browser_snapshot`、`browser_diagnostics`、`browser_accessibility_tree`、`desktop_list_windows`、`desktop_accessibility_tree`（headless CDP/Windows UIA，均有界）；无输入/无截图/无控制；受控输入待确认 |
 | C5 长任务/工程深化 | **C5a–C5d + LH-2.1/2.2 完成（2026-12-20）** | working_set/restore_file、opt-in working_set 动态上下文、设置持久化 edit/observe、真实本地 Qwen、CLI code-mode、持久化 checkpoint/restore、显式 checkpoint_delete；worktree/LSP/子代理待做 |

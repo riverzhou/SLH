@@ -101,4 +101,54 @@ void main() {
     expect(unknown.isError, isTrue);
     expect(unknown.text, contains('Unknown check_id'));
   });
+
+  test('run_check times out a hanging Node check with bounded tree termination fields', () async {
+    if (!Platform.isWindows) return;
+    final bash = resolveBashExecutable();
+    if (bash == null) return;
+    final probe = Process.runSync(bash, [
+      '--noprofile',
+      '--norc',
+      '-c',
+      'command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1',
+    ]);
+    if (probe.exitCode != 0) return;
+    final root = Directory.systemTemp.createTempSync('slh-check-hang-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    File(p.join(root.path, 'package.json')).writeAsStringSync(
+      jsonEncode({
+        'scripts': {'test': 'node hang.js'},
+      }),
+    );
+    File(p.join(root.path, 'hang.js')).writeAsStringSync(
+      "console.log('hang-start'); setInterval(function () {}, 1000);\n",
+    );
+    final tools = _tools(root.path);
+    final stopwatch = Stopwatch()..start();
+    final result = await tools['run_check']!.call({
+      'check_id': 'node-test',
+      'timeout_ms': 2000,
+    });
+    stopwatch.stop();
+    expect(result.isError, isTrue);
+    expect(result.text, contains('check node-test [test] — FAIL'));
+    expect(result.text, contains('TIMED OUT after 2000ms'));
+    expect(result.text, contains('process tree terminated'));
+    expect(result.text, contains('timed_out'));
+    expect(result.text, contains('hang-start'));
+    expect(stopwatch.elapsedMilliseconds, lessThan(10000));
+    final evidence = File(
+      RegExp(r'evidence: (.+)').firstMatch(result.text)!.group(1)!.trim(),
+    );
+    final json =
+        jsonDecode(evidence.readAsStringSync()) as Map<String, Object?>;
+    expect(json['timed_out'], isTrue);
+    expect(json['tree_terminated'], isTrue);
+    expect(json['output_complete'], isTrue);
+    final attempts = (json['attempts'] as List).cast<Map<String, Object?>>();
+    expect(attempts, hasLength(1));
+    expect(attempts.first['timed_out'], isTrue);
+    expect(attempts.first['tree_terminated'], isTrue);
+    expect(attempts.first['output_complete'], isTrue);
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }

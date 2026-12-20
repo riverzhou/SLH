@@ -267,6 +267,30 @@ void main() {
     },
   );
 
+  test('bash timeout kills the Windows child tree, stays bounded and drops late output', () async {
+    if (!Platform.isWindows) return;
+    final tools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final marker = p.join(workspace.path, 'late-marker.txt');
+    final stopwatch = Stopwatch()..start();
+    final result = await _call(tools, 'bash', {
+      'command':
+          'sleep 3; printf late > late-marker.txt; echo late-after-child',
+      'timeoutMs': 1000,
+    });
+    stopwatch.stop();
+    expect(result.isError, isTrue);
+    expect(result.text, contains('TIMED OUT after 1000ms'));
+    expect(result.text, contains('process tree terminated'));
+    expect(result.text, isNot(contains('late-after-child')));
+    expect(result.text, contains('exit code:'));
+    expect(stopwatch.elapsedMilliseconds, lessThan(6000));
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    expect(File(marker).existsSync(), isFalse);
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
   test('restore_file reverts first edit, deletes new file and refuses stale external changes', () async {
     final tools = {
       for (final tool in createCodingWorkspaceTools(workspace.path))

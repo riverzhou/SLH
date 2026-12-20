@@ -589,6 +589,102 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
   return checks;
 }
 
+/// PowerShell job wrapper used only on Windows for the unified bash runner.
+///
+/// The helper creates a Job Object with KILL_ON_JOB_CLOSE, assigns itself to
+/// it (children inherit the job), writes the readiness marker, then runs bash
+/// and exits with its code. Killing the helper on timeout closes the job handle
+/// and terminates the whole process tree; a normal helper exit also cleans up
+/// stragglers that would otherwise keep the stdout/stderr pipes open.
+const _bashJobWrapperScript = r"""
+$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+$src = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class SlhBashJob {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct JOBOBJECT_BASIC_LIMIT_INFORMATION {
+    public long PerProcessUserTimeLimit;
+    public long PerJobUserTimeLimit;
+    public uint LimitFlags;
+    public UIntPtr MinimumWorkingSetSize;
+    public UIntPtr MaximumWorkingSetSize;
+    public uint ActiveProcessLimit;
+    public UIntPtr Affinity;
+    public uint PriorityClass;
+    public uint SchedulingClass;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct IO_COUNTERS {
+    public ulong ReadOperationCount;
+    public ulong WriteOperationCount;
+    public ulong OtherOperationCount;
+    public ulong ReadTransferCount;
+    public ulong WriteTransferCount;
+    public ulong OtherTransferCount;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+    public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+    public IO_COUNTERS IoInfo;
+    public UIntPtr ProcessMemoryLimit;
+    public UIntPtr JobMemoryLimit;
+    public UIntPtr PeakProcessMemoryUsed;
+    public UIntPtr PeakJobMemoryUsed;
+  }
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string lpName);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool SetInformationJobObject(IntPtr hJob, int infoClass, IntPtr info, uint infoLength);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+  [DllImport("kernel32.dll")]
+  public static extern IntPtr GetCurrentProcess();
+  public static IntPtr CreateKillOnCloseJob() {
+    IntPtr job = CreateJobObject(IntPtr.Zero, null);
+    if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+    info.BasicLimitInformation.LimitFlags = 0x2000;
+    int size = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+    IntPtr ptr = Marshal.AllocHGlobal(size);
+    try {
+      Marshal.StructureToPtr(info, ptr, false);
+      if (!SetInformationJobObject(job, 9, ptr, (uint)size)) {
+        throw new Win32Exception(Marshal.GetLastWin32Error());
+      }
+    } finally { Marshal.FreeHGlobal(ptr); }
+    return job;
+  }
+}
+'@
+Add-Type -TypeDefinition $src
+$job = [SlhBashJob]::CreateKillOnCloseJob()
+if (-not [SlhBashJob]::AssignProcessToJobObject($job, [SlhBashJob]::GetCurrentProcess())) {
+  throw "AssignProcessToJobObject failed"
+}
+$exe = $env:SLH_BASH_JOB_EXE
+$cwd = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($env:SLH_BASH_JOB_CWD_B64))
+$script = $env:SLH_BASH_JOB_SCRIPT
+$ready = $env:SLH_BASH_JOB_READY
+Remove-Item Env:SLH_BASH_JOB_EXE,Env:SLH_BASH_JOB_CWD_B64,Env:SLH_BASH_JOB_SCRIPT,Env:SLH_BASH_JOB_READY -ErrorAction SilentlyContinue
+Set-Location -LiteralPath $cwd
+[System.IO.File]::WriteAllText($ready, 'ready')
+& $exe --noprofile --norc $script
+exit $LASTEXITCODE
+""";
+
+String _powershellEncoded(String script) {
+  final bytes = <int>[];
+  for (final unit in script.codeUnits) {
+    bytes
+      ..add(unit & 0xff)
+      ..add((unit >> 8) & 0xff);
+  }
+  return base64Encode(bytes);
+}
+
 final class _BashCapture {
   const _BashCapture({
     required this.exitCode,
@@ -596,12 +692,23 @@ final class _BashCapture {
     required this.stdoutText,
     required this.stderrText,
     required this.elapsedMs,
+    required this.treeTerminated,
+    required this.outputComplete,
   });
   final int exitCode;
   final bool timedOut;
   final String stdoutText;
   final String stderrText;
   final int elapsedMs;
+
+  /// True when a Windows timeout killed the job-owning helper and both the
+  /// helper exit and stdout/stderr close were observed. False on other
+  /// platforms and whenever cleanup cannot be confirmed.
+  final bool treeTerminated;
+
+  /// False when stdout/stderr did not close within the post-exit grace period;
+  /// captured output is then partial (e.g. a surviving descendant holds pipes).
+  final bool outputComplete;
 }
 
 final class _Workspace {
@@ -1108,43 +1215,18 @@ final class _Workspace {
       );
     }
     final timeoutMs = _intArg(input, 'timeoutMs', 60000, 1000, 300000);
-    final started = DateTime.now();
     try {
-      final process = await Process.start(
-        executable,
-        ['--noprofile', '--norc', '-c', command],
-        workingDirectory: workdir,
-        environment: const {
-          'NO_COLOR': '1',
-          'TERM': 'dumb',
-          'PAGER': 'cat',
-          'GIT_PAGER': 'cat',
-        },
+      final capture = await _runBash(
+        executable: executable,
+        command: command,
+        workdir: workdir,
+        timeoutMs: timeoutMs,
       );
-      final stdoutFuture = process.stdout
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join();
-      final stderrFuture = process.stderr
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join();
-      var timedOut = false;
-      var exitCode = -1;
-      try {
-        exitCode = await process.exitCode.timeout(
-          Duration(milliseconds: timeoutMs),
-        );
-      } on TimeoutException {
-        timedOut = true;
-        process.kill(ProcessSignal.sigterm);
-        try {
-          exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
-        } on TimeoutException {
-          process.kill(ProcessSignal.sigkill);
-        }
-      }
-      final stdoutText = await stdoutFuture;
-      final stderrText = await stderrFuture;
-      final elapsed = DateTime.now().difference(started).inMilliseconds;
+      final stdoutText = capture.stdoutText;
+      final stderrText = capture.stderrText;
+      final exitCode = capture.exitCode;
+      final timedOut = capture.timedOut;
+      final elapsed = capture.elapsedMs;
       final raw = StringBuffer();
       if (stdoutText.isNotEmpty) raw.write(stdoutText);
       if (stderrText.isNotEmpty) {
@@ -1171,21 +1253,206 @@ final class _Workspace {
             '${full.substring(0, 12000)}\n… output truncated (${full.length} chars; full output saved to $spillPath) …\n${full.substring(full.length - 8000)}';
       }
       final status = timedOut
-          ? 'TIMED OUT after ${timeoutMs}ms'
+          ? 'TIMED OUT after ${timeoutMs}ms · ${capture.treeTerminated ? 'process tree terminated' : 'process tree termination not confirmed'}'
           : 'exit code: $exitCode';
+      final outputNote = capture.outputComplete
+          ? ''
+          : ' · output streams did not close within 3s (partial output shown)';
       return SlhToolResult(
         text:
             '$shown${shown.endsWith('\n') || shown.isEmpty ? '' : '\n'}'
-            '[$status · ${elapsed}ms${spillPath == null ? '' : ' · spill: $spillPath'}]\n'
+            '[$status$outputNote · ${elapsed}ms${spillPath == null ? '' : ' · spill: $spillPath'}]\n'
             '[exit code: $exitCode]',
         isError: timedOut || exitCode != 0,
       );
-    } on ProcessException catch (e) {
+    } on _WorkspaceError catch (e) {
       return _fail(
-        'bash failed to start (${e.message}). Check MSYS2/Git Bash installation and SLH_BASH_PATH.',
+        '${e.message}. Check MSYS2/Git Bash installation and SLH_BASH_PATH.',
       );
     } on Object catch (e) {
       return _fail('bash tool failed: ${e.runtimeType}');
+    }
+  }
+
+  Future<void> _waitForBashJobReady(
+    File readyFile,
+    Process process,
+    StringBuffer stderrBuffer,
+  ) async {
+    var exited = false;
+    int? exitCode;
+    unawaited(
+      process.exitCode.then((code) {
+        exited = true;
+        exitCode = code;
+      }),
+    );
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (DateTime.now().isBefore(deadline)) {
+      if (readyFile.existsSync()) return;
+      if (exited) {
+        final detail = stderrBuffer.toString().trim();
+        final shown = detail.length <= 500 ? detail : detail.substring(0, 500);
+        throw _WorkspaceError(
+          'bash job helper exited before ready (exit $exitCode).'
+          '${shown.isEmpty ? '' : ' $shown'}',
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    throw const _WorkspaceError(
+      'bash job helper did not become ready within 10s.',
+    );
+  }
+
+  void _deleteReadyFile(File? file) {
+    if (file == null) return;
+    try {
+      if (file.existsSync()) file.deleteSync();
+    } on Object {
+      // Best-effort cleanup of the temp readiness marker.
+    }
+  }
+
+  Future<_BashCapture> _runBash({
+    required String executable,
+    required String command,
+    required String workdir,
+    required int timeoutMs,
+  }) async {
+    final started = DateTime.now();
+    final windows = Platform.isWindows;
+    File? readyFile;
+    File? scriptFile;
+    if (windows) {
+      final stamp = DateTime.now().microsecondsSinceEpoch;
+      readyFile = File(
+        p.join(Directory.systemTemp.path, 'slh_bash_ready_${pid}_$stamp.flag'),
+      );
+      scriptFile = File(
+        p.join(Directory.systemTemp.path, 'slh_bash_cmd_${pid}_$stamp.sh'),
+      );
+      scriptFile.writeAsStringSync(command);
+      _deleteReadyFile(readyFile);
+    }
+    final Process process;
+    try {
+      if (windows) {
+        process = await Process.start(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-EncodedCommand',
+            _powershellEncoded(_bashJobWrapperScript),
+          ],
+          workingDirectory: workdir,
+          environment: {
+            'NO_COLOR': '1',
+            'TERM': 'dumb',
+            'PAGER': 'cat',
+            'GIT_PAGER': 'cat',
+            'SLH_BASH_JOB_EXE': executable,
+            'SLH_BASH_JOB_CWD_B64': base64Encode(utf8.encode(workdir)),
+            'SLH_BASH_JOB_SCRIPT': scriptFile!.path,
+            'SLH_BASH_JOB_READY': readyFile!.path,
+          },
+        );
+      } else {
+        process = await Process.start(
+          executable,
+          ['--noprofile', '--norc', '-c', command],
+          workingDirectory: workdir,
+          environment: const {
+            'NO_COLOR': '1',
+            'TERM': 'dumb',
+            'PAGER': 'cat',
+            'GIT_PAGER': 'cat',
+          },
+        );
+      }
+    } on ProcessException catch (e) {
+      _deleteReadyFile(readyFile);
+      _deleteReadyFile(scriptFile);
+      throw _WorkspaceError('bash failed to start: ${e.message}');
+    }
+    final stdoutBuffer = StringBuffer();
+    final stderrBuffer = StringBuffer();
+    final stdoutDone = Completer<void>();
+    final stderrDone = Completer<void>();
+    void finish(Completer<void> done) {
+      if (!done.isCompleted) done.complete();
+    }
+
+    final stdoutSub = process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .listen(
+          stdoutBuffer.write,
+          onDone: () => finish(stdoutDone),
+          onError: (Object _, StackTrace _) => finish(stdoutDone),
+        );
+    final stderrSub = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .listen(
+          stderrBuffer.write,
+          onDone: () => finish(stderrDone),
+          onError: (Object _, StackTrace _) => finish(stderrDone),
+        );
+    try {
+      if (windows) {
+        try {
+          await _waitForBashJobReady(readyFile!, process, stderrBuffer);
+        } on Object {
+          process.kill(ProcessSignal.sigkill);
+          rethrow;
+        } finally {
+          _deleteReadyFile(readyFile);
+          readyFile = null;
+        }
+      }
+      var timedOut = false;
+      var exitCode = -1;
+      var exitObserved = false;
+      try {
+        exitCode = await process.exitCode.timeout(
+          Duration(milliseconds: timeoutMs),
+        );
+        exitObserved = true;
+      } on TimeoutException {
+        timedOut = true;
+        // On Windows the helper owns a KILL_ON_JOB_CLOSE job object containing
+        // the bash tree. Killing the helper closes the job handle, so the OS
+        // terminates every descendant (including native cmd.exe/node.exe).
+        process.kill(ProcessSignal.sigkill);
+        try {
+          exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
+          exitObserved = true;
+        } on TimeoutException {
+          exitCode = -1;
+        }
+      }
+      var outputComplete = false;
+      try {
+        await Future.wait([stdoutDone.future, stderrDone.future])
+            .timeout(const Duration(seconds: 3));
+        outputComplete = true;
+      } on TimeoutException {
+        outputComplete = false;
+      }
+      return _BashCapture(
+        exitCode: exitCode,
+        timedOut: timedOut,
+        stdoutText: stdoutBuffer.toString(),
+        stderrText: stderrBuffer.toString(),
+        elapsedMs: DateTime.now().difference(started).inMilliseconds,
+        treeTerminated: windows && timedOut && exitObserved && outputComplete,
+        outputComplete: outputComplete,
+      );
+    } finally {
+      await stdoutSub.cancel();
+      await stderrSub.cancel();
+      _deleteReadyFile(readyFile);
+      _deleteReadyFile(scriptFile);
     }
   }
 
@@ -1201,50 +1468,12 @@ final class _Workspace {
         'bash executable not found; Windows requires MSYS2/Git for Windows and SLH_BASH_PATH may be set.',
       );
     }
-    final started = DateTime.now();
-    try {
-      final process = await Process.start(
-        executable,
-        ['--noprofile', '--norc', '-c', command],
-        workingDirectory: workdir,
-        environment: const {
-          'NO_COLOR': '1',
-          'TERM': 'dumb',
-          'PAGER': 'cat',
-          'GIT_PAGER': 'cat',
-        },
-      );
-      final stdoutFuture = process.stdout
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join();
-      final stderrFuture = process.stderr
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join();
-      var timedOut = false;
-      var exitCode = -1;
-      try {
-        exitCode = await process.exitCode.timeout(
-          Duration(milliseconds: timeoutMs),
-        );
-      } on TimeoutException {
-        timedOut = true;
-        process.kill(ProcessSignal.sigterm);
-        try {
-          exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
-        } on TimeoutException {
-          process.kill(ProcessSignal.sigkill);
-        }
-      }
-      return _BashCapture(
-        exitCode: exitCode,
-        timedOut: timedOut,
-        stdoutText: await stdoutFuture,
-        stderrText: await stderrFuture,
-        elapsedMs: DateTime.now().difference(started).inMilliseconds,
-      );
-    } on ProcessException catch (e) {
-      throw _WorkspaceError('bash failed to start: ${e.message}');
-    }
+    return _runBash(
+      executable: executable,
+      command: command,
+      workdir: workdir,
+      timeoutMs: timeoutMs,
+    );
   }
 
   Future<SlhToolResult> projectChecks() async {
@@ -1302,6 +1531,8 @@ final class _Workspace {
           'attempt': i + 1,
           'exit_code': capture.exitCode,
           'timed_out': capture.timedOut,
+          'tree_terminated': capture.treeTerminated,
+          'output_complete': capture.outputComplete,
           'elapsed_ms': capture.elapsedMs,
           'passed': !capture.timedOut && capture.exitCode == 0,
         });
@@ -1351,6 +1582,8 @@ final class _Workspace {
         'passed': passed,
         'exit_code': last.exitCode,
         'timed_out': last.timedOut,
+        'tree_terminated': last.treeTerminated,
+        'output_complete': last.outputComplete,
         'elapsed_ms': last.elapsedMs,
         'attempts': attempts,
         'failure_hints': hints,
@@ -1365,6 +1598,12 @@ final class _Workspace {
           '${value.substring(value.length - 4000)}';
     }
 
+    final termination = last.timedOut
+        ? ' · ${last.treeTerminated ? 'process tree terminated' : 'process tree termination not confirmed'}'
+        : '';
+    final outputNote = last.outputComplete
+        ? ''
+        : ' · output streams did not close within 3s (partial output shown)';
     final summary = StringBuffer()
       ..writeln(
         'check ${check.id} [${check.kind}] — ${passed ? 'PASS' : 'FAIL'}',
@@ -1374,7 +1613,7 @@ final class _Workspace {
         'attempts: ${attempts.map((a) => '${a['attempt']}: exit=${a['exit_code']}${a['timed_out'] == true ? ' timed_out' : ''}').join(', ')}',
       )
       ..writeln(
-        'last: ${last.timedOut ? 'TIMED OUT after ${timeoutMs}ms' : 'exit code ${last.exitCode}'} · ${last.elapsedMs}ms',
+        'last: ${last.timedOut ? 'TIMED OUT after ${timeoutMs}ms' : 'exit code ${last.exitCode}'}$termination · ${last.elapsedMs}ms$outputNote',
       )
       ..writeln(
         'failure_hints: ${hints.isEmpty ? (passed ? '(none)' : '(no machine hint parsed; inspect output)') : hints.join(' | ')}',
