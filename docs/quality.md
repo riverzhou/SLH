@@ -3609,6 +3609,23 @@ flutter analyze
   客户端过滤（单次≤500行）；不应用 textEdits、不渲染 Markdown tooltip、
   不处理 label part tooltip 等扩展；只 Windows 实测。
 
+### 4.94 LH-67 git_diff name_only（2026-12-20）
+- 范围：`git_diff` schema 增可选 `name_only` bool；description 472→558 字符；
+  `gitDiff` 解析 stat_only/name_only，同时 true → error `stat_only and name_only
+  cannot be combined.`；name_only=true 向 git args 追加 `--name-only`；保留
+  `--no-ext-diff`/`--no-textconv`/`--cached`/rev/workdir/path 校验；false/未设
+  旧行为不变；只读/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**253 测试**，
+  domain38/contracts2/adapters169/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  commit baseline、修改 lib/a.dart + docs.md：`git_diff name_only:true` →
+  含 lib/a.dart 与 docs.md、不含 `diff --git`/`-final a = 1;`/`+changed`；
+  name_only+rev:HEAD 同结果且不含未改 lib/b.dart；stat_only+name_only → error
+  `stat_only and name_only cannot be combined`；旧 git diff/rev/stat_only 与
+  其它 git 工具测试保持通过。
+- 限制/未验证：输出路径由 git 默认 quoting/重命名语义决定；不额外包含未跟踪
+  文件、不做 name-status/自定义排序；与 stat_only 互斥；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

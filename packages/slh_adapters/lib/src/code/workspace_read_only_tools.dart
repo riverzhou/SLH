@@ -179,8 +179,9 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'that workdir. Optional rev (commit/branch/tag; no leading "-", '
             'whitespace or control characters) compares against that revision; '
             'with staged=true compares the index to rev. stat_only=true returns '
-            'only the diffstat instead of the patch. Disables pager and '
-            'external diff helpers.',
+            'only the diffstat instead of the patch; name_only=true lists '
+            'changed paths only (stat_only and name_only cannot be combined). '
+            'Disables pager and external diff helpers.',
         displayName: '查看 Git 差异',
         maxOutputChars: 24000,
         inputSchema: {
@@ -205,6 +206,10 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'stat_only': {
               'type': 'boolean',
               'description': 'Show only diffstat instead of the full patch',
+            },
+            'name_only': {
+              'type': 'boolean',
+              'description': 'List changed paths only',
             },
             'rev': {
               'type': 'string',
@@ -2837,12 +2842,18 @@ final class _Workspace {
       }
       rev = value;
     }
+    final statOnly = input['stat_only'] == true;
+    final nameOnly = input['name_only'] == true;
+    if (statOnly && nameOnly) {
+      return _fail('stat_only and name_only cannot be combined.');
+    }
     final args = <String>[
       'diff',
       '--no-ext-diff',
       '--no-textconv',
       if (input['staged'] == true) '--cached',
-      if (input['stat_only'] == true) '--stat',
+      if (statOnly) '--stat',
+      if (nameOnly) '--name-only',
       ?rev,
     ];
     final raw = input['path'];

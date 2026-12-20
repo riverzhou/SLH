@@ -213,6 +213,57 @@ void main() {
   });
 
   test(
+    'git_diff name_only lists changed paths and rejects stat_only combination',
+    () async {
+      ProcessResult git(List<String> args) => Process.runSync(
+        'git',
+        args,
+        workingDirectory: workspace.path,
+        stdoutEncoding: const SystemEncoding(),
+        stderrEncoding: const SystemEncoding(),
+      );
+      expect(git(['init', '-q']).exitCode, 0);
+      expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+      expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+      expect(git(['add', '.']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'first: baseline']).exitCode, 0);
+      File(p.join(workspace.path, 'lib', 'a.dart'))
+          .writeAsStringSync('changed\n');
+      File(p.join(workspace.path, 'docs.md'))
+          .writeAsStringSync('changed docs\n');
+      final tools = _tools(workspace.path);
+
+      final names = await _call(tools, 'git_diff', {'name_only': true});
+      expect(names.isError, isFalse, reason: names.text);
+      expect(names.text, contains('lib/a.dart'));
+      expect(names.text, contains('docs.md'));
+      expect(names.text, isNot(contains('diff --git')));
+      expect(names.text, isNot(contains('-final a = 1;')));
+      expect(names.text, isNot(contains('+changed')));
+
+      final namesAtHead = await _call(tools, 'git_diff', {
+        'name_only': true,
+        'rev': 'HEAD',
+      });
+      expect(namesAtHead.isError, isFalse, reason: namesAtHead.text);
+      expect(namesAtHead.text, contains('lib/a.dart'));
+      expect(namesAtHead.text, contains('docs.md'));
+      expect(namesAtHead.text, isNot(contains('diff --git')));
+      expect(namesAtHead.text, isNot(contains('lib/b.dart')));
+
+      final conflict = await _call(tools, 'git_diff', {
+        'stat_only': true,
+        'name_only': true,
+      });
+      expect(conflict.isError, isTrue);
+      expect(
+        conflict.text,
+        contains('stat_only and name_only cannot be combined'),
+      );
+    },
+  );
+
+  test(
     'git_log returns bounded newest-first history with path filters',
     () async {
       ProcessResult git(List<String> args) => Process.runSync(
