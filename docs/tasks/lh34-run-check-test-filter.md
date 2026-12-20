@@ -82,4 +82,5 @@
 - **未验证/限制**：Node/Jest/Vitest/自定义 check 不支持 test_filter（明确 error）；
   runner 原生 regex/substring 语义及匹配数由 runner；Go regex 无效等仍按真实
   runner exit；只验证 Windows Git Bash 单引号转义；其它平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`546bcc4` — `feat: add safe targeted test filters
+  to run_check`；本卡收尾文档另见随后 `docs: close LH-34 ...` 提交。
