@@ -83,4 +83,5 @@
   未逐一验证（自定义 SLH_LSP_SERVERS 的 settings 由用户提供）；范围按整行并
   客户端过滤（单次≤500行）；不应用 textEdits、不渲染 Markdown tooltip、不处理
   label part tooltip 等扩展；只 Windows 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`c08a0ce` — `feat: add code_inlay_hints LSP
+  navigation`；本卡收尾文档另见随后 `docs: close LH-66 ...` 提交。
