@@ -590,6 +590,96 @@ func main() {
   );
 
   test(
+    'code_selection_range uses real gopls for nested syntactic ranges',
+    () async {
+      final gopls = Process.runSync('gopls', ['version']);
+      if (gopls.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-selectionrange-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod'))
+          .writeAsStringSync('module slh_selectionrange\n\ngo 1.23\n');
+      final source = File(p.join(root.path, 'main.go'));
+      source.writeAsStringSync('''
+package main
+
+type Speaker interface {
+	Speak() string
+}
+
+type Dog struct{}
+
+func (d Dog) Speak() string { return "woof" }
+
+type Cat struct{}
+
+func (c Cat) Speak() string { return "meow" }
+
+func main() {
+	var s Speaker = Dog{}
+	println(s.Speak())
+	var c Speaker = Cat{}
+	println(c.Speak())
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+      final typeSelection = await tools['code_selection_range']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+      });
+      expect(typeSelection.isError, isFalse, reason: typeSelection.text);
+      expect(
+        typeSelection.text,
+        contains('Go selection ranges (LSP textDocument/selectionRange'),
+      );
+      expect(typeSelection.text, contains('source sha256: $hash'));
+      expect(typeSelection.text, contains('- selection[0]: range=3:6-3:13'));
+      expect(typeSelection.text, contains('- selection[1]: range=3:6-5:2'));
+      expect(typeSelection.text, contains('- selection[2]: range=3:1-5:2'));
+      expect(typeSelection.text, contains('- selection[3]: range=1:1-20:2'));
+      expect(
+        typeSelection.text,
+        contains('Summary: 4 shown of 4 selection ranges (max_items 20).'),
+      );
+      expect(typeSelection.text, isNot(contains(root.path)));
+
+      final chain = await tools['code_selection_range']!.call({
+        'path': 'main.go',
+        'line': 18,
+        'column': 16,
+      });
+      expect(chain.isError, isFalse, reason: chain.text);
+      expect(chain.text, contains('- selection[0]: range=18:6-18:23'));
+      expect(chain.text, contains('- selection[3]: range=15:13-20:2'));
+      expect(chain.text, contains('- selection[5]: range=1:1-20:2'));
+      expect(
+        chain.text,
+        contains('Summary: 6 shown of 6 selection ranges (max_items 20).'),
+      );
+
+      final bounded = await tools['code_selection_range']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'max_items': 2,
+      });
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(
+        bounded.text,
+        contains('Summary: 2 shown of 4 selection ranges (max_items 2).'),
+      );
+      expect(bounded.text, contains('- selection[1]: range=3:6-5:2'));
+      expect(bounded.text, isNot(contains('- selection[2]')));
+      expect(
+        bounded.text,
+        contains('Truncated: item budget 2 reached; 4 total selection ranges'),
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'code_document_highlights uses real Dart LSP with text/read/write kinds',
     () async {
       if (resolveDartExecutable() == null) return;
@@ -776,6 +866,10 @@ void main() {
       );
       expect(
         readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_selection_range')),
+      );
+      expect(
+        readonly.map((tool) => tool.spec.name),
         isNot(contains('code_document_highlights')),
       );
       final tools = _tools(root.path);
@@ -786,6 +880,7 @@ void main() {
       expect(tools.keys, contains('code_signature_help'));
       expect(tools.keys, contains('code_call_hierarchy'));
       expect(tools.keys, contains('code_type_hierarchy'));
+      expect(tools.keys, contains('code_selection_range'));
       expect(tools.keys, contains('code_document_highlights'));
 
       for (final name in [
@@ -796,6 +891,7 @@ void main() {
         'code_signature_help',
         'code_call_hierarchy',
         'code_type_hierarchy',
+        'code_selection_range',
         'code_document_highlights',
       ]) {
         final missing = await tools[name]!.call({

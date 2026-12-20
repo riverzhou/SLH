@@ -943,6 +943,84 @@ Future<LspTypeHierarchyResult?> readTypeHierarchy({
   );
 }
 
+final class LspSelectionRange {
+  const LspSelectionRange({
+    required this.startLine,
+    required this.startColumn,
+    required this.endLine,
+    required this.endColumn,
+    required this.parent,
+  });
+
+  factory LspSelectionRange.fromJson(Object? raw, {int depth = 0}) {
+    if (depth > 32) {
+      throw const LspException('selectionRange nesting exceeds 32.');
+    }
+    if (raw is! Map) {
+      throw const LspException('selectionRange entry is not an object.');
+    }
+    final range = _positionFields(raw['range'], 'range');
+    final parentRaw = raw['parent'];
+    final parent = parentRaw == null
+        ? null
+        : LspSelectionRange.fromJson(parentRaw, depth: depth + 1);
+    return LspSelectionRange(
+      startLine: range.$1,
+      startColumn: range.$2,
+      endLine: range.$3,
+      endColumn: range.$4,
+      parent: parent,
+    );
+  }
+
+  final int startLine;
+  final int startColumn;
+  final int endLine;
+  final int endColumn;
+  final LspSelectionRange? parent;
+}
+
+/// Runs one read-only LSP `textDocument/selectionRange` query at a zero-based
+/// line/column (UTF-16 code units), returning the innermost range and its
+/// parent chain.
+Future<LspSelectionRange?> readSelectionRange({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'selectionRangeProvider',
+        'textDocument/selectionRange',
+      );
+      final result = await connection._request('textDocument/selectionRange', {
+        'textDocument': {'uri': fileUri},
+        'positions': [
+          {'line': line, 'character': column},
+        ],
+      });
+      if (result == null) return null;
+      if (result is! List) {
+        throw const LspException(
+          'Unexpected selectionRange result (not a list).',
+        );
+      }
+      if (result.isEmpty) return null;
+      return LspSelectionRange.fromJson(result.first);
+    },
+  );
+}
+
 final class LspDocumentHighlight {
   const LspDocumentHighlight({
     required this.startLine,

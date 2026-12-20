@@ -944,6 +944,42 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_selection_range',
+        description:
+            'Read-only selection ranges via an LSP server selected by file '
+            'extension (real textDocument/selectionRange). Built-ins: Dart, '
+            'Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
+            'units). Returns the nested syntactic ranges from the innermost '
+            'selection to its outermost parent plus source SHA-256; max_items '
+            '1..100 (default 20; caps the reported chain), timeout_ms '
+            '1000..60000. Does not edit files or run project code; a missing '
+            'server or capability is an error.',
+        displayName: '查看选择范围',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeSelectionRange(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_document_highlights',
         description:
             'Read-only document highlights via an LSP server selected by file '
@@ -6384,6 +6420,131 @@ final class _Workspace {
     } on Object catch (e) {
       return _fail(
         '${server.displayName} type hierarchy failed: ${e.runtimeType}.',
+      );
+    }
+  }
+
+  Future<SlhToolResult> codeSelectionRange(Map<String, Object?> input) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final rawLine = input['line'];
+    if (rawLine is! int || rawLine < 1) {
+      return _fail('line must be a positive 1-based integer.');
+    }
+    final rawColumn = input['column'];
+    if (rawColumn is! int || rawColumn < 1) {
+      return _fail('column must be a positive 1-based integer.');
+    }
+    final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+    final lines = const LineSplitter().convert(text);
+    if (rawLine > lines.length) {
+      return _fail(
+        'line $rawLine is outside ${lines.length} lines in '
+        '${_relative(filePath)}.',
+      );
+    }
+    if (rawColumn > lines[rawLine - 1].length + 1) {
+      return _fail(
+        'column $rawColumn is outside line $rawLine '
+        '(${lines[rawLine - 1].length + 1} columns allowed).',
+      );
+    }
+    final LanguageServerSpec server;
+    try {
+      server = _languageServerForFile(filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final hash = _hashBytes(bytes);
+    try {
+      final selection = await readSelectionRange(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        filePath: filePath,
+        fileText: text,
+        line: rawLine - 1,
+        column: rawColumn - 1,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
+      final out = StringBuffer()
+        ..writeln(
+          '$serverName selection ranges (LSP textDocument/selectionRange via '
+          '$commandName language-server; read-only):',
+        )
+        ..writeln(
+          'source: ${_relative(filePath)} line $rawLine column $rawColumn',
+        )
+        ..writeln('source sha256: $hash (at query time; re-run after edits)');
+      if (selection == null) {
+        out.writeln('No selection range found at that position.');
+      } else {
+        final chain = <LspSelectionRange>[];
+        LspSelectionRange? current = selection;
+        while (current != null) {
+          chain.add(current);
+          current = current.parent;
+        }
+        final shown = chain.take(maxItems).toList(growable: false);
+        for (var index = 0; index < shown.length; index++) {
+          final range = shown[index];
+          out.writeln(
+            '- selection[$index]: range='
+            '${range.startLine + 1}:${range.startColumn + 1}-'
+            '${range.endLine + 1}:${range.endColumn + 1}',
+          );
+        }
+        out.writeln(
+          'Summary: ${shown.length} shown of ${chain.length} selection ranges '
+          '(max_items $maxItems).',
+        );
+        if (chain.length > shown.length) {
+          out.writeln(
+            'Truncated: item budget $maxItems reached; ${chain.length} total '
+            'selection ranges. Increase max_items if needed.',
+          );
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on LspException catch (e) {
+      return _fail(
+        '${server.displayName} selection ranges failed: ${e.message}',
+      );
+    } on TimeoutException {
+      return _fail('Language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} selection ranges failed: ${e.runtimeType}.',
       );
     }
   }

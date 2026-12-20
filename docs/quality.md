@@ -3457,6 +3457,32 @@ flutter analyze
 - 限制/未验证：错误描述随 Chrome/Edge 版本变化，测试只断稳定前缀；只识别
   querySelector 抛出的异常，不做 selector 自动纠错；仅 Windows 实测。
 
+### 4.88 LH-61 code_selection_range 语法选择范围（2026-12-20）
+- 范围：`language_server_client.dart` 增 `LspSelectionRange`（start/end
+  line/column + parent 链；递归解析 depth>32 抛 LspException；非对象 error）与
+  `readSelectionRange`：capability `selectionRangeProvider`；请求
+  `textDocument/selectionRange` positions `[line,column]`；null→null、空
+  list→null、非 list/非对象 error。只读工具面新增 `code_selection_range`
+  （readOnly/12000；path/line/column 必填 + max_items 1..100 默认20 +
+  timeout_ms 1000..60000；R1 description 588 字符）；仅 edit 工具面暴露；
+  复用路径/UTF-8/行列/server 校验；输出 server 头/source/sha256、从最内层
+  `selection[0]` 到 parent 链的 1-based range、Summary N shown of M/Truncated；
+  无结果明确消息；≤12000；不写文件/不改 observed hash/无新依赖。
+- 证据（`code_navigation_test.dart` 新增1测试→**247 测试**，
+  domain38/contracts2/adapters163/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实 gopls fixture
+  Speaker/Dog/Cat；line3 col7 type selection → `Go selection ranges (LSP
+  textDocument/selectionRange ...`、source sha256、selection[0] 3:6-3:13、
+  [1] 3:6-5:2、[2] 3:1-5:2、[3] 1:1-20:2、Summary 4 shown of4；line18 col16
+  declaration chain → [0] 18:6-18:23、[3] 15:13-20:2、[5] 1:1-20:2、Summary
+  6 shown of6；max_items2 → Summary 2 shown of4 + [0]/[1] + Truncated 4 total
+  selection ranges；validation 循环包含新工具；旧导航/实现/类型/签名/调用
+  层级/类型层级/高亮/超时保持通过。ignored `.local/probe_code_selection_range.dart`
+  手探针复验；fixture未入库。
+- 限制/未验证：只真实测 Go gopls；其它内置/自定义 server/平台未逐一验证，
+  未声明 selectionRangeProvider 按能力门 error；仅单 position、不返回 AST
+  种类、不做 UI 选择/去重（保留 server 顺序与重复范围）；只 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
