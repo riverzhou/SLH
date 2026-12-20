@@ -48,6 +48,7 @@ void main() {
       expect(result.isError, isFalse, reason: result.text);
       expect(result.text, contains('Dart workspace symbol search'));
       expect(result.text, contains('query: Widget'));
+      expect(result.text, contains('selection: auto: pubspec.yaml'));
       expect(result.text, contains('WidgetModel'));
       expect(result.text, contains('path=lib/a.dart'));
       expect(result.text, contains('range=1:'));

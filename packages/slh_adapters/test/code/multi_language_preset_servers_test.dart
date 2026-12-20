@@ -56,6 +56,11 @@ void main() {
     () async {
       if (!_presetAvailable('pyright-langserver', 'SLH_PYRIGHT_PATH')) return;
       final root = _fixture({
+        'pyproject.toml': '''
+[project]
+name = "slh-preset-probe"
+version = "0.1.0"
+''',
         'main.py': '''
 def add(a: int, b: int) -> int:
     return a + b
@@ -122,6 +127,23 @@ def use():
       expect(diagnostics.text, contains('cannot be assigned to parameter "b"'));
       expect(diagnostics.text, contains('- main.py sha256:$hash'));
       expect(source.readAsStringSync(), contains('add(1, "x")'));
+
+      final workspaceSymbols = await tools['code_workspace_symbols']!.call({
+        'query': 'add',
+        'timeout_ms': 30000,
+      });
+      expect(workspaceSymbols.isError, isFalse, reason: workspaceSymbols.text);
+      expect(
+        workspaceSymbols.text,
+        contains('Python workspace symbol search (LSP workspace/symbol'),
+      );
+      expect(
+        workspaceSymbols.text,
+        contains('selection: auto: pyproject.toml'),
+      );
+      expect(workspaceSymbols.text, contains('seed: main.py sha256: $hash'));
+      expect(workspaceSymbols.text, contains('Function add'));
+      expect(workspaceSymbols.text, contains('path=main.py'));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
@@ -215,6 +237,23 @@ export function use(): number {
     );
     expect(diagnostics.text, contains('- src/main.ts sha256:$hash'));
     expect(source.readAsStringSync(), contains('add(1, "two")'));
+
+    final workspaceSymbols = await tools['code_workspace_symbols']!.call({
+      'query': 'add',
+      'timeout_ms': 30000,
+    });
+    expect(workspaceSymbols.isError, isFalse, reason: workspaceSymbols.text);
+    expect(
+      workspaceSymbols.text,
+      contains(
+        'TypeScript/JavaScript workspace symbol search '
+        '(LSP workspace/symbol',
+      ),
+    );
+    expect(workspaceSymbols.text, contains('selection: auto: tsconfig.json'));
+    expect(workspaceSymbols.text, contains('seed: src/main.ts sha256: $hash'));
+    expect(workspaceSymbols.text, contains('Function add'));
+    expect(workspaceSymbols.text, contains('path=src/main.ts'));
   }, timeout: const Timeout(Duration(seconds: 120)));
 
   test('rust-analyzer preset waits for quiescence and returns symbols, navigation and diagnostics', () async {
@@ -299,5 +338,19 @@ fn main() {
     expect(diagnostics.text, contains('No diagnostics matched.'));
     expect(diagnostics.text, contains('Summary: 0 shown of 0 matched'));
     expect(source.readAsStringSync(), contains('w.greet("hi ")'));
+
+    final workspaceSymbols = await tools['code_workspace_symbols']!.call({
+      'query': 'Widget',
+      'timeout_ms': 60000,
+    });
+    expect(workspaceSymbols.isError, isFalse, reason: workspaceSymbols.text);
+    expect(
+      workspaceSymbols.text,
+      contains('Rust workspace symbol search (LSP workspace/symbol'),
+    );
+    expect(workspaceSymbols.text, contains('selection: auto: Cargo.toml'));
+    expect(workspaceSymbols.text, contains('seed: src/main.rs sha256: $hash'));
+    expect(workspaceSymbols.text, contains('Struct Widget'));
+    expect(workspaceSymbols.text, contains('path=src/main.rs'));
   }, timeout: const Timeout(Duration(seconds: 180)));
 }

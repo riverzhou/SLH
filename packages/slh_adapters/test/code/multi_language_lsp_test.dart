@@ -106,6 +106,10 @@ int useBad(void) {
     return 0;
 }
 ''');
+  File(p.join(root.path, 'CMakeLists.txt')).writeAsStringSync('''
+cmake_minimum_required(VERSION 3.20)
+project(slh_fixture C CXX)
+''');
   return root;
 }
 
@@ -601,6 +605,19 @@ void main() {
     expect(workspaceSymbols.text, contains('seed: main.go sha256: $hash'));
     expect(workspaceSymbols.text, contains('Widget.Greet'));
     expect(workspaceSymbols.text, contains('path=main.go'));
+    expect(workspaceSymbols.text, contains('selection: explicit path'));
+
+    final autoSymbols = await tools['code_workspace_symbols']!.call({
+      'query': 'Widget',
+    });
+    expect(autoSymbols.isError, isFalse, reason: autoSymbols.text);
+    expect(
+      autoSymbols.text,
+      contains('Go workspace symbol search (LSP workspace/symbol via gopls'),
+    );
+    expect(autoSymbols.text, contains('selection: auto: go.mod'));
+    expect(autoSymbols.text, contains('seed: main.go sha256: $hash'));
+    expect(autoSymbols.text, contains('Widget.Greet'));
 
     final diagnostics = await tools['code_diagnostics']!.call({
       'paths': ['broken/bad.go'],
@@ -712,6 +729,20 @@ void main() {
     );
     expect(workspaceSymbols.text, contains('Function add'));
     expect(workspaceSymbols.text, contains('seed: main.c'));
+    expect(workspaceSymbols.text, contains('selection: explicit path'));
+
+    final autoSymbols = await tools['code_workspace_symbols']!.call({
+      'query': 'add',
+    });
+    expect(autoSymbols.isError, isFalse, reason: autoSymbols.text);
+    expect(
+      autoSymbols.text,
+      contains(
+        'C/C++ workspace symbol search (LSP workspace/symbol via clangd',
+      ),
+    );
+    expect(autoSymbols.text, contains('selection: auto: CMakeLists.txt'));
+    expect(autoSymbols.text, contains('Function add'));
 
     final badDiagnostics = await tools['code_diagnostics']!.call({
       'paths': ['bad.c'],
@@ -1246,6 +1277,15 @@ class FakeThing {
         contains('Go language server executable not found'),
       );
       expect(goResult.text, contains('SLH_GOPLS_PATH'));
+      File(p.join(root.path, 'go.mod')).writeAsStringSync('module example\n');
+      final autoMissingGo = await goTools['code_workspace_symbols']!.call({
+        'query': 'main',
+      });
+      expect(autoMissingGo.isError, isTrue);
+      expect(
+        autoMissingGo.text,
+        contains('Go language server executable not found'),
+      );
 
       File(p.join(root.path, 'notes.txt')).writeAsStringSync('hello\n');
       final tools = _tools(root.path);

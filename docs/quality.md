@@ -2384,6 +2384,44 @@ flutter analyze
   experimental/serverStatus（不发则超时）；payload 只对 JSON 类型做保守校验，
   server-specific 语义由用户/服务端负责；其它平台未测。
 
+### 4.55 LH-28 工作区符号搜索自动语言选择（2026-12-20）
+- 范围：`code_workspace_symbols` 省略 `path` 时不再一律 Dart，而是按工作区根
+  manifest 固定优先级选择可信语言 server 并自动选 seed；显式 path 仍最高优先。
+  无新依赖/工具/prompt 资产；只改该工具 description 与 path schema 文案。
+  任务卡 `docs/tasks/lh28-workspace-symbol-auto-language.md`。
+- 推断顺序（根目录 `File.existsSync`，不执行项目代码）：`pubspec.yaml`→Dart；
+  `go.mod`→Go；`Cargo.toml`→Rust；`pyproject.toml`/`requirements.txt`/`setup.py`/
+  `pyrightconfig.json`→Python；`tsconfig.json`→TypeScript；
+  `compile_commands.json`/`CMakeLists.txt`→C/C++；全部不存在回退 Dart（旧行为）。
+  对已识别 manifest 的 server 仍经可信注册表校验可执行文件；缺失/配置错时
+  fail-closed，不回退 Dart。自定义 `SLH_LSP_SERVERS` 对同扩展的覆盖照常生效。
+- 非 Dart 自动 seed：从 `_walk`（最多5000文件/30000扫描，忽略 build/.git 等）
+  找 server 扩展匹配的源文件，按相对路径段数浅→深、同层字典序排序取首个；
+  `_readTextFileForLsp` 读 UTF-8 并哈希，不写/不改 observed hash。没有匹配源
+  文件时给明确 error（提 path 或添加源文件），不静默退回 Dart。
+- 输出：新增 `selection: explicit path` / `selection: auto: <manifest>` /
+  `selection: default Dart (no recognized manifest)`；显式 path 仍用其旧规则
+  （任意受支持扩展的源文件，非 Dart 也作 seed）；seed 行/目标符号 SHA-256/
+  max_items/timeout/≤12000 保持。description 663→824 字符（+161；schema path
+  文案同步变长），R1 收益是模型知道省略 path 也会按常见 manifest 选语言；
+  回滚为 revert feature commit。
+- 真实证据（条件测试执行）：Dart `pubspec.yaml` 旧测试新增 selection 断言；
+  Go `go.mod`（gopls）自动 seed main.go 返回 Widget.Greet；C `CMakeLists.txt`
+  （clangd）自动选中并返回 Function add；Python pyright（pyproject.toml）自动
+  seed main.py 返回 Function add；TypeScript tsconfig.json 自动 seed src/main.ts
+  返回 Function add；Rust Cargo.toml 自动 seed src/main.rs 返回 Struct Widget。
+  显式 path 原测试均保持；缺/GOPLS 不可用时 workspace_symbols 自动路径返回
+  `Go language server executable not found`（不回退）。未新增测试函数（仍 220）。
+- 全量门禁：220 测试通过（domain 38、contracts 2、adapters 136、UI 26、app 18）、
+  格式 117 文件 0 待改、架构 61 文件 0 违规、`flutter analyze` 无问题、
+  `flutter build windows` Release 成功（真实 server env 设置时预设测试执行）；
+  无模型调用（0 tokens）、无新 pub 依赖/许可变化；本地提交，未 push/tag。
+- 限制：仅识别列出的 manifest 文件名；多语言混合项目按固定顺序，不枚举每门
+  语言；显式 path 可覆盖。自动 seed 只保证打开一个同扩展文件，server 的索引/
+  返回范围仍由其决定（可能含 out-of-workspace 结果并标未哈希）；不改变
+  `code_diagnostics` 非 Dart 显式文件限制（下一卡评估）；其它平台/未装 server
+  未实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

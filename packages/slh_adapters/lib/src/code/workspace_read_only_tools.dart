@@ -913,8 +913,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'Read-only semantic workspace symbol search via LSP '
             'workspace/symbol. query is non-empty (trimmed; clipped to 300 '
             'chars). Optional path is a workspace-relative source file used '
-            'to select the language server; omitted defaults to Dart. Built-in '
-            'servers: Dart, Go, C/C++, Rust, Python, TypeScript/JavaScript; '
+            'to select the language server; when omitted, auto-detects '
+            'pubspec.yaml (Dart), go.mod (Go), Cargo.toml (Rust), Python '
+            'manifests, tsconfig.json (TypeScript) or C/C++ manifests in that '
+            'fixed order, falling back to Dart. Built-in servers: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; '
             'trusted SLH_LSP_SERVERS can add others. Returns classes, '
             'functions, methods and other symbols with kind, name, '
             'containerName, 1-based range, workspace-relative path and '
@@ -932,7 +935,8 @@ List<SlhAgentTool> createCodingWorkspaceTools(
               'type': 'string',
               'description':
                   'Optional workspace-relative source file used to select '
-                  'the LSP server; omitted defaults to Dart',
+                  'the LSP server; omitted auto-detects manifests and falls '
+                  'back to Dart',
             },
             'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
             'timeout_ms': {
@@ -1734,6 +1738,79 @@ final class _Workspace {
       );
     }
     return server;
+  }
+
+  ({
+    LanguageServerSpec server,
+    String? seedPath,
+    String? seedText,
+    String? seedHash,
+    String selection,
+  })
+  _resolveWorkspaceSymbolServer() {
+    if (File(p.join(canonicalRoot, 'pubspec.yaml')).existsSync()) {
+      return (
+        server: _dartLanguageServer(),
+        seedPath: null,
+        seedText: null,
+        seedHash: null,
+        selection: 'auto: pubspec.yaml',
+      );
+    }
+    const markers = <({String marker, String extension})>[
+      (marker: 'go.mod', extension: '.go'),
+      (marker: 'Cargo.toml', extension: '.rs'),
+      (marker: 'pyproject.toml', extension: '.py'),
+      (marker: 'requirements.txt', extension: '.py'),
+      (marker: 'setup.py', extension: '.py'),
+      (marker: 'pyrightconfig.json', extension: '.py'),
+      (marker: 'tsconfig.json', extension: '.ts'),
+      (marker: 'compile_commands.json', extension: '.c'),
+      (marker: 'CMakeLists.txt', extension: '.c'),
+    ];
+    for (final marker in markers) {
+      if (!File(p.join(canonicalRoot, marker.marker)).existsSync()) continue;
+      final server = _languageServerForFile(
+        p.join(canonicalRoot, 'seed${marker.extension}'),
+      );
+      final candidates = _walk('.').where((file) {
+        return server.languageIds.containsKey(
+          p.extension(file.path).toLowerCase(),
+        );
+      }).toList();
+      candidates.sort((a, b) {
+        final aPath = _relative(a.path);
+        final bPath = _relative(b.path);
+        final byDepth = '/'
+            .allMatches(aPath)
+            .length
+            .compareTo('/'.allMatches(bPath).length);
+        return byDepth != 0 ? byDepth : aPath.compareTo(bPath);
+      });
+      final seed = candidates.isEmpty ? null : candidates.first;
+      if (seed == null) {
+        throw _WorkspaceError(
+          'Workspace manifest ${marker.marker} selects '
+          '${server.displayName}, but no ${marker.extension} source file '
+          'exists for a seed. Provide path explicitly or add a source file.',
+        );
+      }
+      final source = _readTextFileForLsp({'path': _relative(seed.path)});
+      return (
+        server: server,
+        seedPath: source.filePath,
+        seedText: source.text,
+        seedHash: source.hash,
+        selection: 'auto: ${marker.marker}',
+      );
+    }
+    return (
+      server: _dartLanguageServer(),
+      seedPath: null,
+      seedText: null,
+      seedHash: null,
+      selection: 'default Dart (no recognized manifest)',
+    );
   }
 
   String _canonicalExisting(String relativeOrAbsolute) {
@@ -3368,6 +3445,7 @@ final class _Workspace {
       String? seedPath;
       String? seedText;
       String? seedHash;
+      late final String selection;
       final rawPath = input['path'];
       if (rawPath != null) {
         if (rawPath is! String || rawPath.trim().isEmpty) {
@@ -3378,8 +3456,14 @@ final class _Workspace {
         seedText = source.text;
         seedHash = source.hash;
         server = _languageServerForFile(seedPath);
+        selection = 'explicit path';
       } else {
-        server = _dartLanguageServer();
+        final auto = _resolveWorkspaceSymbolServer();
+        server = auto.server;
+        seedPath = auto.seedPath;
+        seedText = auto.seedText;
+        seedHash = auto.seedHash;
+        selection = auto.selection;
       }
       final symbols = await readWorkspaceSymbols(
         server: server,
@@ -3425,7 +3509,8 @@ final class _Workspace {
           '$serverName workspace symbol search (LSP workspace/symbol via '
           '$commandName language-server; read-only):',
         )
-        ..writeln('query: ${_singleLineClip(query, 300)}');
+        ..writeln('query: ${_singleLineClip(query, 300)}')
+        ..writeln('selection: $selection');
       if (seedPath != null) {
         out.writeln(
           'seed: ${_relative(seedPath)} sha256: $seedHash '

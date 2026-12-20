@@ -160,3 +160,19 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   quiescent 等待；内置 Rust 默认仍 true，其它默认 false。
 - 不做 settings 自动推送/didChangeConfiguration/动态注册/UI 编辑或工作区文件
   配置来源；不新增依赖/工具/prompt 资产。
+
+## 补记（LH-28，2026-12-20）
+
+`code_workspace_symbols` 省略 `path` 时的默认可信选择：
+
+- 仅读工作区根目录是否存在固定 manifest 文件，按 `pubspec.yaml`→Dart、
+  `go.mod`→Go、`Cargo.toml`→Rust、`pyproject.toml`/`requirements.txt`/
+  `setup.py`/`pyrightconfig.json`→Python、`tsconfig.json`→TypeScript、
+  `compile_commands.json`/`CMakeLists.txt`→C/C++ 的固定优先级选择；全部缺失
+  回退 Dart 保持旧行为。manifest 只选择可信注册表中的 server，不提供 command/
+  args/settings/环境；显式 `path` 仍最高优先。
+- 非 Dart 自动从有界 `_walk` 的同扩展文件选 seed（相对路径浅→深、再字典序），
+  读取文本/哈希；无匹配源文件明确 error。manifest 命中但 server 不可用时
+  fail-closed，不回退 Dart。输出新增 `selection: ...` 审计行。
+- 本补记不改变 `code_diagnostics` 非 Dart 显式文件边界，不增加新工具/依赖/
+  prompt/自动下载。
