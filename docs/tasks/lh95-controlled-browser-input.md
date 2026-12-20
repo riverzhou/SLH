@@ -129,7 +129,7 @@
     v11；原有测试保持。
 - 全量：**315 测试**通过（domain45/contracts2/adapters210/UI33/app25）、
   format141、arch74、analyze 无问题、Windows Release 成功；无新依赖。
-- 本地提交（未 push/tag）：`<LH95_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`2aa3857` —
   `feat: add approved browser interaction and input approval seam`；随后
   `docs: close LH-95 controlled browser input batch`。
 
