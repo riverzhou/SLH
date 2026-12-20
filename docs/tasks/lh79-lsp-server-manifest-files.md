@@ -76,7 +76,7 @@ path 与 `code_diagnostics` 省略 paths/目录自动扫描仍只看固定内置
 - 全量门禁：**291 测试通过**（domain43/contracts2/adapters194/UI29/app23）、
   格式 130、架构 67、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：ADR 0008 补记、README/AGENTS/roadmap/architecture/quality §4.106。
-- 本地提交（未 push/tag）：`<LH79_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`588b345` —
   `feat: add trusted LSP manifest auto-selection`；随后
   `docs: close LH-79 LSP manifest selection batch`。
 
