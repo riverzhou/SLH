@@ -2656,6 +2656,47 @@ flutter analyze
   不推断 pass/fail。Jest/Vitest 真实证据为 ignored 临时工具手动探针，不是 CI
   自动安装测试；Node 内置是自动真实测试。
 
+### 4.61 LH-34 run_check 目标测试筛选（2026-12-20）
+- 范围：`run_check` 新增可选 string `test_filter`（schema minLength1/maxLength300），
+  仅对内置 test checks 用原生 runner filter 缩小执行范围：`dart-test`（dart
+  test `-n` / flutter test `--plain-name`）、`python-pytest`（追加 `-k`）、
+  `go-test`（`go test -run <arg> ./...`）、`rust-test`（`cargo test --quiet
+  <arg>`）；其它 check（dart-analyze/node 自定义脚本等）在执行前明确 unsupported
+  error。无新工具/依赖/ADR；R1 description 372→618 字符（+246）+ schema
+  `test_filter` 可选 string。
+- 校验/安全：非字符串 error；含 U+0000–U+001F/U+007F 控制字符 error；trim 后
+  非空且≤300。filter 由 `_bashSingleQuote` 作为 POSIX 单引号 argv（`'` 替换为
+  `'\''`）追加，不拼接表达式/不 eval；runner 原生 regex/substring 语义不改。
+  evidence 保留原 `command`，新增 `executed_command`（所有 run_check）及可选
+  `test_filter`；人读 `command:` 显示实际命令，有 filter 时另起 `test_filter:`
+  行。attempts/timeout/background/retry/failure_hints/test_summary 保持；成功/
+  失败仍按真实 exit code/isError。
+- 证据（新 `run_check_filter_test.dart` +2 测试→**227 测试**，
+  domain38/contracts2/adapters143/UI26/app18；格式120文件、架构62文件0违规、
+  analyze/Windows Release 通过；无模型调用0 tokens、无新 pub 依赖/许可）：
+  - pytest 真 fixture：test_filter=test_ok PASS，命令 `python -m pytest -q -k
+    'test_ok'`，evidence executed_command/test_filter/passed=true，
+    test_summary pytest failed0 passed1 skipped0；test_filter=test_fail FAIL、
+    failed_tests `test_math.py::test_fail`；非字符串/空白/换行控制符 error；
+    dart-analyze + filter unsupported error；
+    filter `"test_ok' ; echo PWNED > pwned.txt ; echo '"` 执行后 pwned.txt 不存在
+    （引号/重定向作为单个 argv，不产生副作用）。
+  - Go 真 fixture：`test_filter:'^TestOK$'` PASS、executed_command
+    `go test -run '^TestOK$' ./...`；`TestWrong` FAIL、failed_tests TestWrong。
+  - Cargo 真 fixture：`test_filter:'adds_ok'` PASS、cargo test_summary failed0
+    passed1 skipped0、executed_command `cargo test --quiet 'adds_ok'`；
+    `adds_wrong` FAIL、failed_tests tests::adds_wrong。
+  - Dart ignored `.local/lh32_probe/dart` 经 `.local/probe_dart_filter.dart` 真实
+    run_check：filter `adds numbers` PASS，命令 `dart test -n 'adds numbers'`，
+    test_summary failed0 passed1 skipped unknown；filter `adds wrong` FAIL，
+    test_summary failed1 passed0、failed_tests `test\failure_test.dart: adds wrong`。
+    另确认 `flutter test --help` 存在 `--plain-name=<substring>`；未完整运行
+    Flutter 过滤测试。
+- 限制/未验证：Node/Jest/Vitest 及任意自定义 check 不支持 test_filter（明确
+  error）；各 runner 原生 filter 语义/匹配数量由 runner 决定；只保证一个 argv
+  shell-quote，不阻止 runner 自身按 regex 解释特殊字符；Go expr 无效时按真实
+  runner exit 返回；Flutter 完整执行未自动化；其它平台 Bash/POSIX 未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

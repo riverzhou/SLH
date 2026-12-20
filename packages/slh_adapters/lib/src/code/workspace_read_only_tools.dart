@@ -448,7 +448,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'failure hints in a local evidence artifact; never edits tests. '
             'Optional workdir is a workspace-relative directory to discover '
             'and run the check in (for example .slh-worktrees/<name>); default '
-            'is the workspace root. Requires explicit edit mode.',
+            'is the workspace root. Optional test_filter narrows built-in '
+            'dart-test/python-pytest/go-test/rust-test checks with native '
+            'runner filters (dart/flutter -n/--plain-name, pytest -k, go -run, '
+            'cargo filter); the value is shell-quoted as one argument and '
+            'other checks error. Requires explicit edit mode.',
         displayName: '运行项目检查',
         readOnly: false,
         maxOutputChars: 30000,
@@ -463,6 +467,7 @@ List<SlhAgentTool> createCodingWorkspaceTools(
               'minimum': 1000,
               'maximum': 600000,
             },
+            'test_filter': {'type': 'string', 'minLength': 1, 'maxLength': 300},
           },
           'required': ['check_id'],
           'additionalProperties': false,
@@ -1239,6 +1244,23 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
     );
   }
   return checks;
+}
+
+String _bashSingleQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";
+
+String? _commandWithTestFilter(_ProjectCheckSpec check, String filter) {
+  if (check.kind != 'test') return null;
+  final quoted = _bashSingleQuote(filter);
+  return switch (check.id) {
+    'dart-test' =>
+      check.command.startsWith('flutter test')
+          ? '${check.command} --plain-name $quoted'
+          : '${check.command} -n $quoted',
+    'python-pytest' => '${check.command} -k $quoted',
+    'go-test' => 'go test -run $quoted ./...',
+    'rust-test' => '${check.command} $quoted',
+    _ => null,
+  };
 }
 
 /// Gate script for the Windows bash runner. It blocks on one stdin line so
@@ -2773,13 +2795,39 @@ final class _Workspace {
     final check = matches.first;
     final maxAttempts = _intArg(input, 'attempts', 1, 1, 2);
     final timeoutMs = _intArg(input, 'timeout_ms', 300000, 1000, 600000);
+    final rawTestFilter = input['test_filter'];
+    if (rawTestFilter != null && rawTestFilter is! String) {
+      return _fail('test_filter must be a non-empty string.');
+    }
+    String? testFilter;
+    if (rawTestFilter is String) {
+      if (RegExp(r'[\u0000-\u001F\u007F]').hasMatch(rawTestFilter)) {
+        return _fail('test_filter must not contain control characters.');
+      }
+      testFilter = rawTestFilter.trim();
+      if (testFilter.isEmpty || testFilter.length > 300) {
+        return _fail(
+          'test_filter must be non-empty and at most 300 characters.',
+        );
+      }
+    }
+    final executedCommand = testFilter == null
+        ? check.command
+        : _commandWithTestFilter(check, testFilter);
+    if (testFilter != null && executedCommand == null) {
+      return _fail(
+        'test_filter is only supported for built-in dart-test, '
+        'python-pytest, go-test and rust-test checks; ${check.id} is not '
+        'supported.',
+      );
+    }
     final attempts = <Map<String, Object?>>[];
     _BashCapture? last;
     _BashJob? background;
     for (var i = 0; i < maxAttempts; i++) {
       try {
         final outcome = await _captureBash(
-          command: check.command,
+          command: executedCommand!,
           workdir: workdir,
           timeoutMs: timeoutMs,
           bashPath: bashPath,
@@ -2836,6 +2884,8 @@ final class _Workspace {
           'check_id': check.id,
           'kind': check.kind,
           'command': check.command,
+          'executed_command': executedCommand,
+          'test_filter': ?testFilter,
           'source': check.source,
           'cwd': workdir,
           'status': 'backgrounded',
@@ -2856,7 +2906,10 @@ final class _Workspace {
           'check ${check.id} [${check.kind}] — RUNNING IN BACKGROUND '
           '(NOT PASS/FAIL)',
         )
-        ..writeln('command: ${check.command} (source: ${check.source})')
+        ..writeln(
+          'command: $executedCommand (source: ${check.source})'
+          '${testFilter == null ? '' : '\ntest_filter: $testFilter'}',
+        )
         ..writeln(
           'attempts: ${attempts.map((a) => '${a['attempt']}: background job ${a['job_id']} (timeout ${timeoutMs}ms)').join(', ')}',
         )
@@ -2917,6 +2970,8 @@ final class _Workspace {
         'check_id': check.id,
         'kind': check.kind,
         'command': check.command,
+        'executed_command': executedCommand,
+        'test_filter': ?testFilter,
         'source': check.source,
         'cwd': workdir,
         'passed': passed,
@@ -2945,7 +3000,10 @@ final class _Workspace {
       ..writeln(
         'check ${check.id} [${check.kind}] — ${passed ? 'PASS' : 'FAIL'}',
       )
-      ..writeln('command: ${check.command} (source: ${check.source})')
+      ..writeln(
+        'command: $executedCommand (source: ${check.source})'
+        '${testFilter == null ? '' : '\ntest_filter: $testFilter'}',
+      )
       ..writeln(
         'attempts: ${attempts.map((a) => '${a['attempt']}: exit=${a['exit_code']}').join(', ')}',
       )
