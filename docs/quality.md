@@ -5039,6 +5039,35 @@ flutter analyze
 - 未验证/限制：仅真实长 window title 探针；UIA 字段超长由同一 helper 审计覆盖，
   未单独真控件测试；未改其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.145 LH-119 browser_interact 可选审批后截图（2026-12-21）
+- 新 opt-in `screenshot:true`（默认 false 保持旧输出/零 image）：
+  - schema bool + description；description 831→1056 chars（+225，约56 token
+    本地粗估），bool schema 约+130 chars（约33 token 本地粗估）；仅 gate 开注入。
+  - 预审批校验：非 bool → `screenshot must be a boolean.`；true 且含 fill →
+    `screenshot cannot be combined with fill actions; the screenshot could reveal
+    entered text. Use click/press only or omit screenshot.`（零审批/零浏览器）。
+  - 审批 plan 仅 true 时增 `capture one PNG screenshot after all actions
+    (click/press plan only)`；一次批准授权这些动作+抓图。
+  - 批准后动作/最终 location/AX 后调用 `_captureInteractScreenshot`：
+    Page.captureScreenshot {format:png,fromSurface:true} → base64 解码 → PNG
+    signature/header验证 → ≤16MiB → 宽高>0且每轴≤16384 → 写系统临时
+    `slh_browser_screenshots/interact_<utc>_<pid>_<Random.secure 32bit>.png`
+    flush；失败清自身文件并返回不谎报成功；成功输出 screenshot:path、
+    screenshot bytes/width/height/sha256，并附 MessageImage(name=basename)。
+  - 截图 content 视为 untrusted；仅批准动作+抓图；workspace 不写、无持久化。
+  - 生产新添 dart:math import（标准库，无新包）；无新工具/权限/存储。
+- 新真实测试 `browser_interact captures an approved screenshot without fill
+  actions`：本机浏览器；本地 HTTP 页；click #inc + screenshot:true；broker
+  approved 并捕获 request；result.isError=false、1/1 actions、bytes/sha256 行、
+  request.actions 含抓图指令；输出路径文件存在、字节==result.images.single.bytes、
+  PNG signature、mediaType image/png、name interact_*.png；finally 删除测试
+  artifact。validation cases 增非 bool 与 screenshot+fill 两例，approvals0。
+- 自动化证据（**339 测试**通过：domain47/contracts2/adapters229/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向新真实 test 1 passed；定向 validation test 1 passed。
+- 未验证/限制：未做真实模型视觉闭环/UI 截图展示/敏感页面截图语义审核/跨平台；
+  截图不 OCR、不自动附后续轮次；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

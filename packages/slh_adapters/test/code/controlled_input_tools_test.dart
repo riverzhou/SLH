@@ -112,6 +112,79 @@ void main() {
     expect(workspace.listSync(), isEmpty);
   }, timeout: const Timeout(Duration(seconds: 120)));
 
+  test(
+    'browser_interact captures an approved screenshot without fill actions',
+    () async {
+      if (resolveBrowserExecutable() == null) return;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        if (request.uri.path == '/favicon.ico') {
+          request.response.statusCode = 404;
+          await request.response.close();
+          return;
+        }
+        request.response.headers.contentType = ContentType.html;
+        request.response.write(_controlledPage('http://127.0.0.1:9/'));
+        await request.response.close();
+      });
+      final broker = SlhInputApprovalBroker();
+      SlhInputApprovalRequest? captured;
+      broker.setHandler((request, cancel) async {
+        captured = request;
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+      ).single;
+      final result = await tool.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'actions': [
+          {'type': 'click', 'selector': '#inc'},
+        ],
+        'screenshot': true,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('per-call user approval; 1/1 actions'));
+      expect(result.text, contains('screenshot bytes: '));
+      expect(result.text, contains('screenshot sha256: '));
+      expect(
+        result.text,
+        contains(
+          'Only the approved actions and screenshot capture were performed',
+        ),
+      );
+      expect(result.text, isNot(contains('no screenshot was taken')));
+      expect(
+        captured!.actions.join('\n'),
+        contains('capture one PNG screenshot'),
+      );
+      final path = result.text
+          .split('\n')
+          .firstWhere((line) => line.startsWith('screenshot: '))
+          .substring('screenshot: '.length);
+      final artifact = File(path);
+      addTearDown(() {
+        if (artifact.existsSync()) artifact.deleteSync();
+      });
+      expect(artifact.existsSync(), isTrue);
+      final bytes = artifact.readAsBytesSync();
+      expect(result.images, hasLength(1));
+      final image = result.images.single;
+      expect(image.mediaType, 'image/png');
+      expect(image.name, startsWith('interact_'));
+      expect(image.name, endsWith('.png'));
+      expect(image.bytes, orderedEquals(bytes));
+      expect(
+        image.bytes.sublist(0, 8),
+        orderedEquals([137, 80, 78, 71, 13, 10, 26, 10]),
+      );
+      expect(result.text, contains('screenshot bytes: ${bytes.length}'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('browser_interact redacts filled text from same-origin results URL and page', () async {
     if (resolveBrowserExecutable() == null) return;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -376,6 +449,26 @@ void main() {
           ],
         },
         'fill text must be a non-empty',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'click', 'selector': '#inc'},
+          ],
+          'screenshot': 'yes',
+        },
+        'screenshot must be a boolean',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'fill', 'selector': '#name', 'text': 'x'},
+          ],
+          'screenshot': true,
+        },
+        'screenshot cannot be combined with fill actions',
       ),
     ];
     for (final entry in cases) {
