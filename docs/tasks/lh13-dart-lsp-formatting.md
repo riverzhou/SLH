@@ -50,3 +50,45 @@
 ## 5. 后续候选（本批不自动开始）
 
 - code actions/quick fixes、format range/selection、多文件格式化另行排期。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`b7ceae5` — `feat: add Dart LSP formatting with
+  dry-run preview`。
+- `dart_lsp_client.dart` 新增 `readDartFormattingEdits`：真实 LSP
+  `textDocument/formatting`（options tabSize=2/insertSpaces=true）；
+  TextEdit[]→DartLspTextEdit[]；null→[]；**didOpen 后分析就绪前 formatting
+  返回空**，action 内先 `waitForAnalysisIdle()`（`$/analyzerStatus
+  isAnalyzing:false`）再请求，不用固定 sleep；超时/kill/坏帧 error 沿用。
+- edit 工具面新增 `code_format`（spec.readOnly=false；readonly 不暴露）：
+  path workspace 相对 `.dart`（containment+symlink，现存普通 UTF-8 文件）、
+  `dry_run` 默认 false（非 bool error）、`timeout_ms` 1000–60000（默认 20000）。
+  - dry_run=true：只读预览，无需 read_file、不写文件、不改 `_observedHashes`；
+    输出 preview/edits/字符数/old→proposed sha256/no files modified；已规范则
+    `has no changes`。
+  - dry_run=false：要求 fresh read_file（`_observedHashes`==当前 hash）否则
+    fail-closed；no changes → `Already formatted`（isError=false，不写）；有变化
+    写入前再次确认源 hash 未变；`_originals.putIfAbsent` 保存 pre-format 字节；
+    `_atomicWrite`；read-back SHA-256 校验；成功更新 `_observedHashes` 并输出
+    old→new sha256/read-back verified；异常尝试恢复 oldBytes 并如实报告，
+    不更新 hash；整段 ≤12000 字符。
+- 测试：新 `test/code/code_format_test.dart` 3 个真实临时 Dart 包 + 真实
+  language server（不 mock）：
+  1. messy.dart dry_run 预览不改文件、不授予 edit、无 `.dart_tool`；read 后 apply
+     需真实格式化为 `int add(int a, int b) {`、`return a + b;`、`class A {`、
+     `final int x;`；read-back verified；再次 code_format 返回 Already formatted
+     文件不变；edit_file 无需重读成功（observed hash 更新）；restore_file 回到
+     pre-format 原始字节。
+  2. 未 read apply 拒绝且不写；read 后外部改文件 stale 拒绝且保留外部内容；
+     missing/escape/目录/非 dart/dry_run 非 bool 错误；readonly 无/edit 有、
+     spec.readOnly=false；缺 dartPath “Dart executable not found”。
+  3. Windows 假慢 `.bat` + dry_run + timeout_ms=1000 → timed out after 1000ms
+     （<6s），teardown retry 防子 ping 占 cwd。
+  - 全量：**187 测试通过**（domain 38、contracts 2、adapters 103、UI 26、app 18；
+    adapters 100→103，+3）、格式 107 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 成本：无新依赖/无 prompt 资产；`code_format` schema/source 块约 1227 字符进入
+  edit 工具面每请求（非零 token，未精确 tokenizer）。
+- 限制/未直接测试：仅单文件全文件格式化；无 range/selection/多文件/保存自动/
+  formatter 配置 UI；只 Dart；依赖 Dart server formatting 与项目 SDK；每调用新起
+  server；写失败回滚分支未做确定性 IO 故障注入；仅 Windows 11 实测。
