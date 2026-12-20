@@ -79,4 +79,5 @@
 - **限制/未验证**：仅真实测 Go gopls；其它 server/平台、data 兼容性未验证，
   未声明 callHierarchyProvider 按能力门 error；只用首个 prepared item，不递归/
   不展开多级/不同时 in+out；ranges 由 LSP 返回，不能替代动态分析。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`5cb2bd1` — `feat: add code_call_hierarchy LSP
+  navigation`；本卡收尾文档另见随后 `docs: close LH-48 ...` 提交。
