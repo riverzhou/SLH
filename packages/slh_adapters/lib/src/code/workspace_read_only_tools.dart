@@ -424,6 +424,74 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_definition',
+        description:
+            'Read-only Dart go-to-definition from the official Dart language '
+            'server (LSP textDocument/definition). path is a workspace-relative '
+            '.dart file; line and column are 1-based (column in UTF-16 code '
+            'units). Returns target locations with 1-based range/selection '
+            'ranges plus SHA-256 of workspace target files; max_items 1..100 '
+            '(default 20), timeout_ms 1000..60000. Does not edit files or '
+            'execute project code; requires Dart/Flutter SDK or SLH_DART_PATH.',
+        displayName: '转到定义',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeDefinition(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'code_references',
+        description:
+            'Read-only Dart find-references from the official Dart language '
+            'server (LSP textDocument/references). path is a workspace-relative '
+            '.dart file; line and column are 1-based (column in UTF-16 code '
+            'units). Returns reference locations with 1-based range and '
+            'selection ranges plus SHA-256 of workspace files; '
+            'include_declarations defaults false; max_items 1..100 (default 20), '
+            'timeout_ms 1000..60000. Does not edit files or execute project '
+            'code; requires Dart/Flutter SDK or SLH_DART_PATH.',
+        displayName: '查找引用',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'include_declarations': {'type': 'boolean'},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeReferences(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'restore_file',
         description:
             'Restore one file changed in this session to its first observed '
@@ -2109,6 +2177,228 @@ final class _Workspace {
       text: summary.toString().trimRight(),
       isError: !passed,
     );
+  }
+
+  Future<SlhToolResult> codeDefinition(Map<String, Object?> input) =>
+      _codeNavigation(input, references: false);
+
+  Future<SlhToolResult> codeReferences(Map<String, Object?> input) =>
+      _codeNavigation(input, references: true);
+
+  Future<SlhToolResult> _codeNavigation(
+    Map<String, Object?> input, {
+    required bool references,
+  }) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final rawLine = input['line'];
+    if (rawLine is! int || rawLine < 1) {
+      return _fail('line must be a positive 1-based integer.');
+    }
+    final rawColumn = input['column'];
+    if (rawColumn is! int || rawColumn < 1) {
+      return _fail('column must be a positive 1-based integer.');
+    }
+    final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    var includeDeclaration = false;
+    if (references) {
+      final rawInclude = input['include_declarations'];
+      if (rawInclude != null && rawInclude is! bool) {
+        return _fail('include_declarations must be a boolean.');
+      }
+      includeDeclaration = rawInclude == true;
+    }
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    if (p.extension(filePath).toLowerCase() != '.dart') {
+      return _fail(
+        '${references ? 'code_references' : 'code_definition'} only supports '
+        '.dart files.',
+      );
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+    final lines = const LineSplitter().convert(text);
+    if (rawLine > lines.length) {
+      return _fail(
+        'line $rawLine is outside ${lines.length} lines in '
+        '${_relative(filePath)}.',
+      );
+    }
+    if (rawColumn > lines[rawLine - 1].length + 1) {
+      return _fail(
+        'column $rawColumn is outside line $rawLine '
+        '(${lines[rawLine - 1].length + 1} columns allowed).',
+      );
+    }
+    final executable = resolveDartExecutable(override: _dartPathOverride);
+    if (executable == null) {
+      return _fail(
+        'Dart executable not found. Install the Dart or Flutter SDK '
+        '(dart on PATH) or set SLH_DART_PATH.',
+      );
+    }
+    final hash = _hashBytes(bytes);
+    try {
+      final locations = references
+          ? await readDartReferences(
+              executable: executable,
+              workspaceRoot: canonicalRoot,
+              filePath: filePath,
+              fileText: text,
+              line: rawLine - 1,
+              column: rawColumn - 1,
+              includeDeclaration: includeDeclaration,
+              timeout: Duration(milliseconds: timeoutMs),
+            )
+          : await readDartDefinitions(
+              executable: executable,
+              workspaceRoot: canonicalRoot,
+              filePath: filePath,
+              fileText: text,
+              line: rawLine - 1,
+              column: rawColumn - 1,
+              timeout: Duration(milliseconds: timeoutMs),
+            );
+      final unique = <DartLspLocation>[];
+      final seen = <String>{};
+      for (final location in locations) {
+        final key =
+            '${location.uri}|${location.rangeStartLine}:'
+            '${location.rangeStartColumn}-${location.rangeEndLine}:'
+            '${location.rangeEndColumn}|${location.selectionStartLine}:'
+            '${location.selectionStartColumn}-${location.selectionEndLine}:'
+            '${location.selectionEndColumn}';
+        if (seen.add(key)) unique.add(location);
+      }
+      final shown = unique.take(maxItems).toList(growable: false);
+      final versions = <String, String?>{};
+      String? workspaceRelative(String uriText) {
+        try {
+          final uri = Uri.parse(uriText);
+          if (uri.scheme != 'file') return null;
+          final target = p.normalize(uri.toFilePath());
+          if (p.isWithin(canonicalRoot, target) ||
+              p.equals(canonicalRoot, target)) {
+            return _relative(target);
+          }
+        } on Object {
+          // Non-file or malformed URIs are displayed as opaque source URIs.
+        }
+        return null;
+      }
+
+      String locationLine(DartLspLocation location) {
+        final relative = workspaceRelative(location.uri);
+        final display = relative ?? _singleLineClip(location.uri, 300);
+        final range =
+            '${location.rangeStartLine + 1}:${location.rangeStartColumn + 1}-'
+            '${location.rangeEndLine + 1}:${location.rangeEndColumn + 1}';
+        final selection =
+            '${location.selectionStartLine + 1}:'
+            '${location.selectionStartColumn + 1}-'
+            '${location.selectionEndLine + 1}:'
+            '${location.selectionEndColumn + 1}';
+        return '- $display range=$range selection=$selection'
+            '${relative == null ? ' [outside workspace; not hashed]' : ''}';
+      }
+
+      final out = StringBuffer()
+        ..writeln(
+          'Dart ${references ? 'references' : 'definition'} '
+          '(LSP textDocument/${references ? 'references' : 'definition'} via '
+          'dart language-server; read-only):',
+        )
+        ..writeln(
+          'source: ${_relative(filePath)} line $rawLine column $rawColumn',
+        )
+        ..writeln('source sha256: $hash (at query time; re-run after edits)');
+      if (references) {
+        out.writeln('include_declarations: $includeDeclaration');
+      }
+      if (shown.isEmpty) {
+        out.writeln(
+          references
+              ? 'No references found at that position.'
+              : 'No definition found at that position.',
+        );
+      }
+      for (final location in shown) {
+        out.writeln(locationLine(location));
+        final relative = workspaceRelative(location.uri);
+        if (relative != null && !versions.containsKey(relative)) {
+          final uri = Uri.parse(location.uri);
+          final target = p.normalize(uri.toFilePath());
+          try {
+            final file = File(target);
+            versions[relative] = file.existsSync()
+                ? _hashBytes(file.readAsBytesSync())
+                : null;
+          } on FileSystemException {
+            versions[relative] = null;
+          } on Object {
+            versions[relative] = null;
+          }
+        }
+      }
+      out.writeln(
+        'Summary: ${shown.length} shown of ${unique.length} '
+        '${references ? 'reference' : 'definition'} locations '
+        '(max_items $maxItems).',
+      );
+      if (unique.length > shown.length) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; ${unique.length} total '
+          'locations. Increase max_items if needed.',
+        );
+      }
+      if (versions.isNotEmpty) {
+        out.writeln(
+          'File versions (sha256 at query time; re-run after edits):',
+        );
+        for (final entry in versions.entries) {
+          out.writeln(
+            '- ${entry.key} sha256:${entry.value ?? '(unavailable)'}',
+          );
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on DartLspException catch (e) {
+      return _fail(
+        'Dart ${references ? 'references' : 'definition'} failed: '
+        '${e.message}',
+      );
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        'Dart ${references ? 'references' : 'definition'} failed: '
+        '${e.runtimeType}.',
+      );
+    }
   }
 
   Future<SlhToolResult> codeSymbols(Map<String, Object?> input) async {

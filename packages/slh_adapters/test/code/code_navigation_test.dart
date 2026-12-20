@@ -1,0 +1,276 @@
+import 'dart:io';
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:path/path.dart' as p;
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:test/test.dart';
+
+Map<String, SlhAgentTool> _tools(String root, {String? dartPath}) => {
+  for (final tool in createCodingWorkspaceTools(root, dartPath: dartPath))
+    tool.spec.name: tool,
+};
+
+Directory _fixture() {
+  final root = Directory.systemTemp.createTempSync('slh-navigation-');
+  File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+    'name: slh_navigation_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
+  );
+  Directory(p.join(root.path, 'lib')).createSync();
+  File(p.join(root.path, 'lib', 'nav.dart')).writeAsStringSync('''
+class Greeter {
+  final String name;
+  Greeter(this.name);
+  String greet(String who) => 'Hello \$who';
+}
+
+int add(int a, int b) => a + b;
+
+void main() {
+  final g = Greeter('world');
+  final total = add(1, 2);
+  print(g.greet('you') + '\$total');
+}
+''');
+  return root;
+}
+
+void main() {
+  test(
+    'code_definition uses real Dart LSP and returns bounded hashed targets',
+    () async {
+      if (resolveDartExecutable() == null) return;
+      final root = _fixture();
+      addTearDown(() => root.deleteSync(recursive: true));
+      final tools = _tools(root.path);
+      final nav = File(p.join(root.path, 'lib', 'nav.dart'));
+      final hash = sha256.convert(nav.readAsBytesSync()).toString();
+
+      final constructorDef = await tools['code_definition']!.call({
+        'path': 'lib/nav.dart',
+        'line': 10,
+        'column': 13,
+      });
+      expect(constructorDef.isError, isFalse, reason: constructorDef.text);
+      expect(
+        constructorDef.text,
+        contains('Dart definition (LSP textDocument/definition'),
+      );
+      expect(
+        constructorDef.text,
+        contains('source: lib/nav.dart line 10 column 13'),
+      );
+      expect(constructorDef.text, contains('source sha256: $hash'));
+      expect(constructorDef.text, contains('- lib/nav.dart range=3:3-3:22'));
+      expect(constructorDef.text, contains('selection=3:3-3:10'));
+      expect(constructorDef.text, contains('- lib/nav.dart sha256:$hash'));
+      expect(constructorDef.text, isNot(contains(root.path)));
+      expect(File(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+
+      final functionDef = await tools['code_definition']!.call({
+        'path': 'lib/nav.dart',
+        'line': 11,
+        'column': 17,
+      });
+      expect(functionDef.isError, isFalse, reason: functionDef.text);
+      expect(functionDef.text, contains('range=7:1-7:32'));
+      expect(functionDef.text, contains('selection=7:5-7:8'));
+
+      final methodDef = await tools['code_definition']!.call({
+        'path': 'lib/nav.dart',
+        'line': 12,
+        'column': 11,
+      });
+      expect(methodDef.isError, isFalse, reason: methodDef.text);
+      expect(methodDef.text, contains('range=4:3-4:44'));
+      expect(methodDef.text, contains('selection=4:10-4:15'));
+
+      final none = await tools['code_definition']!.call({
+        'path': 'lib/nav.dart',
+        'line': 9,
+        'column': 1,
+      });
+      expect(none.isError, isFalse, reason: none.text);
+      expect(none.text, contains('No definition found at that position.'));
+
+      final unreadEdit = await tools['edit_file']!.call({
+        'path': 'lib/nav.dart',
+        'old_string': 'class Greeter',
+        'new_string': 'class Greeter2',
+      });
+      expect(unreadEdit.isError, isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test('code_references uses real Dart LSP, filters declarations and respects wire bounds', () async {
+    if (resolveDartExecutable() == null) return;
+    final root = _fixture();
+    addTearDown(() => root.deleteSync(recursive: true));
+    final tools = _tools(root.path);
+
+    final references = await tools['code_references']!.call({
+      'path': 'lib/nav.dart',
+      'line': 4,
+      'column': 10,
+    });
+    expect(references.isError, isFalse, reason: references.text);
+    expect(
+      references.text,
+      contains('Dart references (LSP textDocument/references'),
+    );
+    expect(references.text, contains('include_declarations: false'));
+    expect(references.text, contains('range=12:'));
+    expect(references.text, isNot(contains('range=4:')));
+    expect(references.text, contains('source sha256:'));
+
+    final withDeclaration = await tools['code_references']!.call({
+      'path': 'lib/nav.dart',
+      'line': 4,
+      'column': 10,
+      'include_declarations': true,
+    });
+    expect(withDeclaration.isError, isFalse, reason: withDeclaration.text);
+    expect(withDeclaration.text, contains('include_declarations: true'));
+    expect(withDeclaration.text, contains('range=4:'));
+    expect(withDeclaration.text, contains('range=12:'));
+
+    final bounded = await tools['code_references']!.call({
+      'path': 'lib/nav.dart',
+      'line': 4,
+      'column': 10,
+      'include_declarations': true,
+      'max_items': 1,
+    });
+    expect(bounded.isError, isFalse, reason: bounded.text);
+    expect(bounded.text, contains('Summary: 1 shown of '));
+    expect(bounded.text, contains('Truncated: item budget 1 reached'));
+    expect(
+      bounded.text.split('\n').where((line) => line.contains(' range=')).length,
+      1,
+    );
+    expect(bounded.text.length, lessThanOrEqualTo(12000));
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'navigation tools validate input/availability and stay edit-only',
+    () async {
+      final root = _fixture();
+      addTearDown(() => root.deleteSync(recursive: true));
+      final readonly = createReadOnlyWorkspaceTools(root.path);
+      expect(
+        readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_definition')),
+      );
+      expect(
+        readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_references')),
+      );
+      final tools = _tools(root.path);
+      expect(tools.keys, contains('code_definition'));
+      expect(tools.keys, contains('code_references'));
+
+      for (final name in ['code_definition', 'code_references']) {
+        final missing = await tools[name]!.call({
+          'path': 'lib/nope.dart',
+          'line': 1,
+          'column': 1,
+        });
+        expect(missing.isError, isTrue);
+        expect(missing.text, contains('does not exist'));
+        final escape = await tools[name]!.call({
+          'path': '../outside.dart',
+          'line': 1,
+          'column': 1,
+        });
+        expect(escape.isError, isTrue);
+        expect(escape.text, contains('outside the workspace'));
+        final dir = await tools[name]!.call({
+          'path': 'lib',
+          'line': 1,
+          'column': 1,
+        });
+        expect(dir.isError, isTrue);
+        expect(dir.text, contains('Not a file'));
+        final nonDart = await tools[name]!.call({
+          'path': 'pubspec.yaml',
+          'line': 1,
+          'column': 1,
+        });
+        expect(nonDart.isError, isTrue);
+        expect(nonDart.text, contains('only supports .dart'));
+        final noPath = await tools[name]!.call({'line': 1, 'column': 1});
+        expect(noPath.isError, isTrue);
+        expect(noPath.text, contains('path is required'));
+        final noLine = await tools[name]!.call({
+          'path': 'lib/nav.dart',
+          'line': 0,
+          'column': 1,
+        });
+        expect(noLine.isError, isTrue);
+        expect(noLine.text, contains('line must be a positive'));
+        final noColumn = await tools[name]!.call({
+          'path': 'lib/nav.dart',
+          'line': 1,
+          'column': 0,
+        });
+        expect(noColumn.isError, isTrue);
+        expect(noColumn.text, contains('column must be a positive'));
+        final outOfLine = await tools[name]!.call({
+          'path': 'lib/nav.dart',
+          'line': 999,
+          'column': 1,
+        });
+        expect(outOfLine.isError, isTrue);
+        expect(outOfLine.text, contains('outside'));
+        final outOfColumn = await tools[name]!.call({
+          'path': 'lib/nav.dart',
+          'line': 1,
+          'column': 999,
+        });
+        expect(outOfColumn.isError, isTrue);
+        expect(outOfColumn.text, contains('columns allowed'));
+      }
+
+      final noDart = _tools(
+        root.path,
+        dartPath: p.join(root.path, 'missing-dart.exe'),
+      );
+      final noDartResult = await noDart['code_definition']!.call({
+        'path': 'lib/nav.dart',
+        'line': 10,
+        'column': 13,
+      });
+      expect(noDartResult.isError, isTrue);
+      expect(noDartResult.text, contains('Dart executable not found'));
+    },
+  );
+
+  test('code_definition stops a hung language server on timeout', () async {
+    if (!Platform.isWindows) return;
+    final root = _fixture();
+    addTearDown(() async {
+      for (var attempt = 0; attempt < 20; attempt++) {
+        try {
+          if (root.existsSync()) root.deleteSync(recursive: true);
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+    });
+    final slow = File(p.join(root.path, 'slow-dart.bat'));
+    slow.writeAsStringSync('@ping -n 4 127.0.0.1 >nul\r\n@exit /b 0\r\n');
+    final tools = _tools(root.path, dartPath: slow.path);
+    final stopwatch = Stopwatch()..start();
+    final timedOut = await tools['code_definition']!.call({
+      'path': 'lib/nav.dart',
+      'line': 10,
+      'column': 13,
+      'timeout_ms': 1000,
+    });
+    stopwatch.stop();
+    expect(timedOut.isError, isTrue);
+    expect(timedOut.text, contains('timed out after 1000ms'));
+    expect(stopwatch.elapsedMilliseconds, lessThan(6000));
+  }, timeout: const Timeout(Duration(seconds: 30)));
+}

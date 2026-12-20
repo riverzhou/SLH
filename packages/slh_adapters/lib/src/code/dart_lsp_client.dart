@@ -103,17 +103,94 @@ final class DartLspDocumentSymbol {
   return (sl, sc, el, ec);
 }
 
-/// Runs one bounded `documentSymbol` query with a fresh Dart language server.
+/// One LSP Location (definition target or reference occurrence).
 ///
-/// The server is started for this call, receives initialize/initialized,
-/// didOpen, documentSymbol, shutdown, exit, and is killed in `finally` if it
-/// did not exit. It never edits documents or invokes any LSP pattern/action.
-Future<List<DartLspDocumentSymbol>> readDartDocumentSymbols({
+/// Positions are zero-based UTF-16 code units exactly as sent by the server.
+final class DartLspLocation {
+  const DartLspLocation({
+    required this.uri,
+    required this.rangeStartLine,
+    required this.rangeStartColumn,
+    required this.rangeEndLine,
+    required this.rangeEndColumn,
+    required this.selectionStartLine,
+    required this.selectionStartColumn,
+    required this.selectionEndLine,
+    required this.selectionEndColumn,
+  });
+
+  factory DartLspLocation.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const DartLspException('location entry is not an object.');
+    }
+    final targetUri = raw['targetUri'];
+    if (targetUri is String) {
+      // LocationLink (definition with linkSupport).
+      final range = _positionFields(raw['targetRange'], 'targetRange');
+      final selection = _positionFields(
+        raw['targetSelectionRange'] ?? raw['targetRange'],
+        'targetSelectionRange',
+      );
+      return DartLspLocation(
+        uri: targetUri,
+        rangeStartLine: range.$1,
+        rangeStartColumn: range.$2,
+        rangeEndLine: range.$3,
+        rangeEndColumn: range.$4,
+        selectionStartLine: selection.$1,
+        selectionStartColumn: selection.$2,
+        selectionEndLine: selection.$3,
+        selectionEndColumn: selection.$4,
+      );
+    }
+    final uri = raw['uri'];
+    if (uri is! String) {
+      throw const DartLspException('location entry is missing uri.');
+    }
+    final range = _positionFields(raw['range'], 'range');
+    return DartLspLocation(
+      uri: uri,
+      rangeStartLine: range.$1,
+      rangeStartColumn: range.$2,
+      rangeEndLine: range.$3,
+      rangeEndColumn: range.$4,
+      selectionStartLine: range.$1,
+      selectionStartColumn: range.$2,
+      selectionEndLine: range.$3,
+      selectionEndColumn: range.$4,
+    );
+  }
+
+  final String uri;
+  final int rangeStartLine;
+  final int rangeStartColumn;
+  final int rangeEndLine;
+  final int rangeEndColumn;
+  final int selectionStartLine;
+  final int selectionStartColumn;
+  final int selectionEndLine;
+  final int selectionEndColumn;
+}
+
+List<DartLspLocation> _parseDartLocations(Object? result) {
+  if (result == null) return const <DartLspLocation>[];
+  if (result is List) {
+    return [for (final raw in result) DartLspLocation.fromJson(raw)];
+  }
+  if (result is Map) {
+    return [DartLspLocation.fromJson(result)];
+  }
+  throw const DartLspException('Unexpected LSP location result (not a list).');
+}
+
+Future<T> _withDartDocumentConnection<T>({
   required String executable,
   required String workspaceRoot,
   required String filePath,
   required String fileText,
-  Duration timeout = const Duration(seconds: 20),
+  required Duration timeout,
+  required Future<T> Function(_DartLspConnection connection, String fileUri)
+  action,
 }) async {
   final deadline = DateTime.now().add(timeout);
   Process? process;
@@ -122,11 +199,15 @@ Future<List<DartLspDocumentSymbol>> readDartDocumentSymbols({
     process = await Process.start(executable, [
       'language-server',
       '--protocol=lsp',
-      '--client-id=slh-code-symbols',
+      '--client-id=slh-code-intel',
       '--client-version=0.1',
     ], workingDirectory: workspaceRoot);
     connection = _DartLspConnection(process, workspaceRoot, deadline, timeout);
-    return await connection.fetchDocumentSymbols(filePath, fileText);
+    final fileUri = Uri.file(filePath).toString();
+    await connection.initializeDocument(fileUri, fileText);
+    final value = await action(connection, fileUri);
+    await connection.gracefulShutdown();
+    return value;
   } on ProcessException catch (e) {
     throw DartLspException(
       'Dart language server failed to start: ${e.message}. '
@@ -159,6 +240,96 @@ Future<List<DartLspDocumentSymbol>> readDartDocumentSymbols({
     }
     connection?.dispose();
   }
+}
+
+/// Runs one bounded `documentSymbol` query with a fresh Dart language server.
+///
+/// The server is started for this call, receives initialize/initialized,
+/// didOpen, documentSymbol, shutdown, exit, and is killed in `finally` if it
+/// did not exit. It never edits documents or invokes any LSP pattern/action.
+Future<List<DartLspDocumentSymbol>> readDartDocumentSymbols({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      final result = await connection._request('textDocument/documentSymbol', {
+        'textDocument': {'uri': fileUri},
+      });
+      if (result == null) return const <DartLspDocumentSymbol>[];
+      if (result is! List) {
+        throw const DartLspException(
+          'Unexpected documentSymbol result (not a list).',
+        );
+      }
+      return [for (final raw in result) DartLspDocumentSymbol.fromJson(raw)];
+    },
+  );
+}
+
+/// Runs one read-only LSP `textDocument/definition` query at a zero-based
+/// line/column (UTF-16 code units).
+Future<List<DartLspLocation>> readDartDefinitions({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      final result = await connection._request('textDocument/definition', {
+        'textDocument': {'uri': fileUri},
+        'position': {'line': line, 'character': column},
+      });
+      return _parseDartLocations(result);
+    },
+  );
+}
+
+/// Runs one read-only LSP `textDocument/references` query at a zero-based
+/// line/column (UTF-16 code units). `includeDeclaration` mirrors the LSP
+/// context flag (whether the declaration site itself is included).
+Future<List<DartLspLocation>> readDartReferences({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  required bool includeDeclaration,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      final result = await connection._request('textDocument/references', {
+        'textDocument': {'uri': fileUri},
+        'position': {'line': line, 'character': column},
+        'context': {'includeDeclaration': includeDeclaration},
+      });
+      return _parseDartLocations(result);
+    },
+  );
 }
 
 final class _DartLspConnection {
@@ -196,21 +367,19 @@ final class _DartLspConnection {
     _stderrSub?.cancel();
   }
 
-  Future<List<DartLspDocumentSymbol>> fetchDocumentSymbols(
-    String filePath,
-    String fileText,
-  ) async {
+  Future<void> initializeDocument(String fileUri, String fileText) async {
     final rootUri = Uri.directory(workspaceRoot).toString();
-    final fileUri = Uri.file(filePath).toString();
     final init = await _request('initialize', {
       'processId': pid,
       'rootUri': rootUri,
       'workspaceFolders': [
-        {'uri': rootUri, 'name': 'slh-code-symbols'},
+        {'uri': rootUri, 'name': 'slh-code-intel'},
       ],
       'capabilities': {
         'textDocument': {
           'documentSymbol': {'hierarchicalDocumentSymbolSupport': true},
+          'definition': {'linkSupport': true},
+          'references': <String, Object?>{},
         },
       },
     });
@@ -226,24 +395,9 @@ final class _DartLspConnection {
         'text': fileText,
       },
     });
-    final result = await _request('textDocument/documentSymbol', {
-      'textDocument': {'uri': fileUri},
-    });
-    if (result == null) return const <DartLspDocumentSymbol>[];
-    if (result is! List) {
-      throw const DartLspException(
-        'Unexpected documentSymbol result (not a list).',
-      );
-    }
-    final symbols = <DartLspDocumentSymbol>[];
-    for (final raw in result) {
-      symbols.add(DartLspDocumentSymbol.fromJson(raw));
-    }
-    await _gracefulShutdown();
-    return symbols;
   }
 
-  Future<void> _gracefulShutdown() async {
+  Future<void> gracefulShutdown() async {
     try {
       await _request('shutdown', null);
       _notify('exit', null);

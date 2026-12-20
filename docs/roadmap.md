@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-8 后）：**169 个测试通过**（domain 38、contracts 2、
-adapters 85、UI 26、app 18）、格式 102 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-9 后）：**173 个测试通过**（domain 38、contracts 2、
+adapters 89、UI 26、app 18）、格式 103 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -242,6 +242,26 @@ readonly/edit 暴露、缺/坏路径、缺 Dart、假慢 `.bat` 1000ms 超时 ki
 server error。全量 169 测试（adapters 85）、格式 102 文件、架构 60 文件、
 analyze/Windows Release 通过；见 quality §4.35。后续 definitions/references/
 rename/completion 等另卡确认。
+
+**LH-9 补充（2026-12-20，Dart LSP 定义/引用导航）**：`dart_lsp_client.dart` 抽取
+共享 `_withDartDocumentConnection`；新增 `DartLspLocation` 解析 LSP Location 与
+LocationLink（targetUri/targetRange/targetSelectionRange）；实现
+`readDartDefinitions` / `readDartReferences`（initialize 增加 definition.linkSupport
+与 references 能力）。edit 工具面新增只读 `code_definition` / `code_references`
+（readonly 不暴露）：输入 `path` + 1-based `line`/`column`（验证在文件行与列范围
+内）、`max_items` 1–100（默认20）、`timeout_ms` 1000–60000（默认20000），
+references 可选 `include_declarations` bool 默认 false。输出 1-based
+`- <rel> range=L:C-L:C selection=L:C-L:C`、去重、Summary/max_items 截断、目标
+workspace 文件查询时 SHA-256；workspace 外/非 file URI 截断显示并标注
+`[outside workspace; not hashed]`；整段严格 ≤12000 字符。不写文件/不建
+`.dart_tool`/不改 `_observedHashes`；无新依赖/无 prompt 资产变化；两个 tool
+schema 源码块约 1258 + 1366 = 2624 字符（非零 token）。真实临时 Dart 包 + 真实
+language server 回归（不 mock，4 测试）：constructor/function/method 定义
+（含 range/selection）、空白位置无定义、references 默认排除/include 包含
+declaration、max_items=1 截断、两工具越界/坏路径/非 dart/缺 Dart、假慢 `.bat`
+1000ms 超时 kill；未 read 的 edit 仍被拒。全量 173 测试（adapters 89）、格式
+103 文件、架构 60 文件、analyze/Windows Release 通过；见 quality §4.36。
+rename/completion/code actions 仍待后续。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

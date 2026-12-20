@@ -1338,6 +1338,75 @@ flutter analyze
   大文件会直接交给 LSP（输出有界但不限制文件字节）；超时/进程清理为直接
   kill（非 job object）；stdout EOF 时错误包含 server stderr 截断。
 
+### 4.36 LH-9 Dart LSP 定义与引用导航（code_definition / code_references，2026-12-20）
+- C5 Code intelligence 第三步：在 LH-8 `code_symbols` 的真实 LSP 会话之上增加只读
+  `code_definition` 与 `code_references`（edit 工具面；readonly 不暴露）；不调用
+  rename/completion/applyEdit 等写操作。无新依赖、无 prompt 资产改动。
+- `dart_lsp_client.dart` 扩展/重构：
+  - 抽共享 `_withDartDocumentConnection`（start `dart language-server --protocol=lsp
+    --client-id=slh-code-intel`、initialize + capabilities documentSymbol/
+    definition.linkSupport/references、initialized、didOpen；调用 action；最后
+    shutdown/exit；finally close stdin/kill/等退出/dispose）。原 `code_symbols`
+    迁移到该共享层，LH-8 全部回归仍通过；
+  - 新增 `DartLspLocation`：解析 LSP `Location`（uri+range）与 `LocationLink`
+    （targetUri+targetRange+targetSelectionRange），支持结果 null/list/single
+    object；position 仍为 0-based UTF-16 code units（由工具将 1-based 输入减 1）；
+  - `readDartDefinitions`（textDocument/definition）与 `readDartReferences`
+    （textDocument/references，context.includeDeclaration）复用同一 LSP framing/
+    timeout/stderr drain/错误体系；`initialize` 增加
+    `textDocument.definition.linkSupport=true` 与 `references: {}`；
+  - 仍每调用新起独立 server；坏帧/坏 JSON/缺字段/超时/EOF 关闭 → 明确
+    `DartLspException` error。
+- 两个新工具（edit 工具面只读，readOnly=true）：
+  - `code_definition` / `code_references`：`path` 必填并经 `_canonicalExisting`
+    containment/symlink 校验，必须现存普通 `.dart` 文件；`line`/`column` 必填
+    1-based positive int，且验证 line ≤ 行数、column ≤ 该行代码单元数+1（超出
+    “outside … lines/columns allowed”）；可选 `max_items` 1–100（默认 20）、
+    `timeout_ms` 1000–60000（默认 20000）；references 可选
+    `include_declarations` bool（默认 false，非 bool error）。
+  - 输入位置传给 LSP 为 0-based `(line-1, column-1)`；输出统一回 1-based：每项
+    `- <path> range=L1:C1-L2:C2 selection=L1:C1-L2:C2`；workspace 内目标显示
+    相对路径，查询时对每个目标 workspace 文件附 SHA-256（`file versions`）；
+    workspace 外/非 file URI 显示截断原文并标 `[outside workspace; not hashed]`，
+    不读不 hash 外部文件；完全相同的位置去重；Summary 显示 `shown of unique`；
+    `max_items` 截断写 item budget 注记；整段严格 ≤12000 字符
+    (`_clipBashOutput`)。
+  - 无结果：definition/references 都返回 isError=false 的
+    `No definition/references found at that position.`。
+  - 只读：不写文件、不建 `.dart_tool`、**不改 `_observedHashes`**；测试确认
+    code_definition 后直接 edit_file 仍因未 read 被拒；不泄露 workspace 根绝对
+    路径（workspace 内仅相对）。
+  - 成本/R1：无新依赖/无 prompt 资产；两个 tool schema 源码块约
+    code_definition 1258 + code_references 1366 = ~2624 字符进入 edit 工具面每请求
+    schema（非零 token，未精确 tokenizer 测量）。换来真实 go-to-definition/
+    find-references（Local/LocationLink/selection 信息）。
+- 测试：新 `test/code/code_navigation_test.dart` 4 个，真实临时 Dart 包 + 真实
+  language server 不 mock：
+  1. code_definition：sample `Greeter('world')` 调用点 (line10,col13) 返回
+     constructor 目标 `range=3:3-3:22 selection=3:3-3:10`；function `add`
+     (line11,col17) → `range=7:1-7:32 selection=7:5-7:8`；method `greet`
+     (line12,col11) → `range=4:3-4:44 selection=4:10-4:15`；空白位置 →
+     No definition；source line/column + source sha256 + 目标 workspace 文件
+     sha256；无根绝对路径、无 `.dart_tool`；未 read 的 edit 被拒。
+  2. code_references：从 greet 声明 (line4,col10) 默认 include_declarations=false
+     → 含 `range=12:` 不含 `range=4:`；true → 同时含 `range=4:` 与 `range=12:`；
+     `max_items:1` → `Summary: 1 shown of …`、`Truncated: item budget 1 reached`、
+     仅一条 location 行、≤12000 字符；`include_declarations:false` 文本。
+  3. 输入/安全/暴露：readonly 无这两个工具、edit 有；两工具分别验证 missing file、
+     `../outside.dart`、目录、pubspec.yaml、缺 path、line=0、column=0、line 超界、
+     column 超界、dartPath 不存在 → 明确 error。
+  4. Windows 假慢 `.bat` + timeout_ms=1000 → `timed out after 1000ms`，耗时<6s；
+     清理 retry 防子 ping 占 cwd。
+  - 全量：**173 测试通过**（domain 38、contracts 2、adapters 89、UI 26、app 18；
+    adapters 85→89，+4）、格式 103 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    169 基线保持并 +4。
+- 限制：只读 definition/references（无 rename/completion/code actions/workspace
+  symbols）；只支持单个 `.dart` source；每调用新起 LSP server（秒级开销，未建
+  精确基准）；使用项目 analysis_options/SDK；目标在 workspace 外时只展示 URI 不
+  hash；位置 validation 只用行长度近似列边界；分析过程中文件变化存在位置/hash
+  竞争，需重跑；仅 Windows 11 实测；timeout 直接 kill 子进程（非 job object）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
