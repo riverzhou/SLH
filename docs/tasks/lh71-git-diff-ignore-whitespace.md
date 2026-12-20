@@ -56,4 +56,5 @@
 - **限制/未验证**：忽略策略完全按 git `--ignore-all-space` 原义；不新增
   --ignore-space-change/--ignore-blank-lines 独立开关；不改变其它 diff 参数
   语义；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`ff1c790` — `feat: add ignore-whitespace option
+  to git diff`；本卡收尾文档另见随后 `docs: close LH-71 ...` 提交。
