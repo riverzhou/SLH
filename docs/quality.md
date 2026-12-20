@@ -4890,6 +4890,26 @@ flutter analyze
 - 未验证/限制：仅 test fake gateway UI 状态；未做真实 CLI/Windows UI 点新会话+
   真实 browser/desktop tool 端到端；完整 CUA/工程深化待续。
 
+### 4.138 LH-112 审批 handler 清除/替换后迟到批准拒绝（2026-12-21）
+- 漏洞（domain，R1+0）：broker.request 捕获 handler 后 await；clearHandler
+  将 `_handler` 置空、setHandler 替换 handler，但 pending request await 后未检查
+  表面是否仍是同一 handler。若表面清除/更换后旧 handler 迟到返回 approved，
+  仍会批准并可能执行输入。
+- 修复：`input_approval.dart` 新 `_surfaceGeneration`：setHandler 成功时++；
+  clearHandler 仅在 identity 等于当前 handler 时置空并++；request 在 active 前
+  捕获 generation，await 后在 disposed/cancelled 检查之后验证 generation 与
+  handler identity，异则 denied `approval_surface_closed`；finally active=false。
+- 新域单测 `broker rejects a late approval after its surface handler is cleared`：
+  pending handler → clearHandler(handler) → pending.complete(approved()) →
+  approved=false、reason approval_surface_closed、isActive=false、hasHandler=false。
+  原 dispose/cancel/throw/overlap/single-use/no surface tests保持；UI 审批 14 tests
+  保持通过。
+- 自动化证据（**333 测试**通过：domain47/contracts2/adapters225/UI34/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向 input_approval_test 4 tests全过；无新依赖。
+- 未验证/限制：仅 domain 单测；未做真实 UI pending 时程序性 clearHandler/替换
+  handler 的端到端；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

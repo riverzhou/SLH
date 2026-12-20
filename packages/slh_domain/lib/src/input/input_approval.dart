@@ -49,6 +49,7 @@ typedef SlhInputApprovalHandler = Future<SlhInputApprovalDecision> Function(
 /// passed to one [request] call; nothing is remembered for later calls.
 final class SlhInputApprovalBroker {
   SlhInputApprovalHandler? _handler;
+  int _surfaceGeneration = 0;
   bool _active = false;
   bool _disposed = false;
 
@@ -62,10 +63,14 @@ final class SlhInputApprovalBroker {
       throw StateError('Input approval broker has been disposed.');
     }
     _handler = handler;
+    _surfaceGeneration++;
   }
 
   void clearHandler(SlhInputApprovalHandler handler) {
-    if (identical(_handler, handler)) _handler = null;
+    if (identical(_handler, handler)) {
+      _handler = null;
+      _surfaceGeneration++;
+    }
   }
 
   Future<SlhInputApprovalDecision> request(
@@ -86,6 +91,7 @@ final class SlhInputApprovalBroker {
       return const SlhInputApprovalDecision.denied('approval_in_progress');
     }
     _active = true;
+    final surfaceGeneration = _surfaceGeneration;
     try {
       final decision = await handler(request, cancel);
       if (_disposed) {
@@ -93,6 +99,10 @@ final class SlhInputApprovalBroker {
       }
       if (cancel?.isCancelled ?? false) {
         return const SlhInputApprovalDecision.denied('cancelled');
+      }
+      if (surfaceGeneration != _surfaceGeneration ||
+          !identical(_handler, handler)) {
+        return const SlhInputApprovalDecision.denied('approval_surface_closed');
       }
       if (!decision.approved &&
           (decision.reason == null || decision.reason!.isEmpty)) {

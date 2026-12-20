@@ -125,4 +125,27 @@ void main() {
       expect(cancelledBroker.isActive, isFalse);
     },
   );
+
+  test(
+    'broker rejects a late approval after its surface handler is cleared',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final pending = Completer<SlhInputApprovalDecision>();
+      Future<SlhInputApprovalDecision> handler(
+        SlhInputApprovalRequest request,
+        CancelToken? cancel,
+      ) => pending.future;
+      broker.setHandler(handler);
+      final request = broker.request(_request());
+      await Future<void>.delayed(Duration.zero);
+      expect(broker.isActive, isTrue);
+      broker.clearHandler(handler);
+      pending.complete(const SlhInputApprovalDecision.approved());
+      final decision = await request;
+      expect(decision.approved, isFalse);
+      expect(decision.reason, 'approval_surface_closed');
+      expect(broker.isActive, isFalse);
+      expect(broker.hasHandler, isFalse);
+    },
+  );
 }
