@@ -38,3 +38,48 @@
 ## 4. 后续候选（本批不自动开始）
 
 - binary/rename/copy patch、跨文件写故障注入等另行排期。
+
+## 5. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`73a92d6` — `feat: enhance apply_patch newline and
+  file lifecycle support`。
+- 新支持：
+  - `\ No newline at end of file` marker 附着到上一 hunk 行（`_UnifiedPatchLine.
+    noNewline`）；old 侧 marker 与源文件 EOF newline 标志不一致 → error
+    `no-newline marker does not match source EOF`；added 行带 marker 可生成无
+    trailing newline；非末行无换行 → error；
+  - CRLF 源文件（仅纯 CRLF 支持；裸 CR / 混合 CRLF+LF error）输出保持 CRLF；
+    LF 源保持 LF；空文件/无尾 newline 源可用（行 + newline flag 重建）；hunk
+    仍按 oldStart 精确匹配 context/removed 行；
+  - 新建：`--- /dev/null` + `+++ b/path`（new file mode 头允许）；目标经
+    `_canonicalTargetForWrite` 且必须不存在；无需 read_file；对空原文本 apply
+    hunks；`_originals.putIfAbsent(path, () => null)`（restore_file 删除新建）；
+    写后 read-back hash；更新 `_observedHashes`；输出 new file/hunk/+/-/hash/
+    read-back verified；
+  - 删除：`--- a/path` + `+++ /dev/null`（deleted file mode 头允许）；需 fresh
+    read_file+hash；apply 结果必须为空文本；保存原字节后 file.deleteSync()，
+    确认不存在，成功移除 `_observedHashes[path]`；输出 deleted/hash→deleted；
+    restore_file 可恢复原字节；
+  - 全部预检后执行；写入/删除/read-back 失败逆序回滚（新建删除文件并移除
+    `_originals`；更新/删除恢复 oldBytes）并如实报告；失败不更新 observed；
+  - 仍拒绝 rename/copy、binary、quoted path、重复 canonical section、非法
+    synthetic 头、路径越界/目录/不存在、hunk 计数/前缀；输出≤12000；schema/
+    description 1439→1595 源码字符（+156 非零 token）；无新依赖/无 prompt 资产。
+- 测试：`test/code/apply_patch_test.dart` 改为 5 个（原 3 个扩展，+2）：
+  - 原多文件多 hunk、hash 更新后 edit_file、restore_file、未读/部分未读/
+    stale/context mismatch 回归保持；
+  - no-newline a→b 无尾保持无尾；c（no-newline）→d 得 `d\n`；CRLF
+    `one\r\ntwo\r\n`→`one\r\nchanged\r\n` 保持 CRLF；空文件 hunk `-0,0 +1,2`
+    → `first\nsecond\n`、+2/-0；
+  - new file lib/new.txt `hello\nworld\n` → new file/+2/-0/read-back verified；
+    hash 更新 → edit_file 无需重读成功；restore_file 删除新建；新建到已存在
+    lib/a.dart → already exists 且 a 不变；未读 b 删除拒绝、读后删除成功、
+    文件消失、restore_file 恢复原字节；
+  - invalid 空/无 diff/rename/Binary/双侧 /dev/null/计数不足/../outside/重复
+    section error 且文件不变；LF 源 marker 不匹配 error 且不变；混合换行
+    lib/mixed.txt → Mixed CRLF/LF error 且原字节不变；readonly 不暴露。
+  - 全量：**205 测试通过**（domain 38、contracts 2、adapters 121、UI 26、app 18；
+    adapters 119→121，+2）、格式 113 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制/未验证：仍不支持 rename/copy/binary/quoted/fuzzy；跨文件写/删失败回滚
+  未做确定性 IO 故障注入；仅 Windows 11 实测。
