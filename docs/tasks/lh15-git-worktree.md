@@ -55,3 +55,45 @@
 
 - worktree 内项目检查/子代理并行；checkpoint 与 worktree 联动；merge/cleanup
   策略需单独确认。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`8d4d04b` — `feat: add isolated git worktree
+  tools`。
+- edit 工具面新增（readonly 不暴露）：
+  - `worktree_list`（readOnly=true，真实 `git worktree list --porcelain`，≤12000）；
+  - `worktree_create`（readOnly=false，name slug + base，`git worktree add -b
+    slh/<name> .slh-worktrees/<name> <commit>`）；
+  - `worktree_remove`（readOnly=false，仅已注册的 `.slh-worktrees/<name>`，
+    `git worktree remove` 无 `--force`，成功保留 branch）。
+- 安全/隔离：`_requireGitRepositoryTopLevel` 要求 workspace canonicalRoot ==
+  `git rev-parse --show-toplevel`（非 git/subdirectory error）；name 1–31 字符
+  `[A-Za-z0-9][A-Za-z0-9_-]*`；base 默认 HEAD、拒绝 leading -/whitespace 并
+  `rev-parse --verify <base>^{commit}`；路径固定 `.slh-worktrees/<name>`；所有
+  git 子进程 `_gitCapture` 参数数组/固定 cwd/无 shell/GIT_PAGER/PAGER/30s
+  timeout；`.slh-worktrees` 加入 `ignoredDirectories`；`.git/info/exclude`
+  仅缺 `.slh-worktrees/` 时追加（不覆盖、不改 tracked .gitignore）；不自动
+  merge/commit/push/切主分支/删 branch。无新依赖/无 prompt 资产；三 schema
+  源码块约 637+984+709=2330 字符（非零 token）。
+- 测试：新 `test/code/worktree_test.dart` 3 个，真实临时 git 仓库：
+  1. create `probe` → 返回 path/branch/base/no merge-commit-push；worktree
+     存在/README 存在/`.git/info/exclude` 含 `.slh-worktrees/`/主仓
+     `git status --porcelain` 为空；worktree 改 README + 新建文件，主仓 README
+     不变且不出现新文件（隔离）；worktree_list 含 path 与 branch；清理 worktree
+     改动后 remove 成功、目录消失、branch 仍存在、主仓 status 仍空。
+  2. worktree 有未提交改动 → remove error 含 “git worktree remove refused”，
+     目录/文件/分支仍存在（无 --force）。
+  3. non-git workspace error；readonly 无三工具/edit 有、spec.readOnly list
+     true/create false/remove false；空/../outside/a/b/-dash/_under/40 字符
+     name error；坏 base 和 `--orphan` error 且目录未建；重复 create
+     already exists；未注册目录 remove → not a registered git worktree 且保留；
+     不存在 remove → Worktree not found；subdirectory workspace → top-level error。
+  - 全量：**193 测试通过**（domain 38、contracts 2、adapters 109、UI 26、app 18；
+    adapters 106→109，+3）、格式 109 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制/未验证：仅 workspace 根 == git top-level；只管理 `.slh-worktrees/name` +
+  `slh/name` 新分支，不支持已有分支/自定义路径/submodule/稀疏检出/LFS 等特殊
+  情况（未验证）；不自动清理/合并 branch、不 force remove；`.git/info/exclude`
+  本地元数据有写入；git timeout 固定 30s；`project_checks`/`run_check` 仍只对
+  canonicalRoot，worktree 内项目检查需后续支持或用 bash workdir；仅 Windows 11
+  实测。
