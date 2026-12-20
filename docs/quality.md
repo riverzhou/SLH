@@ -3528,6 +3528,30 @@ flutter analyze
 - 限制/未验证：只支持单个 revision，不支持 rev..rev/多 revision/区间/refspec；
   不自动 fetch/checkout/commit；rev 交给本地 git 解析；仅 Windows git 实测。
 
+### 4.91 LH-64 git_branch_list remotes/detached HEAD（2026-12-20）
+- 范围：`git_branch_list` schema 增 `include_remotes` bool（默认 false），
+  description 306→466 字符；`gitBranchList` for-each-ref format 加
+  `%(refname)` 完整 ref；默认仍只 `refs/heads`，include_remotes=true 加
+  `refs/remotes`；过滤 symbolic `.../HEAD` ref；默认本地行输出兼容（current
+  `*`、缩进/hash/upstream），remote 行 `  remote <short-name>  hash=<short>`；
+  header 默认保持 `Read-only local git branches ...`，include_remotes 为
+  `Read-only git branches including remote-tracking refs ...`；Truncated 标签
+  相应；detached 检测 `rev-parse --abbrev-ref HEAD == HEAD` 后
+  `rev-parse --short HEAD`，输出 `HEAD: detached at <short>`；不写文件/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**250 测试**，
+  domain38/contracts2/adapters166/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  commit baseline，branch zz-feature/lh64，update-ref refs/remotes/origin/main
+  HEAD，symbolic-ref refs/remotes/origin/HEAD→origin/main：默认 2 shown of2、
+  无 remote origin/main/detached；include_remotes →3 shown of3、`  remote
+  origin/main  hash=<short>`、不含 origin/HEAD；`git checkout --detach -q` 后
+  默认 2 shown of2、`HEAD: detached at <short>`、无 `* ` 当前行；
+  include_remotes+detached →3 shown of3、detached 提示与 remote origin/main
+  同时存在；旧 LH-59 本地分支/max_items/Truncated 测试保持通过。
+- 限制/未验证：只列已有 remote-tracking refs，不访问网络/fetch/checkout/改 ref；
+  symbolic remote HEAD 被跳过；不展示 ahead/behind/提交图；detached 仅显示短
+  hash；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

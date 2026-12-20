@@ -256,11 +256,14 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
       spec: const SlhToolSpec(
         name: 'git_branch_list',
         description:
-            'Read-only local git branch list for the workspace, or for a '
+            'Read-only git branch list for the workspace, or for a '
             'workspace-relative workdir such as .slh-worktrees/<name>. Returns '
             'bounded local branch lines with a leading * for the current '
-            'branch, short commit hash and upstream (if any); max_items 1..200 '
-            '(default 50). Disables pager; no checkout/commit/edit.',
+            'branch, short commit hash and upstream (if any); optional '
+            'include_remotes=true also lists remote-tracking refs (prefixed '
+            'remote, excluding symbolic HEAD refs); a detached HEAD is reported '
+            'with its short hash. max_items 1..200 (default 50). Disables '
+            'pager; no fetch/checkout/commit/edit.',
         displayName: '查看 Git 分支',
         maxOutputChars: 12000,
         inputSchema: {
@@ -273,6 +276,12 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
                   '.slh-worktrees/<name>)',
             },
             'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 200},
+            'include_remotes': {
+              'type': 'boolean',
+              'description':
+                  'Also list remote-tracking refs from refs/remotes (default '
+                  'false)',
+            },
           },
           'additionalProperties': false,
         },
@@ -2867,10 +2876,12 @@ final class _Workspace {
       return _fail(e.message);
     }
     final maxItems = _intArg(input, 'max_items', 50, 1, 200);
+    final includeRemotes = input['include_remotes'] == true;
     final result = await _git([
       'for-each-ref',
-      '--format=%(HEAD)%09%(refname:short)%09%(objectname:short)%09%(upstream:short)',
+      '--format=%(HEAD)%09%(refname:short)%09%(objectname:short)%09%(upstream:short)%09%(refname)',
       'refs/heads',
+      if (includeRemotes) 'refs/remotes',
     ], workdir: workdir);
     if (result.isError) return result;
     final raw = result.text.trimRight();
@@ -2878,22 +2889,51 @@ final class _Workspace {
     if (raw == '(git for-each-ref: no output)') {
       branchLines = const <String>[];
     } else {
-      branchLines = raw
-          .split('\n')
-          .where((line) => line != '[exit code: 0]' && line.trim().isNotEmpty)
-          .toList(growable: false);
+      branchLines = <String>[];
+      for (final line in raw.split('\n')) {
+        if (line == '[exit code: 0]' || line.trim().isEmpty) continue;
+        final parts = line.split('\t');
+        if (parts.length >= 5 && parts.last.trim().endsWith('/HEAD')) {
+          // Symbolic refs/remotes/<name>/HEAD duplicate another remote ref.
+          continue;
+        }
+        branchLines.add(line);
+      }
+    }
+    String? detachedShort;
+    final head = await _git([
+      'rev-parse',
+      '--abbrev-ref',
+      'HEAD',
+    ], workdir: workdir);
+    if (!head.isError && head.text.split('\n').first.trim() == 'HEAD') {
+      final shortHash = await _git([
+        'rev-parse',
+        '--short',
+        'HEAD',
+      ], workdir: workdir);
+      if (!shortHash.isError) {
+        final value = shortHash.text.split('\n').first.trim();
+        if (value.isNotEmpty) detachedShort = value;
+      }
     }
     final shown = branchLines.take(maxItems).toList(growable: false);
     final workdirLabel = p
         .relative(workdir, from: canonicalRoot)
         .replaceAll('\\', '/');
+    final kindLabel = includeRemotes
+        ? 'git branches including remote-tracking refs'
+        : 'local git branches';
     final out = StringBuffer()
       ..writeln(
-        'Read-only local git branches (workdir: $workdirLabel; '
+        'Read-only $kindLabel (workdir: $workdirLabel; '
         '${shown.length} shown of ${branchLines.length}, '
         'max_items $maxItems).',
-      )
-      ..writeln('format: * = current branch | name | short-hash | upstream');
+      );
+    if (detachedShort != null) {
+      out.writeln('HEAD: detached at $detachedShort');
+    }
+    out.writeln('format: * = current branch | name | short-hash | upstream');
     for (final line in shown) {
       final parts = line.split('\t');
       if (parts.length < 3) {
@@ -2901,16 +2941,28 @@ final class _Workspace {
         continue;
       }
       final marker = parts[0].trim() == '*' ? '*' : ' ';
-      final upstream = parts.length > 3 ? parts[3].trim() : '';
-      out.writeln(
-        '$marker ${parts[1]}  hash=${parts[2]}'
-        '${upstream.isEmpty ? '' : '  upstream=$upstream'}',
-      );
+      final fullRef = parts.length >= 5 ? parts[4].trim() : '';
+      if (fullRef.startsWith('refs/remotes/')) {
+        out.writeln('  remote ${parts[1]}  hash=${parts[2]}');
+      } else {
+        final upstream = parts.length >= 5
+            ? parts[3].trim()
+            : parts.length > 3
+            ? parts[3].trim()
+            : '';
+        out.writeln(
+          '$marker ${parts[1]}  hash=${parts[2]}'
+          '${upstream.isEmpty ? '' : '  upstream=$upstream'}',
+        );
+      }
     }
     if (branchLines.length > shown.length) {
+      final totalLabel = includeRemotes
+          ? 'branches (local + remote-tracking)'
+          : 'local branches';
       out.writeln(
         'Truncated: item budget $maxItems reached; ${branchLines.length} '
-        'total local branches. Increase max_items if needed.',
+        'total $totalLabel. Increase max_items if needed.',
       );
     }
     return SlhToolResult(

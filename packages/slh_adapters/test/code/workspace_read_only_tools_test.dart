@@ -341,6 +341,96 @@ void main() {
     expect(limited.text, contains('Truncated: item budget 1 reached'));
   });
 
+  test(
+    'git_branch_list includes remotes on request and reports detached HEAD',
+    () async {
+      ProcessResult git(List<String> args) => Process.runSync(
+        'git',
+        args,
+        workingDirectory: workspace.path,
+        stdoutEncoding: const SystemEncoding(),
+        stderrEncoding: const SystemEncoding(),
+      );
+      expect(git(['init', '-q']).exitCode, 0);
+      expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+      expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+      expect(git(['add', 'lib/a.dart']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'first: add a']).exitCode, 0);
+      final current =
+          (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout as String).trim();
+      final shortHash = (git(['rev-parse', '--short', 'HEAD']).stdout as String)
+          .trim();
+      expect(git(['branch', 'zz-feature/lh64']).exitCode, 0);
+      expect(
+        git(['update-ref', 'refs/remotes/origin/main', 'HEAD']).exitCode,
+        0,
+      );
+      expect(
+        git([
+          'symbolic-ref',
+          'refs/remotes/origin/HEAD',
+          'refs/remotes/origin/main',
+        ]).exitCode,
+        0,
+      );
+      final tools = _tools(workspace.path);
+
+      final local = await _call(tools, 'git_branch_list', {});
+      expect(local.isError, isFalse, reason: local.text);
+      expect(
+        local.text,
+        contains(
+          'Read-only local git branches (workdir: .; 2 shown of 2, '
+          'max_items 50).',
+        ),
+      );
+      expect(local.text, contains('* $current  hash='));
+      expect(local.text, isNot(contains('remote origin/main')));
+      expect(local.text, isNot(contains('detached at')));
+
+      final remotes = await _call(tools, 'git_branch_list', {
+        'include_remotes': true,
+      });
+      expect(remotes.isError, isFalse, reason: remotes.text);
+      expect(
+        remotes.text,
+        contains(
+          'Read-only git branches including remote-tracking refs (workdir: .; '
+          '3 shown of 3, max_items 50).',
+        ),
+      );
+      expect(remotes.text, contains('* $current  hash='));
+      expect(remotes.text, contains('  remote origin/main  hash=$shortHash'));
+      expect(remotes.text, isNot(contains('origin/HEAD')));
+
+      expect(git(['checkout', '--detach', '-q']).exitCode, 0);
+      final detached = await _call(tools, 'git_branch_list', {});
+      expect(detached.isError, isFalse, reason: detached.text);
+      expect(
+        detached.text,
+        contains(
+          'Read-only local git branches (workdir: .; 2 shown of 2, '
+          'max_items 50).',
+        ),
+      );
+      expect(detached.text, contains('HEAD: detached at $shortHash'));
+      expect(
+        detached.text
+            .split('\n')
+            .where((line) => line.startsWith('* '))
+            .isEmpty,
+        isTrue,
+      );
+      final detachedRemotes = await _call(tools, 'git_branch_list', {
+        'include_remotes': true,
+      });
+      expect(detachedRemotes.isError, isFalse, reason: detachedRemotes.text);
+      expect(detachedRemotes.text, contains('HEAD: detached at $shortHash'));
+      expect(detachedRemotes.text, contains('3 shown of 3'));
+      expect(detachedRemotes.text, contains('remote origin/main'));
+    },
+  );
+
   test('git_show returns bounded commit metadata and patches safely', () async {
     ProcessResult git(List<String> args) => Process.runSync(
       'git',
