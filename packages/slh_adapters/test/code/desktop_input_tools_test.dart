@@ -1,0 +1,325 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_adapters/src/platform/win32_desktop.dart' as win32;
+import 'package:slh_domain/slh_domain.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late Directory workspace;
+  setUp(() {
+    workspace = Directory.systemTemp.createTempSync('slh-desktop-input-');
+  });
+  tearDown(() async {
+    for (var attempt = 0; attempt < 10; attempt++) {
+      try {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+  });
+
+  test(
+    'parseDesktopInputAllowlist accepts only bounded names and fails closed',
+    () {
+      expect(
+        parseDesktopInputAllowlist(' Notepad.EXE, code.exe ,NOTEPAD.exe '),
+        {'notepad.exe', 'code.exe'},
+      );
+      for (final invalid in [
+        '',
+        'notepad.exe,',
+        ',notepad.exe',
+        'notepad.exe,code.exe,,',
+        'bad name.exe',
+        '../notepad.exe',
+        r'C:\Windows\notepad.exe',
+        'a' * 121,
+        List.generate(65, (i) => 'p$i.exe').join(','),
+      ]) {
+        expect(parseDesktopInputAllowlist(invalid), isEmpty, reason: invalid);
+      }
+    },
+  );
+
+  test('desktop_interact validates input before approval', () async {
+    final broker = SlhInputApprovalBroker();
+    var approvals = 0;
+    broker.setHandler((request, cancel) async {
+      approvals++;
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+      browserInteract: false,
+      desktopInteract: true,
+      desktopProcessAllowlist: const {'notepad.exe'},
+    ).single;
+    expect(tool.spec.name, 'desktop_interact');
+    expect(tool.spec.readOnly, isFalse);
+    expect(tool.spec.description, contains('explicit per-call user approval'));
+    final cases = <(Map<String, Object?>, String)>[
+      ({'hwnd': 0, 'action': 'invoke', 'name': 'x'}, 'positive integer'),
+      (
+        {'hwnd': 1, 'action': 'click', 'name': 'x'},
+        'action must be "invoke" or "set_value"',
+      ),
+      ({'hwnd': 1, 'action': 'invoke'}, 'Provide at least one exact selector'),
+      (
+        {'hwnd': 1, 'action': 'invoke', 'name': 'x', 'value': 'nope'},
+        'invoke does not accept a value',
+      ),
+      (
+        {'hwnd': 1, 'action': 'set_value', 'name': 'x'},
+        'requires a string value',
+      ),
+      (
+        {'hwnd': 1, 'action': 'set_value', 'name': 'x', 'value': 'a\u0000b'},
+        'requires a string value',
+      ),
+      (
+        {'hwnd': 1, 'action': 'invoke', 'name': 'a\nb'},
+        'name must be a non-empty single-line',
+      ),
+    ];
+    for (final entry in cases) {
+      final result = await tool.call(entry.$1);
+      expect(result.isError, isTrue, reason: '${entry.$1}');
+      expect(result.text, contains(entry.$2), reason: result.text);
+    }
+    expect(approvals, 0);
+    if (Platform.isWindows) {
+      final notWindow = await tool.call({
+        'hwnd': 2147483000,
+        'action': 'invoke',
+        'name': 'x',
+      });
+      expect(notWindow.isError, isTrue);
+      expect(notWindow.text, contains('not a current visible top-level'));
+    }
+  });
+
+  test(
+    'desktop_interact performs real approved UIA invoke and set_value',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).single;
+
+      final invoked = await tool.call({
+        'hwnd': hwnd,
+        'name': 'Probe invoke',
+        'control_type': 'Button',
+        'action': 'invoke',
+      });
+      expect(invoked.isError, isFalse, reason: invoked.text);
+      expect(invoked.text, contains('per-call user approval'));
+      expect(invoked.text, contains('action: invoke'));
+      expect(invoked.text, contains('UIA returned success'));
+      expect(
+        win32
+            .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+            .nodes
+            .any((node) => node.name == 'Invoked 1'),
+        isTrue,
+      );
+
+      final setValue = await tool.call({
+        'hwnd': hwnd,
+        'class_name': 'Edit',
+        'control_type': 'Edit',
+        'action': 'set_value',
+        'value': 'UIA hello',
+      });
+      expect(setValue.isError, isFalse, reason: setValue.text);
+      expect(setValue.text, contains('action: set_value'));
+      expect(setValue.text, contains('<redacted: 9 chars>'));
+      expect(setValue.text, isNot(contains('UIA hello')));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final names = win32
+          .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+          .nodes
+          .map((node) => node.name)
+          .toList();
+      expect(names, contains('Edit=UIA hello'));
+      expect(requests, hasLength(2));
+      expect(requests.first.toolName, 'desktop_interact');
+      expect(requests.first.target, contains('hwnd $hwnd'));
+      expect(requests.first.target, contains(row.processName));
+      final firstActions = requests.first.actions.join('\n');
+      expect(firstActions, contains('invoke'));
+      expect(firstActions, contains('control_type="Button"'));
+      expect(firstActions, contains('Probe invoke'));
+      final secondActions = requests.last.actions.join('\n');
+      expect(secondActions, contains('set_value'));
+      expect(secondActions, contains('value=<redacted: 9 chars>'));
+      expect(secondActions, isNot(contains('UIA hello')));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'desktop_interact deny and allowlist failures perform no UIA action',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      var approved = 0;
+      broker.setHandler((request, cancel) async {
+        approved++;
+        return const SlhInputApprovalDecision.denied('denied by user');
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).single;
+      final denied = await tool.call({
+        'hwnd': hwnd,
+        'name': 'Probe invoke',
+        'control_type': 'Button',
+        'action': 'invoke',
+      });
+      expect(denied.isError, isTrue);
+      expect(denied.text, contains('Input approval denied (denied by user)'));
+      expect(denied.text, contains('no desktop action was performed'));
+      expect(approved, 1);
+      final ambiguous = await tool.call({
+        'hwnd': hwnd,
+        'control_type': 'Button',
+        'action': 'invoke',
+      });
+      expect(ambiguous.isError, isTrue);
+      expect(ambiguous.text, contains('exactly one matching UIA element'));
+      expect(ambiguous.text, contains('found 2'));
+      final missing = await tool.call({
+        'hwnd': hwnd,
+        'name': 'No such element',
+        'action': 'invoke',
+      });
+      expect(missing.isError, isTrue);
+      expect(missing.text, contains('found 0'));
+      expect(approved, 1);
+      final names = win32
+          .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+          .nodes
+          .map((node) => node.name);
+      expect(names, isNot(contains('Invoked 1')));
+
+      final blockedBroker = SlhInputApprovalBroker();
+      var blockedApprovals = 0;
+      blockedBroker.setHandler((request, cancel) async {
+        blockedApprovals++;
+        return const SlhInputApprovalDecision.approved();
+      });
+      final blockedTool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: blockedBroker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: const {'some-other-process.exe'},
+      ).single;
+      final blocked = await blockedTool.call({
+        'hwnd': hwnd,
+        'name': 'Probe invoke',
+        'control_type': 'Button',
+        'action': 'invoke',
+      });
+      expect(blocked.isError, isTrue);
+      expect(blocked.text, contains('is not in the desktop input allowlist'));
+      expect(blockedApprovals, 0);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+}
+
+final class _Probe {
+  _Probe(this.process, this._hwndFuture);
+
+  final Process process;
+  final Future<int> _hwndFuture;
+  Future<int> get hwnd => _hwndFuture;
+}
+
+Future<_Probe> _startInputProbe() async {
+  final fixture = _findFixture();
+  final packageConfig = _findPackageConfig();
+  final title = 'SLH UIA input probe ${DateTime.now().microsecondsSinceEpoch}';
+  final process = await Process.start(Platform.resolvedExecutable, [
+    '--packages=$packageConfig',
+    fixture,
+    title,
+  ], workingDirectory: Directory.current.path);
+  process.stderr.drain<void>();
+  final hwndFuture = process.stdout
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .first
+      .then((line) => int.parse(line.trim()));
+  hwndFuture.ignore();
+  return _Probe(process, hwndFuture);
+}
+
+Future<void> _stopProbe(_Probe probe) async {
+  probe.process.kill();
+  await probe.process.exitCode.timeout(
+    const Duration(seconds: 5),
+    onTimeout: () => -1,
+  );
+  await Future<void>.delayed(const Duration(milliseconds: 100));
+}
+
+String _findFixture() {
+  final candidates = [
+    'test/fixtures/win32_input_probe_window.dart',
+    'packages/slh_adapters/test/fixtures/win32_input_probe_window.dart',
+  ];
+  for (final candidate in candidates) {
+    final file = File(candidate);
+    if (file.existsSync()) return file.absolute.path;
+  }
+  throw StateError('win32_input_probe_window.dart fixture not found.');
+}
+
+String _findPackageConfig() {
+  var directory = Directory.current.absolute;
+  for (var depth = 0; depth < 6; depth++) {
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}.dart_tool'
+      '${Platform.pathSeparator}package_config.json',
+    );
+    if (file.existsSync()) return file.path;
+    final parent = directory.parent;
+    if (parent.path == directory.path) break;
+    directory = parent;
+  }
+  throw StateError('package_config.json not found.');
+}

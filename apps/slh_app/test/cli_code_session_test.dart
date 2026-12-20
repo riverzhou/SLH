@@ -153,6 +153,39 @@ void main() {
         noObserveGate.codeTools.map((tool) => tool.spec.name),
         isNot(contains('browser_interact')),
       );
+      final desktopNoAllowlist = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        observe: true,
+        desktopInteract: true,
+        hasInteractiveApproval: true,
+        promptAssetPath: promptAssets,
+      );
+      expect(desktopNoAllowlist!.promptProfileId, 'code_workspace.v10');
+      expect(desktopNoAllowlist.inputApprovalBroker, isNull);
+      expect(
+        desktopNoAllowlist.codeTools.map((tool) => tool.spec.name),
+        isNot(contains('desktop_interact')),
+      );
+      final desktopGated = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        observe: true,
+        desktopInteract: true,
+        desktopAllowlist: 'notepad.exe, code.exe',
+        hasInteractiveApproval: true,
+        promptAssetPath: promptAssets,
+      );
+      expect(desktopGated!.promptProfileId, 'code_workspace.v11');
+      expect(desktopGated.inputApprovalBroker, isNotNull);
+      final desktop = desktopGated.codeTools.singleWhere(
+        (tool) => tool.spec.name == 'desktop_interact',
+      );
+      expect(desktop.spec.readOnly, isFalse);
+      expect(
+        desktopGated.codeTools.map((tool) => tool.spec.name),
+        isNot(contains('browser_interact')),
+      );
 
       expect(
         () => buildCliCodeSession(

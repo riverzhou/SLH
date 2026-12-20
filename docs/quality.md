@@ -4458,7 +4458,66 @@ flutter analyze
   UI/CLI 审批控制流，不是完整真实模型质量 A/B；未验证 macOS/Linux 浏览器；
   密码/敏感字段仅按 selector/属性与 DOM 提示拒绝，不是系统级防护；页面脚本
   自身网络副作用、下载策略/内容与无截图未覆盖；没有 HTTP 拦截，跨域动作可能
-  先触发导航后发现并停剩余动作；Windows UIA 输入 B 未实现，LH-96 继续。
+ 先触发导航后发现并停剩余动作；Windows UIA 输入 B 未实现，LH-96 继续。
+
+### 4.122 LH-96 Windows UIA desktop_interact 切片 B（2026-12-21）
+- 授权/复用：ADR 0010 已接受 C（AB 都做）；本轮在 LH-95 的
+  `SlhInputApprovalBroker`、UI panel、CLI prompt 与 v11 prompt 上新增
+  `desktop_interact`，无新审批面/依赖/存储/插件。仅
+  `SLH_CODE_MODE=edit` + `SLH_OBSERVE=1` + `SLH_DESKTOP_INTERACT=1` + 有效
+  `SLH_DESKTOP_ALLOWLIST` 时由 bootstrap/CLI 注入；否则 broker 不会因 desktop
+  创建，工具/schema/v11 不暴露。allowlist 解析：逗号分隔进程名，trim/小写/
+  去重，每项 `^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$`、≤64项；任何空/坏项/路径/
+  超长使整个集合为空。
+- 工具：`createControlledInputTools(desktopInteract,desktopProcessAllowlist)`；
+  schema `hwnd`、`action: invoke|set_value`、可选至少一个精确 selector
+  `automation_id`/`name`/`class_name`/`control_type`（≤200 单行 no NUL/CR/LF）、
+  `value`（set_value 字符串 0..2000 no NUL；invoke 不接受 value）；未知/错误
+  输入在审批前拒绝。显式 hwnd 必须当前可见 top-level；`listWin32Windows`
+  processName 必须小写命中 allowlist；否则错误且零审批。preflight 使用
+  临时 isolate `findWin32UiaTargets`：Control View depth≤10/nodes≤500、最多2
+  匹配；全部 selector AND（control_type 大小写不敏感），必须恰好一个且
+  `truncated=false`；目标 enabled 且非 offscreen；set_value 另要求
+  `CurrentIsPassword=false`。歧义/缺失/截断/disabled/offscreen/password 均
+  审批前拒绝。
+- 平台 FFI（`win32_desktop.dart`，ADR 0007 窄层）：新增 Win32UiaTarget/
+  Win32UiaLookup/findWin32UiaTargets/performWin32UiaAction + `_Win32UiaSession`
+  COM 生命周期。仅调用 `IUIAutomationElement.GetCurrentPattern` slot16，
+  `UIA_InvokePatternId=10000`（IID fb377fbe-8ea6-46d5-9c73-6499642d3059）
+  的 `InvokePattern.Invoke` 或 `UIA_ValuePatternId=10002`（IID
+  a94cd8b1-0844-4cd6-9d2d-640537ab39e9）的 `ValuePattern.SetValue(BSTR)`；
+  set_value 先读 `CurrentIsReadOnly`（slot5）拒绝只读，使用
+  `SysAllocString`/`finally SysFreeString`。不做原始键鼠/坐标/焦点/激活/脚本/
+  重试；COM pattern/子元素/walker/root/automation 均在 finally Release/
+  CoUninitialize；动作在临时 isolate 中 20s timeout 后 kill，超时输出诚实标注
+  “可能已改变、需只读验证”。平台层只暴露纯 Dart 数据，无 COM 指针泄漏。
+- 审批/脱敏/输出：builder 产生新的单次 `SlhInputApprovalRequest`，
+  target=`hwnd · processName · title`，actions 含 action、selector、
+  matched target type/name/id/class、`value=<redacted: N chars>` 与语义边界说明；
+  denied/no surface/cancel 零动作。批准后再次检查 hwnd 可见且 process/title
+  一致，再执行平台动作；返回只含 action/target/UIA success 提示与
+  “用只读观察确认真实状态”，永不回显 value 原文；gateway detail 的 value 已
+  在 LH-95 统一脱敏。description 951 ASCII字符（约238 token 本地粗估、非
+  provider tokenizer），只在有效 desktop gate 注入；readOnly=false、
+  maxOutputChars12000。
+- 自动化证据（**319 测试**通过：domain45/contracts2/adapters214/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  - 新 `desktop_input_tools_test.dart` 4 tests + `win32_input_probe_window.dart`
+    临时 Win32 探针窗口（WndProc subclass记录真实控件事件）；allowlist 合法/
+    畸形 fail-closed；参数/非窗口审批前零批准；真实 UIA `Invoke` 标准 BUTTON
+    后 STATIC 状态 UIA 名称=`Invoked 1`；真实 `ValuePattern.SetValue` EDIT
+    后 EN_CHANGE 状态=`Edit=UIA hello`；request/结果 value 为
+    `<redacted: 9 chars>`且无原文；拒绝后无 `Invoked 1`（零状态）；错误
+    allowlist 不触发审批；control_type=Button 有2按钮时 found2、无匹配 found0，
+    均未审批；app bootstrap/CLI gate 扩展断言（desktop 无 allowlist 不暴露；
+    有效 allowlist→v11/broker/desktop_interact；仅 desktop 不暴露 browser）。
+  - 真实 UIA 标准 Win32 BUTTON/EDIT 验证通过；测试进程/窗口均临时创建并清理。
+- 观察/限制：首次紧凑全量 adapters 运行出现一次 transient failure（未捕获完整
+  失败上下文），随后 `-r expanded` 与 compact 全量 adapters 均 214 通过；不宣称
+  零 flake。未用 Notepad/第三方真实应用验证；密码/只读/disabled/offscreen/
+  自定义 provider 的真实控件路径未做成 fixture（代码 fail-closed，部分由
+  参数/查询覆盖）；未测 UIA 阻塞超时真实场景/COM 释放压力；未做其他平台或
+  真实 cloud/Qwen 自动调用质量 A/B，不把本轮当完整 C4 退出/OSWorld。
 
 ## 5. 安全与持久化检查（后续步骤）
 

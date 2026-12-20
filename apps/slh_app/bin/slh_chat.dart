@@ -62,6 +62,8 @@ Super Light Harness · 最小流式命令行
   SLH_WORKSPACE / SLH_CODE_MODE / SLH_OBSERVE / SLH_BASH_PATH / SLH_BROWSER_PATH
   SLH_PROMPT_ASSETS / SLH_WORKING_SET_CONTEXT=1（working_set 动态上下文，默认关闭）
   SLH_BROWSER_INTERACT=1（需 --observe + 交互终端；每次调用必须在终端明确批准才执行）
+  SLH_DESKTOP_INTERACT=1 + SLH_DESKTOP_ALLOWLIST=proc.exe,...（需 --observe +
+  交互终端；Windows UIA 单次有序 invoke/set_value，每次调用终端批准）
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -127,6 +129,8 @@ Future<int> _run(List<String> arguments) async {
       bashPath: options.bashPath ?? _env('SLH_BASH_PATH'),
       browserPath: options.browserPath ?? _env('SLH_BROWSER_PATH'),
       browserInteract: _envFlag('SLH_BROWSER_INTERACT'),
+      desktopInteract: _envFlag('SLH_DESKTOP_INTERACT'),
+      desktopAllowlist: _env('SLH_DESKTOP_ALLOWLIST'),
       hasInteractiveApproval: options.prompt == null && stdin.hasTerminal,
       systemOverride: options.systemPrompt,
       promptAssetPath: options.promptAssetPath ?? _env('SLH_PROMPT_ASSETS'),

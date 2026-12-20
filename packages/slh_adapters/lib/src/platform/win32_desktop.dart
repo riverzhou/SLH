@@ -67,6 +67,38 @@ final class Win32UiaTree {
   final bool depthLimitReached;
 }
 
+/// One UIA element that matched the explicit desktop input selector.
+final class Win32UiaTarget {
+  const Win32UiaTarget({
+    required this.type,
+    required this.name,
+    required this.automationId,
+    required this.className,
+    required this.enabled,
+    required this.offscreen,
+    required this.isPassword,
+  });
+
+  final String type;
+  final String name;
+  final String automationId;
+  final String className;
+  final bool enabled;
+  final bool offscreen;
+  final bool isPassword;
+}
+
+/// Bounded lookup result for a desktop input selector.
+final class Win32UiaLookup {
+  const Win32UiaLookup({required this.matches, required this.truncated});
+
+  /// At most two matches are returned; two is enough to prove ambiguity.
+  final List<Win32UiaTarget> matches;
+
+  /// True when traversal stopped at the node/depth budget before a full scan.
+  final bool truncated;
+}
+
 /// Lists visible top-level windows with a non-empty title, bounded to 500
 /// candidates. No input is sent and no window is activated.
 List<Win32WindowInfo> listWin32Windows() {
@@ -285,6 +317,425 @@ Win32UiaTree readWin32UiaTree(
     if (walker != null) _releaseObject(walker);
     if (automation != null) _releaseObject(automation);
     if (ownsCom) api.coUninitialize();
+  }
+}
+
+/// Finds up to two UIA elements below visible top-level [hwnd] whose
+/// properties exactly match every non-null selector field. Read-only lookup;
+/// no pattern is invoked.
+Win32UiaLookup findWin32UiaTargets(
+  int hwnd, {
+  String? automationId,
+  String? name,
+  String? className,
+  String? controlType,
+  int maxDepth = 10,
+  int maxNodes = 500,
+}) {
+  final session = _openWin32UiaSession(hwnd);
+  try {
+    return session.lookup(
+      automationId: automationId,
+      name: name,
+      className: className,
+      controlType: controlType,
+      maxDepth: maxDepth,
+      maxNodes: maxNodes,
+    );
+  } finally {
+    session.dispose();
+  }
+}
+
+/// Performs exactly one semantic UIA action on the unique matching element.
+///
+/// [action] is `invoke` (IUIAutomationInvokePattern.Invoke) or `set_value`
+/// (IUIAutomationValuePattern.SetValue). No raw keyboard/mouse input, focus
+/// activation or coordinate injection is performed. Ambiguous/missing or
+/// truncated matches, disabled/offscreen elements, password fields, read-only
+/// value fields and unsupported patterns fail closed. Returns the target
+/// properties observed before the action; the action itself is not retried.
+Win32UiaTarget performWin32UiaAction(
+  int hwnd, {
+  required String action,
+  String? automationId,
+  String? name,
+  String? className,
+  String? controlType,
+  String? value,
+  int maxDepth = 10,
+  int maxNodes = 500,
+}) {
+  if (action != 'invoke' && action != 'set_value') {
+    throw const Win32ObservationException(
+      'Desktop input action must be invoke or set_value.',
+    );
+  }
+  if (action == 'set_value' && value == null) {
+    throw const Win32ObservationException(
+      'Desktop set_value requires a value.',
+    );
+  }
+  final session = _openWin32UiaSession(hwnd);
+  try {
+    final lookup = session.lookup(
+      automationId: automationId,
+      name: name,
+      className: className,
+      controlType: controlType,
+      maxDepth: maxDepth,
+      maxNodes: maxNodes,
+    );
+    if (lookup.truncated || lookup.matches.length != 1) {
+      throw Win32ObservationException(
+        lookup.truncated
+            ? 'Selector matches cannot be proven unique within the UIA '
+                  'traversal budget; no action was performed.'
+            : 'Expected exactly one matching UIA element, found '
+                  '${lookup.matches.length}; no action was performed.',
+      );
+    }
+    final targetLookup = session._lastMatchedPointers;
+    if (targetLookup == null || targetLookup.isEmpty) {
+      throw const Win32ObservationException(
+        'Matched UIA element is no longer available; no action was performed.',
+      );
+    }
+    final element = targetLookup.single;
+    final target = lookup.matches.single;
+    if (!target.enabled) {
+      throw const Win32ObservationException(
+        'Matched UIA element is disabled; no action was performed.',
+      );
+    }
+    if (target.offscreen) {
+      throw const Win32ObservationException(
+        'Matched UIA element is offscreen; no action was performed.',
+      );
+    }
+    if (action == 'set_value') {
+      if (target.isPassword) {
+        throw const Win32ObservationException(
+          'Password fields are refused for desktop set_value; no action was '
+          'performed.',
+        );
+      }
+      final patternId = 10002; // UIA_ValuePatternId
+      final pattern = session.getPattern(element, patternId, 'ValuePattern');
+      try {
+        if (_readIntProperty(pattern, 5) != 0) {
+          throw const Win32ObservationException(
+            'Matched value field is read-only; no action was performed.',
+          );
+        }
+        final api = _win32;
+        final units = value!.codeUnits;
+        final buffer = calloc<Uint16>(units.length + 1);
+        try {
+          for (var i = 0; i < units.length; i++) {
+            (buffer + i).value = units[i];
+          }
+          (buffer + units.length).value = 0;
+          final bstr = api.sysAllocString(buffer);
+          if (bstr == nullptr) {
+            throw const Win32ObservationException(
+              'Could not allocate BSTR for SetValue.',
+            );
+          }
+          try {
+            final hr = _comSlot(pattern, 3)
+                .cast<
+                  NativeFunction<Int32 Function(Pointer<Void>, Pointer<Uint16>)>
+                >()
+                .asFunction<
+                  int Function(Pointer<Void>, Pointer<Uint16>)
+                >()(pattern, bstr);
+            _checkHr(hr, 'IUIAutomationValuePattern.SetValue');
+          } finally {
+            api.sysFreeString(bstr);
+          }
+        } finally {
+          calloc.free(buffer);
+        }
+      } finally {
+        _releaseObject(pattern);
+      }
+    } else {
+      final patternId = 10000; // UIA_InvokePatternId
+      final pattern = session.getPattern(element, patternId, 'InvokePattern');
+      try {
+        final hr = _comSlot(pattern, 3)
+            .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
+            .asFunction<int Function(Pointer<Void>)>()(pattern);
+        _checkHr(hr, 'IUIAutomationInvokePattern.Invoke');
+      } finally {
+        _releaseObject(pattern);
+      }
+    }
+    return target;
+  } on Win32ObservationException {
+    rethrow;
+  } on Object catch (e) {
+    throw Win32ObservationException(
+      'Windows UI Automation input action failed: ${e.runtimeType}.',
+    );
+  } finally {
+    session.dispose();
+  }
+}
+
+final class _Win32UiaSession {
+  _Win32UiaSession._(
+    this._api,
+    this._ownsCom,
+    this._automation,
+    this._walker,
+    this._root,
+  );
+
+  final _Win32DesktopApi _api;
+  final bool _ownsCom;
+  final Pointer<Void> _automation;
+  final Pointer<Void> _walker;
+  final Pointer<Void> _root;
+  List<Pointer<Void>>? _lastMatchedPointers;
+  bool _disposed = false;
+
+  Pointer<Void> getPattern(Pointer<Void> element, int patternId, String label) {
+    final out = calloc<Pointer<Void>>();
+    try {
+      final hr = _comSlot(element, 16)
+          .cast<
+            NativeFunction<
+              Int32 Function(Pointer<Void>, Int32, Pointer<Pointer<Void>>)
+            >
+          >()
+          .asFunction<
+            int Function(Pointer<Void>, int, Pointer<Pointer<Void>>)
+          >()(element, patternId, out);
+      if (hr < 0 || out.value == nullptr) {
+        throw Win32ObservationException(
+          'Matched UIA element does not expose $label '
+          '(HRESULT ${_hexHr(hr)}); no action was performed.',
+        );
+      }
+      return out.value;
+    } finally {
+      calloc.free(out);
+    }
+  }
+
+  Win32UiaLookup lookup({
+    required String? automationId,
+    required String? name,
+    required String? className,
+    required String? controlType,
+    required int maxDepth,
+    required int maxNodes,
+  }) {
+    final matches = <Win32UiaTarget>[];
+    final matchedPointers = <Pointer<Void>>[];
+    final stack = <_UiaStackItem>[_UiaStackItem(_root, 0)];
+    var truncated = false;
+    while (stack.isNotEmpty) {
+      if (matches.length >= 2) break;
+      if (maxNodes <= 0) {
+        truncated = true;
+        break;
+      }
+      final item = stack.removeLast();
+      final element = item.element;
+      // Root is owned by the session; child pointers are owned by this walk.
+      final isRoot = element.address == _root.address;
+      var keepElement = false;
+      try {
+        final type = _controlTypeName(_readIntProperty(element, 21));
+        final currentName = _readStringProperty(
+          _api,
+          element,
+          23,
+          'get_CurrentName',
+        );
+        final currentId = _readStringProperty(
+          _api,
+          element,
+          29,
+          'get_CurrentAutomationId',
+        );
+        final currentClass = _readStringProperty(
+          _api,
+          element,
+          30,
+          'get_CurrentClassName',
+        );
+        final matchesSelector =
+            (automationId == null || currentId == automationId) &&
+            (name == null || currentName == name) &&
+            (className == null || currentClass == className) &&
+            (controlType == null ||
+                type.toLowerCase() == controlType.toLowerCase());
+        if (matchesSelector) {
+          matches.add(
+            Win32UiaTarget(
+              type: type,
+              name: currentName,
+              automationId: currentId,
+              className: currentClass,
+              enabled: _readIntProperty(element, 28) != 0,
+              offscreen: _readIntProperty(element, 38) != 0,
+              isPassword: _readIntProperty(element, 35) != 0,
+            ),
+          );
+          if (isRoot) {
+            // The session owns the root; record it without releasing it.
+            matchedPointers.add(element);
+          } else {
+            matchedPointers.add(element);
+            keepElement = true;
+          }
+          _lastMatchedPointers = matchedPointers;
+          if (matches.length >= 2) break;
+        }
+        if (item.depth < maxDepth) {
+          final children = <Pointer<Void>>[];
+          final firstOut = calloc<Pointer<Void>>();
+          try {
+            var child = _treeWalkerChild(_walker, 4, element, firstOut);
+            while (child.address != 0) {
+              children.add(child);
+              final nextOut = calloc<Pointer<Void>>();
+              try {
+                child = _treeWalkerChild(_walker, 6, child, nextOut);
+              } finally {
+                calloc.free(nextOut);
+              }
+            }
+          } finally {
+            calloc.free(firstOut);
+          }
+          maxNodes -= 1;
+          if (children.length > maxNodes) truncated = true;
+          for (var i = children.length - 1; i >= 0; i--) {
+            if (maxNodes <= 0) {
+              truncated = true;
+              _releaseObject(children[i]);
+              continue;
+            }
+            stack.add(_UiaStackItem(children[i], item.depth + 1));
+          }
+        } else {
+          final firstOut = calloc<Pointer<Void>>();
+          try {
+            final child = _treeWalkerChild(_walker, 4, element, firstOut);
+            if (child.address != 0) {
+              truncated = true;
+              _releaseObject(child);
+            }
+          } finally {
+            calloc.free(firstOut);
+          }
+        }
+      } finally {
+        if (!isRoot && !keepElement) _releaseObject(element);
+      }
+    }
+    for (final item in stack) {
+      if (item.element.address != _root.address) _releaseObject(item.element);
+    }
+    _lastMatchedPointers = matchedPointers;
+    return Win32UiaLookup(
+      matches: List.unmodifiable(matches),
+      truncated: truncated,
+    );
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    final matched = _lastMatchedPointers ?? const <Pointer<Void>>[];
+    for (final element in matched) {
+      if (element.address != _root.address) _releaseObject(element);
+    }
+    _lastMatchedPointers = null;
+    _releaseObject(_root);
+    _releaseObject(_walker);
+    _releaseObject(_automation);
+    if (_ownsCom) _api.coUninitialize();
+  }
+}
+
+_Win32UiaSession _openWin32UiaSession(int hwnd) {
+  final api = _win32;
+  final initHr = api.coInitializeEx(nullptr, _coinitMultithreaded);
+  final ownsCom = initHr == 0 || initHr == 1;
+  if (initHr < 0 && initHr != _rpcEChangedMode) {
+    throw Win32ObservationException(
+      'CoInitializeEx failed (HRESULT ${_hexHr(initHr)}).',
+    );
+  }
+  Pointer<Void>? automation;
+  Pointer<Void>? walker;
+  Pointer<Void>? root;
+  try {
+    final clsid = _guidPointer('ff48dba4-60ef-4201-aa87-54103eef594e');
+    final iid = _guidPointer('30cbe57d-d9d0-452a-ab13-7ac5ac4825ee');
+    final automationOut = calloc<Pointer<Void>>();
+    try {
+      final hr = api.coCreateInstance(
+        clsid,
+        nullptr,
+        _clsctxInprocServer,
+        iid,
+        automationOut,
+      );
+      _checkHr(hr, 'CoCreateInstance(CUIAutomation)');
+      automation = automationOut.value;
+      if (automation == nullptr) {
+        throw const Win32ObservationException(
+          'CoCreateInstance(CUIAutomation) returned no object.',
+        );
+      }
+    } finally {
+      calloc.free(clsid);
+      calloc.free(iid);
+      calloc.free(automationOut);
+    }
+    final walkerOut = calloc<Pointer<Void>>();
+    try {
+      final hr = _comObjOut(automation, 14, walkerOut);
+      _checkHr(hr, 'IUIAutomation.get_ControlViewWalker');
+      walker = walkerOut.value;
+      if (walker == nullptr) {
+        throw const Win32ObservationException(
+          'IUIAutomation.get_ControlViewWalker returned no walker.',
+        );
+      }
+    } finally {
+      calloc.free(walkerOut);
+    }
+    final elementOut = calloc<Pointer<Void>>();
+    try {
+      final hr = _elementFromHandle(
+        automation,
+        Pointer<Void>.fromAddress(hwnd),
+        elementOut,
+      );
+      _checkHr(hr, 'IUIAutomation.ElementFromHandle');
+      root = elementOut.value;
+      if (root == nullptr) {
+        throw Win32ObservationException(
+          'hwnd $hwnd has no UI Automation element.',
+        );
+      }
+    } finally {
+      calloc.free(elementOut);
+    }
+    return _Win32UiaSession._(api, ownsCom, automation, walker, root);
+  } on Object {
+    if (walker != null) _releaseObject(walker);
+    if (automation != null) _releaseObject(automation);
+    if (ownsCom) api.coUninitialize();
+    rethrow;
   }
 }
 
@@ -661,6 +1112,11 @@ final class _Win32DesktopApi {
           Void Function(Pointer<Uint16>),
           void Function(Pointer<Uint16>)
         >('SysFreeString');
+    sysAllocString = oleaut32
+        .lookupFunction<
+          Pointer<Uint16> Function(Pointer<Uint16>),
+          Pointer<Uint16> Function(Pointer<Uint16>)
+        >('SysAllocString');
   }
 
   late final int Function(
@@ -690,4 +1146,5 @@ final class _Win32DesktopApi {
   )
   coCreateInstance;
   late final void Function(Pointer<Uint16>) sysFreeString;
+  late final Pointer<Uint16> Function(Pointer<Uint16>) sysAllocString;
 }

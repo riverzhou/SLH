@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树/只读截图）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（code_symbols / code_definition / code_references / code_hover；Dart/Go/C/C++ 实测、可信 `SLH_LSP_SERVERS` 注册表）、LH-23 多语言补全与工作区符号（code_completion / code_workspace_symbols）、LH-24 多语言诊断与 Code Actions（code_diagnostics 非 Dart 显式文件 / code_actions）、LH-25 多语言格式化与受控重命名（code_format / code_rename_preview / code_rename_apply）、LH-26 真实多语言 server 验证与协议兼容加固（pyright/TS5/rust-analyzer；URI/capability/quiescence/进程树）、LH-27 任意语言 LSP 的 settings 与 readiness 配置（workspace/configuration、自定义 wait_for_server_status）、LH-28 工作区符号自动语言选择（manifest→server、自动 seed）、LH-29 非 Dart 诊断的目录/工作区扫描（单 server、≤20文件）、LH-30 单 server 会话批量诊断（一次 initialize/逐文件 didOpen）、LH-31 单调用多 server 诊断分组（opt-in all_languages/共享预算）、LH-32 run_check 结构化测试失败摘要（Dart/pytest/Go/Cargo）、LH-33 Node/JS 测试器结构化摘要（Node test/Jest/Vitest）、LH-34 run_check 目标测试筛选（test_filter/安全 argv）、LH-35 project_checks 更多生态（.NET/Maven/Gradle）、LH-36 dotnet test 结构化摘要（英文/中文 xUnit）、LH-37 .NET/Maven/Gradle test_filter、LH-38 Node/Jest/Vitest test_filter（npm/pnpm）、LH-39 run_check 每 attempt 日志/摘要证据、LH-40 Maven/Gradle 真实验证（ignored .local）、LH-41 Maven/Gradle 结构化测试摘要、LH-42 CMake/CTest 发现与 test_filter、LH-43 CTest 结构化测试摘要、LH-44 code_implementation 只读实现定位、LH-45 code_type_definition 类型定义导航、LH-46 code_signature_help 签名帮助、LH-47 只读 browser_screenshot、LH-48 code_call_hierarchy 调用层级、LH-49 code_document_highlights 局部符号高亮、LH-50 跨 server LSP 真实验证、LH-51 只读 git_log、LH-52 只读 git_show、LH-53 只读 git_blame、LH-54 browser_screenshot full_page、LH-55 code_call_hierarchy max_depth、LH-56 git_diff stat_only、LH-57 code_type_hierarchy 类型层级、LH-58 browser_screenshot selector、LH-59 只读 git_branch_list、LH-60 selector 非法 CSS 诊断、LH-61 code_selection_range 语法选择范围、LH-62 code_folding_range 代码折叠范围、LH-63 git_diff rev 比较、LH-64 git_branch_list remotes/detached HEAD、LH-65 只读 git_tag_list、LH-66 code_inlay_hints 内联提示、LH-67 git_diff name_only、LH-68 只读 git_merge_base、LH-69 git_log author/grep 过滤、LH-70 git_log since/until 日期过滤、LH-71 git_diff ignore_whitespace、LH-72 git_show name_only/ignore_whitespace、LH-73 多模态截图输入（本地 Qwen 视觉实测）、LH-74 多模态 UI/能力补齐、LH-75 任意语言可信项目检查注册表（SLH_PROJECT_CHECKS）、LH-76 只读 LSP 文档链接与代码透镜（code_document_links / code_lenses）、LH-77 LSP WorkspaceEdit resource operations 写前拒绝（只读预览/fail-closed）、LH-78 自定义检查安全测试筛选模板（test_filter_template）、LH-79 可信 LSP server 的 manifest_files 自动选择、LH-80 code_actions 只读 codeAction/resolve、LH-81 code_document_links 只读 documentLink/resolve、LH-83 code_completion 只读 completionItem/resolve、LH-84 只读 LCOV coverage_summary、LH-85 Go coverprofile coverage_summary、LH-86 Python coverage.py JSON coverage_summary、LH-87 Istanbul coverage-final.json coverage_summary、LH-88 coverage_summary UTF-8 BOM 修复、LH-89 code_workspace_symbols opt-in all_languages、LH-90 run_check flaky retry evidence、LH-91 all_languages 真实 Dart+Go 验证、LH-92 coverage_summary 报告上限提高到 8 MiB、LH-93 coverage_summary 支持 Cobertura XML、LH-94 Cobertura XML 边界/BOM 回归测试、LH-95 逐调用审批 seam + browser_interact（受控浏览器输入切片 A）已完成；C4 输入已确认 C（AB 都做），Windows UIA 输入切片 B 继续；LSP resource operations/更高级长任务与子代理待继续**（用户已总体批准本次编程助手长程目标）。
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树/只读截图）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（code_symbols / code_definition / code_references / code_hover；Dart/Go/C/C++ 实测、可信 `SLH_LSP_SERVERS` 注册表）、LH-23 多语言补全与工作区符号（code_completion / code_workspace_symbols）、LH-24 多语言诊断与 Code Actions（code_diagnostics 非 Dart 显式文件 / code_actions）、LH-25 多语言格式化与受控重命名（code_format / code_rename_preview / code_rename_apply）、LH-26 真实多语言 server 验证与协议兼容加固（pyright/TS5/rust-analyzer；URI/capability/quiescence/进程树）、LH-27 任意语言 LSP 的 settings 与 readiness 配置（workspace/configuration、自定义 wait_for_server_status）、LH-28 工作区符号自动语言选择（manifest→server、自动 seed）、LH-29 非 Dart 诊断的目录/工作区扫描（单 server、≤20文件）、LH-30 单 server 会话批量诊断（一次 initialize/逐文件 didOpen）、LH-31 单调用多 server 诊断分组（opt-in all_languages/共享预算）、LH-32 run_check 结构化测试失败摘要（Dart/pytest/Go/Cargo）、LH-33 Node/JS 测试器结构化摘要（Node test/Jest/Vitest）、LH-34 run_check 目标测试筛选（test_filter/安全 argv）、LH-35 project_checks 更多生态（.NET/Maven/Gradle）、LH-36 dotnet test 结构化摘要（英文/中文 xUnit）、LH-37 .NET/Maven/Gradle test_filter、LH-38 Node/Jest/Vitest test_filter（npm/pnpm）、LH-39 run_check 每 attempt 日志/摘要证据、LH-40 Maven/Gradle 真实验证（ignored .local）、LH-41 Maven/Gradle 结构化测试摘要、LH-42 CMake/CTest 发现与 test_filter、LH-43 CTest 结构化测试摘要、LH-44 code_implementation 只读实现定位、LH-45 code_type_definition 类型定义导航、LH-46 code_signature_help 签名帮助、LH-47 只读 browser_screenshot、LH-48 code_call_hierarchy 调用层级、LH-49 code_document_highlights 局部符号高亮、LH-50 跨 server LSP 真实验证、LH-51 只读 git_log、LH-52 只读 git_show、LH-53 只读 git_blame、LH-54 browser_screenshot full_page、LH-55 code_call_hierarchy max_depth、LH-56 git_diff stat_only、LH-57 code_type_hierarchy 类型层级、LH-58 browser_screenshot selector、LH-59 只读 git_branch_list、LH-60 selector 非法 CSS 诊断、LH-61 code_selection_range 语法选择范围、LH-62 code_folding_range 代码折叠范围、LH-63 git_diff rev 比较、LH-64 git_branch_list remotes/detached HEAD、LH-65 只读 git_tag_list、LH-66 code_inlay_hints 内联提示、LH-67 git_diff name_only、LH-68 只读 git_merge_base、LH-69 git_log author/grep 过滤、LH-70 git_log since/until 日期过滤、LH-71 git_diff ignore_whitespace、LH-72 git_show name_only/ignore_whitespace、LH-73 多模态截图输入（本地 Qwen 视觉实测）、LH-74 多模态 UI/能力补齐、LH-75 任意语言可信项目检查注册表（SLH_PROJECT_CHECKS）、LH-76 只读 LSP 文档链接与代码透镜（code_document_links / code_lenses）、LH-77 LSP WorkspaceEdit resource operations 写前拒绝（只读预览/fail-closed）、LH-78 自定义检查安全测试筛选模板（test_filter_template）、LH-79 可信 LSP server 的 manifest_files 自动选择、LH-80 code_actions 只读 codeAction/resolve、LH-81 code_document_links 只读 documentLink/resolve、LH-83 code_completion 只读 completionItem/resolve、LH-84 只读 LCOV coverage_summary、LH-85 Go coverprofile coverage_summary、LH-86 Python coverage.py JSON coverage_summary、LH-87 Istanbul coverage-final.json coverage_summary、LH-88 coverage_summary UTF-8 BOM 修复、LH-89 code_workspace_symbols opt-in all_languages、LH-90 run_check flaky retry evidence、LH-91 all_languages 真实 Dart+Go 验证、LH-92 coverage_summary 报告上限提高到 8 MiB、LH-93 coverage_summary 支持 Cobertura XML、LH-94 Cobertura XML 边界/BOM 回归测试、LH-95 逐调用审批 seam + browser_interact（受控浏览器输入切片 A）、LH-96 desktop_interact（Windows UIA 切片 B）已完成；C4 输入已确认 C（AB 均落地）；LSP resource operations/更高级长任务与子代理待继续**（用户已总体批准本次编程助手长程目标）。
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-21 LH-95 后）：**315 个测试通过**（domain 45、contracts 2、
-adapters 210、UI 33、app 25）、格式 141 文件、`flutter analyze` 无问题、架构 74 文件 0 违规、
+最近一次全量验证（2026-12-21 LH-96 后）：**319 个测试通过**（domain 45、contracts 2、
+adapters 214、UI 33、app 25）、格式 143 文件、`flutter analyze` 无问题、架构 74 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -1324,7 +1324,7 @@ manifest 检测覆盖 Dart/Node/pytest/Cargo/Go 及来源标签、无脚本不�
 `code_workspace.v2` 选择与全量测试/构建通过。总测试 134（quality §4.19）。**未做**：
 README 中命令提取（目前由 read_file 阅读）、专用测试用例级解析器（当前为启发式
 摘要）、目标测试筛 selecting/coverage/完整 flaky 统计、真实多语言项目质量回归；
-这些不冒充完成。C4 只读观察切片（§4.20）已完成；LH-95 起受控输入分步实现：隔离浏览器输入切片 A（逐调用审批）已完成，Windows UIA 切片 B 在 LH-96 继续；完整 CUA 未完成。
+这些不冒充完成。C4 只读观察切片（§4.20）已完成；LH-95/LH-96 已交付受控输入首切片：隔离浏览器 A + Windows UIA B（均逐调用审批）；完整 CUA/跨平台仍待继续。
 
 ### C4. 浏览器与 PC 自动化测试（重点） — 只读观察最小切片已完成（2026-12-20）
 
@@ -1427,6 +1427,28 @@ R1 gate 开启时 browser_interact description 831 chars（约208 token 本地�
 拒绝/无 surface 零请求、非法计划零批准、跨域停剩余、UI/CLI 审批交互均有
 自动化证据；未做真实模型质量 A/B/跨平台，Windows UIA 切片 B 在 LH-96；
 见 quality §4.121。
+
+**LH-96（2026-12-21，desktop_interact Windows UIA 切片 B）**：复用 LH-95
+broker/UI panel/CLI prompt/v11。仅 edit+observe+`SLH_DESKTOP_INTERACT=1`+
+有效 `SLH_DESKTOP_ALLOWLIST`（`parseDesktopInputAllowlist`：逗号分隔进程名，
+大小写不敏感/trim/去重，每项 1..120 合法字符，最多64项，畸形整体空→不暴露）
+时增量暴露 `desktop_interact`（新 description 951 ASCII chars，约238 token
+本地粗估）。显式当前可见 top-level `hwnd` + 至少一个精确 selector
+automation_id/name/class_name/control_type；全部给出的 AND，遍历 Control View
+（depth10/nodes500）最多2匹配，必须唯一且未截断；目标 enabled/非offscreen，
+set_value 非password；allowlist 错/参数错/歧义/缺失在审批前拒绝。先 broker
+逐次批准（target hwnd/process/title + 脱敏 value），批准后重验窗口身份，再在
+临时 isolate 调平台 `performWin32UiaAction`：仅 InvokePattern.Invoke（id10000）
+或 ValuePattern.SetValue（id10002，检查 readOnly，BSTR SysAllocString/Free）；
+无 raw键鼠/坐标/焦点/脚本/重试；COM 对象/CoUninitialize 在 finally 释放，
+20s timeout/杀isolate；输出只报 UIA success/目标摘要并要求只读验证，value
+永不回显。真实 Win32 探针：BUTTON Invoke→status名称`Invoked 1`；EDIT
+SetValue→`Edit=UIA hello`；拒绝零状态、错 allowlist 零审批、双按钮 found2、
+缺失 found0；app/CLI gate/allowlist/v11 测试。319 tests（domain45/contracts2/
+adapters214/UI33/app25）、format143、arch74、analyze/Windows Release通过；
+未验证第三方应用/密码/只读真实控件/超时probe/其他平台；首次紧凑全量 adapters
+一次 transient failure，随后 expanded/compact rerun 214 全过（不宣称零flake）；
+见 quality §4.122。
 
 ### C5. 长任务与工程深化 — C5a 工作台、C5b 真实模型验证、C5c CLI、C5d 持久化 checkpoint 已完成（2026-12-20）
 
@@ -1553,7 +1575,7 @@ manifest/switch/budget 纯 domain 骨架可供接缝，但尚无真实插件安�
 2. C1 的语料优先级/仓库类型/是否含多语言/是否允许读取用户真实仓库；
 3. Windows bash 前置政策细节：Git for Windows 与 MSYS2 哪个为首选、安装/检测检测点
    （启动 preflight vs 首次 code 工具）、错误提示内容；
-4. C4 受控输入：用户已确认 **C（A、B 都做，全部授权）**；[ADR 0010 已接受](decisions/0010-c4-controlled-input-proposal.md)；LH-95 交付逐调用审批 seam + browser_interact（A），Windows UIA 输入（B，LH-96）继续
+4. C4 受控输入：用户已确认 **C（A、B 都做，全部授权）**；[ADR 0010 已接受并交付首切片](decisions/0010-c4-controlled-input-proposal.md)；LH-95 交付逐调用审批 seam + browser_interact（A），LH-96 交付 desktop_interact（B）；更广 CUA/应用授权仍需另立小步
    与 LH-82 决策卡；请选择首个切片 A 浏览器隔离 headless / B Windows UIA /
    C 两者 / D 暂缓，并确认 UI+CLI 逐调用审批与初始动作/限额；未确认前不实施；
 5. 设置/安全后续：macOS/Linux/移动端密钥库适配、会话历史是否持久化的时间点；

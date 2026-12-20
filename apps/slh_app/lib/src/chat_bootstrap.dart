@@ -66,7 +66,14 @@ ChatConnection? chatConnectionFromEnvironment(
         final observe = _flag(value('SLH_OBSERVE'), fallback: false);
         final browserInteract =
             observe && _flag(value('SLH_BROWSER_INTERACT'), fallback: false);
-        if (browserInteract) {
+        final desktopAllowlist = parseDesktopInputAllowlist(
+          value('SLH_DESKTOP_ALLOWLIST'),
+        );
+        final desktopInteract =
+            observe &&
+            _flag(value('SLH_DESKTOP_INTERACT'), fallback: false) &&
+            desktopAllowlist.isNotEmpty;
+        if (browserInteract || desktopInteract) {
           inputApprovalBroker = SlhInputApprovalBroker();
         }
         codeTools = [
@@ -85,6 +92,8 @@ ChatConnection? chatConnectionFromEnvironment(
               approvalBroker: inputApprovalBroker,
               browserPath: value('SLH_BROWSER_PATH'),
               browserInteract: browserInteract,
+              desktopInteract: desktopInteract,
+              desktopProcessAllowlist: desktopAllowlist,
             ),
         ];
         promptAsset = promptAssets?.byId(

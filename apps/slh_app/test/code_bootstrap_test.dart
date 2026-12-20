@@ -151,6 +151,48 @@ void main() {
       expect(gateWithoutObserve.promptProfileId, 'code_workspace.v6');
       expect(gateWithoutObserve.inputApprovalBroker, isNull);
 
+      final desktopWithoutAllowlist = chatConnectionFromEnvironment(
+        {
+          'SLH_PROFILE': 'cloud-deepseek-v4.1-flash',
+          'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+          'SLH_API_KEY': 'test-only-key',
+          'SLH_WORKSPACE': dir.path,
+          'SLH_CODE_MODE': 'edit',
+          'SLH_OBSERVE': '1',
+          'SLH_DESKTOP_INTERACT': '1',
+        },
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(desktopWithoutAllowlist, isNotNull);
+      addTearDown(desktopWithoutAllowlist!.close);
+      expect(desktopWithoutAllowlist.promptProfileId, 'code_workspace.v10');
+      expect(desktopWithoutAllowlist.inputApprovalBroker, isNull);
+
+      final desktopControlled = chatConnectionFromEnvironment(
+        {
+          'SLH_PROFILE': 'cloud-deepseek-v4.1-flash',
+          'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+          'SLH_API_KEY': 'test-only-key',
+          'SLH_WORKSPACE': dir.path,
+          'SLH_CODE_MODE': 'edit',
+          'SLH_OBSERVE': '1',
+          'SLH_DESKTOP_INTERACT': '1',
+          'SLH_DESKTOP_ALLOWLIST': 'notepad.exe',
+        },
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(desktopControlled, isNotNull);
+      addTearDown(desktopControlled!.close);
+      expect(desktopControlled.promptProfileId, 'code_workspace.v11');
+      expect(desktopControlled.inputApprovalBroker, isNotNull);
+      expect(
+        (desktopControlled.promptAssembler as HarnessPromptAssembler)
+            .stableInstructions,
+        contains('desktop_interact'),
+      );
+
       expect(
         chatConnectionFromEnvironment(
           {

@@ -2055,6 +2055,8 @@ List<SlhAgentTool> createControlledInputTools(
   required SlhInputApprovalBroker approvalBroker,
   String? browserPath,
   bool browserInteract = true,
+  bool desktopInteract = false,
+  Set<String> desktopProcessAllowlist = const {},
 }) {
   final root = Directory(p.canonicalize(workspaceRoot)).absolute;
   return [
@@ -2138,7 +2140,86 @@ List<SlhAgentTool> createControlledInputTools(
           approvalBroker: approvalBroker,
         ),
       ),
+    if (desktopInteract && desktopProcessAllowlist.isNotEmpty)
+      _ObservationTool(
+        spec: SlhToolSpec(
+          name: 'desktop_interact',
+          description:
+              'Controlled Windows desktop input via UI Automation only, after '
+              'explicit per-call user approval. Requires an explicit visible '
+              'top-level hwnd and at least one exact selector among '
+              'automation_id/name/class_name/control_type; combined selectors '
+              'must all match and exactly one in-bounds UIA element must '
+              'match. action is invoke (IUIAutomationInvokePattern.Invoke) '
+              'or set_value (IUIAutomationValuePattern.SetValue with value '
+              'string 0..2000 chars). The window process must be in the '
+              'composition-root allowlist. No raw keyboard/mouse input, click '
+              'coordinates, focus/activation calls or script; password fields, '
+              'read-only/disabled/offscreen elements, unsupported patterns, '
+              'ambiguous/missing elements or exceeded traversal budget fail '
+              'closed. One approval authorizes one exact action only; denial/'
+              'cancel/no surface performs no action. Value text is redacted '
+              'from approval/evidence/output. Verify the resulting app state '
+              'with read-only observation. Windows only.',
+          displayName: '受控桌面 UI Automation 输入',
+          readOnly: false,
+          maxOutputChars: 12000,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'hwnd': {
+                'type': 'integer',
+                'minimum': 1,
+                'description':
+                    'Decimal visible top-level hwnd from desktop_list_windows',
+              },
+              'automation_id': {'type': 'string', 'maxLength': 200},
+              'name': {'type': 'string', 'maxLength': 200},
+              'class_name': {'type': 'string', 'maxLength': 200},
+              'control_type': {'type': 'string', 'maxLength': 200},
+              'action': {
+                'type': 'string',
+                'enum': ['invoke', 'set_value'],
+              },
+              'value': {
+                'type': 'string',
+                'maxLength': 2000,
+                'description':
+                    'Text for set_value (max 2000 chars, no NUL; redacted '
+                    'from approval/evidence)',
+              },
+            },
+            'required': ['hwnd', 'action'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => _desktopInteract(
+          root,
+          input,
+          approvalBroker: approvalBroker,
+          processAllowlist: desktopProcessAllowlist,
+        ),
+      ),
   ];
+}
+
+/// Parses the composition-root desktop input process allowlist.
+///
+/// Comma-separated executable names (for example `notepad.exe,code.exe`),
+/// case-insensitive, at most 64 entries of 1..120 characters. Any malformed
+/// entry makes the whole allowlist empty (desktop_interact remains hidden).
+Set<String> parseDesktopInputAllowlist(String? raw) {
+  if (raw == null) return const {};
+  final parts = raw.split(',');
+  if (parts.length > 64) return const {};
+  final names = <String>{};
+  final valid = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$');
+  for (final part in parts) {
+    final name = part.trim();
+    if (name.isEmpty || !valid.hasMatch(name)) return const {};
+    names.add(name.toLowerCase());
+  }
+  return Set.unmodifiable(names);
 }
 
 final class _ControlledBrowserAction {
@@ -2668,4 +2749,412 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
       'browser interaction',
     ),
   );
+}
+
+Future<SlhToolResult> _desktopInteract(
+  Directory root,
+  Map<String, Object?> input, {
+  required SlhInputApprovalBroker approvalBroker,
+  required Set<String> processAllowlist,
+}) async {
+  if (!Platform.isWindows) {
+    return const SlhToolResult.error(
+      'desktop_interact is currently implemented for Windows only.',
+    );
+  }
+  final rawHwnd = input['hwnd'];
+  if (rawHwnd is! int || rawHwnd <= 0) {
+    return const SlhToolResult.error(
+      'hwnd must be a positive integer reported by desktop_list_windows.',
+    );
+  }
+  final rawAction = input['action'];
+  if (rawAction is! String ||
+      (rawAction != 'invoke' && rawAction != 'set_value')) {
+    return const SlhToolResult.error('action must be "invoke" or "set_value".');
+  }
+  final action = rawAction;
+  String? readSelector(String field) {
+    final raw = input[field];
+    if (raw == null) return null;
+    if (raw is! String ||
+        raw.isEmpty ||
+        raw.length > 200 ||
+        raw.contains('\u0000') ||
+        raw.contains(RegExp(r'[\r\n]'))) {
+      throw _ControlledInputException(
+        '$field must be a non-empty single-line string of at most 200 '
+        'characters (no NUL).',
+      );
+    }
+    return raw;
+  }
+
+  final String? automationId;
+  final String? name;
+  final String? className;
+  final String? controlType;
+  final String? value;
+  try {
+    automationId = readSelector('automation_id');
+    name = readSelector('name');
+    className = readSelector('class_name');
+    controlType = readSelector('control_type');
+    if (automationId == null &&
+        name == null &&
+        className == null &&
+        controlType == null) {
+      return const SlhToolResult.error(
+        'Provide at least one exact selector: automation_id, name, '
+        'class_name or control_type.',
+      );
+    }
+    final rawValue = input['value'];
+    if (action == 'set_value') {
+      if (rawValue is! String ||
+          rawValue.length > 2000 ||
+          rawValue.contains('\u0000')) {
+        return const SlhToolResult.error(
+          'set_value requires a string value of at most 2000 characters '
+          'without NUL.',
+        );
+      }
+      value = rawValue;
+    } else {
+      if (rawValue != null) {
+        return const SlhToolResult.error('invoke does not accept a value.');
+      }
+      value = null;
+    }
+  } on _ControlledInputException catch (e) {
+    return SlhToolResult.error(e.message);
+  }
+  if (!isCurrentTopLevelWindow(rawHwnd)) {
+    return SlhToolResult.error(
+      'hwnd $rawHwnd is not a current visible top-level window; call '
+      'desktop_list_windows for a fresh hwnd.',
+    );
+  }
+  late final Win32WindowInfo window;
+  try {
+    final windows = listWin32Windows();
+    final found = windows.where((row) => row.hwnd == rawHwnd);
+    if (found.isEmpty) {
+      return const SlhToolResult.error(
+        'Window is no longer in desktop_list_windows; no action was '
+        'performed.',
+      );
+    }
+    window = found.first;
+  } on Win32ObservationException catch (e) {
+    return SlhToolResult.error('Window lookup failed: ${e.message}');
+  }
+  if (!processAllowlist.contains(window.processName.toLowerCase())) {
+    final allowed = processAllowlist.toList()..sort();
+    return SlhToolResult.error(
+      'Window process "${_singleLine(window.processName)}" is not in the '
+      'desktop input allowlist (${allowed.join(', ')}); no action was '
+      'performed.',
+    );
+  }
+  final Win32UiaLookup lookup;
+  try {
+    lookup = await _findWin32UiaTargetsBounded(
+      rawHwnd,
+      automationId: automationId,
+      name: name,
+      className: className,
+      controlType: controlType,
+    );
+  } on TimeoutException {
+    return const SlhToolResult.error(
+      'desktop_interact UIA element lookup timed out after 20s; no action '
+      'was performed.',
+    );
+  } on Win32ObservationException catch (e) {
+    return SlhToolResult.error('desktop_interact lookup failed: ${e.message}');
+  }
+  if (lookup.truncated) {
+    return const SlhToolResult.error(
+      'desktop_interact selector cannot be proven unique within the UIA '
+      'traversal budget; no action was performed. Narrow the window or '
+      'provide a more specific selector.',
+    );
+  }
+  if (lookup.matches.length != 1) {
+    return SlhToolResult.error(
+      'desktop_interact requires exactly one matching UIA element; found '
+      '${lookup.matches.length}; no action was performed.',
+    );
+  }
+  final target = lookup.matches.single;
+  if (!target.enabled) {
+    return const SlhToolResult.error(
+      'Matched UIA element is disabled; no action was performed.',
+    );
+  }
+  if (target.offscreen) {
+    return const SlhToolResult.error(
+      'Matched UIA element is offscreen; no action was performed.',
+    );
+  }
+  if (action == 'set_value' && target.isPassword) {
+    return const SlhToolResult.error(
+      'Password fields are refused for desktop set_value; no action was '
+      'performed.',
+    );
+  }
+  final selectorBits = <String>[
+    if (automationId != null) 'automation_id=${jsonEncode(automationId)}',
+    if (name != null) 'name=${jsonEncode(name)}',
+    if (className != null) 'class_name=${jsonEncode(className)}',
+    if (controlType != null) 'control_type=${jsonEncode(controlType)}',
+  ];
+  final targetDescription =
+      '${target.type} "${_singleLine(target.name)}"'
+      '${target.automationId.isEmpty ? '' : ' id=${jsonEncode(_singleLine(target.automationId))}'}'
+      '${target.className.isEmpty ? '' : ' class=${jsonEncode(_singleLine(target.className))}'}';
+  final approvalRequest = SlhInputApprovalRequest(
+    toolName: 'desktop_interact',
+    target:
+        'hwnd $rawHwnd · ${_singleLine(window.processName)} · '
+        '${_singleLine(window.title)}',
+    actions: [
+      action,
+      'selectors: ${selectorBits.join(' ')}',
+      'matched: $targetDescription',
+      if (action == 'set_value') 'value=${_redactedText(value!)}',
+      'UIA semantic action only; no raw keyboard/mouse/coordinates; one approval',
+    ],
+  );
+  final decision = await approvalBroker.request(approvalRequest);
+  if (!decision.approved) {
+    return SlhToolResult.error(
+      'Input approval denied '
+      '(${_singleLine(decision.reason ?? 'denied')}): no desktop action was '
+      'performed.',
+    );
+  }
+  // Revalidate the approved target window after the asynchronous user
+  // decision; a closed/replaced/reused hwnd or changed title/process aborts.
+  if (!isCurrentTopLevelWindow(rawHwnd)) {
+    return const SlhToolResult.error(
+      'Approved window is no longer a visible top-level window; no action was '
+      'performed.',
+    );
+  }
+  try {
+    final fresh = listWin32Windows().where((row) => row.hwnd == rawHwnd);
+    if (fresh.isEmpty ||
+        fresh.first.processName != window.processName ||
+        fresh.first.title != window.title) {
+      return const SlhToolResult.error(
+        'Approved window changed identity after approval; no action was '
+        'performed.',
+      );
+    }
+  } on Win32ObservationException catch (e) {
+    return SlhToolResult.error(
+      'Could not revalidate approved window: ${e.message}',
+    );
+  }
+  final Win32UiaTarget performed;
+  try {
+    performed = await _performWin32UiaActionBounded(
+      rawHwnd,
+      action: action,
+      automationId: automationId,
+      name: name,
+      className: className,
+      controlType: controlType,
+      value: value,
+    );
+  } on TimeoutException {
+    return const SlhToolResult.error(
+      'desktop_interact action timed out after 20s; the UI may or may not '
+      'have changed. Verify with read-only observation; no retry was made.',
+    );
+  } on Win32ObservationException catch (e) {
+    return SlhToolResult.error('desktop_interact failed: ${e.message}');
+  }
+  final out = StringBuffer()
+    ..writeln(
+      'Controlled desktop input completed using Windows UI Automation '
+      '(per-call user approval; one semantic action; no raw keyboard/mouse '
+      'or coordinates; no retry; value text is not displayed):',
+    )
+    ..writeln('hwnd: $rawHwnd')
+    ..writeln(
+      'window: ${_singleLine(window.processName)} · ${_singleLine(window.title)}',
+    )
+    ..writeln('matched: $targetDescription')
+    ..writeln(
+      'action: $action'
+      '${action == 'set_value' ? ' value=${_redactedText(value!)}' : ''}',
+    )
+    ..writeln(
+      'result: UIA returned success for ${performed.type}'
+      '${performed.name.isEmpty ? '' : ' "${_singleLine(performed.name)}"'}. '
+      'Verify the actual application state with desktop_accessibility_tree '
+      'or other read-only observation before claiming success.',
+    );
+  return SlhToolResult(
+    text: _clipObservationWithNotice(
+      out.toString().trimRight(),
+      12000,
+      'desktop interaction',
+    ),
+  );
+}
+
+Future<Win32UiaLookup> _findWin32UiaTargetsBounded(
+  int hwnd, {
+  required String? automationId,
+  required String? name,
+  required String? className,
+  required String? controlType,
+}) async {
+  final receive = ReceivePort();
+  final Isolate isolate;
+  try {
+    isolate = await Isolate.spawn<List<Object?>>(_win32UiaLookupIsolateEntry, [
+      receive.sendPort,
+      hwnd,
+      automationId,
+      name,
+      className,
+      controlType,
+    ], onError: receive.sendPort);
+  } on Object {
+    receive.close();
+    rethrow;
+  }
+  try {
+    final Object? message = await receive.first.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        isolate.kill(priority: Isolate.immediate);
+        throw TimeoutException(
+          'UI Automation element lookup timed out',
+          const Duration(seconds: 20),
+        );
+      },
+    );
+    if (message is Map<Object?, Object?>) {
+      final lookup = message['lookup'];
+      if (lookup is Win32UiaLookup) return lookup;
+      final error = message['error'];
+      if (error is String) throw Win32ObservationException(error);
+    }
+    if (message is List<Object?> && message.isNotEmpty) {
+      throw Win32ObservationException(
+        'UI Automation element lookup failed: ${message.first}',
+      );
+    }
+    throw const Win32ObservationException(
+      'UI Automation element lookup returned an unexpected result.',
+    );
+  } finally {
+    receive.close();
+  }
+}
+
+void _win32UiaLookupIsolateEntry(List<Object?> args) {
+  final sendPort = args[0]! as SendPort;
+  final hwnd = args[1]! as int;
+  try {
+    final lookup = findWin32UiaTargets(
+      hwnd,
+      automationId: args[2] as String?,
+      name: args[3] as String?,
+      className: args[4] as String?,
+      controlType: args[5] as String?,
+    );
+    Isolate.exit(sendPort, <String, Object?>{'lookup': lookup});
+  } on Win32ObservationException catch (e) {
+    Isolate.exit(sendPort, <String, Object?>{'error': e.message});
+  } on Object catch (e) {
+    Isolate.exit(sendPort, <String, Object?>{
+      'error': 'UI Automation element lookup failed: ${e.runtimeType}',
+    });
+  }
+}
+
+Future<Win32UiaTarget> _performWin32UiaActionBounded(
+  int hwnd, {
+  required String action,
+  required String? automationId,
+  required String? name,
+  required String? className,
+  required String? controlType,
+  required String? value,
+}) async {
+  final receive = ReceivePort();
+  final Isolate isolate;
+  try {
+    isolate = await Isolate.spawn<List<Object?>>(_win32UiaInputIsolateEntry, [
+      receive.sendPort,
+      hwnd,
+      action,
+      automationId,
+      name,
+      className,
+      controlType,
+      value,
+    ], onError: receive.sendPort);
+  } on Object {
+    receive.close();
+    rethrow;
+  }
+  try {
+    final Object? message = await receive.first.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {
+        isolate.kill(priority: Isolate.immediate);
+        throw TimeoutException(
+          'UI Automation input timed out',
+          const Duration(seconds: 20),
+        );
+      },
+    );
+    if (message is Map<Object?, Object?>) {
+      final target = message['target'];
+      if (target is Win32UiaTarget) return target;
+      final error = message['error'];
+      if (error is String) throw Win32ObservationException(error);
+    }
+    if (message is List<Object?> && message.isNotEmpty) {
+      throw Win32ObservationException(
+        'UI Automation input failed: ${message.first}',
+      );
+    }
+    throw const Win32ObservationException(
+      'UI Automation input returned an unexpected result.',
+    );
+  } finally {
+    receive.close();
+  }
+}
+
+void _win32UiaInputIsolateEntry(List<Object?> args) {
+  final sendPort = args[0]! as SendPort;
+  final hwnd = args[1]! as int;
+  try {
+    final target = performWin32UiaAction(
+      hwnd,
+      action: args[2]! as String,
+      automationId: args[3] as String?,
+      name: args[4] as String?,
+      className: args[5] as String?,
+      controlType: args[6] as String?,
+      value: args[7] as String?,
+    );
+    Isolate.exit(sendPort, <String, Object?>{'target': target});
+  } on Win32ObservationException catch (e) {
+    Isolate.exit(sendPort, <String, Object?>{'error': e.message});
+  } on Object catch (e) {
+    Isolate.exit(sendPort, <String, Object?>{
+      'error': 'UI Automation input failed: ${e.runtimeType}',
+    });
+  }
 }

@@ -39,6 +39,8 @@ CliCodeSession? buildCliCodeSession({
   String? bashPath,
   String? browserPath,
   bool browserInteract = false,
+  bool desktopInteract = false,
+  String? desktopAllowlist,
   bool hasInteractiveApproval = false,
   String? systemOverride,
   String? promptAssetPath,
@@ -66,7 +68,14 @@ CliCodeSession? buildCliCodeSession({
     throw const FormatException('--observe requires --code-mode edit.');
   }
   final browserGate = observe && effectiveMode == 'edit' && browserInteract;
-  final SlhInputApprovalBroker? broker = browserGate && hasInteractiveApproval
+  final desktopProcessAllowlist = parseDesktopInputAllowlist(desktopAllowlist);
+  final desktopGate =
+      observe &&
+      effectiveMode == 'edit' &&
+      desktopInteract &&
+      desktopProcessAllowlist.isNotEmpty;
+  final SlhInputApprovalBroker? broker =
+      (browserGate || desktopGate) && hasInteractiveApproval
       ? SlhInputApprovalBroker()
       : null;
   final promptId = broker != null
@@ -103,7 +112,9 @@ CliCodeSession? buildCliCodeSession({
           workspacePath,
           approvalBroker: broker,
           browserPath: browserPath,
-          browserInteract: true,
+          browserInteract: browserGate,
+          desktopInteract: desktopGate,
+          desktopProcessAllowlist: desktopProcessAllowlist,
         ),
     ];
   }

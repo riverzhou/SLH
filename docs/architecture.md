@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-95 已落地；C4 只读观察与 LH-95 受控浏览器输入（逐调用审批）已落地；C4 Windows UIA 输入（B，LH-96）与 C6 插件/部分工程深化待继续。完整阶段/
+> LH-2…LH-96 已落地；C4 只读观察、LH-95 受控浏览器输入与 LH-96 Windows UIA 输入（逐调用审批）已落地；完整 CUA/截图、C6 插件/部分工程深化待继续。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -508,10 +508,10 @@ slh/
   待用户确认。
 - C4 受控输入：用户 2026-12-21 已确认 **C（A、B 都做，全部授权）**，ADR 0010
   已接受。LH-95 交付 domain `SlhInputApprovalBroker` + UI panel/CLI prompt +
-  `browser_interact`（隔离 headless，逐调用审批，拒绝零动作）；Windows UIA
-  `desktop_interact`（显式 hwnd + 进程 allowlist + Invoke/SetValue）在 LH-96 继续。
+  `browser_interact`（隔离 headless，逐调用审批，拒绝零动作）；LH-96 新增 Windows UIA
+  `desktop_interact`（显式 hwnd + 进程 allowlist + Invoke/SetValue，逐调用审批）。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-95，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-96，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -704,6 +704,10 @@ slh/
   审批后 click/fill/press/清理；工具本身不写 workspace）；`ChatConnection`/`ChatState`
   /controller/ConversationPane 与 CLI 交互终端安装审批面并渲染/确认；新 v11 prompt。
   Windows UIA 输入（B）在 LH-96。
+- LH-96 的平台 FFI 窄层 `win32_desktop.dart` 增 `Win32UiaTarget`/`Win32UiaLookup`/
+  `findWin32UiaTargets`/`performWin32UiaAction`/COM 会话（InvokePattern/ValuePattern）；
+  `createControlledInputTools` 增 `desktop_interact`（显式 hwnd、进程 allowlist、唯一
+  精确匹配、审批后执行、20s isolate、COM释放）；app bootstrap/CLI gate 接入同一 broker/v11。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。
