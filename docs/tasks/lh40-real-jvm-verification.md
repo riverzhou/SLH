@@ -72,4 +72,5 @@
 - **未验证/限制**：wrapper `./gradlew`（仅裸 gradle）、多模块/多项目、Maven/
   Gradle structured test_summary、其它平台/JDK；真实工具不在 PATH 时仍按
   missing-tool 失败。
-- **本地提交（未 push/tag）**：收尾提交记录 docs commit hash。
+- **本地提交（未 push/tag）**：`cbb3657` — `docs: verify Maven and Gradle filters
+  with real tools`；本卡收尾文档另见随后 `docs: close LH-40 ...` 提交。
