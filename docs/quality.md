@@ -4519,6 +4519,34 @@ flutter analyze
   参数/查询覆盖）；未测 UIA 阻塞超时真实场景/COM 释放压力；未做其他平台或
   真实 cloud/Qwen 自动调用质量 A/B，不把本轮当完整 C4 退出/OSWorld。
 
+### 4.123 LH-97 browser_interact 验收边界加固（2026-12-21）
+- 范围：仅测试/文档，不改生产代码/描述/schema/prompt/R1/依赖。沿用 ADR 0010
+  的 C/AB 全部授权；补充浏览器切片“fill 替换、非法 selector、timeout 有界与
+  清理”的真实验收证据。
+- `controlled_input_tools_test.dart`：
+  - `_controlledPage` 的 `#name` 初始 `value="old"`，并新增 `#hang` 按钮
+    (`onclick="while(true){}"`)；既有真实 headless 测试 `click #inc + fill
+    #name=Ada Lovelace + press Tab + click #save` 仍 title=`Ada Lovelace`、
+    AX 文本 `saved Ada Lovelace`，证明 fill 的固定 Ctrl+A 真正替换旧值。
+  - 新 `browser_interact rejects bad selectors and bounds a hung page`：
+    非法 CSS `#bad[`（随后 press Tab）→ isError, `browser_interact failed` /
+    `page evaluation raised an exception`、不含 completed；`#missing`→
+    `selector matched no element`；`#hang` 页面在 `timeout_ms:1000` 点击后
+    约1s返回 isError、`browser_interact timed out after 1000ms` / `temporary
+    browser was closed`，stopwatch<8s（实际测试全文件约5s）；finally 清理
+    CDP/进程/profile。
+  - 跨域测试页改用最小专用 `Leave test`（单一 #leave 链接）避免新增控件布局
+    影响点击坐标；仍断言 stopped after action 1/2、left approved origin、
+    剩余未执行/不输出 final URL。拒绝/无审批/敏感计划既有测试保持。
+- 自动化证据（**320 测试**通过：domain45/contracts2/adapters215/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/code/controlled_input_tools_test.dart -r expanded` 5 tests
+  全过（原4 + 新1）；无新依赖/新文件计数（仅既有测试文件修改）。
+- 未验证/限制：仅本机 Windows Chrome/Edge 的 `while(true)` 页面主线程阻塞
+  超时；不覆盖所有 CDP/浏览器挂死、进程 kill 失败/磁盘锁 profile；仍无
+  macOS/Linux/真实模型质量 A/B；desktop_interact 真实密码/只读/disabled 控件
+  fixture 仍未补；完整 CUA/跨平台与后续工程深化待继续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

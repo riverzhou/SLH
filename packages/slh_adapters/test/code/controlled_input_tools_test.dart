@@ -20,9 +20,10 @@ String _controlledPage(String otherOrigin) =>
     '''
 <!doctype html><html><head><title>Controlled</title></head><body>
 <button id="inc" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Increment</button>
-<label for="name">Your name</label><input id="name" aria-label="Your name">
+<label for="name">Your name</label><input id="name" aria-label="Your name" value="old">
 <label for="secret">Secret</label><input id="secret" type="password" aria-label="Secret">
 <button id="save" onclick="document.title=document.getElementById('name').value;document.getElementById('out').textContent='saved '+document.getElementById('name').value">Save</button>
+<button id="hang" onclick="while(true){}">Hang</button>
 <a id="leave" href="$otherOrigin/elsewhere">Leave site</a>
 <p id="out">idle</p>
 <script>window.n=0;</script>
@@ -101,6 +102,70 @@ void main() {
     expect(requests, 1);
     expect(workspace.listSync(), isEmpty);
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'browser_interact rejects bad selectors and bounds a hung page',
+    () async {
+      if (resolveBrowserExecutable() == null) return;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        if (request.uri.path == '/favicon.ico') {
+          request.response.statusCode = 404;
+          await request.response.close();
+          return;
+        }
+        request.response.headers.contentType = ContentType.html;
+        request.response.write(_controlledPage('http://127.0.0.1:9'));
+        await request.response.close();
+      });
+      final broker = SlhInputApprovalBroker();
+      broker.setHandler(
+        (request, cancel) async => const SlhInputApprovalDecision.approved(),
+      );
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+      ).single;
+      final url = 'http://127.0.0.1:${server.port}/';
+
+      final badSelector = await tool.call({
+        'url': url,
+        'actions': [
+          {'type': 'click', 'selector': '#bad['},
+          {'type': 'press', 'key': 'Tab'},
+        ],
+      });
+      expect(badSelector.isError, isTrue);
+      expect(badSelector.text, contains('browser_interact failed'));
+      expect(badSelector.text, contains('page evaluation raised an exception'));
+      expect(badSelector.text, isNot(contains('completed')));
+
+      final missingSelector = await tool.call({
+        'url': url,
+        'actions': [
+          {'type': 'click', 'selector': '#missing'},
+        ],
+      });
+      expect(missingSelector.isError, isTrue);
+      expect(missingSelector.text, contains('selector matched no element'));
+
+      final stopwatch = Stopwatch()..start();
+      final hung = await tool.call({
+        'url': url,
+        'timeout_ms': 1000,
+        'actions': [
+          {'type': 'click', 'selector': '#hang'},
+        ],
+      });
+      stopwatch.stop();
+      expect(hung.isError, isTrue);
+      expect(hung.text, contains('browser_interact timed out after 1000ms'));
+      expect(hung.text, contains('temporary browser was closed'));
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 8)));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 
   test(
     'denied or surface-less browser_interact never starts a browser',
@@ -259,7 +324,10 @@ void main() {
       addTearDown(() => server.close(force: true));
       server.listen((request) async {
         request.response.headers.contentType = ContentType.html;
-        request.response.write(_controlledPage(otherOrigin));
+        request.response.write(
+          '<!doctype html><title>Leave test</title>'
+          '<a id="leave" href="$otherOrigin/elsewhere">Leave site</a>',
+        );
         await request.response.close();
       });
       final broker = SlhInputApprovalBroker();
