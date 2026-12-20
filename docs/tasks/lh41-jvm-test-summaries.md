@@ -68,4 +68,5 @@
   Maven 只取最后汇总行、多模块聚合未验证；Errors 并入 failed；Gradle 参数化/
   嵌套显示名仅保守规范化；只实测 Maven 3.9.11/Gradle 9.9.4 默认 console 输出/
   Windows，其它结构/reporters/平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`a53db7f` — `feat: summarize Maven and Gradle test
+  failures`；本卡收尾文档另见随后 `docs: close LH-41 ...` 提交。
