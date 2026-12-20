@@ -94,4 +94,5 @@
   诊断/格式化、后台常驻、其他平台未做/未测。
 - **回滚**：revert feature commit；Dart 内置 capabilities/行为与工具描述保持。
   详细见 quality §4.53。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`cd385cc` — `fix: harden real language server
+  presets`；本卡收尾文档另见随后 `docs: close LH-26 ...` 提交。
