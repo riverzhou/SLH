@@ -69,4 +69,5 @@
 - **限制/未验证**：只真实测 Go gopls；其它内置/自定义 server/平台未逐一验证，
   未声明 selectionRangeProvider 按能力门 error；仅单 position、不返回 AST 种类、
   不做 UI 选择/去重（保留 server 顺序与重复范围）；只 Windows 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`e217e1a` — `feat: add code_selection_range LSP
+  navigation`；本卡收尾文档另见随后 `docs: close LH-61 ...` 提交。
