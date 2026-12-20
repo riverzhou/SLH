@@ -3347,6 +3347,23 @@ flutter analyze
   多层未逐一验证）；递归在同一 LSP 会话串行请求，受 max_items 总节点预算和
   整体 timeout 约束；Windows 实测。
 
+### 4.83 LH-56 git_diff stat_only（2026-12-20）
+- 范围：`git_diff` schema 增可选 `stat_only` bool，description 更新为 313
+  字符；`gitDiff` 在 true 时追加 `--stat`，保留
+  `--no-ext-diff`/`--no-textconv`/`--cached`/workdir/path containment 校验；
+  false/未设旧完整 patch 行为不变；不写文件/无新依赖。
+- 证据（扩展 `workspace_read_only_tools_test.dart` 既有真实 git 测试，测试数
+  仍**244**：domain38/contracts2/adapters160/UI26/app18；格式120、架构62、
+  analyze/Windows Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：
+  临时 repo 已 staged+modified lib/a.dart；`git_diff path:lib/a.dart
+  stat_only:true` → isError=false、`lib/a.dart |`、`1 file changed`、
+  不含 `-final a = 1;`/`+changed`；旧 full diff 仍含 `-final a = 1;`/
+  `+changed`/无 external diff；旧 git_status/git_log/git_show/git_blame/
+  worktree 测试保持通过。
+- 限制/未验证：只输出 git 默认 diffstat（格式/重命名显示随 git 版本）；不新增
+  numstat/name-only/word-diff/自定义颜色；path/workdir/staged 语义不变；仅
+  Windows git 实测，其它平台未验证。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

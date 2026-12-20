@@ -176,7 +176,8 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'Read-only git diff for the workspace, optionally for one path or '
             'the staged index. Optional workdir selects a workspace-relative '
             'directory such as .slh-worktrees/<name>; path is then relative to '
-            'that workdir. Disables pager and external diff helpers.',
+            'that workdir. stat_only=true returns only the diffstat instead of '
+            'the patch. Disables pager and external diff helpers.',
         displayName: '查看 Git 差异',
         maxOutputChars: 24000,
         inputSchema: {
@@ -197,6 +198,10 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'staged': {
               'type': 'boolean',
               'description': 'Diff the index when true',
+            },
+            'stat_only': {
+              'type': 'boolean',
+              'description': 'Show only diffstat instead of the full patch',
             },
           },
           'additionalProperties': false,
@@ -2598,6 +2603,7 @@ final class _Workspace {
       '--no-ext-diff',
       '--no-textconv',
       if (input['staged'] == true) '--cached',
+      if (input['stat_only'] == true) '--stat',
     ];
     final raw = input['path'];
     if (raw != null) {

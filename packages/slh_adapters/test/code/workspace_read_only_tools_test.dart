@@ -140,6 +140,16 @@ void main() {
     expect(diff.text, contains('-final a = 1;'));
     expect(diff.text, contains('+changed'));
     expect(diff.text, isNot(contains('external diff')));
+
+    final stat = await _call(tools, 'git_diff', {
+      'path': 'lib/a.dart',
+      'stat_only': true,
+    });
+    expect(stat.isError, isFalse, reason: stat.text);
+    expect(stat.text, contains('lib/a.dart |'));
+    expect(stat.text, contains('1 file changed'));
+    expect(stat.text, isNot(contains('-final a = 1;')));
+    expect(stat.text, isNot(contains('+changed')));
   });
 
   test(
