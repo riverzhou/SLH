@@ -51,3 +51,34 @@
   单独 ADR/任务卡与成本验证）；
 - LH-9：worktree/候选比较（只隔离，不自动 merge/commit/push）；
 - 其它候选各自按 roadmap C5 的门确认；C4 输入自动化仍需 ADR 与用户确认。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`6b92368` — `feat: add real Dart diagnostics
+  with file version hashes`；本收尾文档见所在提交。
+- 新增 edit 工具面只读 `code_diagnostics`（readonly 工具面不暴露）：
+  `dart analyze --format machine` 真实 analyzer；输入 `paths`（≤20，默认根；
+  `_canonicalExisting` containment/symlink 校验）、`min_severity`
+  error|warning|info（默认 warning）、`max_items` 1–100（默认 50）、
+  `timeout_ms` 1000–120000（默认 60000）。输出真实 `SEVERITY path:line:col
+  [CODE] message`、有界摘要/截断注记、每个显示文件分析时 SHA-256、stderr 摘要、
+  analyzer exit code 与耗时；整段严格 ≤20000 字符（同时修正 `_clipBashOutput`
+  加省略注记后可能超 maxChars 的问题）。
+- `resolveDartExecutable`：显式 `dartPath`/`SLH_DART_PATH`、当前
+  `Platform.resolvedExecutable`=dart、Windows Flutter SDK cache/PATH/where dart
+  推导；找不到返回 null → 工具明确 “Dart executable not found … set
+  SLH_DART_PATH”。`createCodingWorkspaceTools` 增可选 `dartPath` 参数；无新依赖。
+- 安全/只读：不写文件、不创建 `.dart_tool`、不修改 `_observedHashes`；测试确认
+  诊断后直接 edit_file 仍因未 read_file 被拒绝；执行超时 kill；exit 3 是真实
+  诊断成功（isError=false）；无诊断+exit≠0、坏输入、越界、缺 Dart 是 error。
+- 测试：新 `test/code/code_diagnostics_test.dart` 3 个真实 analyzer（不 mock）
+  用例（含最长 20000 字符截断、真实错误/warning 过滤、路径/级别/hash/不写文件/
+  修好重诊断/缺 SDK/慢 .bat 超时）。全量 **166 测试通过**（domain 38、contracts
+  2、adapters 82、UI 26、app 18；adapters +3）、格式 100 文件 0 待改、架构 59
+  文件 0 违规、`flutter analyze` 无问题、`flutter build windows` Release 成功；
+  无模型调用（0 tokens）。
+- 成本：`code_diagnostics` 源码块约 +1358 字符进入 edit 工具面每请求 schema；
+  非零 token（未用精确 tokenizer 测量）；无 prompt 资产/依赖/权限变化。
+- 限制：仅 Dart/Flutter analyzer（非完整 LSP，无定义/引用/符号/重命名/自动修复）；
+  每次调用重新分析无缓存；使用项目自身 analysis_options/SDK；分析时文件若被
+  外部修改，hash 存在竞争需重跑；timeout 只杀直接 dart 进程；仅 Windows 11 实测。
