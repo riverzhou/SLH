@@ -2860,6 +2860,39 @@ flutter analyze
   每个 capture 的日志同时保留 attempt 文件与顶层最终日志（少量重复磁盘）；
   仅 parser 识别的测试 runner 有结构化 summary；其它检查仅逐 attempt 日志。
 
+### 4.67 LH-40 Maven / Gradle 真实执行验证（2026-12-20）
+- 环境：Windows，Zulu Java 25.0.4.1；ignored `.local/lh40_tools` 安装真实
+  Apache Maven 3.9.11 与 Gradle 9.9.4（`gradle-9.9.4-bin.zip` SHA-256
+  `b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b` 校验通过）。
+  先用 Gradle 8.14.3 在 Java 25 报 `Unsupported class file major version 69`，
+  改用支持该 JDK 的 9.9.4；Gradle 9 的 JUnit 5 fixture 还需
+  `junit-platform-launcher:1.11.4`（工具/fixture 兼容性，不是仓库代码缺陷）。
+- 真实 run_check（ignored `.local/lh40_probe/{maven,gradle}` 的 JUnit MathTest
+  addsOk/addsWrong；Dart 探针 `.local/probe_lh40_jvm.dart`，PATH 仅本次进程注入
+  临时 Maven/Gradle bin，不写仓库配置）：
+  - Maven discovery：`- maven-test [test]: \`mvn -q test\` (source: pom.xml)`。
+    filter `MathTest#addsOk` → PASS、exit0、1882ms、command
+    `mvn -q test -Dtest='MathTest#addsOk'`、test_filter 对应、failure_hints
+    `(none)`；filter `MathTest#addsWrong` → FAIL、exit1、2912ms、failure_hints
+    含 `org.opentest4j.AssertionFailedError: expected: <3> but was: <2>`（另含
+    Maven `[Help 1]` 行，generic hints 有噪声）。未输出结构化 test_summary
+    （Maven parser 尚未实现，非本卡范围）。
+  - Gradle discovery：`- gradle-test [test]: \`gradle test\` (source:
+    build.gradle)`（无 wrapper）。filter `MathTest.addsOk` → PASS、exit0、
+    3199ms、command `gradle test --tests 'MathTest.addsOk'`、test_filter 对应、
+    failure_hints `(none)`；filter `MathTest.addsWrong` → FAIL、exit1、3213ms、
+    failure_hints 含 `MathTest > addsWrong() FAILED` / `AssertionFailedError at
+    MathTest.java:15`。未输出结构化 test_summary（Gradle parser 尚未实现）。
+  - 直接 `mvn -q test`（无 filter）真实返回 exit1（2 tests, 1 failure）；
+    Gradle 9.9.4 `gradle test --no-daemon` 同样真实 exit1（2 tests completed,
+    1 failed）。验证后已 `gradle --stop` 停止临时 Gradle 8/9 daemon；临时工具/
+    fixture/缓存均 ignored，不提交。
+- 本卡无仓库源码/测试改动，既有基线仍为 LH-39 的 **231 测试**（domain38/
+  contracts2/adapters147/UI26/app18）、格式120、架构62、Windows Release；本次
+  docs 收尾仅改文档。未验证：wrapper `./gradlew`（仅裸 gradle）、多模块/多项目、
+  Maven/Gradle structured test_summary、其它平台/其它 JDK；真实工具路径不在
+  PATH 时仍按 missing-tool 真实失败（见 §4.64）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
