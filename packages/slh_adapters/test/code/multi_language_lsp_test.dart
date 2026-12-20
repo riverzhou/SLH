@@ -130,6 +130,8 @@ Future<void> _handle(Map<String, Object?> message) async {
             'definitionProvider': true,
             'referencesProvider': true,
             'hoverProvider': !_omitHover,
+            'completionProvider': <String, Object?>{},
+            'workspaceSymbolProvider': true,
           },
           'serverInfo': {'name': 'slh-fake-lsp', 'version': '1'},
         },
@@ -197,6 +199,25 @@ Future<void> _handle(Map<String, Object?> message) async {
     });
     return;
   }
+  if (method == 'textDocument/completion' && id != null) {
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'isIncomplete': false,
+        'items': [
+          {
+            'label': 'FakeSuggestion',
+            'kind': 6,
+            'detail': 'fake completion detail',
+            'insertText': 'FakeSuggestion',
+            'preselect': true,
+          },
+        ],
+      },
+    });
+    return;
+  }
   if ((method == 'textDocument/definition' ||
           method == 'textDocument/references') &&
       id != null) {
@@ -227,6 +248,27 @@ Future<void> _handle(Map<String, Object?> message) async {
   }
   if (method == 'shutdown' && id != null) {
     await _send({'jsonrpc': '2.0', 'id': id, 'result': null});
+    return;
+  }
+  if (method == 'workspace/symbol' && id != null) {
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': [
+        {
+          'name': 'FakeThing',
+          'kind': 5,
+          'containerName': 'fake',
+          'location': {
+            'uri': _fileUri,
+            'range': {
+              'start': {'line': 0, 'character': 6},
+              'end': {'line': 0, 'character': 15},
+            },
+          },
+        },
+      ],
+    });
     return;
   }
   if (method == 'exit') {
@@ -276,144 +318,187 @@ Future<void> main(List<String> args) async {
 ''';
 
 void main() {
-  test(
-    'Go built-in uses real gopls for symbols, hover, definition and references',
-    () async {
-      if (!_commandAvailable('gopls')) return;
-      final root = _goFixture();
-      addTearDown(() => root.deleteSync(recursive: true));
-      final tools = _tools(root.path);
-      final source = File(p.join(root.path, 'main.go'));
-      final original = source.readAsStringSync();
-      final hash = _hash(source);
+  test('Go built-in uses real gopls for symbols, navigation, completion and workspace symbols', () async {
+    if (!_commandAvailable('gopls')) return;
+    final root = _goFixture();
+    addTearDown(() => root.deleteSync(recursive: true));
+    final tools = _tools(root.path);
+    final source = File(p.join(root.path, 'main.go'));
+    final original = source.readAsStringSync();
+    final hash = _hash(source);
 
-      final symbols = await tools['code_symbols']!.call({'path': 'main.go'});
-      expect(symbols.isError, isFalse, reason: symbols.text);
-      expect(
-        symbols.text,
-        contains('Go symbol outline (LSP documentSymbol via gopls'),
-      );
-      expect(symbols.text, contains('Struct Widget'));
-      expect(symbols.text, contains('Widget).Greet'));
-      expect(symbols.text, contains('Function main'));
-      expect(symbols.text, contains('file sha256: $hash'));
-      expect(symbols.text.length, lessThanOrEqualTo(12000));
+    final symbols = await tools['code_symbols']!.call({'path': 'main.go'});
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(
+      symbols.text,
+      contains('Go symbol outline (LSP documentSymbol via gopls'),
+    );
+    expect(symbols.text, contains('Struct Widget'));
+    expect(symbols.text, contains('Widget).Greet'));
+    expect(symbols.text, contains('Function main'));
+    expect(symbols.text, contains('file sha256: $hash'));
+    expect(symbols.text.length, lessThanOrEqualTo(12000));
 
-      final hover = await tools['code_hover']!.call({
-        'path': 'main.go',
-        'line': 15,
-        'column': 16,
-      });
-      expect(hover.isError, isFalse, reason: hover.text);
-      expect(
-        hover.text,
-        contains('Go hover (LSP textDocument/hover via gopls'),
-      );
-      expect(hover.text, contains('func (w Widget) Greet'));
-      expect(hover.text, contains('source sha256: $hash'));
-      expect(hover.text.length, lessThanOrEqualTo(12000));
+    final hover = await tools['code_hover']!.call({
+      'path': 'main.go',
+      'line': 15,
+      'column': 16,
+    });
+    expect(hover.isError, isFalse, reason: hover.text);
+    expect(hover.text, contains('Go hover (LSP textDocument/hover via gopls'));
+    expect(hover.text, contains('func (w Widget) Greet'));
+    expect(hover.text, contains('source sha256: $hash'));
+    expect(hover.text.length, lessThanOrEqualTo(12000));
 
-      final definition = await tools['code_definition']!.call({
-        'path': 'main.go',
-        'line': 15,
-        'column': 16,
-      });
-      expect(definition.isError, isFalse, reason: definition.text);
-      expect(
-        definition.text,
-        contains('Go definition (LSP textDocument/definition via gopls'),
-      );
-      expect(definition.text, contains('- main.go range=9:'));
-      expect(definition.text, contains('selection=9:17-9:22'));
-      expect(definition.text, contains('sha256:$hash'));
+    final definition = await tools['code_definition']!.call({
+      'path': 'main.go',
+      'line': 15,
+      'column': 16,
+    });
+    expect(definition.isError, isFalse, reason: definition.text);
+    expect(
+      definition.text,
+      contains('Go definition (LSP textDocument/definition via gopls'),
+    );
+    expect(definition.text, contains('- main.go range=9:'));
+    expect(definition.text, contains('selection=9:17-9:22'));
+    expect(definition.text, contains('sha256:$hash'));
 
-      final references = await tools['code_references']!.call({
-        'path': 'main.go',
-        'line': 5,
-        'column': 6,
-        'include_declarations': true,
-      });
-      expect(references.isError, isFalse, reason: references.text);
-      expect(
-        references.text,
-        contains('Go references (LSP textDocument/references via gopls'),
-      );
-      expect(references.text, contains('include_declarations: true'));
-      expect(references.text, contains('- main.go range='));
-      expect(references.text, contains('sha256:$hash'));
+    final references = await tools['code_references']!.call({
+      'path': 'main.go',
+      'line': 5,
+      'column': 6,
+      'include_declarations': true,
+    });
+    expect(references.isError, isFalse, reason: references.text);
+    expect(
+      references.text,
+      contains('Go references (LSP textDocument/references via gopls'),
+    );
+    expect(references.text, contains('include_declarations: true'));
+    expect(references.text, contains('- main.go range='));
+    expect(references.text, contains('sha256:$hash'));
 
-      expect(source.readAsStringSync(), original);
-      expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
-      final unreadEdit = await tools['edit_file']!.call({
-        'path': 'main.go',
-        'old_string': 'Widget',
-        'new_string': 'RenamedWidget',
-      });
-      expect(unreadEdit.isError, isTrue);
-    },
-    timeout: const Timeout(Duration(seconds: 120)),
-  );
+    final completion = await tools['code_completion']!.call({
+      'path': 'main.go',
+      'line': 15,
+      'column': 14,
+    });
+    expect(completion.isError, isFalse, reason: completion.text);
+    expect(
+      completion.text,
+      contains('Go completions (LSP textDocument/completion via gopls'),
+    );
+    expect(completion.text, contains('source sha256: $hash'));
+    expect(completion.text, contains('completion list:'));
+    expect(completion.text, contains('Widget'));
+    expect(completion.text.length, lessThanOrEqualTo(12000));
 
-  test(
-    'C and C++ built-ins use real clangd for symbols, hover and navigation',
-    () async {
-      if (!_commandAvailable('clangd')) return;
-      final root = _cFixture();
-      addTearDown(() => root.deleteSync(recursive: true));
-      final tools = _tools(root.path);
-      final cFile = File(p.join(root.path, 'main.c'));
-      final original = cFile.readAsStringSync();
+    final workspaceSymbols = await tools['code_workspace_symbols']!.call({
+      'query': 'Widget',
+      'path': 'main.go',
+    });
+    expect(workspaceSymbols.isError, isFalse, reason: workspaceSymbols.text);
+    expect(
+      workspaceSymbols.text,
+      contains('Go workspace symbol search (LSP workspace/symbol via gopls'),
+    );
+    expect(workspaceSymbols.text, contains('seed: main.go sha256: $hash'));
+    expect(workspaceSymbols.text, contains('Widget.Greet'));
+    expect(workspaceSymbols.text, contains('path=main.go'));
 
-      final symbols = await tools['code_symbols']!.call({'path': 'main.c'});
-      expect(symbols.isError, isFalse, reason: symbols.text);
-      expect(
-        symbols.text,
-        contains('C/C++ symbol outline (LSP documentSymbol via clangd'),
-      );
-      expect(symbols.text, contains('Function add'));
-      expect(symbols.text, contains('Function main'));
+    expect(source.readAsStringSync(), original);
+    expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+    final unreadEdit = await tools['edit_file']!.call({
+      'path': 'main.go',
+      'old_string': 'Widget',
+      'new_string': 'RenamedWidget',
+    });
+    expect(unreadEdit.isError, isTrue);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
-      final hover = await tools['code_hover']!.call({
-        'path': 'main.c',
-        'line': 13,
-        'column': 37,
-      });
-      expect(hover.isError, isFalse, reason: hover.text);
-      expect(
-        hover.text,
-        contains('C/C++ hover (LSP textDocument/hover via clangd'),
-      );
-      expect(hover.text, contains('function add'));
-      expect(hover.text, contains('int a'));
+  test('C and C++ built-ins use real clangd for symbols, hover, navigation, completion and workspace symbols', () async {
+    if (!_commandAvailable('clangd')) return;
+    final root = _cFixture();
+    addTearDown(() => root.deleteSync(recursive: true));
+    final tools = _tools(root.path);
+    final cFile = File(p.join(root.path, 'main.c'));
+    final original = cFile.readAsStringSync();
 
-      final definition = await tools['code_definition']!.call({
-        'path': 'main.c',
-        'line': 13,
-        'column': 37,
-      });
-      expect(definition.isError, isFalse, reason: definition.text);
-      expect(definition.text, contains('C/C++ definition'));
-      expect(definition.text, contains('- main.c range=7:'));
+    final symbols = await tools['code_symbols']!.call({'path': 'main.c'});
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(
+      symbols.text,
+      contains('C/C++ symbol outline (LSP documentSymbol via clangd'),
+    );
+    expect(symbols.text, contains('Function add'));
+    expect(symbols.text, contains('Function main'));
 
-      final cppSymbols = await tools['code_symbols']!.call({
-        'path': 'counter.cpp',
-      });
-      expect(cppSymbols.isError, isFalse, reason: cppSymbols.text);
-      expect(cppSymbols.text, contains('Class Counter'));
-      expect(cppSymbols.text, contains('Function useCounter'));
-      expect(cppSymbols.text, contains('Method add'));
+    final hover = await tools['code_hover']!.call({
+      'path': 'main.c',
+      'line': 13,
+      'column': 37,
+    });
+    expect(hover.isError, isFalse, reason: hover.text);
+    expect(
+      hover.text,
+      contains('C/C++ hover (LSP textDocument/hover via clangd'),
+    );
+    expect(hover.text, contains('function add'));
+    expect(hover.text, contains('int a'));
 
-      final cppHover = await tools['code_hover']!.call({
-        'path': 'counter.cpp',
-        'line': 8,
-        'column': 14,
-      });
-      expect(cppHover.isError, isFalse, reason: cppHover.text);
-      expect(cppHover.text, contains('add'));
-      expect(cFile.readAsStringSync(), original);
-    },
-    timeout: const Timeout(Duration(seconds: 120)),
-  );
+    final definition = await tools['code_definition']!.call({
+      'path': 'main.c',
+      'line': 13,
+      'column': 37,
+    });
+    expect(definition.isError, isFalse, reason: definition.text);
+    expect(definition.text, contains('C/C++ definition'));
+    expect(definition.text, contains('- main.c range=7:'));
+
+    final completion = await tools['code_completion']!.call({
+      'path': 'main.c',
+      'line': 13,
+      'column': 32,
+    });
+    expect(completion.isError, isFalse, reason: completion.text);
+    expect(
+      completion.text,
+      contains('C/C++ completions (LSP textDocument/completion via clangd'),
+    );
+    expect(completion.text, contains('add'));
+
+    final workspaceSymbols = await tools['code_workspace_symbols']!.call({
+      'query': 'add',
+      'path': 'main.c',
+    });
+    expect(workspaceSymbols.isError, isFalse, reason: workspaceSymbols.text);
+    expect(
+      workspaceSymbols.text,
+      contains(
+        'C/C++ workspace symbol search (LSP workspace/symbol via clangd',
+      ),
+    );
+    expect(workspaceSymbols.text, contains('Function add'));
+    expect(workspaceSymbols.text, contains('seed: main.c'));
+
+    final cppSymbols = await tools['code_symbols']!.call({
+      'path': 'counter.cpp',
+    });
+    expect(cppSymbols.isError, isFalse, reason: cppSymbols.text);
+    expect(cppSymbols.text, contains('Class Counter'));
+    expect(cppSymbols.text, contains('Function useCounter'));
+    expect(cppSymbols.text, contains('Method add'));
+
+    final cppHover = await tools['code_hover']!.call({
+      'path': 'counter.cpp',
+      'line': 8,
+      'column': 14,
+    });
+    expect(cppHover.isError, isFalse, reason: cppHover.text);
+    expect(cppHover.text, contains('add'));
+    expect(cFile.readAsStringSync(), original);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test(
     'trusted SLH_LSP_SERVERS adds a language and passes languageId/options',
@@ -498,11 +583,37 @@ class FakeThing {
       expect(references.text, contains('FakeLang references'));
       expect(references.text, contains('Summary: 2 shown of 2'));
 
+      final completion = await tools['code_completion']!.call({
+        'path': 'lib/example.fake',
+        'line': 1,
+        'column': 7,
+      });
+      expect(completion.isError, isFalse, reason: completion.text);
+      expect(completion.text, contains('FakeLang completions'));
+      expect(completion.text, contains('FakeSuggestion'));
+      expect(completion.text, contains('preselect=true'));
+
+      final workspaceSymbols = await tools['code_workspace_symbols']!.call({
+        'query': 'Fake',
+        'path': 'lib/example.fake',
+      });
+      expect(workspaceSymbols.isError, isFalse, reason: workspaceSymbols.text);
+      expect(
+        workspaceSymbols.text,
+        contains('FakeLang workspace symbol search'),
+      );
+      expect(
+        workspaceSymbols.text,
+        contains('seed: lib/example.fake sha256: $hash'),
+      );
+      expect(workspaceSymbols.text, contains('Class FakeThing'));
+      expect(workspaceSymbols.text, contains('path=lib/example.fake'));
+
       final records = log
           .readAsLinesSync()
           .map((line) => jsonDecode(line) as Map<String, Object?>)
           .toList();
-      expect(records, hasLength(4));
+      expect(records, hasLength(6));
       for (final record in records) {
         expect(record['languageId'], 'fake-lang');
         expect(record['initializationOptions'], {'marker': 'custom-ok'});
@@ -666,6 +777,27 @@ class FakeThing {
         contains('No language server is configured for ".txt" files'),
       );
       expect(unsupported.text, contains('SLH_LSP_SERVERS'));
+      final unsupportedSeed = await tools['code_workspace_symbols']!.call({
+        'query': 'hello',
+        'path': 'notes.txt',
+      });
+      expect(unsupportedSeed.isError, isTrue);
+      expect(
+        unsupportedSeed.text,
+        contains('No language server is configured for ".txt" files'),
+      );
+      final blankSeed = await tools['code_workspace_symbols']!.call({
+        'query': 'hello',
+        'path': '  ',
+      });
+      expect(blankSeed.isError, isTrue);
+      expect(blankSeed.text, contains('path must be a non-empty'));
+      final missingSeed = await tools['code_workspace_symbols']!.call({
+        'query': 'hello',
+        'path': 'missing.go',
+      });
+      expect(missingSeed.isError, isTrue);
+      expect(missingSeed.text, contains('does not exist'));
 
       final custom = jsonEncode({
         'servers': [

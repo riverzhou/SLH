@@ -77,3 +77,16 @@ LH-7…LH-21 的真实代码智能全部绑定 Dart：工具输入校验 `.dart`
 
 当要增加 LSP 写操作、持久化 server、工作区级配置/UI、自动安装/下载、新平台或
 真实 Rust/Python/TS 回归时重审。
+
+## 补记（LH-23，2026-12-20）
+
+在同一可信注册表、capability 门、timeout/清理和无新依赖约束下，只读
+`code_completion` 与 `code_workspace_symbols` 已加入多语言路由：
+
+- `code_completion` 按 path 扩展名选 server；Dart 保留 analyzerStatus/
+  documentSymbol barrier，其他 server 使用其真实完成结果。
+- `code_workspace_symbols` 可选 `path` 指定语言 server 并作为 seed 打开文件；
+  非 Dart 在 workspace/symbol 前发有界 documentSymbol barrier（仅当 server 声明），
+  省略 path 仍默认 Dart。它是只读观测，不授予编辑权限。
+- `code_actions` / `code_format` / `code_rename_preview` / `code_rename_apply` /
+  `code_diagnostics` 仍 Dart-only；LSP 写操作/通知等待另立任务卡与测试。

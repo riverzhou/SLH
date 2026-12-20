@@ -614,13 +614,15 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_completion',
         description:
-            'Read-only Dart completion suggestions from the official Dart '
-            'language server (LSP textDocument/completion). path is a '
-            'workspace-relative .dart file; line and column are 1-based '
-            '(column in UTF-16 code units). Returns bounded label/kind/detail/'
-            'insertText items and is_incomplete; max_items 1..100 (default 20), '
-            'timeout_ms 1000..60000. Does not insert text/edit files or execute '
-            'project code; requires Dart/Flutter SDK or SLH_DART_PATH.',
+            'Read-only completion suggestions via an LSP server selected by '
+            'file extension (real textDocument/completion). Built-ins: Dart, '
+            'Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
+            'units). Returns bounded label/kind/detail/insertText items and '
+            'is_incomplete; max_items 1..100 (default 20), timeout_ms '
+            '1000..60000. Does not insert text/edit files or run project '
+            'code; a missing server or capability is an error.',
         displayName: '代码补全',
         readOnly: true,
         maxOutputChars: 12000,
@@ -893,15 +895,17 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_workspace_symbols',
         description:
-            'Read-only semantic workspace symbol search from the official Dart '
-            'language server (LSP workspace/symbol). query is a non-empty '
-            'search string (trimmed; clipped to 300 chars). Returns classes, '
-            'functions, methods and other symbols across workspace .dart files '
-            'with kind, name, containerName, 1-based range, workspace-relative '
-            'path and SHA-256 at query time; bounded to max_items 1..100 '
-            '(default 20) and 12000 chars. timeout_ms 1000..60000. Does not '
-            'edit files or execute project code; requires Dart/Flutter SDK or '
-            'SLH_DART_PATH.',
+            'Read-only semantic workspace symbol search via LSP '
+            'workspace/symbol. query is non-empty (trimmed; clipped to 300 '
+            'chars). Optional path is a workspace-relative source file used '
+            'to select the language server; omitted defaults to Dart. Built-in '
+            'servers: Dart, Go, C/C++, Rust, Python, TypeScript/JavaScript; '
+            'trusted SLH_LSP_SERVERS can add others. Returns classes, '
+            'functions, methods and other symbols with kind, name, '
+            'containerName, 1-based range, workspace-relative path and '
+            'SHA-256 at query time; bounded to max_items 1..100 (default 20) '
+            'and 12000 chars; timeout_ms 1000..60000. Does not edit files or '
+            'run project code; a missing server or capability is an error.',
         displayName: '工作区符号搜索',
         readOnly: true,
         maxOutputChars: 12000,
@@ -909,6 +913,12 @@ List<SlhAgentTool> createCodingWorkspaceTools(
           'type': 'object',
           'properties': {
             'query': {'type': 'string'},
+            'path': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative source file used to select '
+                  'the LSP server; omitted defaults to Dart',
+            },
             'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
             'timeout_ms': {
               'type': 'integer',
@@ -2906,11 +2916,12 @@ final class _Workspace {
   }
 
   Future<SlhToolResult> codeCompletion(Map<String, Object?> input) async {
+    LanguageServerSpec? server;
     try {
-      final src = _readDartPositionInput(input);
+      final src = _readPositionInput(input);
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final server = _dartLanguageServer();
+      server = _languageServerForFile(src.filePath);
       final completion = await readCompletion(
         server: server,
         workspaceRoot: canonicalRoot,
@@ -2921,10 +2932,14 @@ final class _Workspace {
         timeout: Duration(milliseconds: timeoutMs),
       );
       final shown = completion.items.take(maxItems).toList(growable: false);
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
       final out = StringBuffer()
         ..writeln(
-          'Dart completions (LSP textDocument/completion via dart '
-          'language-server; read-only):',
+          '$serverName completions (LSP textDocument/completion via '
+          '$commandName language-server; read-only):',
         )
         ..writeln(
           'source: ${_relative(src.filePath)} line ${src.line} '
@@ -2966,11 +2981,14 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     } on LspException catch (e) {
-      return _fail('Dart completion failed: ${e.message}');
+      return _fail(
+        '${server?.displayName ?? 'Language server'} completion failed: '
+        '${e.message}',
+      );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
-      return _fail('Dart completion failed: ${e.runtimeType}.');
+      return _fail('code_completion failed: ${e.runtimeType}.');
     }
   }
 
@@ -3309,6 +3327,7 @@ final class _Workspace {
   }
 
   Future<SlhToolResult> codeWorkspaceSymbols(Map<String, Object?> input) async {
+    LanguageServerSpec? server;
     try {
       final rawQuery = input['query'];
       if (rawQuery is! String || rawQuery.trim().isEmpty) {
@@ -3320,11 +3339,28 @@ final class _Workspace {
           : trimmedQuery.substring(0, 300);
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final server = _dartLanguageServer();
+      String? seedPath;
+      String? seedText;
+      String? seedHash;
+      final rawPath = input['path'];
+      if (rawPath != null) {
+        if (rawPath is! String || rawPath.trim().isEmpty) {
+          return _fail('path must be a non-empty workspace-relative file.');
+        }
+        final source = _readTextFileForLsp({'path': rawPath});
+        seedPath = source.filePath;
+        seedText = source.text;
+        seedHash = source.hash;
+        server = _languageServerForFile(seedPath);
+      } else {
+        server = _dartLanguageServer();
+      }
       final symbols = await readWorkspaceSymbols(
         server: server,
         workspaceRoot: canonicalRoot,
         query: query,
+        seedFilePath: seedPath,
+        seedFileText: seedText,
         timeout: Duration(milliseconds: timeoutMs),
       );
       final unique = <LspWorkspaceSymbol>[];
@@ -3354,16 +3390,26 @@ final class _Workspace {
       }
 
       final versions = <String, String?>{};
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
       final out = StringBuffer()
         ..writeln(
-          'Dart workspace symbol search (LSP workspace/symbol via dart '
-          'language-server; read-only):',
+          '$serverName workspace symbol search (LSP workspace/symbol via '
+          '$commandName language-server; read-only):',
         )
-        ..writeln('query: ${_singleLineClip(query, 300)}')
-        ..writeln(
-          'results: ${shown.length} shown of ${unique.length} returned '
-          '(max_items $maxItems)',
+        ..writeln('query: ${_singleLineClip(query, 300)}');
+      if (seedPath != null) {
+        out.writeln(
+          'seed: ${_relative(seedPath)} sha256: $seedHash '
+          '(at query time; re-run after edits)',
         );
+      }
+      out.writeln(
+        'results: ${shown.length} shown of ${unique.length} returned '
+        '(max_items $maxItems)',
+      );
       if (shown.isEmpty) out.writeln('No matching workspace symbols returned.');
       for (final symbol in shown) {
         final relative = workspaceRelative(symbol.uri);
@@ -3427,11 +3473,14 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     } on LspException catch (e) {
-      return _fail('Dart workspace symbols failed: ${e.message}');
+      return _fail(
+        '${server?.displayName ?? 'Language server'} workspace symbols failed: '
+        '${e.message}',
+      );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
-      return _fail('Dart workspace symbols failed: ${e.runtimeType}.');
+      return _fail('code_workspace_symbols failed: ${e.runtimeType}.');
     }
   }
 

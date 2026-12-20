@@ -184,7 +184,14 @@ void main() {
         'column': 1,
       });
       expect(nonDart.isError, isTrue);
-      expect(nonDart.text, contains('only workspace .dart files'));
+      expect(
+        nonDart.text,
+        contains(
+          name == 'code_completion'
+              ? 'No language server is configured for ".yaml" files'
+              : 'only workspace .dart files',
+        ),
+      );
       final noLine = await tools[name]!.call({
         'path': 'lib/complete.dart',
         'line': 0,

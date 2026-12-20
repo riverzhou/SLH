@@ -2108,6 +2108,57 @@ flutter analyze
   workspace 提供的 server 配置；无 UI 配置字段（只能通过进程环境）；只传
   `initialization_options`，不实现 didChangeConfiguration/server-specific settings。
 
+### 4.50 LH-23 多语言补全与工作区符号（2026-12-20）
+- 范围：在 LH-22 共享可信 LSP 层上再扩两个只读工具
+  `code_completion` 与 `code_workspace_symbols`；无新依赖/新工具/新 prompt 资产/
+  常驻 server；`code_rename_*`、`code_format`、`code_actions`、`code_diagnostics`
+  仍 Dart-only。任务卡 `docs/tasks/lh23-multilang-completion-workspace-symbols.md`。
+- `code_completion`：
+  - handler 改为 `_readPositionInput` + `_languageServerForFile`（path 扩展名选择
+    server；未知扩展/缺 server 沿用明确 error）；真实 LSP
+    `textDocument/completion`；Dart 保留 documentSymbol barrier 与 analyzer
+    semantics，其他 server 不等待 Dart 私有通知。capability
+    `completionProvider` 缺失时请求前 error；不写文件/不改 `_observedHashes`/
+    不建 `.dart_tool`。输出 header 对 Dart 仍是 `Dart completions (... via dart
+    language-server...)`，其他为 `<displayName> completions (... via <command>)`。
+  - 行为：真实 gopls 在 Go `main.go` 第 15 行 col14 得 scope 建议（含 `Widget`，
+    `fmt` 等）；真实 clangd 在 C `main.c` 第 13 行 col32 得 `add` 建议；fake LSP
+    子进程得 `FakeSuggestion` + `preselect=true`。label/kind/detail/insertText/
+    is_incomplete 与 max_items/12000 边界沿用既有解析。
+- `code_workspace_symbols`：
+  - 新增可选 `path`（workspace 相对源文件；空/非字符串/不存在/越界/无 server
+    明确 error）。提供 path 时用它选择 server 并通过 `readWorkspaceSymbols(
+    seedFilePath/seedFileText)` didOpen；非 Dart 在 `workspace/symbol` 前先发一次
+    有界 `textDocument/documentSymbol` barrier（仅当 server 声明
+    `documentSymbolProvider`；不固定 sleep）；Dart 仍等 analyzerStatus idle；
+    省略 path 保持原 Dart-only workspace connection、旧输出/旧测试语义。
+    输出新增 seed 行：`seed: <rel> sha256: <hash> (at query time; ...)`；目标文件
+    SHA-256、max_items（1–100，默认20）、timeout（1000–60000）与 ≤12000 字符沿用。
+  - 行为：真实 gopls `query=Widget, path=main.go` 得 `Widget.Greet`、`path=main.go`
+    + seed hash（stdlib 命中也按既有规则标 outside workspace/not hashed）；真实
+    clangd `query=add, path=main.c` 经 documentSymbol barrier 得 `Function add`；
+    fake LSP 得 `Class FakeThing` 并验证 `languageId=fake-lang`/
+    `initializationOptions` 传入（新增 completion + workspace 调用后 wire log 6 条）。
+- 测试/回归：扩展 `test/code/multi_language_lsp_test.dart` 的 Go、C/C++、fake LSP
+  测试和 missing-server 用例（path 空/不存在/无 server；没有新增测试函数，仍 6 个）；
+  既有 Dart `code_workspace_symbols` 回归保持；`code_completion_rename_test.dart`
+  仅把 completion 的非 Dart 期望改为新明确 error（rename preview 仍断言 Dart-only）。
+- 成本/R1：`code_completion` description 433→537 字符（+104），
+  `code_workspace_symbols` 525→663（+138，合计 +242 源码字符）；后者 schema 另加
+  可选 `path` string 属性（不是常驻 prompt）。收益：模型知道 completion 可按扩展名
+  使用多语言 LSP，workspace symbols 可用可选 path 选语言并解释 seed/缺失错误；无
+  新工具/资产，回滚为 revert LH-23 feature commit 或省略 path 使用 Dart 旧语义。
+- 验证：全量 **214 测试通过**（domain 38、contracts 2、adapters 130、UI 26、
+  app 18）、格式 116 文件 0 待改、架构 61 文件 0 违规、`flutter analyze` 无问题、
+  `flutter build windows` Release 成功；无模型调用（0 tokens）；无新依赖/许可变化；
+  本地提交，未 push/tag。
+- 限制/未验证：只增加两个只读工具；Rust/Python/TypeScript 仅配置/preset 路径，
+  未跑真实 server；clangd workspace/symbol 的结果受索引/compilation database 影响，
+  barrier 只保证已处理的文档分析，不保证全仓索引完整（输出有 max_items 边界）；
+  gopls 可能返回 stdlib 命中（标 outside workspace/not hashed）；无 didChange
+  configuration；非 Dart 写操作/actions/format/rename/diagnostics 未做；其他平台
+  未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

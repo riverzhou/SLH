@@ -707,29 +707,58 @@ Future<List<LspWorkspaceSymbol>> readWorkspaceSymbols({
   required LanguageServerSpec server,
   required String workspaceRoot,
   required String query,
+  String? seedFilePath,
+  String? seedFileText,
   Duration timeout = const Duration(seconds: 20),
 }) {
+  if (seedFilePath != null) {
+    if (seedFileText == null) {
+      throw ArgumentError('seedFileText is required with seedFilePath.');
+    }
+    return _withLanguageServerDocumentConnection(
+      server: server,
+      workspaceRoot: workspaceRoot,
+      filePath: seedFilePath,
+      fileText: seedFileText,
+      timeout: timeout,
+      action: (connection, fileUri) async {
+        if (server.waitForAnalyzerIdle) {
+          await connection.waitForAnalysisIdle();
+        } else if (connection._advertises('documentSymbolProvider')) {
+          // A documentSymbol round-trip is a bounded analysis barrier for
+          // servers that index an opened document lazily (for example clangd)
+          // before answering workspace/symbol with useful results.
+          await connection._request('textDocument/documentSymbol', {
+            'textDocument': {'uri': fileUri},
+          });
+        }
+        return _queryWorkspaceSymbols(connection, query);
+      },
+    );
+  }
   return _withLanguageServerWorkspaceConnection(
     server: server,
     workspaceRoot: workspaceRoot,
     timeout: timeout,
-    action: (connection) async {
-      connection.requireCapability(
-        'workspaceSymbolProvider',
-        'workspace/symbol',
-      );
-      final result = await connection._request('workspace/symbol', {
-        'query': query,
-      });
-      if (result == null) return const <LspWorkspaceSymbol>[];
-      if (result is! List) {
-        throw const LspException(
-          'Unexpected workspace/symbol result (not a list).',
-        );
-      }
-      return [for (final raw in result) LspWorkspaceSymbol.fromJson(raw)];
-    },
+    action: (connection) => _queryWorkspaceSymbols(connection, query),
   );
+}
+
+Future<List<LspWorkspaceSymbol>> _queryWorkspaceSymbols(
+  _LspConnection connection,
+  String query,
+) async {
+  connection.requireCapability('workspaceSymbolProvider', 'workspace/symbol');
+  final result = await connection._request('workspace/symbol', {
+    'query': query,
+  });
+  if (result == null) return const <LspWorkspaceSymbol>[];
+  if (result is! List) {
+    throw const LspException(
+      'Unexpected workspace/symbol result (not a list).',
+    );
+  }
+  return [for (final raw in result) LspWorkspaceSymbol.fromJson(raw)];
 }
 
 Future<List<LspTextEdit>> readFormattingEdits({
