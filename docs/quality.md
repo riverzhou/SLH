@@ -1643,6 +1643,65 @@ flutter analyze
   写失败/回滚分支未做确定性 IO 故障注入；仅 Windows 11 实测；未做其它语言
   formatter（无假实现）。
 
+### 4.41 LH-14 Dart LSP Code Actions 只读预览（code_actions，2026-12-20）
+- 在真实诊断/导航/补全/重命名/格式化之后，新增 edit 工具面只读 `code_actions`
+  （readonly 不暴露）：真实 Dart language server `textDocument/codeAction`
+  的候选预览，**不应用任何 edit 或 command**。无新依赖/无 prompt 资产变化。
+- `dart_lsp_client.dart`：
+  - `_DartLspConnection` 在 `_readMessage` 对 `textDocument/publishDiagnostics`
+    记录每个 URI 的 diagnostics 列表（`diagnosticsFor(uri)`）；`_request` 与
+    `waitForAnalysisIdle` 都经过 `_readMessage`，**不会丢诊断通知**。
+  - `DartLspCodeAction.fromJson` 支持 LSP `CodeAction` 与 `Command` 两种结果：
+    title/kind?/isPreferred/disabled.reason/edits（WorkspaceEdit 经
+    `_parseDartWorkspaceEdit`）/command 字符串或嵌套 command.command；
+  - `readDartCodeActions`：initialize/didOpen → `waitForAnalysisIdle()`（等待
+    `$/analyzerStatus isAnalyzing:false`，确保 diagnostics 已来）→ 将 diagnostics
+    作为 context 发 `textDocument/codeAction`（triggerKind=1）；若未给 end 且光标
+    落在某 diagnostic 范围内则自动用该 diagnostic 的 range 作为请求范围；若给了
+    end 则用显式 range 并附相交 diagnostics；null→[]，列表→DartLspCodeAction[]；
+    请求失败/非列表明确 `DartLspException`；timeout/kill/shutdown 沿用既有。
+- 工具 `code_actions`（edit 工具面只读，spec.readOnly=true）：
+  - 输入 path 必填 `.dart`（`_readDartPositionInput`：workspace containment+
+    symlink、现存普通文件、1-based line/column 在文件范围）；可选
+    `end_line`/`end_column`（必须同时给出、positive、在文件内、end≥start）；
+    `max_items` 1–100（默认20）、`timeout_ms` 1000–60000（默认20000）。
+  - 输出 header（read-only preview; no edits or commands applied）、source
+    line/column/sha256、selection（cursor point 或 L:C-L:C）、
+    `actions: N shown of M returned (max_items X)`；每个候选
+    `- [<kind ?? Command>] <title> [preferred=true] [disabled=…] [edits=N
+    files=…] [command=…]`；title 220 字符截断、files/command 300/160 截断；
+    无结果 `No code actions returned at that position.`；`max_items` 截断注记；
+    Summary；整段 `_clipBashOutput(...,12000)` 严格≤12000。
+  - **真实 Dart server 返回的是 Command 形态**（当前 top-level diagnostic 的
+    quick fix）：实测 4 个候选 `Add 'import' of 'defs.dart'`、`Add 'import' of
+    'defs.dart' with 'show'`、`Create class 'WidgetModel'`、`Create function
+    'WidgetModel'`，`command=dart.edit.codeAction.apply`；Command 无 kind/edit
+    字段，显示 `[Command]`+title+command（不伪造 kind）。`CodeAction` 的
+    kind/preferred/edit 摘要路径已实现但本次真实响应未覆盖。
+  - 只读：不写文件、不建 `.dart_tool`、不改 `_observedHashes`；无根绝对路径
+    泄漏（source 相对）。
+  - 成本/R1：`code_actions` schema/source 块约 1497 字符进入 edit 工具面每请求
+    （非零 token，未精确 tokenizer 测量）。
+- 测试：新 `test/code/code_actions_test.dart` 3 个，真实临时 Dart 包 + 真实
+  language server（不 mock）：
+  1. use.dart 缺失 import → diagnostic at line2 col13 → 4 个真实 actions（见上
+     标题），包含 `Add 'import' of 'defs.dart'`、`- [Command]`、
+     `command=dart.edit.codeAction.apply`、Preview only；文件未改/无 `.dart_tool`。
+  2. 显式 range 2:13-2:25 成功；quiet.dart（仅注释）→ No code actions；use.dart
+     max_items=1 → Summary 1 shown of、Truncated、≤12000；readonly 无/edit 有、
+     spec.readOnly=true；missing/escape/end<start/只给 end_line/line 越界 都 error；
+     缺 dartPath 明确 error。
+  3. Windows 假慢 `.bat` timeout_ms=1000 → timed out after 1000ms（<6s），清理
+     retry 防子 ping 占 cwd。
+  - 全量：**190 测试通过**（domain 38、contracts 2、adapters 106、UI 26、app 18；
+    adapters 103→106，+3）、格式 108 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    187 基线保持并 +3。
+- 限制/未验证：仅只读候选预览，不应用 code action/command/edit；CodeAction
+  形态（kind/preferred/edits）解析代码已写但真实 Dart server 响应是 Command，
+  未获得真实 CodeAction 响应覆盖；依赖项目 analysis_options/SDK；每次都新起
+  language server 并等 analysis idle；仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

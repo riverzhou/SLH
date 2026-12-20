@@ -629,6 +629,43 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_actions',
+        description:
+            'Read-only Dart code action preview from the official Dart '
+            'language server (LSP textDocument/codeAction). path is a '
+            'workspace-relative .dart file; line and column are 1-based '
+            '(UTF-16 code units). Optional end_line/end_column specify a '
+            '1-based selection range; otherwise the diagnostic at the cursor '
+            '(if any) is used. Returns candidate title/kind/isPreferred/'
+            'disabled/edit count + target files/command, bounded by max_items '
+            '1..100 (default 20) and 12000 chars. Does not apply edits or '
+            'commands; requires Dart/Flutter SDK or SLH_DART_PATH.',
+        displayName: '代码操作预览',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'end_line': {'type': 'integer', 'minimum': 1},
+            'end_column': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeActions(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_workspace_symbols',
         description:
             'Read-only semantic workspace symbol search from the official Dart '
@@ -3207,6 +3244,175 @@ final class _Workspace {
       return _fail('Dart language server timed out and was stopped.');
     } on Object catch (e) {
       return _fail('Dart formatter failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> codeActions(Map<String, Object?> input) async {
+    try {
+      final src = _readDartPositionInput(input);
+      int? rawEndLine;
+      int? rawEndColumn;
+      final endLineValue = input['end_line'];
+      final endColumnValue = input['end_column'];
+      if (endLineValue != null || endColumnValue != null) {
+        if (endLineValue is! int || endColumnValue is! int) {
+          return _fail(
+            'end_line and end_column must be positive integers provided together.',
+          );
+        }
+        if (endLineValue < 1 || endColumnValue < 1) {
+          return _fail(
+            'end_line and end_column must be positive 1-based integers.',
+          );
+        }
+        rawEndLine = endLineValue;
+        rawEndColumn = endColumnValue;
+        final lines = const LineSplitter().convert(src.text);
+        if (rawEndLine > lines.length) {
+          return _fail(
+            'end_line $rawEndLine is outside ${lines.length} lines in '
+            '${_relative(src.filePath)}.',
+          );
+        }
+        if (rawEndColumn > lines[rawEndLine - 1].length + 1) {
+          return _fail(
+            'end_column $rawEndColumn is outside line $rawEndLine '
+            '(${lines[rawEndLine - 1].length + 1} columns allowed).',
+          );
+        }
+        final endAfterStart =
+            rawEndLine > src.line ||
+            (rawEndLine == src.line && rawEndColumn >= src.column);
+        if (!endAfterStart) {
+          return _fail('The end position must not precede the start position.');
+        }
+      }
+      final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+      final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final executable = resolveDartExecutable(override: _dartPathOverride);
+      if (executable == null) {
+        return _fail(
+          'Dart executable not found. Install the Dart or Flutter SDK '
+          '(dart on PATH) or set SLH_DART_PATH.',
+        );
+      }
+      final actions = await readDartCodeActions(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        filePath: src.filePath,
+        fileText: src.text,
+        line: src.line - 1,
+        column: src.column - 1,
+        endLine: rawEndLine == null ? null : rawEndLine - 1,
+        endColumn: rawEndColumn == null ? null : rawEndColumn - 1,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final unique = <DartLspCodeAction>[];
+      final seen = <String>{};
+      for (final action in actions) {
+        final editSummary = action.edits
+            .map(
+              (e) =>
+                  '${e.uri}:${e.rangeStartLine}:${e.rangeStartColumn}-'
+                  '${e.rangeEndLine}:${e.rangeEndColumn}:'
+                  '${_hashBytes(utf8.encode(e.newText))}',
+            )
+            .join(',');
+        final key =
+            '${action.title}|${action.kind}|${action.isPreferred}|'
+            '${action.disabledReason}|${action.command}|$editSummary';
+        if (seen.add(key)) unique.add(action);
+      }
+      final shown = unique.take(maxItems).toList(growable: false);
+      String? workspaceRelative(String uriText) {
+        try {
+          final uri = Uri.parse(uriText);
+          if (uri.scheme != 'file') return null;
+          final target = p.normalize(uri.toFilePath());
+          if (p.isWithin(canonicalRoot, target) ||
+              p.equals(canonicalRoot, target)) {
+            return _relative(target);
+          }
+        } on Object {
+          // Fall back to the opaque URI for non-file/malformed locations.
+        }
+        return null;
+      }
+
+      final out = StringBuffer()
+        ..writeln(
+          'Dart code actions (LSP textDocument/codeAction via dart '
+          'language-server; read-only preview; no edits or commands applied):',
+        )
+        ..writeln(
+          'source: ${_relative(src.filePath)} line ${src.line} '
+          'column ${src.column}',
+        )
+        ..writeln(
+          'source sha256: ${src.hash} (at query time; re-run after edits)',
+        )
+        ..writeln(
+          rawEndLine == null
+              ? 'selection: cursor point'
+              : 'selection: ${src.line}:${src.column}-'
+                    '$rawEndLine:$rawEndColumn',
+        )
+        ..writeln(
+          'actions: ${shown.length} shown of ${unique.length} returned '
+          '(max_items $maxItems)',
+        );
+      if (shown.isEmpty) {
+        out.writeln('No code actions returned at that position.');
+      }
+      for (final action in shown) {
+        final line = StringBuffer(
+          '- [${action.kind ?? 'Command'}] '
+          '${_singleLineClip(action.title, 220)}',
+        );
+        if (action.isPreferred) line.write(' preferred=true');
+        if (action.disabledReason != null) {
+          line.write(
+            ' disabled=${_singleLineClip(action.disabledReason!, 120)}',
+          );
+        }
+        if (action.edits.isNotEmpty) {
+          final files = <String>[];
+          for (final edit in action.edits) {
+            final relative = workspaceRelative(edit.uri);
+            final display = relative ?? _singleLineClip(edit.uri, 200);
+            if (!files.contains(display)) files.add(display);
+          }
+          line.write(
+            ' edits=${action.edits.length} '
+            'files=${_singleLineClip(files.join(', '), 300)}',
+          );
+        }
+        if (action.command.isNotEmpty) {
+          line.write(' command=${_singleLineClip(action.command, 160)}');
+        }
+        out.writeln(line);
+      }
+      if (unique.length > shown.length) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; ${unique.length} total '
+          'actions. Increase max_items if needed.',
+        );
+      }
+      out.writeln(
+        'Summary: ${shown.length} shown of ${unique.length} code actions '
+        '(max_items $maxItems). Preview only; nothing was applied.',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on DartLspException catch (e) {
+      return _fail('Dart code actions failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail('Dart code actions failed: ${e.runtimeType}.');
     }
   }
 

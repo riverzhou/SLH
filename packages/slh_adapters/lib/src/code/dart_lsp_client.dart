@@ -719,6 +719,192 @@ Future<List<DartLspTextEdit>> readDartFormattingEdits({
   );
 }
 
+final class DartLspCodeAction {
+  const DartLspCodeAction({
+    required this.title,
+    required this.kind,
+    required this.isPreferred,
+    required this.disabledReason,
+    required this.edits,
+    required this.command,
+  });
+
+  factory DartLspCodeAction.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const DartLspException('code action is not an object.');
+    }
+    final title = raw['title'];
+    if (title is! String) {
+      throw const DartLspException('code action is missing title.');
+    }
+    final kind = raw['kind'];
+    final disabled = raw['disabled'];
+    String? disabledReason;
+    if (disabled is Map) {
+      final reason = disabled['reason'];
+      disabledReason = reason is String ? reason : 'disabled';
+    } else if (disabled == true) {
+      disabledReason = 'disabled';
+    }
+    final edit = raw['edit'];
+    final rawCommand = raw['command'];
+    var command = '';
+    if (rawCommand is String) {
+      command = rawCommand;
+    } else if (rawCommand is Map && rawCommand['command'] is String) {
+      command = rawCommand['command'] as String;
+    }
+    return DartLspCodeAction(
+      title: title,
+      kind: kind is String ? kind : null,
+      isPreferred: raw['isPreferred'] == true,
+      disabledReason: disabledReason,
+      edits: edit == null
+          ? const <DartLspTextEdit>[]
+          : _parseDartWorkspaceEdit(edit),
+      command: command,
+    );
+  }
+
+  final String title;
+  final String? kind;
+  final bool isPreferred;
+  final String? disabledReason;
+  final List<DartLspTextEdit> edits;
+  final String command;
+}
+
+int _compareLspPosition(int lineA, int charA, int lineB, int charB) {
+  final byLine = lineA.compareTo(lineB);
+  return byLine != 0 ? byLine : charA.compareTo(charB);
+}
+
+Map<String, Object?>? _diagnosticAt(
+  List<Object?> diagnostics,
+  int line,
+  int character,
+) {
+  for (final raw in diagnostics) {
+    if (raw is! Map) continue;
+    try {
+      final range = _positionFields(raw['range'], 'diagnostic.range');
+      final afterStart = _compareLspPosition(
+        line,
+        character,
+        range.$1,
+        range.$2,
+      );
+      final beforeEnd = _compareLspPosition(
+        line,
+        character,
+        range.$3,
+        range.$4,
+      );
+      if (afterStart >= 0 && beforeEnd <= 0) {
+        return raw.cast<String, Object?>();
+      }
+    } on DartLspException {
+      // Ignore a malformed diagnostic from the server while locating context.
+    }
+  }
+  return null;
+}
+
+List<Map<String, Object?>> _diagnosticsInRange(
+  List<Object?> diagnostics,
+  int startLine,
+  int startCharacter,
+  int endLine,
+  int endCharacter,
+) {
+  final out = <Map<String, Object?>>[];
+  for (final raw in diagnostics) {
+    if (raw is! Map) continue;
+    try {
+      final range = _positionFields(raw['range'], 'diagnostic.range');
+      final startsBeforeRangeEnd =
+          _compareLspPosition(range.$1, range.$2, endLine, endCharacter) <= 0;
+      final endsAfterRangeStart =
+          _compareLspPosition(range.$3, range.$4, startLine, startCharacter) >=
+          0;
+      if (startsBeforeRangeEnd && endsAfterRangeStart) {
+        out.add(raw.cast<String, Object?>());
+      }
+    } on DartLspException {
+      // Ignore malformed diagnostics; they are not sent to codeAction context.
+    }
+  }
+  return out;
+}
+
+Future<List<DartLspCodeAction>> readDartCodeActions({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  required int? endLine,
+  required int? endColumn,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      await connection.waitForAnalysisIdle();
+      final diagnostics = connection.diagnosticsFor(fileUri);
+      final context = <Map<String, Object?>>[];
+      var startLine = line;
+      var startCharacter = column;
+      var requestEndLine = endLine ?? line;
+      var requestEndCharacter = endColumn ?? column;
+      if (endLine == null && endColumn == null) {
+        final diagnostic = _diagnosticAt(diagnostics, line, column);
+        if (diagnostic != null) {
+          final range = _positionFields(
+            diagnostic['range'],
+            'diagnostic.range',
+          );
+          startLine = range.$1;
+          startCharacter = range.$2;
+          requestEndLine = range.$3;
+          requestEndCharacter = range.$4;
+          context.add(diagnostic);
+        }
+      } else {
+        context.addAll(
+          _diagnosticsInRange(
+            diagnostics,
+            startLine,
+            startCharacter,
+            requestEndLine,
+            requestEndCharacter,
+          ),
+        );
+      }
+      final result = await connection._request('textDocument/codeAction', {
+        'textDocument': {'uri': fileUri},
+        'range': {
+          'start': {'line': startLine, 'character': startCharacter},
+          'end': {'line': requestEndLine, 'character': requestEndCharacter},
+        },
+        'context': {'diagnostics': context, 'triggerKind': 1},
+      });
+      if (result == null) return const <DartLspCodeAction>[];
+      if (result is! List) {
+        throw const DartLspException(
+          'Unexpected codeAction result (not a list).',
+        );
+      }
+      return [for (final raw in result) DartLspCodeAction.fromJson(raw)];
+    },
+  );
+}
+
 final class _DartLspConnection {
   _DartLspConnection(
     this.process,
@@ -749,9 +935,24 @@ final class _DartLspConnection {
   late final StreamIterator<List<int>> _stdout;
   StreamSubscription<String>? _stderrSub;
   var _nextId = 1;
+  final Map<String, List<Object?>> _publishedDiagnostics = {};
 
   void dispose() {
     _stderrSub?.cancel();
+  }
+
+  List<Object?> diagnosticsFor(String uri) =>
+      _publishedDiagnostics[uri] ?? const <Object?>[];
+
+  void _recordDiagnostics(Map<String, Object?> message) {
+    if (message['method'] != 'textDocument/publishDiagnostics') return;
+    final params = message['params'];
+    if (params is! Map) return;
+    final uri = params['uri'];
+    final diagnostics = params['diagnostics'];
+    if (uri is String && diagnostics is List) {
+      _publishedDiagnostics[uri] = List<Object?>.from(diagnostics);
+    }
   }
 
   Future<void> initializeWorkspace() async {
@@ -924,9 +1125,16 @@ final class _DartLspConnection {
           } on FormatException catch (e) {
             throw DartLspException('Invalid LSP JSON: ${e.message}');
           }
-          if (decoded is Map<String, Object?>) return decoded;
-          if (decoded is Map) return decoded.cast<String, Object?>();
-          throw const DartLspException('Invalid LSP message (not an object).');
+          final Map<String, Object?> message;
+          if (decoded is Map<String, Object?>) {
+            message = decoded;
+          } else if (decoded is Map) {
+            message = decoded.cast<String, Object?>();
+          } else {
+            throw const DartLspException('Invalid message (not an object).');
+          }
+          _recordDiagnostics(message);
+          return message;
         }
       }
       final remaining = deadline.difference(DateTime.now());
