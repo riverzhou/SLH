@@ -603,6 +603,42 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_implementation',
+        description:
+            'Read-only find-implementations via an LSP server selected by file '
+            'extension (real textDocument/implementation). Built-ins: Dart, '
+            'Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
+            'units). Returns implementation/override target locations with '
+            '1-based range/selection plus SHA-256 of workspace target files; '
+            'max_items 1..100 (default 20), timeout_ms 1000..60000. Does not '
+            'edit files or run project code; a missing server or capability '
+            'is an error.',
+        displayName: '查找实现',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeImplementation(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_references',
         description:
             'Read-only find-references via an LSP server selected by file '
@@ -4955,12 +4991,16 @@ final class _Workspace {
   Future<SlhToolResult> codeDefinition(Map<String, Object?> input) =>
       _codeNavigation(input, references: false);
 
+  Future<SlhToolResult> codeImplementation(Map<String, Object?> input) =>
+      _codeNavigation(input, references: false, implementations: true);
+
   Future<SlhToolResult> codeReferences(Map<String, Object?> input) =>
       _codeNavigation(input, references: true);
 
   Future<SlhToolResult> _codeNavigation(
     Map<String, Object?> input, {
     required bool references,
+    bool implementations = false,
   }) async {
     final rawPath = input['path'];
     if (rawPath is! String || rawPath.trim().isEmpty) {
@@ -5027,7 +5067,17 @@ final class _Workspace {
     }
     final hash = _hashBytes(bytes);
     try {
-      final locations = references
+      final locations = implementations
+          ? await readImplementations(
+              server: server,
+              workspaceRoot: canonicalRoot,
+              filePath: filePath,
+              fileText: text,
+              line: rawLine - 1,
+              column: rawColumn - 1,
+              timeout: Duration(milliseconds: timeoutMs),
+            )
+          : references
           ? await readReferences(
               server: server,
               workspaceRoot: canonicalRoot,
@@ -5094,10 +5144,20 @@ final class _Workspace {
       final commandName = server.isBuiltinDart
           ? 'dart'
           : p.basenameWithoutExtension(server.executable ?? server.command);
+      final queryTitle = implementations
+          ? 'implementations'
+          : references
+          ? 'references'
+          : 'definition';
+      final lspMethod = implementations
+          ? 'implementation'
+          : references
+          ? 'references'
+          : 'definition';
       final out = StringBuffer()
         ..writeln(
-          '$serverName ${references ? 'references' : 'definition'} '
-          '(LSP textDocument/${references ? 'references' : 'definition'} via '
+          '$serverName $queryTitle '
+          '(LSP textDocument/$lspMethod via '
           '$commandName language-server; read-only):',
         )
         ..writeln(
@@ -5109,7 +5169,9 @@ final class _Workspace {
       }
       if (shown.isEmpty) {
         out.writeln(
-          references
+          implementations
+              ? 'No implementations found at that position.'
+              : references
               ? 'No references found at that position.'
               : 'No definition found at that position.',
         );
@@ -5134,7 +5196,11 @@ final class _Workspace {
       }
       out.writeln(
         'Summary: ${shown.length} shown of ${unique.length} '
-        '${references ? 'reference' : 'definition'} locations '
+        '${implementations
+            ? 'implementation'
+            : references
+            ? 'reference'
+            : 'definition'} locations '
         '(max_items $maxItems).',
       );
       if (unique.length > shown.length) {
@@ -5158,7 +5224,11 @@ final class _Workspace {
       );
     } on LspException catch (e) {
       return _fail(
-        '${server.displayName} ${references ? 'references' : 'definition'} '
+        '${server.displayName} ${implementations
+            ? 'implementations'
+            : references
+            ? 'references'
+            : 'definition'} '
         'failed: '
         '${e.message}',
       );
@@ -5166,7 +5236,11 @@ final class _Workspace {
       return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
       return _fail(
-        '${server.displayName} ${references ? 'references' : 'definition'} '
+        '${server.displayName} ${implementations
+            ? 'implementations'
+            : references
+            ? 'references'
+            : 'definition'} '
         'failed: '
         '${e.runtimeType}.',
       );

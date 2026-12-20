@@ -2992,6 +2992,39 @@ flutter analyze
   计入 failed；`***Skipped` 计数按状态行推断；gtest/doctest/Catch 等测试驱动
   失败正文不单独解析（摘要段名称/计数仍可用）；其它版本/平台/generator 未测。
 
+### 4.71 LH-44 code_implementation 实现定位（2026-12-20）
+- 范围：`language_server_client.dart` 增只读 `readImplementations`，复用 fresh
+  LSP document session，`requireCapability('implementationProvider',
+  'textDocument/implementation')` 后请求并解析 Location/LocationLink；workspace
+  只读工具面增 `code_implementation`（readOnly，12000 字符；schema 复用
+  definition 的 path/line/column 必填 + max_items 1..100 + timeout_ms
+  1000..60000）。`_codeNavigation` 增 implementations 分支，复用输入校验/
+  canonical 路径/source+目标 SHA-256/去重/截断；头部/Summary/空结果/错误标签按
+  implementations 输出；不写文件/不改 observed hash/不运行项目代码。
+- R1：新增 tool description 575 字符 + 既有四参数 schema；只在既有只读工具面多
+  一个实现定位工具（readonly 工具集合不暴露，验证测试覆盖）；无常驻 prompt/
+  依赖/ADR/新库文件。
+- 证据（`code_navigation_test.dart` 新增1测试→**233 测试**，
+  domain38/contracts2/adapters149/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；无模型调用0 tokens、无新pub依赖/许可）：
+  - 真实 Dart LSP fixture `Shape`/`Square`/`Circle` + abstract `area`：
+    `code_implementation` line1 col16（Shape）→ `Dart implementations (LSP
+    textDocument/implementation ...)`，目标 `range=5:7-5:13`（Square）与
+    `range=10:7-10:13`（Circle）、Summary 2 shown of 2、source/target sha256；
+    line2 col10（abstract `area`）→ `range=7:10-7:14` 与 `range=12:10-12:14`；
+    line15 col6（main）→ `No implementations found at that position.`；max_items=1
+    → `Summary: 1 shown of 2` + Truncated；响应无绝对路径/≤12000 字符。旧
+    definition/references/验证/超时测试保持通过（readonly 不含新工具，edit 工具集
+    含新工具，缺失/越界/非法行列/非 Dart 错误一致）。
+  - ignored `.local/lh44_probe/go`（`main.go`: Speaker 接口、Dog、`Speak`）经
+    `.local/probe_code_implementation.dart` 真实 Go gopls：line3 col6 Speaker →
+    `Go implementations ...`、Dog 实现 `main.go range=7:6-7:9`（1 shown of 1）；
+    line4 col3 Speak 方法 → Dog.Speak `range=9:14-9:19`（1 shown of 1），含
+    source/target SHA-256；fixture/探针未入库。
+- 限制/未验证：只真实测 Dart analyzer 与 Go gopls；其它内置/自定义 LSP 若未
+  声明 implementationProvider 会按能力门 error（不伪造空成功）；角度/结果语义由
+  LSP 决定，不提供 semantic refactoring；Windows 实测，其它平台未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

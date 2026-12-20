@@ -387,6 +387,37 @@ Future<List<LspLocation>> readDefinitions({
   );
 }
 
+/// Runs one read-only LSP `textDocument/implementation` query at a zero-based
+/// line/column (UTF-16 code units).
+Future<List<LspLocation>> readImplementations({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'implementationProvider',
+        'textDocument/implementation',
+      );
+      final result = await connection._request('textDocument/implementation', {
+        'textDocument': {'uri': fileUri},
+        'position': {'line': line, 'character': column},
+      });
+      return _parseLspLocations(result);
+    },
+  );
+}
+
 /// Runs one read-only LSP `textDocument/references` query at a zero-based
 /// line/column (UTF-16 code units). `includeDeclaration` mirrors the LSP
 /// context flag (whether the declaration site itself is included).

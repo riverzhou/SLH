@@ -102,6 +102,101 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'code_implementation uses real Dart LSP to find class and method overrides',
+    () async {
+      if (resolveDartExecutable() == null) return;
+      final root = Directory.systemTemp.createTempSync('slh-impl-navigation-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: slh_impl_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
+      );
+      Directory(p.join(root.path, 'lib')).createSync();
+      final source = File(p.join(root.path, 'lib', 'shapes.dart'));
+      source.writeAsStringSync('''
+abstract class Shape {
+  double area();
+}
+
+class Square implements Shape {
+  @override
+  double area() => 16;
+}
+
+class Circle implements Shape {
+  @override
+  double area() => 3.14;
+}
+
+void main() {
+  final Shape shape = Square();
+  print(shape.area());
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+
+      final classImpl = await tools['code_implementation']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 1,
+        'column': 16,
+      });
+      expect(classImpl.isError, isFalse, reason: classImpl.text);
+      expect(
+        classImpl.text,
+        contains('Dart implementations (LSP textDocument/implementation'),
+      );
+      expect(
+        classImpl.text,
+        contains('source: lib/shapes.dart line 1 column 16'),
+      );
+      expect(classImpl.text, contains('source sha256: $hash'));
+      expect(classImpl.text, contains('range=5:7-5:13'));
+      expect(classImpl.text, contains('range=10:7-10:13'));
+      expect(
+        classImpl.text,
+        contains('Summary: 2 shown of 2 implementation locations'),
+      );
+      expect(classImpl.text, isNot(contains(root.path)));
+
+      final methodImpl = await tools['code_implementation']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 2,
+        'column': 10,
+      });
+      expect(methodImpl.isError, isFalse, reason: methodImpl.text);
+      expect(methodImpl.text, contains('range=7:10-7:14'));
+      expect(methodImpl.text, contains('range=12:10-12:14'));
+
+      final none = await tools['code_implementation']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 15,
+        'column': 6,
+      });
+      expect(none.isError, isFalse, reason: none.text);
+      expect(none.text, contains('No implementations found at that position.'));
+
+      final bounded = await tools['code_implementation']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 1,
+        'column': 16,
+        'max_items': 1,
+      });
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(bounded.text, contains('Summary: 1 shown of 2'));
+      expect(bounded.text, contains('Truncated: item budget 1 reached'));
+      expect(
+        bounded.text
+            .split('\n')
+            .where((line) => line.contains(' range='))
+            .length,
+        1,
+      );
+      expect(bounded.text.length, lessThanOrEqualTo(12000));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('code_references uses real Dart LSP, filters declarations and respects wire bounds', () async {
     if (resolveDartExecutable() == null) return;
     final root = _fixture();
@@ -165,11 +260,20 @@ void main() {
         readonly.map((tool) => tool.spec.name),
         isNot(contains('code_references')),
       );
+      expect(
+        readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_implementation')),
+      );
       final tools = _tools(root.path);
       expect(tools.keys, contains('code_definition'));
       expect(tools.keys, contains('code_references'));
+      expect(tools.keys, contains('code_implementation'));
 
-      for (final name in ['code_definition', 'code_references']) {
+      for (final name in [
+        'code_definition',
+        'code_references',
+        'code_implementation',
+      ]) {
         final missing = await tools[name]!.call({
           'path': 'lib/nope.dart',
           'line': 1,
