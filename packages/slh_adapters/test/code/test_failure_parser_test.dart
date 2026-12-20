@@ -127,6 +127,100 @@ test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
     expect(cargoVerbose.failedTests, ['tests::adds_wrong']);
     expect(cargoVerbose.failedCount, 1);
 
+    const jestSample = r'''
+FAIL probe_jest/math.test.js
+  √ adds numbers (1 ms)
+  × adds wrong (1 ms)
+
+  ● adds wrong
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 passed, 2 total
+Snapshots:   0 total
+Time:        0.219 s
+''';
+    final jestResult = parseTestFailureSummary(
+      checkId: 'node-test',
+      checkKind: 'test',
+      output: jestSample,
+    )!;
+    expect(jestResult.framework, 'jest');
+    expect(jestResult.failedTests, ['adds wrong']);
+    expect(jestResult.failedCount, 1);
+    expect(jestResult.passedCount, 1);
+    expect(jestResult.skippedCount, 0);
+
+    const vitestSample = r'''
+ ❯ probe_vitest/math.test.js (2 tests | 1 failed) 5ms
+   ❯ math (2)
+     ✓ adds numbers 1ms
+     × adds wrong 3ms
+
+ FAIL  probe_vitest/math.test.js > math > adds wrong
+AssertionError: expected 2 to be 3 // Object.is equality
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  23:06:44
+   Duration  108ms
+''';
+    final vitestResult = parseTestFailureSummary(
+      checkId: 'node-test-unit',
+      checkKind: 'test:unit',
+      output: vitestSample,
+    )!;
+    expect(vitestResult.framework, 'vitest');
+    expect(vitestResult.failedTests, [
+      'probe_vitest/math.test.js > math > adds wrong',
+    ]);
+    expect(vitestResult.failedCount, 1);
+    expect(vitestResult.passedCount, 1);
+    expect(vitestResult.skippedCount, 0);
+
+    const nodeSample = '''
+✔ adds numbers (0.6345ms)
+✖ adds wrong (0.6446ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47.0203
+
+✖ failing tests:
+
+test at math.test.js:8:1
+✖ adds wrong (0.6446ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+''';
+    final nodeResult = parseTestFailureSummary(
+      checkId: 'node-test',
+      checkKind: 'test',
+      output: nodeSample,
+    )!;
+    expect(nodeResult.framework, 'node-test');
+    expect(nodeResult.failedTests, ['adds wrong']);
+    expect(nodeResult.failedCount, 1);
+    expect(nodeResult.passedCount, 1);
+    expect(nodeResult.skippedCount, 0);
+    final nodeTap = parseTestFailureSummary(
+      checkId: 'node-tests',
+      checkKind: 'tests',
+      output: '''
+TAP version 13
+not ok 1 - adds wrong
+# tests 2
+# pass 1
+# fail 1
+''',
+    )!;
+    expect(nodeTap.framework, 'node-test');
+    expect(nodeTap.failedTests, ['adds wrong']);
+    expect(nodeTap.failedCount, 1);
+    expect(nodeTap.passedCount, 1);
+
     expect(
       parseTestFailureSummary(
         checkId: 'dart-test',
@@ -153,7 +247,7 @@ test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
     );
   });
 
-  test('run_check records structured summaries from real pytest, Go and Cargo failures', () async {
+  test('run_check records structured summaries from real pytest, Go, Cargo and Node failures', () async {
     final bash = resolveBashExecutable();
     if (bash == null) return;
     var ran = 0;
@@ -268,6 +362,43 @@ mod tests {
       expect((summary['failed_tests']! as List).cast<String>(), [
         'tests::adds_wrong',
       ]);
+      ran++;
+    }
+
+    if (_hasCommand(bash, 'node') && _hasCommand(bash, 'npm')) {
+      final dir = Directory(p.join(root.path, 'node'))..createSync();
+      File(p.join(dir.path, 'package.json')).writeAsStringSync(
+        jsonEncode({
+          'scripts': {'test': 'node --test'},
+        }),
+      );
+      File(p.join(dir.path, 'math.test.js')).writeAsStringSync(r'''
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+test('adds numbers', () => {
+  assert.equal(1 + 1, 2);
+});
+
+test('adds wrong', () => {
+  assert.equal(1 + 1, 3);
+});
+''');
+      final result = await _tools(
+        dir.path,
+      )['run_check']!.call({'check_id': 'node-test', 'timeout_ms': 60000});
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains('test_summary: node-test failed=1 passed=1 skipped=0'),
+      );
+      expect(result.text, contains('failed_tests: adds wrong'));
+      final json = _evidence(result.text);
+      final summary = (json['test_summary']! as Map).cast<String, Object?>();
+      expect(summary['framework'], 'node-test');
+      expect(summary['failed'], 1);
+      expect(summary['passed'], 1);
+      expect((summary['failed_tests']! as List).cast<String>(), ['adds wrong']);
       ran++;
     }
 

@@ -2613,6 +2613,49 @@ flutter analyze
   合并进 failed；Dart skipped 只在进度有 `~` 时非 null；只取最后 attempt 的
   summary；解析失败不推断 pass/fail。
 
+### 4.60 LH-33 Node/JS 测试器结构化摘要（2026-12-20）
+- 范围：扩展现有内部 `test_failure_parser.dart` 的 `_parseNodeTest`；除内置四个
+  id 外，`checkId` 以 `node-` 开头且 `checkKind` 含 `test` 的测试脚本也解析
+  （如 node-test/node-tests/node-test-unit）。其余非 test 继续 null；不新增工具/
+  参数/依赖，R1 固定 description/schema/prompt +0（仅沿用 run_check 有界输出）。
+  无新增 ADR（同一 best-effort evidence 机制）。任务卡
+  `docs/tasks/lh33-node-test-summaries.md`。
+- 解析：
+  - Jest：`Tests:` 汇总行 `N failed/passed/skipped/todo`（todo 计入 skipped）；
+    失败名取 `● name` 行（过滤 Console），去重/裁剪；无汇总不猜。framework=`jest`。
+  - Vitest：`Tests  N failed | N passed (N)` 汇总（default reporter）；失败名取
+    `FAIL  <path> > suite > test` 行；framework=`vitest`。
+  - Node v24 内置 `node --test` spec：`ℹ tests/pass/fail/skipped N` 计数，
+    `✖ name (durationms)` 名字（执行段/失败汇总段重复去重）；TAP：
+    `# tests/pass/fail/skipped N`、`not ok N - name`；framework=`node-test`。
+  检测优先 Jest/Vitest 汇总，再 Node 计数；无匹配返回 null，仍靠原始日志/
+  generic failure_hints；解析失败不推断 pass。
+- 证据：
+  - unit 样例来自真实捕获：Node v24.21.0 spec/TAP、Jest 30.5.2、Vitest 5.1.2；
+    新增断言 Jest adds wrong/1 failed/1 passed、Vitest
+    `probe_vitest/math.test.js > math > adds wrong`、Node spec `adds wrong`
+    去重、TAP `adds wrong`、未知/非 test 仍 null。未新增测试函数（仍225）。
+  - 真实自动 `run_check`（`test_failure_parser_test.dart`）新增 Node fixture
+    package.json scripts.test=`node --test` + math.test.js：输出/evidence 断言
+    `test_summary: node-test failed=1 passed=1 skipped=0`、failed_tests adds wrong。
+  - Jest/Vitest 只临时装在 ignored `.local/lh33_tools`（npm install jest vitest），
+    fixtures 在 probe_jest/probe_vitest；临时 `.local/probe_test_summary_node.dart`
+    经真实 run_check 验证：
+    `=== probe_jest isError=true === check node-test [test] — FAIL /
+    test_summary: jest failed=1 passed=1 skipped=0 / failed_tests: adds wrong`；
+    `=== probe_vitest isError=true === test_summary: vitest failed=1 passed=1
+    skipped=0 / failed_tests: math.test.js > math > adds wrong`。临时工具未入库/
+    未加入 pubspec/第三方声明；产品运行时无 npm/Jest/Vitest 依赖。
+- 全量门禁：**225 测试**（domain38/contracts2/adapters141/UI26/app18）、格式119
+  文件0待改、架构62文件0违规、`flutter analyze`无问题、`flutter build windows`
+  Release成功；无模型调用0 tokens、无新 pub 依赖/许可变化；本地提交未 push/tag。
+- 限制/未验证：仅 default reporter 的 Jest/Vitest/Node spec/TAP；自定义 reporter、
+  JSON/JUnit、localized/彩色（ANSI 会剥离但格式仍可能不同）不保证；Jest 多项目
+  只取最后一个 `Tests:` 行；`● Test suite failed to run` 等非具体测试名可能
+  出现在 failed_tests；Vitest 名称含 path>suite>test；只取最后 attempt；解析失败
+  不推断 pass/fail。Jest/Vitest 真实证据为 ignored 临时工具手动探针，不是 CI
+  自动安装测试；Node 内置是自动真实测试。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

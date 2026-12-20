@@ -57,8 +57,11 @@ TestFailureSummary? parseTestFailureSummary({
   required String checkKind,
   required String output,
 }) {
-  if (checkKind != 'test') return null;
+  final nodeTestCheck =
+      checkId.startsWith('node-') && checkKind.contains('test');
+  if (checkKind != 'test' && !nodeTestCheck) return null;
   final text = _stripAnsi(output);
+  if (nodeTestCheck) return _parseNodeTest(text);
   return switch (checkId) {
     'dart-test' => _parseDartTest(text),
     'python-pytest' => _parsePytest(text),
@@ -66,6 +69,132 @@ TestFailureSummary? parseTestFailureSummary({
     'rust-test' => _parseCargoTest(text),
     _ => null,
   };
+}
+
+TestFailureSummary? _parseNodeTest(String text) {
+  final jestSummary = RegExp(r'^Tests:\s+(.+)$', multiLine: true);
+  final jestFailed = <String>[];
+  for (final line in text.split(RegExp(r'\r?\n'))) {
+    final match = RegExp(r'^\s*●\s+(.+?)\s*$').firstMatch(line);
+    if (match != null && !match.group(1)!.startsWith('Console')) {
+      jestFailed.add(match.group(1)!);
+    }
+  }
+  final jestMatches = jestSummary.allMatches(text).toList(growable: false);
+  if (jestMatches.isNotEmpty) {
+    final body = jestMatches.last.group(1)!;
+    int? failed;
+    int? passed;
+    int? skipped;
+    var anyCount = false;
+    for (final match in RegExp(
+      r'(\d+)\s+(failed|passed|skipped|todo|total)',
+    ).allMatches(body)) {
+      anyCount = true;
+      final count = int.tryParse(match.group(1)!);
+      switch (match.group(2)) {
+        case 'failed':
+          failed = count;
+        case 'passed':
+          passed = count;
+        case 'skipped' || 'todo':
+          skipped = (skipped ?? 0) + (count ?? 0);
+      }
+    }
+    if (anyCount) {
+      final failures = _uniqueClipped(jestFailed);
+      return TestFailureSummary(
+        framework: 'jest',
+        failedTests: failures,
+        failedCount: failed ?? failures.length,
+        passedCount: passed,
+        skippedCount: skipped ?? 0,
+      );
+    }
+  }
+
+  final vitestSummary = RegExp(r'^\s*Tests\s+(.+)$', multiLine: true);
+  final vitestFailed = <String>[];
+  for (final line in text.split(RegExp(r'\r?\n'))) {
+    final match = RegExp(r'^\s*FAIL\s+(.+?)\s*$').firstMatch(line);
+    if (match != null) vitestFailed.add(match.group(1)!);
+  }
+  final vitestMatches = vitestSummary.allMatches(text).toList(growable: false);
+  if (vitestMatches.isNotEmpty) {
+    final body = vitestMatches.last.group(1)!;
+    int? failed;
+    int? passed;
+    int? skipped;
+    var anyCount = false;
+    for (final match in RegExp(
+      r'(\d+)\s+(failed|passed|skipped|todo)',
+    ).allMatches(body)) {
+      anyCount = true;
+      final count = int.tryParse(match.group(1)!);
+      switch (match.group(2)) {
+        case 'failed':
+          failed = count;
+        case 'passed':
+          passed = count;
+        case 'skipped' || 'todo':
+          skipped = (skipped ?? 0) + (count ?? 0);
+      }
+    }
+    if (anyCount) {
+      final failures = _uniqueClipped(vitestFailed);
+      return TestFailureSummary(
+        framework: 'vitest',
+        failedTests: failures,
+        failedCount: failed ?? failures.length,
+        passedCount: passed,
+        skippedCount: skipped ?? 0,
+      );
+    }
+  }
+
+  final nodeCounts = RegExp(
+    r'^\s*(?:ℹ|#)\s+(tests|pass|fail|skipped)\s+(\d+)\s*$',
+    multiLine: true,
+  );
+  int? passed;
+  int? failed;
+  int? skipped;
+  var anyNodeCount = false;
+  for (final match in nodeCounts.allMatches(text)) {
+    anyNodeCount = true;
+    final count = int.tryParse(match.group(2)!);
+    switch (match.group(1)) {
+      case 'tests':
+        break;
+      case 'pass':
+        passed = count;
+      case 'fail':
+        failed = count;
+      case 'skipped':
+        skipped = count;
+    }
+  }
+  final nodeFailed = <String>[];
+  for (final line in text.split(RegExp(r'\r?\n'))) {
+    final spec = RegExp(r'^\s*✖\s+(.+?)\s+\([\d.]+(?:ms|s)\)\s*$')
+        .firstMatch(line);
+    if (spec != null) {
+      nodeFailed.add(spec.group(1)!);
+      continue;
+    }
+    final tap = RegExp(r'^not ok\s+\d+\s+-\s+(.+?)\s*$').firstMatch(line);
+    if (tap != null) nodeFailed.add(tap.group(1)!);
+  }
+  final failures = _uniqueClipped(nodeFailed);
+  if (!anyNodeCount && failures.isEmpty) return null;
+  failed ??= failures.length;
+  return TestFailureSummary(
+    framework: 'node-test',
+    failedTests: failures,
+    failedCount: failed,
+    passedCount: passed,
+    skippedCount: anyNodeCount ? (skipped ?? 0) : skipped,
+  );
 }
 
 TestFailureSummary? _parseDartTest(String text) {
