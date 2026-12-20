@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-18 后）：**200 个测试通过**（domain 38、contracts 2、
-adapters 116、UI 26、app 18）、格式 112 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-19 后）：**203 个测试通过**（domain 38、contracts 2、
+adapters 119、UI 26、app 18）、格式 113 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -444,6 +444,31 @@ edits/51 项/空/old 空/old==new/replace_all 非 bool/坏 path/目录/`../outsi
 error；readonly 不暴露。全量 200 测试（adapters 116）、格式 112 文件、架构
 60 文件、analyze/Windows Release 通过；见 quality §4.45。跨文件写失败回滚
 路径未做确定性 IO 故障注入。
+
+**LH-19 补充（2026-12-20，Unified Diff 补丁应用 apply_patch）**：edit 工具面新增
+`apply_patch`（readOnly=false；readonly 不暴露）。输入非空 `patch`：
+标准 unified diff（Git 风格 `diff --git`/`index` 头可跳过、`--- a/path`/
+`+++ b/path` 剥 a/b 前缀、old==new path、`@@ -l,s +l,s @@` 多文件多 hunk、
+context（含空行）/-/+ 行、新旧行数校验、hunk 引用的旧行号必须精确匹配原行）；
+只改已有文件；拒绝空/无 section/无 hunk、/dev/null 新建删除、rename/copy、
+Binary files/GIT binary patch、new/deleted/mode 头、quoted path、CR、no-newline
+marker、hunk 计数/前缀错误、重复 canonical file section、越界/不存在/目录/
+../outside。每个文件需 fresh read_file 且 hash 匹配；源要求非空 LF 且以
+newline 结尾（CRLF/no-newline 源 error）；`_applyUnifiedHunks` 逐行校验
+context/remove 行并在内存生成新文本；全部预检成功才写：`_originals`
+putIfAbsent、`_atomicWrite`、read-back SHA-256、失败逆序回滚并如实报告、成功
+更新 `_observedHashes`；无变更不写；输出 Applied unified patch to N file(s)
+atomically (H hunk(s))、每文件 hunk 数/+added/-removed、old→new sha、
+read-back verified、restore_file 提示，≤12000 字符；schema 约 1439 源码字符
+（非零 token）；无新依赖/无 prompt 资产。真实 workspace 回归（3 测试）：
+a.dart 1 hunk + b.md 2 hunk 的 a/b 头 diff → 内容正确、hash 更新后 edit_file
+无需重读成功、restore_file 回 patch 前；全未读或 b 未读整批拒绝、不写；读后
+外部改 a stale 拒绝、不写；context WRONG → context mismatch 不写；invalid 空/
+无 diff/新建删除 /dev/null/rename/Binary/计数不足/no-newline marker/../outside/
+重复 section 全 error；CRLF 源文件 error 原字节未变；readonly 不暴露。全量
+203 测试（adapters 119）、格式 113 文件、架构 60 文件、analyze/Windows Release
+通过；见 quality §4.46。不支持 new/delete/rename/copy/binary/no-newline/CRLF/
+quoted/fuzzy/空文件；跨文件写失败回滚未做确定性 IO 故障注入。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

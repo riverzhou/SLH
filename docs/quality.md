@@ -1885,6 +1885,60 @@ flutter analyze
   顺序顺序匹配，不支持重叠语义/冲突检测以外的 patch 解析；无并发文件锁（与
   edit_file 相同的单 isolate 同步写模型）；仅 Windows 11 实测。
 
+### 4.46 LH-19 Unified Diff 补丁应用（apply_patch，2026-12-20）
+- edit 工具面新增 `apply_patch`（readOnly=false；readonly 不暴露）：输入非空
+  `patch` unified diff 文本，真实 workspace 文件应用；无新依赖/无 prompt 资产。
+- 解析（顶层 `_parseUnifiedPatch` 等）：
+  - 支持多文件/多 hunk；Git 风格 `diff --git`/`index` 等非 `---` 行可跳过；
+    `--- a/path`/`+++ b/path`，剥 a/b 前缀并要求 old/new path 相同；
+    `@@ -l,s +l,s @@` 头（省略 count 默认1）、context（含空行）/`-`/`+` 行；
+    同时按旧/new 行数验证 hunk 计数；
+  - 明确拒绝：空/无 file sections、无 hunks、`/dev/null` 新建/删除、
+    rename/copy（path 不同）、Binary files/GIT binary patch、new/deleted file mode、
+    old/new mode、copy/rename headers、`\ No newline at end of file` marker、
+    quoted path、CR 字符、非法 hunk header、hunk 行数/前缀不符、后续越界 hunk；
+  - 解析错误 `Invalid patch: …`；所有文件 path 经 `_canonicalExisting`
+    containment/symlink，必须普通文件；patch 中同一 canonical path 重复 →
+    duplicate file sections error。
+- 应用/安全：
+  - 每个受影响文件需 fresh `read_file`（`_observedHashes` 存在且 == 当前
+    SHA-256）；未读/陈旧整批 fail-closed，不写任何文件；>16 MiB / UTF-8 解码
+    失败 error；
+  - `_applyUnifiedHunks` 先要求文件非空、LF 且以 newline 结尾（CRLF/no-newline
+    源文件明确 error）；按 hunk `oldStart` 在原始行数组逐行精确校验 context/
+    removed 行（不做 fuzzy/行号偏移）；不符报 `context mismatch at file line N`；
+    hunk 的 `oldStart` 必须不重叠、递增、在范围内；生成新文本；无 effective
+    change 不写；
+  - 全部预检成功后 `_originals.putIfAbsent` 首次原字节、逐文件 `_atomicWrite`、
+    read-back SHA-256 校验；任一步失败逆序回滚已写文件并如实报告（不完整说明），
+    不更新 `_observedHashes`；成功更新所有变更文件 observed hash；restore_file
+    可回到 patch 前；无 write 前不落盘；
+  - 输出 `Applied unified patch to N file(s) atomically (H hunk(s)):`、每文件
+    `- rel: K hunk(s), +added/-removed line(s) · sha256 old → new · read-back
+    verified`、restore_file 提示；≤12000 字符；schema/description 约 1439 源码
+    字符进入 edit 工具面每请求（非零 token，未精确 tokenizer 测量）。
+- 测试：新 `test/code/apply_patch_test.dart` 3 个真实 workspace 文本/Dart 文件：
+  1. `diff --git` a/ b/ 头 a.dart 1 hunk（beta two→three）+ b.md 2 hunk
+     （olda→newa、oldb→newb）→ Applied unified patch to 2 file(s) atomically
+     (3 hunk(s))、每文件 hunk/+added/-removed、sha256、read-back verified、≤12000；
+     两文件内容正确；hash 已更新后 edit_file 无需重读成功；restore_file 恢复
+     patch 前原文。
+  2. 全未读 / 只读 a 后 b 未读 → error 提到 read_file 与目标文件，a/b 都不写；
+     read 后外部改 a → stale error，两边不写且外部内容保留；context 不符
+     （WRONG）→ context mismatch，b 保持。
+  3. readonly 无/edit 有、readOnly=false；invalid 集合：空、无 diff 文本、
+     /dev/null 新建、/dev/null 删除、rename、Binary files、hunk 计数不足、
+     `\ No newline` marker、`../outside` path、重复文件 section → 全部 error 且
+     a/b 未改；CRLF 源文件（读过后）apply → `CRLF source files are not
+     supported` 原字节未变。
+  - 全量：**203 测试通过**（domain 38、contracts 2、adapters 119、UI 26、app 18；
+    adapters 116→119，+3）、格式 113 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    200 基线保持并 +3。
+- 限制/未验证：不支持 new/delete/rename/copy/二进制/权限模式/no-newline/CRLF/
+  quoted paths/fuzzy/偏移；空文件 patch 不支持；跨文件写失败回滚未做确定性 IO
+  故障注入；仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

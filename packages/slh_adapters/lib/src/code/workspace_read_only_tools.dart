@@ -303,6 +303,41 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'apply_patch',
+        description:
+            'Apply a standard unified diff (git diff style, with ---/+++ '
+            'headers and @@ hunks) to existing workspace files. Supports '
+            'multiple files and hunks; a/ and b/ prefixes are stripped and '
+            'the old/new paths must match. Every target file must have been '
+            'read with read_file and its hash must still match. Hunks are '
+            'matched exactly at their old line numbers (no fuzzy matching); '
+            'all hunks are validated before any write. Does not support new '
+            'or deleted files (/dev/null), renames/copies, binary patches, '
+            'no-newline markers, CRLF sources, or quoted paths (explicit '
+            'errors). Files are written atomically with read-back hash '
+            'verification and rollback on failure; hashes and restore_file '
+            'originals are updated for the session.',
+        displayName: '应用 Unified Diff 补丁',
+        readOnly: false,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'patch': {
+              'type': 'string',
+              'description':
+                  'Standard unified diff text (git diff style); LF line '
+                  'endings preferred.',
+            },
+          },
+          'required': ['patch'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.applyPatch(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'bash',
         description:
             'Run one non-interactive bash command in the workspace (cwd set '
@@ -4079,6 +4114,159 @@ final class _Workspace {
     }
   }
 
+  Future<SlhToolResult> applyPatch(Map<String, Object?> input) async {
+    try {
+      final rawPatch = input['patch'];
+      if (rawPatch is! String || rawPatch.trim().isEmpty) {
+        return _fail('patch must be a non-empty unified diff string.');
+      }
+      final List<_UnifiedFilePatch> patchFiles;
+      try {
+        patchFiles = _parseUnifiedPatch(rawPatch);
+      } on FormatException catch (e) {
+        return _fail('Invalid patch: ${e.message}');
+      }
+      final patchesByFile = <String, _UnifiedFilePatch>{};
+      for (final patchFile in patchFiles) {
+        final String path;
+        try {
+          path = _canonicalExisting(patchFile.path);
+        } on _WorkspaceError catch (e) {
+          return _fail('Invalid patch path "${patchFile.path}": ${e.message}');
+        }
+        if (FileSystemEntity.typeSync(path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          return _fail('Patch target is not a file: ${patchFile.path}');
+        }
+        if (patchesByFile.containsKey(path)) {
+          return _fail(
+            'Patch contains duplicate file sections: ${_relative(path)}',
+          );
+        }
+        patchesByFile[path] = patchFile;
+      }
+
+      final oldBytesByFile = <String, List<int>>{};
+      final newBytesByFile = <String, List<int>>{};
+      final oldHashes = <String, String>{};
+      final newHashes = <String, String>{};
+      for (final entry in patchesByFile.entries) {
+        final path = entry.key;
+        final relative = _relative(path);
+        final observed = _observedHashes[path];
+        if (observed == null) {
+          return _fail(
+            'Read the file with read_file before applying patch: $relative',
+          );
+        }
+        final List<int> bytes;
+        try {
+          bytes = File(path).readAsBytesSync();
+        } on FileSystemException catch (e) {
+          return _fail('Cannot read $relative: ${e.message}');
+        }
+        if (bytes.length > 16 * 1024 * 1024) {
+          return _fail(
+            'File is larger than 16 MiB; narrow the patch: $relative',
+          );
+        }
+        final oldHash = _hashBytes(bytes);
+        if (oldHash != observed) {
+          return _fail(
+            'File changed since read_file; read it again before applying '
+            'patch: $relative',
+          );
+        }
+        final String oldText;
+        try {
+          oldText = utf8.decode(bytes);
+        } on FormatException catch (e) {
+          return _fail('$relative is not valid UTF-8 text: ${e.message}');
+        }
+        final String newText;
+        try {
+          newText = _applyUnifiedHunks(oldText, entry.value.hunks);
+        } on FormatException catch (e) {
+          return _fail('Invalid patch for $relative: ${e.message}');
+        }
+        if (newText == oldText) continue;
+        oldBytesByFile[path] = bytes;
+        newBytesByFile[path] = utf8.encode(newText);
+        oldHashes[path] = oldHash;
+        newHashes[path] = _hashBytes(newBytesByFile[path]!);
+      }
+      if (newBytesByFile.isEmpty) {
+        return const SlhToolResult(
+          text: 'Patch produced no effective changes; nothing was written.',
+        );
+      }
+
+      final applied = <String>[];
+      try {
+        for (final entry in newBytesByFile.entries) {
+          final path = entry.key;
+          _originals.putIfAbsent(
+            path,
+            () => List<int>.of(oldBytesByFile[path]!),
+          );
+          _atomicWrite(File(path), entry.value);
+          applied.add(path);
+          final readBack = _hashBytes(File(path).readAsBytesSync());
+          if (readBack != newHashes[path]) {
+            throw StateError('read-back hash mismatch for ${_relative(path)}');
+          }
+        }
+      } on Object catch (e) {
+        var rollbackOk = true;
+        for (final path in applied.reversed) {
+          try {
+            _atomicWrite(File(path), oldBytesByFile[path]!);
+          } on Object {
+            rollbackOk = false;
+          }
+        }
+        return _fail(
+          'apply_patch failed: ${e.runtimeType}. '
+          '${rollbackOk ? 'All previously written files were rolled back.' : 'Rollback was incomplete; inspect affected files.'} '
+          'No observation hashes were updated.',
+        );
+      }
+      for (final path in newBytesByFile.keys) {
+        _observedHashes[path] = newHashes[path]!;
+      }
+      var totalHunks = 0;
+      for (final entry in patchesByFile.entries) {
+        totalHunks += entry.value.hunks.length;
+      }
+      final out = StringBuffer()
+        ..writeln(
+          'Applied unified patch to ${newBytesByFile.length} file(s) '
+          'atomically ($totalHunks hunk(s)):',
+        );
+      for (final entry in patchesByFile.entries) {
+        final path = entry.key;
+        if (!newBytesByFile.containsKey(path)) continue;
+        final patchFile = entry.value;
+        out.writeln(
+          '- ${_relative(path)}: ${patchFile.hunks.length} hunk(s), '
+          '+${patchFile.added}/-${patchFile.removed} line(s) · '
+          'sha256 ${oldHashes[path]} → ${newHashes[path]} · read-back verified',
+        );
+      }
+      out.writeln(
+        'Pre-edit bytes saved in this session (restore_file can revert each '
+        'file if it is still at the post-edit hash).',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on Object catch (e) {
+      return _fail('apply_patch failed: ${e.runtimeType}.');
+    }
+  }
+
   Future<SlhToolResult> codeDefinition(Map<String, Object?> input) =>
       _codeNavigation(input, references: false);
 
@@ -5288,4 +5476,272 @@ String workingSetDynamicContext(String workspaceRoot, {int maxChars = 3000}) {
   final newline = head.lastIndexOf('\n');
   if (newline > keep ~/ 2) head = head.substring(0, newline);
   return '$head$notice';
+}
+
+class _UnifiedPatchLine {
+  const _UnifiedPatchLine(this.kind, this.text);
+
+  final String kind;
+  final String text;
+}
+
+class _UnifiedHunk {
+  const _UnifiedHunk({
+    required this.oldStart,
+    required this.oldCount,
+    required this.newStart,
+    required this.newCount,
+    required this.lines,
+    required this.added,
+    required this.removed,
+  });
+
+  final int oldStart;
+  final int oldCount;
+  final int newStart;
+  final int newCount;
+  final List<_UnifiedPatchLine> lines;
+  final int added;
+  final int removed;
+}
+
+class _UnifiedFilePatch {
+  const _UnifiedFilePatch({
+    required this.path,
+    required this.hunks,
+    required this.added,
+    required this.removed,
+  });
+
+  final String path;
+  final List<_UnifiedHunk> hunks;
+  final int added;
+  final int removed;
+}
+
+String _patchPathName(String raw, bool oldSide) {
+  var name = raw.trim();
+  final tab = name.indexOf('\t');
+  if (tab >= 0) name = name.substring(0, tab).trim();
+  if (name.isEmpty) {
+    throw const FormatException('Missing path in unified diff header.');
+  }
+  if (name == '/dev/null') {
+    throw const FormatException(
+      'Creating or deleting files (/dev/null) is not supported.',
+    );
+  }
+  if (name.startsWith('"')) {
+    throw const FormatException('Quoted diff paths are not supported.');
+  }
+  if (oldSide && name.startsWith('a/')) return name.substring(2);
+  if (!oldSide && name.startsWith('b/')) return name.substring(2);
+  return name;
+}
+
+List<_UnifiedFilePatch> _parseUnifiedPatch(String patch) {
+  final normalized = patch.replaceAll('\r\n', '\n');
+  if (normalized.contains('\r')) {
+    throw const FormatException(
+      'CR characters are not supported; provide LF unified diff text.',
+    );
+  }
+  final allLines = normalized.split('\n');
+  if (allLines.isNotEmpty && allLines.last.isEmpty) allLines.removeLast();
+  final files = <_UnifiedFilePatch>[];
+  var i = 0;
+  while (i < allLines.length) {
+    final line = allLines[i];
+    final trimmed = line.trimLeft();
+    if (trimmed.startsWith('new file mode') ||
+        trimmed.startsWith('deleted file mode') ||
+        trimmed.startsWith('rename from') ||
+        trimmed.startsWith('rename to') ||
+        trimmed.startsWith('copy from') ||
+        trimmed.startsWith('copy to') ||
+        trimmed.startsWith('Binary files') ||
+        trimmed.startsWith('GIT binary patch') ||
+        trimmed.startsWith('old mode') ||
+        trimmed.startsWith('new mode')) {
+      throw FormatException('Unsupported synthetic/file header: $trimmed');
+    }
+    if (!line.startsWith('--- ')) {
+      i++;
+      continue;
+    }
+    final oldPath = _patchPathName(line.substring(4), true);
+    i++;
+    if (i >= allLines.length || !allLines[i].startsWith('+++ ')) {
+      throw const FormatException(
+        'Expected +++ header immediately after --- header.',
+      );
+    }
+    final newPath = _patchPathName(allLines[i].substring(4), false);
+    i++;
+    if (oldPath != newPath) {
+      throw FormatException(
+        'Renames/copies are not supported ($oldPath -> $newPath).',
+      );
+    }
+    final hunks = <_UnifiedHunk>[];
+    while (i < allLines.length && allLines[i].startsWith('@@ ')) {
+      final header = allLines[i];
+      final match = RegExp(
+        r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$',
+      ).firstMatch(header);
+      if (match == null) {
+        throw FormatException('Malformed hunk header: $header');
+      }
+      final oldStart = int.parse(match.group(1)!);
+      final oldCount = match.group(2) == null ? 1 : int.parse(match.group(2)!);
+      final newStart = int.parse(match.group(3)!);
+      final newCount = match.group(4) == null ? 1 : int.parse(match.group(4)!);
+      i++;
+      final hunkLines = <_UnifiedPatchLine>[];
+      var oldSeen = 0;
+      var newSeen = 0;
+      var added = 0;
+      var removed = 0;
+      while (i < allLines.length) {
+        final l = allLines[i];
+        if (oldSeen == oldCount && newSeen == newCount) {
+          if (l.startsWith('\\')) {
+            throw const FormatException(
+              'No-newline markers (\\ No newline at end of file) are not '
+              'supported.',
+            );
+          }
+          break;
+        }
+        if (l.startsWith('\\')) {
+          throw const FormatException(
+            'No-newline markers (\\ No newline at end of file) are not '
+            'supported.',
+          );
+        }
+        String kind;
+        String text;
+        if (l.startsWith(' ')) {
+          kind = ' ';
+          text = l.substring(1);
+          oldSeen++;
+          newSeen++;
+        } else if (l.startsWith('+')) {
+          kind = '+';
+          text = l.substring(1);
+          newSeen++;
+          added++;
+        } else if (l.startsWith('-')) {
+          kind = '-';
+          text = l.substring(1);
+          oldSeen++;
+          removed++;
+        } else if (l.isEmpty) {
+          kind = ' ';
+          text = '';
+          oldSeen++;
+          newSeen++;
+        } else {
+          throw FormatException('Malformed hunk line: $l');
+        }
+        if (oldSeen > oldCount || newSeen > newCount) {
+          throw FormatException(
+            'Hunk body has more lines than its header declares: $header',
+          );
+        }
+        hunkLines.add(_UnifiedPatchLine(kind, text));
+        i++;
+      }
+      if (oldSeen != oldCount || newSeen != newCount) {
+        throw FormatException(
+          'Hunk line counts do not match header $header '
+          '(got -$oldSeen,+$newSeen).',
+        );
+      }
+      hunks.add(
+        _UnifiedHunk(
+          oldStart: oldStart,
+          oldCount: oldCount,
+          newStart: newStart,
+          newCount: newCount,
+          lines: hunkLines,
+          added: added,
+          removed: removed,
+        ),
+      );
+    }
+    if (hunks.isEmpty) {
+      throw FormatException('File section "$newPath" has no hunks.');
+    }
+    var added = 0;
+    var removed = 0;
+    for (final hunk in hunks) {
+      added += hunk.added;
+      removed += hunk.removed;
+    }
+    files.add(
+      _UnifiedFilePatch(
+        path: newPath,
+        hunks: hunks,
+        added: added,
+        removed: removed,
+      ),
+    );
+  }
+  if (files.isEmpty) {
+    throw const FormatException('No unified diff file sections were found.');
+  }
+  return files;
+}
+
+String _applyUnifiedHunks(String original, List<_UnifiedHunk> hunks) {
+  if (original.isEmpty) {
+    throw const FormatException(
+      'Empty files are not supported; read the file and use edit_file or '
+      'write_file instead.',
+    );
+  }
+  if (original.contains('\r')) {
+    throw const FormatException(
+      'CRLF source files are not supported; convert to LF first.',
+    );
+  }
+  if (!original.endsWith('\n')) {
+    throw const FormatException(
+      'Source must end with a newline; no-newline files are not supported.',
+    );
+  }
+  final originalLines = const LineSplitter().convert(original);
+  final output = <String>[];
+  var cursor = 0;
+  for (var h = 0; h < hunks.length; h++) {
+    final hunk = hunks[h];
+    final start = hunk.oldStart == 0 ? 0 : hunk.oldStart - 1;
+    if (start < cursor || start > originalLines.length) {
+      throw FormatException(
+        'Hunk ${h + 1} has an out-of-range, out-of-order or overlapping '
+        'oldStart ${hunk.oldStart}.',
+      );
+    }
+    final expectedOld = hunk.lines
+        .where((l) => l.kind != '+')
+        .map((l) => l.text)
+        .toList(growable: false);
+    if (start + expectedOld.length > originalLines.length) {
+      throw FormatException('Hunk ${h + 1} extends past the end of the file.');
+    }
+    for (var j = 0; j < expectedOld.length; j++) {
+      if (originalLines[start + j] != expectedOld[j]) {
+        throw FormatException(
+          'Hunk ${h + 1} context mismatch at file line ${start + j + 1}.',
+        );
+      }
+    }
+    output.addAll(originalLines.sublist(cursor, start));
+    output.addAll(hunk.lines.where((l) => l.kind != '-').map((l) => l.text));
+    cursor = start + expectedOld.length;
+  }
+  output.addAll(originalLines.sublist(cursor));
+  final text = output.isEmpty ? '' : '${output.join('\n')}\n';
+  return text;
 }
