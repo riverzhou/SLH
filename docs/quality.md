@@ -3180,6 +3180,37 @@ flutter analyze
   未声明 documentHighlightProvider 按能力门 error；只单文件、kind 缺失为
   unknown；不替代跨文件 references 或动态分析。
 
+### 4.77 LH-50 新增 LSP 工具跨 server 真实验证（2026-12-20）
+- 范围：仅新增两个真实 server 条件测试（`multi_language_preset_servers_test.dart`），
+  不改产品代码/工具 schema/description/依赖；用既有 `_presetAvailable` 在 server
+  不可用时跳过。
+- TypeScript language server 真实结果：implementation Shape(line1 col11) →
+  Square `range=5:7-5:13 selection=5:7-5:13`、Summary1 shown of1；typeDefinition
+  shape(line19 col7) → Shape `range=1:11-1:16`、Summary1；signatureHelp
+  add(line16 col14) → `active_signature:0`/`active_parameter:0`、签名
+  `add(a: number, b: number): number`、参数 `a: number`/`b: number`；callHierarchy
+  → error `does not advertise callHierarchyProvider; cannot run
+  textDocument/prepareCallHierarchy`（未声明能力，如实 fail-closed）；
+  documentHighlights area(line2 col4) → 3 个 read ranges 2:3-2:7、6:3-6:7、
+  20:19-20:23、Summary3 shown of3。
+- pyright/Python 真实结果：implementation → error `does not advertise
+  implementationProvider`；typeDefinition shape(line21 col7) → `No type definition
+  found at that position.`（未伪造类型）；signatureHelp add(line18 col16) →
+  `active_signature:0`/`active_parameter:0`、签名 `(a: int, b: int) -> int`、
+  参数 `a: int`/`b: int`；callHierarchy add(line13 col5) → prepared
+  add [Function]、`callers: 1 shown of 1`、caller `use [Function]` range
+  17:5-17:8、call_site main.py range18:12-18:15、版本 sha256；documentHighlights
+  area(line5 col9) → read range5:9-5:13、Summary1 shown of1。各输出含 source
+  sha256/预期 header，无绝对路径。
+- 证据：新增2测试→**241 测试**（domain38/contracts2/adapters157/UI26/app18；
+  格式120、架构62、analyze/Windows Release通过；0模型调用、无新pub依赖/许可）；
+  旧真实 server 测试保持通过。未发现需修的产品行为/兼容 bug；TS 缺 callHierarchy
+  与 pyright 缺 implementation 是 server 能力差异，按既定 capability 门返回真实错误。
+  手探针位于 ignored `.local/lh50_probe/{ts,py}`，未入库。
+- 限制/未验证：新增工具在 Rust/其它自定义 server/其它平台仍未逐一验证；pyright
+  typeDefinition 测试位置为空；所有调用仍为每次 fresh server/session、只读；
+  server 版本/位置差异可能改变具体输出，测试只断言稳定语义片段。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

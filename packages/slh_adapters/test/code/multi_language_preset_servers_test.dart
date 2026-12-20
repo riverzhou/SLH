@@ -454,4 +454,245 @@ def use():
       ),
     );
   }, timeout: const Timeout(Duration(seconds: 180)));
+
+  test('newer LSP navigation tools work and gate capabilities on TypeScript server', () async {
+    if (!_presetAvailable(
+      'typescript-language-server',
+      'SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH',
+    )) {
+      return;
+    }
+    final root = _fixture({
+      'tsconfig.json': '''
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2020",
+    "module": "CommonJS",
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}
+''',
+      'src/main.ts': '''
+interface Shape {
+  area(): number;
+}
+
+class Square implements Shape {
+  area(): number {
+    return 16;
+  }
+}
+
+function add(a: number, b: number): number {
+  return a + b;
+}
+
+function use(): number {
+  return add(1, 2);
+}
+
+const shape: Shape = new Square();
+console.log(shape.area(), use());
+''',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final source = File(p.join(root.path, 'src', 'main.ts'));
+    final hash = _hash(source);
+
+    final implementation = await tools['code_implementation']!.call({
+      'path': 'src/main.ts',
+      'line': 1,
+      'column': 11,
+      'timeout_ms': 30000,
+    });
+    expect(implementation.isError, isFalse, reason: implementation.text);
+    expect(
+      implementation.text,
+      contains(
+        'TypeScript/JavaScript implementations (LSP '
+        'textDocument/implementation',
+      ),
+    );
+    expect(implementation.text, contains('range=5:7-5:13 selection=5:7-5:13'));
+    expect(
+      implementation.text,
+      contains('Summary: 1 shown of 1 implementation locations'),
+    );
+
+    final typeDefinition = await tools['code_type_definition']!.call({
+      'path': 'src/main.ts',
+      'line': 19,
+      'column': 7,
+      'timeout_ms': 30000,
+    });
+    expect(typeDefinition.isError, isFalse, reason: typeDefinition.text);
+    expect(
+      typeDefinition.text,
+      contains('TypeScript/JavaScript type definitions'),
+    );
+    expect(typeDefinition.text, contains('range=1:11-1:16'));
+    expect(
+      typeDefinition.text,
+      contains('Summary: 1 shown of 1 type definition locations'),
+    );
+    expect(typeDefinition.text, contains('sha256:$hash'));
+
+    final signature = await tools['code_signature_help']!.call({
+      'path': 'src/main.ts',
+      'line': 16,
+      'column': 14,
+      'timeout_ms': 30000,
+    });
+    expect(signature.isError, isFalse, reason: signature.text);
+    expect(signature.text, contains('TypeScript/JavaScript signature help'));
+    expect(signature.text, contains('active_signature: 0'));
+    expect(signature.text, contains('active_parameter: 0'));
+    expect(
+      signature.text,
+      contains('- signature[0] (active): add(a: number, b: number): number'),
+    );
+    expect(signature.text, contains('parameter[0] (active): a: number'));
+    expect(signature.text, contains('parameter[1]: b: number'));
+
+    final unsupported = await tools['code_call_hierarchy']!.call({
+      'path': 'src/main.ts',
+      'line': 11,
+      'column': 10,
+      'timeout_ms': 30000,
+    });
+    expect(unsupported.isError, isTrue);
+    expect(
+      unsupported.text,
+      contains('does not advertise callHierarchyProvider'),
+    );
+
+    final highlights = await tools['code_document_highlights']!.call({
+      'path': 'src/main.ts',
+      'line': 2,
+      'column': 4,
+      'timeout_ms': 30000,
+    });
+    expect(highlights.isError, isFalse, reason: highlights.text);
+    expect(
+      highlights.text,
+      contains('TypeScript/JavaScript document highlights'),
+    );
+    expect(highlights.text, contains('kind=read range=2:3-2:7'));
+    expect(highlights.text, contains('kind=read range=6:3-6:7'));
+    expect(highlights.text, contains('kind=read range=20:19-20:23'));
+    expect(highlights.text, contains('Summary: 3 shown of 3 highlights'));
+  }, timeout: const Timeout(Duration(seconds: 180)));
+
+  test(
+    'newer LSP navigation tools work and gate capabilities on pyright server',
+    () async {
+      if (!_presetAvailable('pyright-langserver', 'SLH_PYRIGHT_PATH')) return;
+      final root = _fixture({
+        'pyproject.toml': '''
+[project]
+name = "slh-lh50-probe"
+version = "0.1.0"
+''',
+        'main.py': '''
+from typing import Protocol
+
+
+class Shape(Protocol):
+    def area(self) -> float: ...
+
+
+class Square:
+    def area(self) -> float:
+        return 16
+
+
+def add(a: int, b: int) -> int:
+    return a + b
+
+
+def use() -> int:
+    return add(1, 2)
+
+
+shape: Shape = Square()
+''',
+      });
+      addTearDown(() => _deleteWithRetry(root));
+      final tools = _tools(root.path);
+      final source = File(p.join(root.path, 'main.py'));
+      final hash = _hash(source);
+
+      final implementation = await tools['code_implementation']!.call({
+        'path': 'main.py',
+        'line': 4,
+        'column': 7,
+        'timeout_ms': 30000,
+      });
+      expect(implementation.isError, isTrue);
+      expect(
+        implementation.text,
+        contains('does not advertise implementationProvider'),
+      );
+
+      final typeDefinition = await tools['code_type_definition']!.call({
+        'path': 'main.py',
+        'line': 21,
+        'column': 7,
+        'timeout_ms': 30000,
+      });
+      expect(typeDefinition.isError, isFalse, reason: typeDefinition.text);
+      expect(
+        typeDefinition.text,
+        contains('No type definition found at that position.'),
+      );
+      expect(typeDefinition.text, contains('source sha256: $hash'));
+
+      final signature = await tools['code_signature_help']!.call({
+        'path': 'main.py',
+        'line': 18,
+        'column': 16,
+        'timeout_ms': 30000,
+      });
+      expect(signature.isError, isFalse, reason: signature.text);
+      expect(signature.text, contains('Python signature help'));
+      expect(
+        signature.text,
+        contains('- signature[0] (active): (a: int, b: int) -> int'),
+      );
+      expect(signature.text, contains('parameter[0] (active): a: int'));
+      expect(signature.text, contains('parameter[1]: b: int'));
+
+      final hierarchy = await tools['code_call_hierarchy']!.call({
+        'path': 'main.py',
+        'line': 13,
+        'column': 5,
+        'timeout_ms': 30000,
+      });
+      expect(hierarchy.isError, isFalse, reason: hierarchy.text);
+      expect(hierarchy.text, contains('Python call hierarchy'));
+      expect(hierarchy.text, contains('prepared item: add [Function]'));
+      expect(hierarchy.text, contains('callers: 1 shown of 1'));
+      expect(hierarchy.text, contains('- caller[0]: use [Function]'));
+      expect(
+        hierarchy.text,
+        contains('call_site[0]: main.py range=18:12-18:15'),
+      );
+      expect(hierarchy.text, contains('sha256:$hash'));
+
+      final highlights = await tools['code_document_highlights']!.call({
+        'path': 'main.py',
+        'line': 5,
+        'column': 9,
+        'timeout_ms': 30000,
+      });
+      expect(highlights.isError, isFalse, reason: highlights.text);
+      expect(highlights.text, contains('Python document highlights'));
+      expect(highlights.text, contains('kind=read range=5:9-5:13'));
+      expect(highlights.text, contains('Summary: 1 shown of 1 highlights'));
+    },
+    timeout: const Timeout(Duration(seconds: 180)),
+  );
 }
