@@ -21,6 +21,90 @@ void main() {
     expect(result.text, contains('http:// or https://'));
   });
 
+  test('browser_diagnostics rejects non-http URLs', () async {
+    final tools = createObservationTools(workspace.path);
+    final diagnostics = tools.firstWhere(
+      (t) => t.spec.name == 'browser_diagnostics',
+    );
+    final result = await diagnostics.call({
+      'url': 'file:///C:/Windows/win.ini',
+    });
+    expect(result.isError, isTrue);
+    expect(result.text, contains('http:// or https://'));
+  });
+
+  test('browser_diagnostics reports real console, exception and network errors', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      if (request.uri.path == '/missing') {
+        request.response.statusCode = 404;
+        request.response.write('missing');
+      } else {
+        request.response.headers.contentType = ContentType.html;
+        request.response.write(
+          '<!doctype html><html><head><title>SLH Diagnostics probe</title>'
+          '</head><body><h1>Diagnostics probe</h1><script>'
+          "console.error('probe console error');"
+          "console.warn('probe warning');"
+          "fetch('/missing').catch(function () {});"
+          "setTimeout(function () { throw new Error('probe uncaught'); }, 10);"
+          "for (var i = 0; i < 12; i++) {"
+          "console.error('probe flood ' + i + ' 0123456789'); }"
+          '</script></body></html>',
+        );
+      }
+      await request.response.close();
+    });
+    final tools = createObservationTools(workspace.path);
+    final diagnostics = tools.firstWhere(
+      (t) => t.spec.name == 'browser_diagnostics',
+    );
+    final result = await diagnostics.call({
+      'url': 'http://127.0.0.1:${server.port}/',
+      'max_chars': 8000,
+    });
+    expect(result.isError, isFalse, reason: result.text);
+    expect(result.text, contains('Read-only browser diagnostics'));
+    expect(result.text, contains('SLH Diagnostics probe'));
+    expect(result.text, contains('probe console error'));
+    expect(result.text, contains('probe warning'));
+    expect(result.text, contains('probe uncaught'));
+    expect(result.text, contains('Failed network requests'));
+    expect(result.text, contains('HTTP >= 400 responses'));
+    expect(result.text, contains('404'));
+    expect(result.text, contains('/missing'));
+    expect(result.text, contains('untrusted'));
+    expect(result.text, contains('no request/response bodies'));
+    expect(result.text.length, lessThanOrEqualTo(8000));
+
+    final clipped = await diagnostics.call({
+      'url': 'http://127.0.0.1:${server.port}/',
+      'max_chars': 1000,
+    });
+    expect(clipped.isError, isFalse, reason: clipped.text);
+    expect(clipped.text.length, lessThanOrEqualTo(1000));
+    expect(
+      clipped.text,
+      contains('browser diagnostics output truncated at 1000'),
+    );
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('browser_diagnostics reports a navigation error truthfully', () async {
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = socket.port;
+    await socket.close();
+    final tools = createObservationTools(workspace.path);
+    final diagnostics = tools.firstWhere(
+      (t) => t.spec.name == 'browser_diagnostics',
+    );
+    final result = await diagnostics.call({'url': 'http://127.0.0.1:$port/'});
+    expect(result.isError, isTrue);
+    expect(result.text, contains('Read-only browser diagnostics'));
+    expect(result.text, contains('Navigation error:'));
+    expect(result.text, contains('ERR_CONNECTION_REFUSED'));
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
   test(
     'browser_snapshot observes a real local page through headless browser',
     () async {

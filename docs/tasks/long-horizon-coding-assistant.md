@@ -42,7 +42,7 @@
 | ID | 交付 | 验收（必须有真实证据） | 状态 |
 | --- | --- | --- | --- |
 | LH-1.1 | Windows UIA 只读 AX 树 | `desktop_list_windows` 含 hwnd；新工具仅 observe 模式、非 Windows 诚实不可用；hwnd 必须是当前根窗口列表中的顶层窗口；depth≤8/nodes≤200/chars≤16000/20s 超时；输出标 untrusted；无输入/激活；真实 Windows 窗口 smoke + 边界/拒绝测试；关闭 observe 时零暴露 | **已完成**（quality §4.25，146 测试） |
-| LH-1.2 | 浏览器 console/失败网络摘要 | 只接受显式 http(s) URL；隔离临时 profile；经本机 CDP 收集 console error/warning、未捕获异常、失败请求、HTTP≥400 响应；条数/字符/URL 有界；不返回请求/响应体、header、cookie；超时终止并清理进程；真实本地页面 smoke + 非法 URL 拒绝测试 | 待做 |
+| LH-1.2 | 浏览器 console/失败网络摘要 | 只接受显式 http(s) URL；隔离临时 profile；经本机 CDP 收集 console error/warning、未捕获异常、失败请求、HTTP≥400 响应；条数/字符/URL 有界；不返回请求/响应体、header、cookie；超时终止并清理进程；真实本地页面 smoke + 非法 URL 拒绝测试 | **已完成**（quality §4.26，149 测试） |
 | LH-1.3 | 浏览器 accessibility outline | 同一显式 URL 经 CDP 读取有界 role/name outline（忽略 ignored/无名称节点，depth/nodes/chars 上限）；内容标 untrusted；不得触发页面输入/导航以外的动作；真实本地页面 smoke（中文/标题/按钮/链接） | 待做 |
 | LH-1.4 | 批次收尾 | 新工具只在显式 observe 模式注入；新 prompt 版本（若需要）有 R1/R2 说明；旧版本保留；全量 format/analyze/architecture/测试/必要构建通过；文档同改；每项本地 commit；工作树干净 | 待做 |
 

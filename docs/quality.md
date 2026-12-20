@@ -797,6 +797,46 @@ flutter analyze
   UIA 可能被权限/关闭窗口拒绝或对自定义控件返回稀疏树（如实 error/缺省）；未在
   macOS/Linux 实现，未用真实模型调用此工具；未做浏览器 console/AX（LH-1.2/1.3）。
 
+### 4.26 LH-1.2 浏览器只读诊断：console/异常/失败网络（2026-12-20）
+- 新只读工具 `browser_diagnostics`（仅 `SLH_OBSERVE=1` 的观察工具面）：只接受显式
+  http/https URL；独立临时 Chrome/Edge profile + `--headless=new
+  --remote-debugging-port=0`，读 `DevToolsActivePort` 的 127.0.0.1 端口、`/json/list`
+  的 page target，经 dart:io WebSocket CDP（无新依赖；不使用用户 profile/登录）。
+  启用 Runtime/Log/Network/Page 后 `Page.navigate`；等 `Page.loadEventFired` 最多
+  15s，再 1s 观察窗（固定窗口，不宣称 network-idle）；`Runtime.evaluate
+  ('document.title')` 只取标题（可选、2s 上限）。
+- 收集：`Runtime.consoleAPICalled` 的 error/warning/assert 参数摘要（≤360 字符）；
+  `Runtime.exceptionThrown`（description + URL/行列）；`Log.entryAdded` 的
+  error/warning 非 network 来源（network 由 Network 域覆盖）；`Network.loadingFailed`
+  和 `Network.responseReceived` status≥400（URL/方法/errorText/资源类型；requestId→
+  url/method 映射最多 400 条，超出清空）。不收集/不返回 request/response body、
+  header、cookie 或认证；逐条规范化并截断，每类最多 20 条且显示 total observed/
+  shown；总输出 `max_chars` 1000–16000（默认 12000），超限在换行边界截断并注记。
+- 进程/资源：10s 等 DevTools 端口，5s `/json/list`，5s WebSocket 连接，8s CDP 命令
+  timeout；finally 关闭 socket、kill Chrome、等退出并最多 2.5s 重试删临时 profile；
+  Windows 实测测试后无残留 profile/Chrome 进程。非法 URL/浏览器缺失/CDP 失败→error；
+  导航错误或 15s 未观察到 load → 文本明确标注且 `isError=true`（仍含已收集 partial
+  诊断，不宣称完整加载）。
+- Prompt：observe 模式 `code_workspace.v9` = v8 + 242 字符补充 `browser_diagnostics`
+  （console errors/warnings、未捕获异常、failed/HTTP≥400、无 body/header/cookie）；
+  字符数 3157→3399。R1：让模型知道有专门的页面错误诊断工具及其隐私边界，与
+  browser_snapshot 的 DOM 分工；R2：仅显式 observe 模式生效，v8 资产保留可回滚，
+  非观察仍 v6。未用 tokenizer 冒称精确 token 数。
+- 测试：`observation_tools_test` 新增 3 个 browser_diagnostics 测试——非法 URL 拒绝；
+  真实本地 HTTP 页面 + 真实 headless Chrome 的 smoke（console.error/warn、setTimeout
+  未捕获异常、fetch 404），断言标题/文本/404/URL/untrusted/“no request/response
+  bodies”，`max_chars=1000` 时输出≤1000 且带截断注记；关闭本地端口 URL 时
+  `Navigation error:` + `ERR_CONNECTION_REFUSED` + `isError=true`。app/CLI bootstrap 与
+  本地持久化测试更新为 `code_workspace.v9`，并断言 `browser_diagnostics` 只在
+  observe 出现（readonly/edit 不含）。
+- 全量实际运行：**149 测试通过**（domain 38、contracts 2、adapters 67、UI 26、
+  app 16），格式 95 文件、架构 57 文件 0 违规、`flutter analyze` 无问题，
+  `flutter build windows` Release 成功；无云端/本地模型调用（0 tokens）。
+- 限制：1s 观察窗之后的事件不收集，不是 network-idle；console 对象参数只用 CDP 浅层
+  summary，不拉取对象内容；虽不收集 body/header/cookie，console 文本仍可能含页面数据
+  （untrusted、无持久化）；仅监听上述有限事件，未做 accessibility tree（LH-1.3）、
+  截图、Harness UI 展示、真实模型调用或非 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

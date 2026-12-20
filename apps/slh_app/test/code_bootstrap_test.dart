@@ -97,13 +97,14 @@ void main() {
       expect(observing, isNotNull);
       addTearDown(observing!.close);
       expect(observing.codeEditEnabled, isTrue);
-      expect(observing.promptProfileId, 'code_workspace.v8');
+      expect(observing.promptProfileId, 'code_workspace.v9');
       expect(
         (observing.promptAssembler as HarnessPromptAssembler)
             .stableInstructions,
         allOf(
           contains('browser_snapshot'),
           contains('desktop_accessibility_tree'),
+          contains('browser_diagnostics'),
         ),
       );
 
