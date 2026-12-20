@@ -4996,6 +4996,28 @@ flutter analyze
   界限）；未做真实 UI 超长 target 布局/其他平台/真实模型质量 A/B；完整 CUA/
   工程深化待续。
 
+### 4.143 LH-117 只读浏览器观察工具 URL 边界一致化（2026-12-21）
+- 范围：生产校验/schema + 新测试（R1：4个只读工具 schema 各增 maxLength 约17
+  字节，gate开启才注入；description/依赖不变）。延续 LH-116 将 URL ≤2048字符/
+  无 ASCII 控制字符应用到 browser_snapshot/diagnostics/screenshot/
+  accessibility_tree。
+- 修复：`observation_tools.dart` 新增共享 `bool _hasAsciiControl(String value)`
+  = `RegExp(r'[\u0000-\u001F\u007F]').hasMatch(value)`；4工具对 trim URL 先检查
+  >2048 或 `_hasAsciiControl` → `url must be at most 2048 characters without
+  ASCII control characters.`；通过后才执行原 http/https/host 校验；上述4工具
+  schema url 增 `maxLength:2048`。browser_interact 保留原具体错误文案/边界。
+- 新测试 `observation_tools_test.dart`：
+  `browser observation tools reject oversized or control-character URLs`：
+  遍历4工具；分别调用 `http://127.0.0.1/${'a'*2048}` 与
+  `http://127.0.0.1/\nspoofed` → isError、含 `url must be at most 2048
+  characters`；断言各 spec schema url.maxLength=2048。校验在启动浏览器前完成，
+  无 HTTP/进程启动。
+- 自动化证据（**337 测试**通过：domain47/contracts2/adapters227/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向新测试1 passed；无新依赖。
+- 未验证/限制：仅 URL 输入界限一致化；未改其它观察参数/真实 UI 超长 URL 布局/
+  其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

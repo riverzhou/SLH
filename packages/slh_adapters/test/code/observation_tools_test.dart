@@ -52,6 +52,41 @@ void main() {
     expect(result.text, contains('http:// or https://'));
   });
 
+  test(
+    'browser observation tools reject oversized or control-character URLs',
+    () async {
+      final tools = createObservationTools(workspace.path);
+      const names = [
+        'browser_snapshot',
+        'browser_diagnostics',
+        'browser_screenshot',
+        'browser_accessibility_tree',
+      ];
+      for (final name in names) {
+        final tool = tools.firstWhere((tool) => tool.spec.name == name);
+        for (final url in [
+          'http://127.0.0.1/${'a' * 2048}',
+          'http://127.0.0.1/\nspoofed',
+        ]) {
+          final result = await tool.call({'url': url});
+          expect(result.isError, isTrue, reason: name);
+          expect(
+            result.text,
+            contains('url must be at most 2048 characters'),
+            reason: '$name: ${result.text}',
+          );
+        }
+        final schema =
+            tool.spec.inputSchema['properties']! as Map<String, Object?>;
+        expect(
+          (schema['url']! as Map<String, Object?>)['maxLength'],
+          2048,
+          reason: name,
+        );
+      }
+    },
+  );
+
   test('browser_diagnostics reports real console, exception and network errors', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));

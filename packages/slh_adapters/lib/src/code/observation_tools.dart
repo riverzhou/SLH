@@ -39,6 +39,7 @@ List<SlhAgentTool> createObservationTools(
           'properties': {
             'url': {
               'type': 'string',
+              'maxLength': 2048,
               'description': 'Explicit http:// or https:// URL to observe',
             },
             'max_chars': {'type': 'integer', 'minimum': 1000, 'maximum': 16000},
@@ -71,6 +72,7 @@ List<SlhAgentTool> createObservationTools(
           'properties': {
             'url': {
               'type': 'string',
+              'maxLength': 2048,
               'description': 'Explicit http:// or https:// URL to observe',
             },
             'width': {'type': 'integer', 'minimum': 320, 'maximum': 3840},
@@ -111,6 +113,7 @@ List<SlhAgentTool> createObservationTools(
           'properties': {
             'url': {
               'type': 'string',
+              'maxLength': 2048,
               'description': 'Explicit http:// or https:// URL to observe',
             },
             'max_chars': {'type': 'integer', 'minimum': 1000, 'maximum': 16000},
@@ -137,6 +140,7 @@ List<SlhAgentTool> createObservationTools(
           'properties': {
             'url': {
               'type': 'string',
+              'maxLength': 2048,
               'description': 'Explicit http:// or https:// URL to observe',
             },
             'max_depth': {
@@ -297,7 +301,13 @@ Future<SlhToolResult> _browserSnapshot(
   if (rawUrl is! String || rawUrl.trim().isEmpty) {
     return const SlhToolResult.error('url is required.');
   }
-  final uri = Uri.tryParse(rawUrl.trim());
+  final trimmedUrl = rawUrl.trim();
+  if (trimmedUrl.length > 2048 || _hasAsciiControl(trimmedUrl)) {
+    return const SlhToolResult.error(
+      'url must be at most 2048 characters without ASCII control characters.',
+    );
+  }
+  final uri = Uri.tryParse(trimmedUrl);
   if (uri == null ||
       !(uri.scheme == 'http' || uri.scheme == 'https') ||
       uri.host.isEmpty) {
@@ -418,7 +428,13 @@ Future<SlhToolResult> _browserScreenshot(
   if (rawUrl is! String || rawUrl.trim().isEmpty) {
     return const SlhToolResult.error('url is required.');
   }
-  final uri = Uri.tryParse(rawUrl.trim());
+  final trimmedUrl = rawUrl.trim();
+  if (trimmedUrl.length > 2048 || _hasAsciiControl(trimmedUrl)) {
+    return const SlhToolResult.error(
+      'url must be at most 2048 characters without ASCII control characters.',
+    );
+  }
+  final uri = Uri.tryParse(trimmedUrl);
   if (uri == null ||
       !(uri.scheme == 'http' || uri.scheme == 'https') ||
       uri.host.isEmpty) {
@@ -1208,7 +1224,13 @@ Future<SlhToolResult> _browserDiagnostics(
   if (rawUrl is! String || rawUrl.trim().isEmpty) {
     return const SlhToolResult.error('url is required.');
   }
-  final uri = Uri.tryParse(rawUrl.trim());
+  final trimmedUrl = rawUrl.trim();
+  if (trimmedUrl.length > 2048 || _hasAsciiControl(trimmedUrl)) {
+    return const SlhToolResult.error(
+      'url must be at most 2048 characters without ASCII control characters.',
+    );
+  }
+  final uri = Uri.tryParse(trimmedUrl);
   if (uri == null ||
       !(uri.scheme == 'http' || uri.scheme == 'https') ||
       uri.host.isEmpty) {
@@ -1824,7 +1846,13 @@ Future<SlhToolResult> _browserAccessibilityTree(
   if (rawUrl is! String || rawUrl.trim().isEmpty) {
     return const SlhToolResult.error('url is required.');
   }
-  final uri = Uri.tryParse(rawUrl.trim());
+  final trimmedUrl = rawUrl.trim();
+  if (trimmedUrl.length > 2048 || _hasAsciiControl(trimmedUrl)) {
+    return const SlhToolResult.error(
+      'url must be at most 2048 characters without ASCII control characters.',
+    );
+  }
+  final uri = Uri.tryParse(trimmedUrl);
   if (uri == null ||
       !(uri.scheme == 'http' || uri.scheme == 'https') ||
       uri.host.isEmpty) {
@@ -2251,6 +2279,8 @@ final _sensitiveInputPattern = RegExp(
 );
 
 String _redactedText(String text) => '<redacted: ${text.runes.length} chars>';
+
+bool _hasAsciiControl(String value) => RegExp(r'[ -]').hasMatch(value);
 
 String _describeBrowserAction(_ControlledBrowserAction action) {
   return switch (action.type) {
