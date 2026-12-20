@@ -52,7 +52,7 @@
 - 全量：**327 测试**通过（domain45/contracts2/adapters222/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.132。
-- 本地提交（未 push/tag）：`<LH106_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`4c8f831` —
   `fix: isolate parallel run-check evidence artifacts`；随后
   `docs: close LH-106 evidence collision batch`。
 
