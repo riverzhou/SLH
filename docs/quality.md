@@ -5018,6 +5018,27 @@ flutter analyze
 - 未验证/限制：仅 URL 输入界限一致化；未改其它观察参数/真实 UI 超长 URL 布局/
   其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.144 LH-118 desktop_interact 审批显示字段有界化（2026-12-21）
+- 问题：desktop_interact 审批 request target 原含完整窗口标题/进程名，actions
+  matched 含完整 UIA name/automationId/className；长标题或自定义 provider 可
+  造成无界审批显示。
+- 修复（`observation_tools.dart`，R1+0/无 schema/prompt/依赖变化）：
+  新 `_boundedApprovalField(value,maxChars)=_clipObservationText(_singleLine(value),maxChars)`；
+  审批 target 进程名≤120、窗口标题≤200；actions matched 的 name/automationId/
+  className 各≤120（type 保持）；denied reason 与 allowlist 错误进程名≤120；
+  原 selector/动作/UIA lookup/revalidation/redaction 语义不变。顺带把 LH-117
+  `_hasAsciiControl` 正则源码从原始控制字节修正为等价 ASCII 转义
+  `[\u0000-\u001F\u007F]`（避免源文件被判为二进制）。
+- 新真实测试 `desktop_interact bounds long window titles in approval requests`：
+  探针 `_setWindowText(hwnd,'T'*5000)` → broker handler 捕获 request 返回
+  denied → call 得 Input approval denied；request.target.length<400、包含
+  'T'*200 且不包含 'T'*201；UIA tree 无 Invoked（零动作）。
+- 自动化证据（**338 测试**通过：domain47/contracts2/adapters228/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向 `desktop_input_tools_test.dart -r expanded` 11 tests全过；无新依赖。
+- 未验证/限制：仅真实长 window title 探针；UIA 字段超长由同一 helper 审计覆盖，
+  未单独真控件测试；未改其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

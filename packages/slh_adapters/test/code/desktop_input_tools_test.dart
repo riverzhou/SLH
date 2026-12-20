@@ -426,6 +426,47 @@ void main() {
   );
 
   test(
+    'desktop_interact bounds long window titles in approval requests',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      _setWindowText(hwnd, 'T' * 5000);
+      final broker = SlhInputApprovalBroker();
+      SlhInputApprovalRequest? captured;
+      broker.setHandler((request, cancel) async {
+        captured = request;
+        return const SlhInputApprovalDecision.denied('test denied');
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).single;
+      final result = await tool.call({
+        'hwnd': hwnd,
+        'name': 'Probe invoke',
+        'control_type': 'Button',
+        'action': 'invoke',
+      });
+      expect(result.isError, isTrue);
+      expect(result.text, contains('Input approval denied'));
+      final request = captured!;
+      expect(request.target.length, lessThan(400));
+      expect(request.target, contains('T' * 200));
+      expect(request.target, isNot(contains('T' * 201)));
+      final tree = win32.readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100);
+      expect(tree.nodes.any((node) => node.name.contains('Invoked')), isFalse);
+    },
+  );
+
+  test(
     'desktop_interact refuses an offscreen UIA target before approval',
     () async {
       if (!Platform.isWindows) return;

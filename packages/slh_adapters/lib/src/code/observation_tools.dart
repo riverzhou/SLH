@@ -2280,7 +2280,11 @@ final _sensitiveInputPattern = RegExp(
 
 String _redactedText(String text) => '<redacted: ${text.runes.length} chars>';
 
-bool _hasAsciiControl(String value) => RegExp(r'[ -]').hasMatch(value);
+bool _hasAsciiControl(String value) =>
+    RegExp(r'[\u0000-\u001F\u007F]').hasMatch(value);
+
+String _boundedApprovalField(String value, int maxChars) =>
+    _clipObservationText(_singleLine(value), maxChars);
 
 String _describeBrowserAction(_ControlledBrowserAction action) {
   return switch (action.type) {
@@ -2915,7 +2919,7 @@ Future<SlhToolResult> _desktopInteract(
   if (!processAllowlist.contains(window.processName.toLowerCase())) {
     final allowed = processAllowlist.toList()..sort();
     return SlhToolResult.error(
-      'Window process "${_singleLine(window.processName)}" is not in the '
+      'Window process "${_boundedApprovalField(window.processName, 120)}" is not in the '
       'desktop input allowlist (${allowed.join(', ')}); no action was '
       'performed.',
     );
@@ -2974,14 +2978,14 @@ Future<SlhToolResult> _desktopInteract(
     if (controlType != null) 'control_type=${jsonEncode(controlType)}',
   ];
   final targetDescription =
-      '${target.type} "${_singleLine(target.name)}"'
-      '${target.automationId.isEmpty ? '' : ' id=${jsonEncode(_singleLine(target.automationId))}'}'
-      '${target.className.isEmpty ? '' : ' class=${jsonEncode(_singleLine(target.className))}'}';
+      '${target.type} "${_boundedApprovalField(target.name, 120)}"'
+      '${target.automationId.isEmpty ? '' : ' id=${jsonEncode(_boundedApprovalField(target.automationId, 120))}'}'
+      '${target.className.isEmpty ? '' : ' class=${jsonEncode(_boundedApprovalField(target.className, 120))}'}';
   final approvalRequest = SlhInputApprovalRequest(
     toolName: 'desktop_interact',
     target:
-        'hwnd $rawHwnd · ${_singleLine(window.processName)} · '
-        '${_singleLine(window.title)}',
+        'hwnd $rawHwnd · ${_boundedApprovalField(window.processName, 120)} · '
+        '${_boundedApprovalField(window.title, 200)}',
     actions: [
       action,
       'selectors: ${selectorBits.join(' ')}',
@@ -2994,7 +2998,7 @@ Future<SlhToolResult> _desktopInteract(
   if (!decision.approved) {
     return SlhToolResult.error(
       'Input approval denied '
-      '(${_singleLine(decision.reason ?? 'denied')}): no desktop action was '
+      '(${_boundedApprovalField(decision.reason ?? 'denied', 120)}): no desktop action was '
       'performed.',
     );
   }
