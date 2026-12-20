@@ -980,6 +980,39 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_folding_range',
+        description:
+            'Read-only folding ranges via an LSP server selected by file '
+            'extension (real textDocument/foldingRange). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file. Returns bounded server-reported folding regions '
+            'with 1-based line bounds, optional kind and character bounds plus '
+            'source SHA-256; max_items 1..100 (default 50), timeout_ms '
+            '1000..60000. Does not edit files or run project code; a missing '
+            'server or capability is an error.',
+        displayName: '查看代码折叠范围',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeFoldingRanges(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_document_highlights',
         description:
             'Read-only document highlights via an LSP server selected by file '
@@ -6545,6 +6578,103 @@ final class _Workspace {
     } on Object catch (e) {
       return _fail(
         '${server.displayName} selection ranges failed: ${e.runtimeType}.',
+      );
+    }
+  }
+
+  Future<SlhToolResult> codeFoldingRanges(Map<String, Object?> input) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final maxItems = _intArg(input, 'max_items', 50, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+    final LanguageServerSpec server;
+    try {
+      server = _languageServerForFile(filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final hash = _hashBytes(bytes);
+    try {
+      final ranges = await readFoldingRanges(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        filePath: filePath,
+        fileText: text,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
+      final out = StringBuffer()
+        ..writeln(
+          '$serverName folding ranges (LSP textDocument/foldingRange via '
+          '$commandName language-server; read-only):',
+        )
+        ..writeln('source: ${_relative(filePath)}')
+        ..writeln('source sha256: $hash (at query time; re-run after edits)');
+      if (ranges.isEmpty) {
+        out.writeln('No folding ranges found.');
+      } else {
+        final shown = ranges.take(maxItems).toList(growable: false);
+        out.writeln(
+          'folding ranges: ${shown.length} shown of ${ranges.length} '
+          '(max_items $maxItems).',
+        );
+        for (var index = 0; index < shown.length; index++) {
+          final range = shown[index];
+          final parts = <String>[
+            'lines ${range.startLine + 1}-${range.endLine + 1}',
+            if (range.startCharacter != null)
+              'start_column=${range.startCharacter! + 1}',
+            if (range.endCharacter != null)
+              'end_column=${range.endCharacter! + 1}',
+            if (range.kind != null && range.kind!.trim().isNotEmpty)
+              'kind=${_singleLineClip(range.kind!, 60)}',
+          ];
+          out.writeln('- folding[$index]: ${parts.join(' ')}');
+        }
+        if (ranges.length > shown.length) {
+          out.writeln(
+            'Truncated: item budget $maxItems reached; ${ranges.length} total '
+            'folding ranges. Increase max_items if needed.',
+          );
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on LspException catch (e) {
+      return _fail('${server.displayName} folding ranges failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} folding ranges failed: ${e.runtimeType}.',
       );
     }
   }

@@ -1021,6 +1021,103 @@ Future<LspSelectionRange?> readSelectionRange({
   );
 }
 
+final class LspFoldingRange {
+  const LspFoldingRange({
+    required this.startLine,
+    required this.endLine,
+    required this.startCharacter,
+    required this.endCharacter,
+    required this.kind,
+  });
+
+  factory LspFoldingRange.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const LspException('foldingRange entry is not an object.');
+    }
+    final startLine = raw['startLine'];
+    final endLine = raw['endLine'];
+    if (startLine is! int || endLine is! int || startLine < 0 || endLine < 0) {
+      throw const LspException('foldingRange has invalid line bounds.');
+    }
+    if (startLine > endLine) {
+      throw const LspException('foldingRange startLine exceeds endLine.');
+    }
+    int? optionalInt(String key) {
+      final value = raw[key];
+      if (value == null) return null;
+      if (value is! int || value < 0) {
+        throw LspException('foldingRange has invalid $key.');
+      }
+      return value;
+    }
+
+    final startCharacter = optionalInt('startCharacter');
+    final endCharacter = optionalInt('endCharacter');
+    if (startCharacter != null &&
+        endCharacter != null &&
+        startLine == endLine &&
+        startCharacter > endCharacter) {
+      throw const LspException(
+        'foldingRange startCharacter exceeds endCharacter on the same line.',
+      );
+    }
+    final rawKind = raw['kind'];
+    if (rawKind != null && rawKind is! String) {
+      throw const LspException('foldingRange kind is not a string.');
+    }
+    return LspFoldingRange(
+      startLine: startLine,
+      endLine: endLine,
+      startCharacter: startCharacter,
+      endCharacter: endCharacter,
+      kind: rawKind as String?,
+    );
+  }
+
+  final int startLine;
+  final int endLine;
+  final int? startCharacter;
+  final int? endCharacter;
+  final String? kind;
+}
+
+/// Runs one read-only LSP `textDocument/foldingRange` query for a document.
+Future<List<LspFoldingRange>> readFoldingRanges({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'foldingRangeProvider',
+        'textDocument/foldingRange',
+      );
+      final result = await connection._request('textDocument/foldingRange', {
+        'textDocument': {'uri': fileUri},
+      });
+      if (result == null) return const <LspFoldingRange>[];
+      if (result is! List) {
+        throw const LspException(
+          'Unexpected foldingRange result (not a list).',
+        );
+      }
+      final ranges = <LspFoldingRange>[];
+      for (final raw in result) {
+        ranges.add(LspFoldingRange.fromJson(raw));
+      }
+      return ranges;
+    },
+  );
+}
+
 final class LspDocumentHighlight {
   const LspDocumentHighlight({
     required this.startLine,

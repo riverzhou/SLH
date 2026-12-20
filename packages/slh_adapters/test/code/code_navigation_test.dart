@@ -680,6 +680,95 @@ func main() {
   );
 
   test(
+    'code_folding_range uses real gopls for bounded folding regions',
+    () async {
+      final gopls = Process.runSync('gopls', ['version']);
+      if (gopls.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-foldingrange-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod'))
+          .writeAsStringSync('module slh_foldingrange\n\ngo 1.23\n');
+      final source = File(p.join(root.path, 'main.go'));
+      source.writeAsStringSync('''
+package main
+
+type Speaker interface {
+	Speak() string
+}
+
+type Dog struct{}
+
+func (d Dog) Speak() string { return "woof" }
+
+type Cat struct{}
+
+func (c Cat) Speak() string { return "meow" }
+
+func main() {
+	var s Speaker = Dog{}
+	println(s.Speak())
+	var c Speaker = Cat{}
+	println(c.Speak())
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+      final folding = await tools['code_folding_range']!.call({
+        'path': 'main.go',
+      });
+      expect(folding.isError, isFalse, reason: folding.text);
+      expect(
+        folding.text,
+        contains('Go folding ranges (LSP textDocument/foldingRange'),
+      );
+      expect(folding.text, contains('source sha256: $hash'));
+      expect(folding.text, contains('folding ranges: 8 shown of 8'));
+      expect(
+        folding.text,
+        contains('- folding[0]: lines 3-5 start_column=25 end_column=1'),
+      );
+      expect(
+        folding.text,
+        contains('- folding[5]: lines 15-20 start_column=14 end_column=1'),
+      );
+      expect(
+        folding.text,
+        contains('- folding[7]: lines 19-19 start_column=10 end_column=19'),
+      );
+      expect(folding.text, isNot(contains(root.path)));
+
+      final bounded = await tools['code_folding_range']!.call({
+        'path': 'main.go',
+        'max_items': 2,
+      });
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(
+        bounded.text,
+        contains('folding ranges: 2 shown of 8 (max_items 2).'),
+      );
+      expect(
+        bounded.text,
+        contains('- folding[1]: lines 9-9 start_column=7 end_column=12'),
+      );
+      expect(bounded.text, isNot(contains('- folding[2]')));
+      expect(
+        bounded.text,
+        contains('Truncated: item budget 2 reached; 8 total folding ranges'),
+      );
+
+      final missing = await tools['code_folding_range']!.call({
+        'path': 'nope.go',
+      });
+      expect(missing.isError, isTrue);
+      expect(missing.text, contains('does not exist'));
+      final noPath = await tools['code_folding_range']!.call({});
+      expect(noPath.isError, isTrue);
+      expect(noPath.text, contains('path is required'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'code_document_highlights uses real Dart LSP with text/read/write kinds',
     () async {
       if (resolveDartExecutable() == null) return;
@@ -870,6 +959,10 @@ void main() {
       );
       expect(
         readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_folding_range')),
+      );
+      expect(
+        readonly.map((tool) => tool.spec.name),
         isNot(contains('code_document_highlights')),
       );
       final tools = _tools(root.path);
@@ -881,6 +974,7 @@ void main() {
       expect(tools.keys, contains('code_call_hierarchy'));
       expect(tools.keys, contains('code_type_hierarchy'));
       expect(tools.keys, contains('code_selection_range'));
+      expect(tools.keys, contains('code_folding_range'));
       expect(tools.keys, contains('code_document_highlights'));
 
       for (final name in [

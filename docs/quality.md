@@ -3483,6 +3483,31 @@ flutter analyze
   未声明 selectionRangeProvider 按能力门 error；仅单 position、不返回 AST
   种类、不做 UI 选择/去重（保留 server 顺序与重复范围）；只 Windows 实测。
 
+### 4.89 LH-62 code_folding_range 代码折叠范围（2026-12-20）
+- 范围：`language_server_client.dart` 增 `LspFoldingRange`（start/end line、
+  可选 start/end character、kind；校验非负整数/startLine≤endLine/同行字符顺序/
+  kind 类型）与 `readFoldingRanges`：capability `foldingRangeProvider`；请求
+  `textDocument/foldingRange` textDocument uri；null→空 list、非 list/坏条目
+  LspException。只读工具面新增 `code_folding_range`（readOnly/12000；path 必填
+  + max_items 1..100 默认50 + timeout_ms 1000..60000；R1 description 520
+  字符）；仅 edit 工具面暴露；复用路径/UTF-8/server 校验；输出 server 头/
+  source/sha256、`folding ranges: N shown of M (max_items X).`、每项
+  `folding[i]: lines a-b` + 可选 1-based start_column/end_column/kind、
+  Truncated；无范围明确消息；≤12000；不写文件/不改 hash/无新依赖。
+- 证据（`code_navigation_test.dart` 新增1测试→**248 测试**，
+  domain38/contracts2/adapters164/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实 gopls fixture
+  Speaker/Dog/Cat：`folding ranges: 8 shown of 8`、[0] lines3-5 start_column25
+  end_column1、[5] lines15-20 start14 end1、[7] lines19-19 start10 end19、无
+  绝对路径；max_items2→2 shown of8、[1] lines9-9 start7 end12、不含[2]、
+  Truncated item budget2/8 total；missing.go→does not exist；无 path→path is
+  required；validation 的 read-only 不含新工具/tools 含新工具；旧导航/实现/
+  类型/签名/调用/选择/高亮/超时测试保持通过。ignored
+  `.local/probe_code_folding_range.dart` 手探针复验；fixture未入库。
+- 限制/未验证：只真实测 Go gopls；其它内置/自定义 server/平台未逐一验证，
+  未声明 foldingRangeProvider 按能力门 error；不展开/应用折叠、不做语义块
+  重写/kind 本地化；保留 server 顺序/可选字符原样；只 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
