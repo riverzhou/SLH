@@ -48,3 +48,41 @@
 ## 5. 后续候选（本批不自动开始）
 
 - unified diff/apply_patch、与 worktree 的批量 edits 联动另行排期。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`56c40ba` — `feat: add atomic batch exact edits`。
+- edit 工具面新增 `apply_edits`（readOnly=false；readonly 不暴露）：
+  - `edits` 非空数组 1–50 项，每项 `path`/`old_string` 非空/`new_string`/可选
+    `replace_all` bool（默认 false）；`old_string == new_string` error；缺字段/
+    非对象/非数组/超 50 项/坏 path/目录 error；单文件 >16 MiB error；
+  - 每个 path 经 `_canonicalExisting` containment/symlink，必须是现存普通文件；
+    按 path 分组且同文件保持输入顺序；每个受影响文件必须有 fresh read_file 且
+    `_observedHashes[path]` 等于当前 SHA-256，未读/陈旧整批拒绝不写；
+  - 内存文本顺序替换：`_countOccurrences` 0 → `old_string not found … (edit j)`
+    error；>1 且未 replace_all → `occurs N times …` error；replace_all=true →
+    replaceAll；全部预检成功后才写；
+  - `_originals.putIfAbsent` 保存首次原字节；逐文件 `_atomicWrite`；写后 read-back
+    SHA-256 必须一致；任一失败逆序回滚已写文件并如实报告（不完整也说明），不
+    更新 hash；成功后更新所有变更文件 `_observedHashes`；无 effective change 不写；
+  - 输出 `Applied N edit(s) across M file(s) atomically.`、每文件
+    `- rel: K edit(s) · sha256 old → new · read-back verified`、restore_file 提示，
+    ≤12000 字符；description/schema 约 1593 源码字符（非零 token）；
+    无新依赖/无 prompt 资产。
+- 测试：新 `test/code/apply_edits_test.dart` 3 个真实 workspace 文件测试：
+  1. a.dart 3 个顺序 hunk（old→mid→new、beta two→three）+ b.md replace_all=true
+     2 处 old→new；返回 Applied 4 edits across 2 files、3/1 edit(s)、read-back
+     verified、≤12000；内容正确；hash 更新后 edit_file 无需重读成功；
+     restore_file 两文件回到批量编辑前原字节。
+  2. 未读部分文件整批 error 且不写；外部改动 stale error 且不写；old 出现 2 次
+     未 replace_all → occurs 2 times 且文件不变；old 不存在 error；同文件第二个
+     hunk 不存在时第一个 hunk 也不落地。
+  3. readonly 无/edit 有、spec.readOnly=false；invalid：null/[]/42/[42]/old 空/
+     old==new/replace_all 非 bool/不存在 path/目录/51 项 error；
+     `../outside.txt` 越界拒绝。
+  - 全量：**200 测试通过**（domain 38、contracts 2、adapters 116、UI 26、app 18；
+    adapters 113→116，+3）、格式 112 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制/未验证：非数据库事务（跨文件写失败回滚路径已实现，未做确定性 IO 故障
+  注入测试）；不提供 regex/行号 patch/新文件/删除/二进制；同文件 hunk 顺序匹配；
+  无并发文件锁（与 edit_file 相同的单 isolate 同步写模型）；仅 Windows 11 实测。
