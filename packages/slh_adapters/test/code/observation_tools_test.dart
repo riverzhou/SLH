@@ -374,6 +374,14 @@ void main() {
       expect(missingSelector.isError, isTrue);
       expect(missingSelector.text, contains('No element matched selector'));
 
+      final invalidSelector = await screenshot.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'selector': '[',
+      });
+      expect(invalidSelector.isError, isTrue);
+      expect(invalidSelector.text, contains('Invalid CSS selector "["'));
+      expect(invalidSelector.text, isNot(contains('No element matched')));
+
       final conflicting = await screenshot.call({
         'url': 'http://127.0.0.1:${server.port}/',
         'selector': '#box',

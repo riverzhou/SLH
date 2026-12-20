@@ -3441,6 +3441,22 @@ flutter analyze
   不做 ahead/behind；upstream 仅显示已配置名；仅 Windows git 实测，其它平台
   未验证。
 
+### 4.87 LH-60 selector 非法 CSS 诊断（2026-12-20）
+- 问题：LH-58 `_browserElementScreenshot` 的 `Runtime.evaluate` 遇到非法 CSS
+  selector（如 `[`）时返回 exceptionDetails 而非 value；旧逻辑落入 `value is!
+  Map`，误报 `No element matched selector`，无法区分语法错误与无匹配。
+- 范围/证据：在 `Runtime.evaluate` 后先检查 `exceptionDetails`；从
+  `exception.description` 或 `details.text` 取描述（单行裁剪≤300），返回
+  `Invalid CSS selector ${jsonEncode(selector)}: <detail>`；不再改 description
+  (576 字符)/schema/成功路径。扩展 `observation_tools_test.dart` 现有 selector
+  测试（测试数仍**246**：domain38/contracts2/adapters162/UI26/app18；格式120、
+  架构62、analyze/Windows Release通过；0模型调用、无新pub依赖/许可；全量首跑
+  通过）：`selector:'['` → isError=true、含 `Invalid CSS selector "["`、不含
+  `No element matched`；旧 #box 300x120/#missing/conflict/full_page/viewport
+  断言保持通过；失败仍清理 browser/profile/artifact。
+- 限制/未验证：错误描述随 Chrome/Edge 版本变化，测试只断稳定前缀；只识别
+  querySelector 抛出的异常，不做 selector 自动纠错；仅 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

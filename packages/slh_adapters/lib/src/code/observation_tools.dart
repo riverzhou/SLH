@@ -675,6 +675,26 @@ Future<SlhToolResult> _browserElementScreenshot({
       'expression': expression,
       'returnByValue': true,
     });
+    final exceptionDetails = evaluated['exceptionDetails'];
+    if (exceptionDetails != null) {
+      var detail = 'invalid selector syntax';
+      if (exceptionDetails is Map) {
+        final exception = exceptionDetails['exception'];
+        final description = exception is Map ? exception['description'] : null;
+        final text = exceptionDetails['text'];
+        final raw = description is String && description.trim().isNotEmpty
+            ? description
+            : text is String
+            ? text
+            : '';
+        if (raw.trim().isNotEmpty) {
+          detail = _singleLine(_clipObservationText(raw, 300));
+        }
+      }
+      return SlhToolResult.error(
+        'Invalid CSS selector ${jsonEncode(selector)}: $detail',
+      );
+    }
     final evaluateResult = evaluated['result'];
     final value = evaluateResult is Map ? evaluateResult['value'] : null;
     if (value is! Map) {
