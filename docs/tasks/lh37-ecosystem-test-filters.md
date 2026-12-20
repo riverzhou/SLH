@@ -68,4 +68,5 @@
 - **限制/未验证**：Maven/Gradle 未安装，仅命令构造/evidence；未真实跑 Surefire/
   Gradle --tests/多模块/wrapper 过滤；Node/Jest/Vitest 仍不支持 test_filter；
   其它平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`1200415` — `feat: extend test filters to dotnet
+  maven and gradle`；本卡收尾文档另见随后 `docs: close LH-37 ...` 提交。
