@@ -70,4 +70,5 @@
   目录仍需传一个该语言显式文件选择 server；不解析 .gitignore 文件（只用内建
   ignoredDirectories）；超过 20 文件直接失败不自动分批；大目录可能触及 timeout；
   其它平台/未装 server 未验证。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`b8d0de2` — `feat: scan directories for non-Dart
+  diagnostics`；本卡收尾文档另见随后 `docs: close LH-29 ...` 提交。
