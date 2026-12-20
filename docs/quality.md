@@ -1798,6 +1798,47 @@ flutter analyze
   非 Dart 项目检查（Node 等）未在 worktree 实测；workdir 可传根内绝对路径
   （同 canonicalExisting 语义）；仅 Windows 11 实测。
 
+### 4.44 LH-17 Worktree 内 Git 状态与差异（git_status/git_diff workdir，2026-12-20）
+- LH-15/16 的 worktree 闭环继续补齐：只读 `git_status` / `git_diff` 新增可选
+  `workdir`（workspace 相对目录；默认 workspace 根）。仍无写 git 操作、无新依赖、
+  无 prompt 资产变化。
+- 实现：
+  - `git_status(Map input)` 用 `_resolveCheckWorkdir`（缺省 canonicalRoot；
+    `_canonicalExisting` containment/symlink；必须目录；坏值 error）解析 workdir
+    后 `_git(['status','--short','--branch'], workdir: workdir)`；
+  - `git_diff(Map input)` 解析 workdir；原 args（`--no-ext-diff --no-textconv`、
+    staged `--cached`）不改；有 `path` 时：候选相对 workdir（绝对路径也可，只要
+    在 workspace 内）；拒绝空/NUL；必须存在于 workspace；resolve symlink 后必须
+    仍在 workdir 内（非默认 workdir 下 path 相对它；默认根时等价旧语义），出错
+    `Path does not exist` / `Path is outside workdir`；随后 `_git(args,
+    workdir: workdir)`；
+  - `_git(List<String> args, {String? workdir})` 用 `workingDirectory: workdir ??
+    root.path`，其它 pager/env/timeout/错误行为不变；
+  - git_status/git_diff descriptions/schema 增加 workdir string + 说明；源码块约
+    +331、+457 = +788 字符进入 read-only 工具面每请求（非零 token，未精确
+    tokenizer 测量）；`git_status`/`git_diff` 仍只读。
+- 测试：新 `test/code/worktree_git_test.dart` 2 个，真实临时 git 仓库 +
+  `worktree_create` + 真实 git（不 mock）：
+  1. create `probe` 后在 worktree 内把 README 改为 `changed in worktree`：
+     `git_status(workdir: .slh-worktrees/probe)` 包含 `slh/probe` 与 README.md；
+     默认 `git_status()` 不显示 README.md（主仓 clean）；`git_diff(workdir)`
+     显示 `-hello`/`+changed in worktree`；带 `path: README.md` 同样 diff；
+     worktree 内 `git add README.md` 后 `git_diff(workdir, staged:true)` 显示
+     真实 staged diff；`path: nope.txt` → does not exist；
+     `path: ../../README.md`（存在但在 workdir 外）→ outside workdir；默认
+     `git_diff(path: README.md)` 仍显示主仓修改（兼容）。
+  2. git_status/git_diff 分别 reject missing workdir、README.md 作为 workdir
+     （not a directory）、`../outside`（outside workspace）、`workdir:42`
+     （non-empty workspace-relative directory）。
+  - 全量：**197 测试通过**（domain 38、contracts 2、adapters 113、UI 26、app 18；
+    adapters 111→113，+2）、格式 111 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    195 基线保持并 +2。
+- 限制/未验证：仍只读 status/diff；worktree 内 commit/merge/stash/checkout 等
+  写 git 未做；`git_status`/`git_diff` 的 `workdir` 仅 workspace 内目录，非默认
+  path 相对 workdir（绝对路径可在 workdir 内）；默认根 path 旧语义；git 命令固定
+  12s timeout；仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

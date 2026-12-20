@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-16 后）：**195 个测试通过**（domain 38、contracts 2、
-adapters 111、UI 26、app 18）、格式 110 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-17 后）：**197 个测试通过**（domain 38、contracts 2、
+adapters 113、UI 26、app 18）、格式 111 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -404,6 +404,25 @@ worktree，主仓文件/status 不变；默认 `run_check` 仍 PASS；两工具 
 架构 60 文件、analyze/Windows Release 通过；见 quality §4.43。仅
 project_checks/run_check 支持 workdir，其它工具/非 Dart 检查/后台分支未单独
 实测。
+
+**LH-17 补充（2026-12-20，worktree 内 Git 状态/差异 git_status/git_diff workdir）**：
+只读 `git_status` / `git_diff` 增加可选 `workdir`（workspace 相对目录，默认
+canonicalRoot；沿用 `_resolveCheckWorkdir` containment/symlink 必须目录校验）。
+`git_status` 在 workdir 运行真实 `git status --short --branch`；`git_diff` 在
+workdir 运行真实 `git diff`（保留 staged/--no-ext-diff/--no-textconv），`path`
+相对 workdir 解析（默认根旧语义；空/NUL/不存在/越界/不在 workdir 内 error）；
+`_git(args, {workdir})` 改用 workingDirectory=workdir；其它 pager/env/12s 不变。
+git_status/git_diff description/schema 加 workdir string+说明，源码块约 +331/+457
+= +788 字符（非零 token）；无新依赖/无 prompt 资产。真实临时 git 仓库 +
+`worktree_create` 回归（2 测试）：worktree 改 README → `git_status(workdir)`
+显示 `slh/probe`/README.md，而默认主仓 status 不显示；`git_diff(workdir)` 显示
+`-hello`/`+changed in worktree`，path README.md 同样；worktree `git add` 后
+staged:true 显示真实 staged diff；`path: nope.txt` does not exist；
+`path: ../../README.md`（存在但在 workdir 外）outside workdir；默认
+`git_diff(path: README.md)` 仍显示主仓修改；坏 workdir/non-dir/42/escape
+error。全量 197 测试（adapters 113）、格式 111 文件、架构 60 文件、analyze/
+Windows Release 通过；见 quality §4.44。仅只读 status/diff；commit/merge/stash/
+checkout 等写 git 未做。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

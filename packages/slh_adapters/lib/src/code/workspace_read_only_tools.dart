@@ -145,31 +145,50 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
     _CallbackTool(
       spec: const SlhToolSpec(
         name: 'git_status',
-        description: 'Read-only git status --short --branch for the workspace.',
+        description:
+            'Read-only git status --short --branch for the workspace, or for '
+            'a workspace-relative workdir such as .slh-worktrees/<name>.',
         displayName: '查看 Git 状态',
         maxOutputChars: 16000,
         inputSchema: {
           'type': 'object',
-          'properties': {},
+          'properties': {
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
+          },
           'additionalProperties': false,
         },
       ),
-      run: (_) => workspace.gitStatus(),
+      run: (input) => workspace.gitStatus(input),
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
         name: 'git_diff',
         description:
             'Read-only git diff for the workspace, optionally for one path or '
-            'the staged index. Disables pager and external diff helpers.',
+            'the staged index. Optional workdir selects a workspace-relative '
+            'directory such as .slh-worktrees/<name>; path is then relative to '
+            'that workdir. Disables pager and external diff helpers.',
         displayName: '查看 Git 差异',
         maxOutputChars: 24000,
         inputSchema: {
           'type': 'object',
           'properties': {
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
             'path': {
               'type': 'string',
-              'description': 'Optional workspace-relative path',
+              'description':
+                  'Optional path relative to workdir (or workspace root when '
+                  'workdir is omitted)',
             },
             'staged': {
               'type': 'boolean',
@@ -1781,10 +1800,23 @@ final class _Workspace {
     }
   }
 
-  Future<SlhToolResult> gitStatus() async =>
-      _git(['status', '--short', '--branch']);
+  Future<SlhToolResult> gitStatus(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    return _git(['status', '--short', '--branch'], workdir: workdir);
+  }
 
   Future<SlhToolResult> gitDiff(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
     final args = <String>[
       'diff',
       '--no-ext-diff',
@@ -1794,14 +1826,34 @@ final class _Workspace {
     final raw = input['path'];
     if (raw != null) {
       if (raw is! String) return _fail('path must be a string');
+      if (raw.trim().isEmpty || raw.contains('\u0000')) {
+        return _fail('Path is empty or invalid.');
+      }
       try {
-        final resolved = _canonicalExisting(raw);
-        args.addAll(['--', _relative(resolved)]);
+        final candidate = p.isAbsolute(raw)
+            ? p.normalize(raw)
+            : p.normalize(p.join(workdir, raw));
+        if (!p.isWithin(canonicalRoot, candidate) &&
+            !p.equals(canonicalRoot, candidate)) {
+          throw const _WorkspaceError('Path is outside the workspace.');
+        }
+        final entity = FileSystemEntity.typeSync(candidate, followLinks: false);
+        if (entity == FileSystemEntityType.notFound) {
+          throw _WorkspaceError('Path does not exist: $raw');
+        }
+        final resolved = File(candidate).resolveSymbolicLinksSync();
+        if (!p.isWithin(workdir, resolved) && !p.equals(workdir, resolved)) {
+          throw const _WorkspaceError('Path is outside workdir.');
+        }
+        args.addAll([
+          '--',
+          p.relative(resolved, from: workdir).replaceAll('\\', '/'),
+        ]);
       } on _WorkspaceError catch (e) {
         return _fail(e.message);
       }
     }
-    return _git(args);
+    return _git(args, workdir: workdir);
   }
 
   static String _hashBytes(List<int> bytes) => sha256.convert(bytes).toString();
@@ -4715,12 +4767,12 @@ final class _Workspace {
     );
   }
 
-  Future<SlhToolResult> _git(List<String> args) async {
+  Future<SlhToolResult> _git(List<String> args, {String? workdir}) async {
     try {
       final result = await Process.run(
         'git',
         ['--no-pager', '-c', 'core.pager=cat', ...args],
-        workingDirectory: root.path,
+        workingDirectory: workdir ?? root.path,
         stdoutEncoding: utf8,
         stderrEncoding: utf8,
         environment: const {
