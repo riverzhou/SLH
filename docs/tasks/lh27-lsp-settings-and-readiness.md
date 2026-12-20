@@ -71,4 +71,5 @@
   server-specific 语义由用户/服务端负责；其他平台未测。
 - **回滚**：revert feature commit；无 settings 的旧 server/Dart 行为保持。详见
   quality §4.54。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`3236dc5` — `feat: add trusted LSP settings and
+  readiness configuration`；本卡收尾文档另见随后 `docs: close LH-27 ...` 提交。
