@@ -204,6 +204,40 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
       ),
       run: (input) => workspace.gitDiff(input),
     ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'git_log',
+        description:
+            'Read-only git log (newest first) for the workspace, or for a '
+            'workspace-relative workdir such as .slh-worktrees/<name>. '
+            'Returns bounded lines: short-hash<TAB>date<TAB>author<TAB>subject '
+            'with max_items 1..100 (default 20). Optional path is relative to '
+            'workdir (or workspace root) and filters history to that existing '
+            'file/directory. Disables pager/external helpers; no commit/edit.',
+        displayName: '查看 Git 历史',
+        maxOutputChars: 16000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
+            'path': {
+              'type': 'string',
+              'description':
+                  'Optional path relative to workdir (or workspace root when '
+                  'workdir is omitted)',
+            },
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+          },
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.gitLog(input),
+    ),
   ];
 }
 
@@ -2514,6 +2548,61 @@ final class _Workspace {
       }
     }
     return _git(args, workdir: workdir);
+  }
+
+  Future<SlhToolResult> gitLog(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+    final args = <String>[
+      'log',
+      '--no-color',
+      '--date=short',
+      '--format=%h%x09%ad%x09%an%x09%s',
+      '--max-count=$maxItems',
+    ];
+    String? pathFilter;
+    final raw = input['path'];
+    if (raw != null) {
+      if (raw is! String) return _fail('path must be a string');
+      if (raw.trim().isEmpty || raw.contains('\u0000')) {
+        return _fail('Path is empty or invalid.');
+      }
+      try {
+        final candidate = p.isAbsolute(raw)
+            ? p.normalize(raw)
+            : p.normalize(p.join(workdir, raw));
+        if (!p.isWithin(canonicalRoot, candidate) &&
+            !p.equals(canonicalRoot, candidate)) {
+          throw const _WorkspaceError('Path is outside the workspace.');
+        }
+        final entity = FileSystemEntity.typeSync(candidate, followLinks: false);
+        if (entity == FileSystemEntityType.notFound) {
+          throw _WorkspaceError('Path does not exist: $raw');
+        }
+        final resolved = File(candidate).resolveSymbolicLinksSync();
+        if (!p.isWithin(workdir, resolved) && !p.equals(workdir, resolved)) {
+          throw const _WorkspaceError('Path is outside workdir.');
+        }
+        pathFilter = p.relative(resolved, from: workdir).replaceAll('\\', '/');
+        args.addAll(['--', pathFilter]);
+      } on _WorkspaceError catch (e) {
+        return _fail(e.message);
+      }
+    }
+    final result = await _git(args, workdir: workdir);
+    if (result.isError) return result;
+    final header = StringBuffer()
+      ..writeln(
+        'Read-only git log (newest first; max_items $maxItems'
+        '${pathFilter == null ? '' : '; path: $pathFilter'}).',
+      )
+      ..writeln('format: short-hash<TAB>date<TAB>author<TAB>subject');
+    return SlhToolResult(text: _clipBashOutput('$header${result.text}', 16000));
   }
 
   static String _hashBytes(List<int> bytes) => sha256.convert(bytes).toString();

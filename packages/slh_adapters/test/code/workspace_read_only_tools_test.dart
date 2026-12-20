@@ -57,6 +57,7 @@ void main() {
         'grep',
         'git_status',
         'git_diff',
+        'git_log',
       ]),
     );
 
@@ -138,6 +139,86 @@ void main() {
     expect(diff.text, contains('+changed'));
     expect(diff.text, isNot(contains('external diff')));
   });
+
+  test(
+    'git_log returns bounded newest-first history with path filters',
+    () async {
+      ProcessResult git(List<String> args) => Process.runSync(
+        'git',
+        args,
+        workingDirectory: workspace.path,
+        stdoutEncoding: const SystemEncoding(),
+        stderrEncoding: const SystemEncoding(),
+      );
+      expect(git(['init', '-q']).exitCode, 0);
+      expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+      expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+      expect(git(['add', 'lib/a.dart', 'docs.md']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'first: add files']).exitCode, 0);
+
+      File(p.join(workspace.path, 'lib', 'a.dart'))
+          .writeAsStringSync('changed\n');
+      expect(git(['add', 'lib/a.dart']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'second: change a']).exitCode, 0);
+
+      File(p.join(workspace.path, 'docs.md'))
+          .writeAsStringSync('# Docs\n第三版\n');
+      expect(git(['add', 'docs.md']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'third: update docs 中文']).exitCode, 0);
+
+      final tools = _tools(workspace.path);
+      final log = await _call(tools, 'git_log', {});
+      expect(log.isError, isFalse, reason: log.text);
+      expect(
+        log.text,
+        contains('Read-only git log (newest first; max_items 20).'),
+      );
+      expect(
+        log.text,
+        contains('format: short-hash<TAB>date<TAB>author<TAB>subject'),
+      );
+      expect(log.text, contains('SLH Test'));
+      expect(log.text, contains('third: update docs 中文'));
+      expect(log.text, contains('second: change a'));
+      expect(log.text, contains('first: add files'));
+      expect(
+        log.text.indexOf('third: update docs 中文'),
+        lessThan(log.text.indexOf('second: change a')),
+      );
+      expect(
+        log.text.indexOf('second: change a'),
+        lessThan(log.text.indexOf('first: add files')),
+      );
+      expect(log.text, contains('[exit code: 0]'));
+      expect(
+        log.text
+            .split('\n')
+            .where((line) => RegExp(r'^[0-9a-f]+\t').hasMatch(line)),
+        hasLength(3),
+      );
+
+      final limited = await _call(tools, 'git_log', {'max_items': 2});
+      expect(limited.isError, isFalse, reason: limited.text);
+      expect(limited.text, contains('max_items 2'));
+      expect(limited.text, contains('third: update docs 中文'));
+      expect(limited.text, contains('second: change a'));
+      expect(limited.text, isNot(contains('first: add files')));
+
+      final filtered = await _call(tools, 'git_log', {'path': 'lib/a.dart'});
+      expect(filtered.isError, isFalse, reason: filtered.text);
+      expect(filtered.text, contains('path: lib/a.dart'));
+      expect(filtered.text, contains('second: change a'));
+      expect(filtered.text, contains('first: add files'));
+      expect(filtered.text, isNot(contains('third: update docs 中文')));
+
+      final missing = await _call(tools, 'git_log', {'path': 'missing.txt'});
+      expect(missing.isError, isTrue);
+      expect(missing.text, contains('does not exist'));
+      final escape = await _call(tools, 'git_log', {'path': '../outside'});
+      expect(escape.isError, isTrue);
+      expect(escape.text, contains('outside the workspace'));
+    },
+  );
 
   test(
     'workspace instruction loader is ordered, deduplicated and budgeted',

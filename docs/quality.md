@@ -3211,6 +3211,36 @@ flutter analyze
   typeDefinition 测试位置为空；所有调用仍为每次 fresh server/session、只读；
   server 版本/位置差异可能改变具体输出，测试只断言稳定语义片段。
 
+### 4.78 LH-51 只读 git_log（2026-12-20）
+- 范围：只读工具面增 `git_log`（maxOutputChars 16000；workdir 可选、path 可选、
+  max_items 1..100 默认20；R1 tool description 379 字符）。`gitLog` 复用
+  `_resolveCheckWorkdir`/`_intArg`/`_git`（`--no-pager`、`GIT_PAGER=cat`、
+  `GIT_OPTIONAL_LOCKS=0`）；`git log --no-color --date=short
+  --format=%h<TAB>%ad<TAB>%an<TAB>%s --max-count=N`；path 做 workspace/workdir
+  containment、symlink 解析、必须存在并用 `--` 作为参数边界；输出只读头 +
+  格式说明 + 真实日志，`_clipBashOutput`≤16000；错误 isError 原样；不写文件/
+  不 commit/不新增依赖/ADR。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**242 测试**，
+  domain38/contracts2/adapters158/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可）：真实临时 git repo 本地
+  user.name=SLH Test/email=slh@example.invalid，3 次提交（first/second/
+  third: update docs 中文）→ `git_log` 头 `Read-only git log (newest first;
+  max_items 20).`、格式说明、作者 SLH Test、按 third→second→first 排序、
+  3 个 hash<TAB> 行、`[exit code: 0]`；max_items=2 只留第三/第二；path
+  `lib/a.dart` 只含 second/first 且头 `path: lib/a.dart`；missing path →
+  does not exist、escape path → outside the workspace error。
+  `worktree_git_test.dart` 的坏 workdir 循环加入 git_log；read-only 工具列表
+  包含 git_log；旧 git_status/git_diff/worktree 测试保持通过。
+- 测试备注：LH-51 第一次全量运行遇到既有 `run_check_filter_test.dart` Node
+  built-in/npm 过滤测试偶发失败（实际 executed_command 缺 filter）；单独重跑
+  该测试通过，随后 adapters 全量重跑与全量套件重跑均通过（158/158）；本次
+  改动不涉及 Node/run_check，原因未进一步定位。日志：`.local/lh51_full_tests.log`
+  （首跑失败）、`.local/lh51_adapters_retry.log`、`.local/lh51_full_tests_retry.log`
+  （重跑通过）。
+- 限制/未验证：path 要求当前存在，不能过滤已删除路径历史；不支持 --all/多分支图、
+  自定义 revision/stat/diff/author/date 过滤；subject 含 tab/newline 可能破坏
+  行格式；只用 Windows git 实测；其它平台/旧版本 git 未验证。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
