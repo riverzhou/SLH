@@ -50,7 +50,7 @@
 - 全量：**322 测试**通过（domain45/contracts2/adapters217/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.127。
-- 本地提交（未 push/tag）：`<LH101_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`e5a47b7` —
   `test: cover URL-encoded redaction after browser fill`
   （实际提交信息见 close 前）；随后 `docs: close LH-101 query redaction batch`。
 
