@@ -89,7 +89,7 @@ key 的 map，含 statementMap/s、branchMap/b）。让 `coverage_summary` 在 J
   格式 135、架构 71、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README（总览、工具说明、覆盖率小节加 Istanbul）、AGENTS（LH-87 bullet
   与基线）、roadmap、architecture、quality §4.113。
-- 本地提交（未 push/tag）：`<LH87_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`c37d92f` —
   `feat: support Istanbul coverage JSON in coverage summary`；随后
   `docs: close LH-87 Istanbul coverage JSON batch`。
 
