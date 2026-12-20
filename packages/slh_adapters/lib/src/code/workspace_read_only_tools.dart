@@ -306,17 +306,19 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         name: 'apply_patch',
         description:
             'Apply a standard unified diff (git diff style, with ---/+++ '
-            'headers and @@ hunks) to existing workspace files. Supports '
-            'multiple files and hunks; a/ and b/ prefixes are stripped and '
-            'the old/new paths must match. Every target file must have been '
+            'headers and @@ hunks) to workspace files. Supports multiple files '
+            'and hunks, creating files (--- /dev/null, target must not exist) '
+            'and deleting files (+++ /dev/null, target must be read and its '
+            'hash match), no-newline markers, and CRLF sources while '
+            'preserving their EOL. a/ and b/ prefixes are stripped and '
+            'old/new paths must match. Every existing target must have been '
             'read with read_file and its hash must still match. Hunks are '
             'matched exactly at their old line numbers (no fuzzy matching); '
-            'all hunks are validated before any write. Does not support new '
-            'or deleted files (/dev/null), renames/copies, binary patches, '
-            'no-newline markers, CRLF sources, or quoted paths (explicit '
-            'errors). Files are written atomically with read-back hash '
-            'verification and rollback on failure; hashes and restore_file '
-            'originals are updated for the session.',
+            'all hunks are validated before any write. Does not support '
+            'renames/copies, binary patches, or quoted paths (explicit '
+            'errors). Files are written/deleted atomically with read-back '
+            'hash verification and rollback on failure; hashes and '
+            'restore_file originals are updated for the session.',
         displayName: '应用 Unified Diff 补丁',
         readOnly: false,
         maxOutputChars: 12000,
@@ -4126,76 +4128,109 @@ final class _Workspace {
       } on FormatException catch (e) {
         return _fail('Invalid patch: ${e.message}');
       }
-      final patchesByFile = <String, _UnifiedFilePatch>{};
+      final resolved = <({String path, _UnifiedFilePatch patch})>[];
+      final seenPaths = <String>{};
       for (final patchFile in patchFiles) {
         final String path;
         try {
-          path = _canonicalExisting(patchFile.path);
+          if (patchFile.isNew) {
+            path = _canonicalTargetForWrite(patchFile.path);
+            if (FileSystemEntity.typeSync(path, followLinks: false) !=
+                FileSystemEntityType.notFound) {
+              return _fail(
+                'Patch wants to create a file that already exists: '
+                '${patchFile.path}',
+              );
+            }
+          } else {
+            path = _canonicalExisting(patchFile.path);
+            if (FileSystemEntity.typeSync(path, followLinks: false) !=
+                FileSystemEntityType.file) {
+              return _fail('Patch target is not a file: ${patchFile.path}');
+            }
+          }
         } on _WorkspaceError catch (e) {
           return _fail('Invalid patch path "${patchFile.path}": ${e.message}');
         }
-        if (FileSystemEntity.typeSync(path, followLinks: false) !=
-            FileSystemEntityType.file) {
-          return _fail('Patch target is not a file: ${patchFile.path}');
-        }
-        if (patchesByFile.containsKey(path)) {
+        if (!seenPaths.add(path)) {
           return _fail(
             'Patch contains duplicate file sections: ${_relative(path)}',
           );
         }
-        patchesByFile[path] = patchFile;
+        resolved.add((path: path, patch: patchFile));
       }
 
-      final oldBytesByFile = <String, List<int>>{};
-      final newBytesByFile = <String, List<int>>{};
-      final oldHashes = <String, String>{};
-      final newHashes = <String, String>{};
-      for (final entry in patchesByFile.entries) {
-        final path = entry.key;
+      final operations = <String, _PatchOperation>{};
+      for (final item in resolved) {
+        final path = item.path;
+        final patchFile = item.patch;
         final relative = _relative(path);
-        final observed = _observedHashes[path];
-        if (observed == null) {
-          return _fail(
-            'Read the file with read_file before applying patch: $relative',
-          );
-        }
-        final List<int> bytes;
-        try {
-          bytes = File(path).readAsBytesSync();
-        } on FileSystemException catch (e) {
-          return _fail('Cannot read $relative: ${e.message}');
-        }
-        if (bytes.length > 16 * 1024 * 1024) {
-          return _fail(
-            'File is larger than 16 MiB; narrow the patch: $relative',
-          );
-        }
-        final oldHash = _hashBytes(bytes);
-        if (oldHash != observed) {
-          return _fail(
-            'File changed since read_file; read it again before applying '
-            'patch: $relative',
-          );
-        }
-        final String oldText;
-        try {
-          oldText = utf8.decode(bytes);
-        } on FormatException catch (e) {
-          return _fail('$relative is not valid UTF-8 text: ${e.message}');
+        List<int>? oldBytes;
+        String? oldHash;
+        String oldText = '';
+        if (patchFile.isNew) {
+          oldBytes = null;
+          oldHash = null;
+        } else {
+          final observed = _observedHashes[path];
+          if (observed == null) {
+            return _fail(
+              'Read the file with read_file before applying patch: $relative',
+            );
+          }
+          final List<int> bytes;
+          try {
+            bytes = File(path).readAsBytesSync();
+          } on FileSystemException catch (e) {
+            return _fail('Cannot read $relative: ${e.message}');
+          }
+          if (bytes.length > 16 * 1024 * 1024) {
+            return _fail(
+              'File is larger than 16 MiB; narrow the patch: $relative',
+            );
+          }
+          final currentHash = _hashBytes(bytes);
+          if (currentHash != observed) {
+            return _fail(
+              'File changed since read_file; read it again before applying '
+              'patch: $relative',
+            );
+          }
+          oldBytes = bytes;
+          oldHash = currentHash;
+          try {
+            oldText = utf8.decode(bytes);
+          } on FormatException catch (e) {
+            return _fail('$relative is not valid UTF-8 text: ${e.message}');
+          }
         }
         final String newText;
         try {
-          newText = _applyUnifiedHunks(oldText, entry.value.hunks);
+          newText = _applyUnifiedHunks(oldText, patchFile.hunks);
         } on FormatException catch (e) {
           return _fail('Invalid patch for $relative: ${e.message}');
         }
-        if (newText == oldText) continue;
-        oldBytesByFile[path] = bytes;
-        newBytesByFile[path] = utf8.encode(newText);
-        oldHashes[path] = oldHash;
-        newHashes[path] = _hashBytes(newBytesByFile[path]!);
+        if (patchFile.isDeleted && newText.isNotEmpty) {
+          return _fail(
+            'Invalid patch for $relative: a deletion patch must leave an '
+            'empty file.',
+          );
+        }
+        final newBytes = utf8.encode(newText);
+        final newHash = _hashBytes(newBytes);
+        if (!patchFile.isNew && !patchFile.isDeleted && newText == oldText) {
+          continue;
+        }
+        operations[path] = _PatchOperation(
+          patch: patchFile,
+          path: path,
+          oldBytes: oldBytes,
+          newBytes: newBytes,
+          oldHash: oldHash,
+          newHash: newHash,
+        );
       }
-      if (newBytesByFile.isEmpty) {
+      if (operations.isEmpty) {
         return const SlhToolResult(
           text: 'Patch produced no effective changes; nothing was written.',
         );
@@ -4203,55 +4238,111 @@ final class _Workspace {
 
       final applied = <String>[];
       try {
-        for (final entry in newBytesByFile.entries) {
-          final path = entry.key;
-          _originals.putIfAbsent(
-            path,
-            () => List<int>.of(oldBytesByFile[path]!),
-          );
-          _atomicWrite(File(path), entry.value);
-          applied.add(path);
-          final readBack = _hashBytes(File(path).readAsBytesSync());
-          if (readBack != newHashes[path]) {
-            throw StateError('read-back hash mismatch for ${_relative(path)}');
+        for (final operation in operations.values) {
+          final path = operation.path;
+          final file = File(path);
+          if (operation.patch.isNew) {
+            _originals.putIfAbsent(path, () => null);
+            _atomicWrite(file, operation.newBytes);
+            applied.add(path);
+            final readBack = _hashBytes(file.readAsBytesSync());
+            if (readBack != operation.newHash) {
+              throw StateError(
+                'read-back hash mismatch for ${_relative(path)}',
+              );
+            }
+          } else if (operation.patch.isDeleted) {
+            _originals.putIfAbsent(
+              path,
+              () => List<int>.of(operation.oldBytes!),
+            );
+            if (!file.existsSync()) {
+              throw StateError(
+                'file disappeared before delete: ${_relative(path)}',
+              );
+            }
+            file.deleteSync();
+            applied.add(path);
+            if (file.existsSync()) {
+              throw StateError('delete did not remove ${_relative(path)}');
+            }
+          } else {
+            _originals.putIfAbsent(
+              path,
+              () => List<int>.of(operation.oldBytes!),
+            );
+            _atomicWrite(file, operation.newBytes);
+            applied.add(path);
+            final readBack = _hashBytes(file.readAsBytesSync());
+            if (readBack != operation.newHash) {
+              throw StateError(
+                'read-back hash mismatch for ${_relative(path)}',
+              );
+            }
           }
         }
       } on Object catch (e) {
         var rollbackOk = true;
         for (final path in applied.reversed) {
+          final operation = operations[path]!;
           try {
-            _atomicWrite(File(path), oldBytesByFile[path]!);
+            if (operation.patch.isNew) {
+              final file = File(path);
+              if (file.existsSync()) file.deleteSync();
+              _originals.remove(path);
+            } else {
+              _atomicWrite(File(path), operation.oldBytes!);
+            }
           } on Object {
             rollbackOk = false;
           }
         }
         return _fail(
           'apply_patch failed: ${e.runtimeType}. '
-          '${rollbackOk ? 'All previously written files were rolled back.' : 'Rollback was incomplete; inspect affected files.'} '
+          '${rollbackOk ? 'All previously applied changes were rolled back.' : 'Rollback was incomplete; inspect affected files.'} '
           'No observation hashes were updated.',
         );
       }
-      for (final path in newBytesByFile.keys) {
-        _observedHashes[path] = newHashes[path]!;
+      for (final operation in operations.values) {
+        if (operation.patch.isDeleted) {
+          _observedHashes.remove(operation.path);
+        } else {
+          _observedHashes[operation.path] = operation.newHash;
+        }
       }
       var totalHunks = 0;
-      for (final entry in patchesByFile.entries) {
-        totalHunks += entry.value.hunks.length;
+      for (final operation in operations.values) {
+        totalHunks += operation.patch.hunks.length;
       }
       final out = StringBuffer()
         ..writeln(
-          'Applied unified patch to ${newBytesByFile.length} file(s) '
+          'Applied unified patch to ${operations.length} file(s) '
           'atomically ($totalHunks hunk(s)):',
         );
-      for (final entry in patchesByFile.entries) {
-        final path = entry.key;
-        if (!newBytesByFile.containsKey(path)) continue;
-        final patchFile = entry.value;
-        out.writeln(
-          '- ${_relative(path)}: ${patchFile.hunks.length} hunk(s), '
-          '+${patchFile.added}/-${patchFile.removed} line(s) · '
-          'sha256 ${oldHashes[path]} → ${newHashes[path]} · read-back verified',
-        );
+      for (final operation in operations.values) {
+        final path = operation.path;
+        final patchFile = operation.patch;
+        final relative = _relative(path);
+        if (patchFile.isNew) {
+          out.writeln(
+            '- $relative: new file, ${patchFile.hunks.length} hunk(s), '
+            '+${patchFile.added}/-${patchFile.removed} line(s) · '
+            'sha256 ${operation.newHash} · read-back verified',
+          );
+        } else if (patchFile.isDeleted) {
+          out.writeln(
+            '- $relative: deleted, ${patchFile.hunks.length} hunk(s), '
+            '+${patchFile.added}/-${patchFile.removed} line(s) · '
+            'sha256 ${operation.oldHash} → deleted',
+          );
+        } else {
+          out.writeln(
+            '- $relative: ${patchFile.hunks.length} hunk(s), '
+            '+${patchFile.added}/-${patchFile.removed} line(s) · '
+            'sha256 ${operation.oldHash} → ${operation.newHash} · '
+            'read-back verified',
+          );
+        }
       }
       out.writeln(
         'Pre-edit bytes saved in this session (restore_file can revert each '
@@ -5479,10 +5570,11 @@ String workingSetDynamicContext(String workspaceRoot, {int maxChars = 3000}) {
 }
 
 class _UnifiedPatchLine {
-  const _UnifiedPatchLine(this.kind, this.text);
+  const _UnifiedPatchLine(this.kind, this.text, {this.noNewline = false});
 
   final String kind;
   final String text;
+  final bool noNewline;
 }
 
 class _UnifiedHunk {
@@ -5511,29 +5603,47 @@ class _UnifiedFilePatch {
     required this.hunks,
     required this.added,
     required this.removed,
+    required this.isNew,
+    required this.isDeleted,
   });
 
   final String path;
   final List<_UnifiedHunk> hunks;
   final int added;
   final int removed;
+  final bool isNew;
+  final bool isDeleted;
 }
 
-String _patchPathName(String raw, bool oldSide) {
+class _PatchOperation {
+  const _PatchOperation({
+    required this.patch,
+    required this.path,
+    required this.oldBytes,
+    required this.newBytes,
+    required this.oldHash,
+    required this.newHash,
+  });
+
+  final _UnifiedFilePatch patch;
+  final String path;
+  final List<int>? oldBytes;
+  final List<int> newBytes;
+  final String? oldHash;
+  final String newHash;
+}
+
+String? _patchPathName(String raw, bool oldSide) {
   var name = raw.trim();
   final tab = name.indexOf('\t');
   if (tab >= 0) name = name.substring(0, tab).trim();
   if (name.isEmpty) {
     throw const FormatException('Missing path in unified diff header.');
   }
-  if (name == '/dev/null') {
-    throw const FormatException(
-      'Creating or deleting files (/dev/null) is not supported.',
-    );
-  }
   if (name.startsWith('"')) {
     throw const FormatException('Quoted diff paths are not supported.');
   }
+  if (name == '/dev/null') return null;
   if (oldSide && name.startsWith('a/')) return name.substring(2);
   if (!oldSide && name.startsWith('b/')) return name.substring(2);
   return name;
@@ -5553,9 +5663,7 @@ List<_UnifiedFilePatch> _parseUnifiedPatch(String patch) {
   while (i < allLines.length) {
     final line = allLines[i];
     final trimmed = line.trimLeft();
-    if (trimmed.startsWith('new file mode') ||
-        trimmed.startsWith('deleted file mode') ||
-        trimmed.startsWith('rename from') ||
+    if (trimmed.startsWith('rename from') ||
         trimmed.startsWith('rename to') ||
         trimmed.startsWith('copy from') ||
         trimmed.startsWith('copy to') ||
@@ -5578,10 +5686,28 @@ List<_UnifiedFilePatch> _parseUnifiedPatch(String patch) {
     }
     final newPath = _patchPathName(allLines[i].substring(4), false);
     i++;
-    if (oldPath != newPath) {
-      throw FormatException(
-        'Renames/copies are not supported ($oldPath -> $newPath).',
-      );
+    final bool isNew;
+    final bool isDeleted;
+    final String path;
+    if (oldPath == null && newPath == null) {
+      throw const FormatException('/dev/null appears on both sides of a diff.');
+    } else if (oldPath == null) {
+      isNew = true;
+      isDeleted = false;
+      path = newPath!;
+    } else if (newPath == null) {
+      isNew = false;
+      isDeleted = true;
+      path = oldPath;
+    } else {
+      if (oldPath != newPath) {
+        throw FormatException(
+          'Renames/copies are not supported ($oldPath -> $newPath).',
+        );
+      }
+      isNew = false;
+      isDeleted = false;
+      path = newPath;
     }
     final hunks = <_UnifiedHunk>[];
     while (i < allLines.length && allLines[i].startsWith('@@ ')) {
@@ -5604,21 +5730,23 @@ List<_UnifiedFilePatch> _parseUnifiedPatch(String patch) {
       var removed = 0;
       while (i < allLines.length) {
         final l = allLines[i];
-        if (oldSeen == oldCount && newSeen == newCount) {
-          if (l.startsWith('\\')) {
+        if (l.startsWith('\\')) {
+          if (hunkLines.isEmpty) {
             throw const FormatException(
-              'No-newline markers (\\ No newline at end of file) are not '
-              'supported.',
+              'No-newline marker has no preceding hunk line.',
             );
           }
-          break;
-        }
-        if (l.startsWith('\\')) {
-          throw const FormatException(
-            'No-newline markers (\\ No newline at end of file) are not '
-            'supported.',
+          final previous = hunkLines.removeLast();
+          if (previous.noNewline) {
+            throw const FormatException('Duplicate no-newline marker.');
+          }
+          hunkLines.add(
+            _UnifiedPatchLine(previous.kind, previous.text, noNewline: true),
           );
+          i++;
+          continue;
         }
+        if (oldSeen == oldCount && newSeen == newCount) break;
         String kind;
         String text;
         if (l.startsWith(' ')) {
@@ -5671,7 +5799,7 @@ List<_UnifiedFilePatch> _parseUnifiedPatch(String patch) {
       );
     }
     if (hunks.isEmpty) {
-      throw FormatException('File section "$newPath" has no hunks.');
+      throw FormatException('File section "$path" has no hunks.');
     }
     var added = 0;
     var removed = 0;
@@ -5681,10 +5809,12 @@ List<_UnifiedFilePatch> _parseUnifiedPatch(String patch) {
     }
     files.add(
       _UnifiedFilePatch(
-        path: newPath,
+        path: path,
         hunks: hunks,
         added: added,
         removed: removed,
+        isNew: isNew,
+        isDeleted: isDeleted,
       ),
     );
   }
@@ -5695,24 +5825,31 @@ List<_UnifiedFilePatch> _parseUnifiedPatch(String patch) {
 }
 
 String _applyUnifiedHunks(String original, List<_UnifiedHunk> hunks) {
-  if (original.isEmpty) {
+  final hasCrlf = original.contains('\r\n');
+  final withoutCrlf = original.replaceAll('\r\n', '');
+  if (withoutCrlf.contains('\r')) {
     throw const FormatException(
-      'Empty files are not supported; read the file and use edit_file or '
-      'write_file instead.',
+      'Bare CR or mixed CRLF line endings are not supported.',
     );
   }
-  if (original.contains('\r')) {
+  if (hasCrlf && withoutCrlf.contains('\n')) {
     throw const FormatException(
-      'CRLF source files are not supported; convert to LF first.',
+      'Mixed CRLF/LF line endings are not supported.',
     );
   }
-  if (!original.endsWith('\n')) {
-    throw const FormatException(
-      'Source must end with a newline; no-newline files are not supported.',
-    );
-  }
-  final originalLines = const LineSplitter().convert(original);
-  final output = <String>[];
+  final eol = hasCrlf ? '\r\n' : '\n';
+  final normalized = hasCrlf ? original.replaceAll('\r\n', '\n') : original;
+  final originalLines = normalized.isEmpty
+      ? <String>[]
+      : normalized.split('\n');
+  final originalHasFinalNewline = normalized.endsWith('\n');
+  if (originalHasFinalNewline) originalLines.removeLast();
+  final originalFlags = [
+    for (var i = 0; i < originalLines.length; i++)
+      i < originalLines.length - 1 || originalHasFinalNewline,
+  ];
+  final outputLines = <String>[];
+  final outputFlags = <bool>[];
   var cursor = 0;
   for (var h = 0; h < hunks.length; h++) {
     final hunk = hunks[h];
@@ -5725,23 +5862,56 @@ String _applyUnifiedHunks(String original, List<_UnifiedHunk> hunks) {
     }
     final expectedOld = hunk.lines
         .where((l) => l.kind != '+')
-        .map((l) => l.text)
         .toList(growable: false);
     if (start + expectedOld.length > originalLines.length) {
       throw FormatException('Hunk ${h + 1} extends past the end of the file.');
     }
     for (var j = 0; j < expectedOld.length; j++) {
-      if (originalLines[start + j] != expectedOld[j]) {
+      if (originalLines[start + j] != expectedOld[j].text) {
         throw FormatException(
           'Hunk ${h + 1} context mismatch at file line ${start + j + 1}.',
         );
       }
+      if (expectedOld[j].noNewline == originalFlags[start + j]) {
+        throw FormatException(
+          'Hunk ${h + 1} no-newline marker does not match source EOF.',
+        );
+      }
     }
-    output.addAll(originalLines.sublist(cursor, start));
-    output.addAll(hunk.lines.where((l) => l.kind != '-').map((l) => l.text));
+    outputLines.addAll(originalLines.sublist(cursor, start));
+    outputFlags.addAll(originalFlags.sublist(cursor, start));
+    var oldPos = start;
+    for (final line in hunk.lines) {
+      if (line.kind == '-') {
+        oldPos++;
+        continue;
+      }
+      if (line.kind == ' ') {
+        outputLines.add(line.text);
+        outputFlags.add(originalFlags[oldPos]);
+        oldPos++;
+      } else {
+        outputLines.add(line.text);
+        outputFlags.add(!line.noNewline);
+      }
+    }
     cursor = start + expectedOld.length;
   }
-  output.addAll(originalLines.sublist(cursor));
-  final text = output.isEmpty ? '' : '${output.join('\n')}\n';
-  return text;
+  outputLines.addAll(originalLines.sublist(cursor));
+  outputFlags.addAll(originalFlags.sublist(cursor));
+  for (var k = 0; k < outputLines.length - 1; k++) {
+    if (!outputFlags[k]) {
+      throw const FormatException(
+        'No-newline marker would place a newline-less line before the end of '
+        'the file.',
+      );
+    }
+  }
+  if (outputLines.isEmpty) return '';
+  final out = StringBuffer();
+  for (var k = 0; k < outputLines.length; k++) {
+    out.write(outputLines[k]);
+    if (k < outputLines.length - 1 || outputFlags[k]) out.write(eol);
+  }
+  return out.toString();
 }

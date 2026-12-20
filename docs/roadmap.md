@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-19 后）：**203 个测试通过**（domain 38、contracts 2、
-adapters 119、UI 26、app 18）、格式 113 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-20 后）：**205 个测试通过**（domain 38、contracts 2、
+adapters 121、UI 26、app 18）、格式 113 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -469,6 +469,26 @@ a.dart 1 hunk + b.md 2 hunk 的 a/b 头 diff → 内容正确、hash 更新后 e
 203 测试（adapters 119）、格式 113 文件、架构 60 文件、analyze/Windows Release
 通过；见 quality §4.46。不支持 new/delete/rename/copy/binary/no-newline/CRLF/
 quoted/fuzzy/空文件；跨文件写失败回滚未做确定性 IO 故障注入。
+
+**LH-20 补充（2026-12-20，apply_patch 兼容性增强）**：apply_patch 现在支持
+`\ No newline at end of file` marker（附着上一 hunk 行并校验 old EOF 语义）、
+CRLF 源文件（全 CRLF 保持 CRLF；裸 CR/混合换行 error）、空文件/无尾 newline
+源文本；通过 `--- /dev/null` 新建文件（目标必须不存在；`_originals` 存 null，
+restore_file 删除新建；写后 read-back hash；observed 更新）与 `+++ /dev/null`
+删除（需 fresh read_file+hash；newText 必须空；保存原字节后删除文件并移除
+observed；restore_file 可恢复）；全部预检后执行，失败逆序回滚并如实报告。
+仍拒绝 rename/copy、binary、quoted path、fuzzy、重复 section/非法计数等；
+输出含 new file/deleted 标记、hunk、+/-、hash/read-back，≤12000；schema/
+description 1439→1595 源码字符（+156，非零 token）；无新依赖/无 prompt 资产。
+测试 5 个（原 3 扩展为 5，+2）：no-newline a→b 无尾仍无尾；c 无尾→d 加尾；
+CRLF one/two→one/changed 保持 CRLF；空文件加两行（+2/-0）；new file 新建 +
+edit_file + restore_file 删除；已存在目标拒绝；未读删除拒绝、读后删除 +
+restore_file 恢复；原多文件多 hunk/hash/edit/restore/未读/stale/context
+mismatch 回归保持；invalid 空/无 diff/rename/Binary/双侧 /dev/null/计数不足/
+../outside/重复 section、marker 不匹配、混合换行都 error 且文件不变。全量
+205 测试（adapters 121）、格式 113 文件、架构 60 文件、analyze/Windows Release
+通过；见 quality §4.47。仍不做 rename/copy/binary/quoted/fuzzy；跨文件写/删
+失败回滚未做确定性 IO 故障注入。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

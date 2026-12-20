@@ -1939,6 +1939,58 @@ flutter analyze
   quoted paths/fuzzy/偏移；空文件 patch 不支持；跨文件写失败回滚未做确定性 IO
   故障注入；仅 Windows 11 实测。
 
+### 4.47 LH-20 apply_patch 兼容性增强（no-newline / CRLF / 新建 / 删除，2026-12-20）
+- LH-19 的 `apply_patch` 增强；仍 edit 工具面可写、readonly 不暴露；无新依赖/
+  无 prompt 资产；schema/description 由约 1439→1595 源码字符（+156，非零 token）。
+- parser/应用：
+  - `\ No newline at end of file` marker 附着到上一 hunk 行（`_UnifiedPatchLine.
+    noNewline`）；old 侧 marker 与源文件 EOF newline 标志必须一致（不符 error
+    `no-newline marker does not match source EOF`）；added 行可带 marker；若 marker
+    会让非末行无换行生成 → error；
+  - CRLF 源文件支持：仅全部 `\r\n` 时保持 CRLF 输出；裸 CR 或 CRLF/LF 混合明确
+    error；LF 源保持 LF；空文件/无尾 newline 源支持（通过行 + newline flag 数组
+    重建文本，保留原 trailing-newline 语义）；
+  - hunk 应用仍按 oldStart 精确匹配 context/removed 行，无 fuzzy/偏移；hunk
+    计数校验；
+  - 新建文件：`--- /dev/null`/`+++ b/path`（isNew；`new file mode` 头允许）；
+    目标经 `_canonicalTargetForWrite` containment，必须不存在（否则 already
+    exists error）；无需 read_file；对空原文本应用 hunk；`_originals.putIfAbsent
+    (path, () => null)`（restore_file 会删除新建文件）；写后 read-back SHA-256；
+    成功 `_observedHashes[path]=newHash`；输出 `new file`、hunk/+/-、hash、
+    read-back verified；
+  - 删除文件：`--- a/path`/`+++ /dev/null`（isDeleted；`deleted file mode` 头
+    允许）；需 fresh read_file+hash；apply 后 newText 必须为空；`_originals`
+    保存原字节，`file.deleteSync()` 并确认不存在；成功 `_observedHashes.remove
+    (path)`；输出 `deleted`、hash → deleted；restore_file 可再恢复原字节；
+  - 新建/更新/删除全部先预检；任何写入/删除/read-back 失败按 applied 逆序回滚
+    （新建删除文件并移除 `_originals`，更新/删除恢复 oldBytes）并如实报告；
+    失败不更新 observed；成功统一更新/移除 observed；
+  - 仍拒绝 rename/copy、binary、quoted path、非法 synthetic 头、重复 canonical
+    section、路径越界/目录/不存在、hunk 计数/前缀问题；输出≤12000。
+- 测试：`test/code/apply_patch_test.dart` 改为 5 个（原 3 个扩展，+2），真实
+  workspace 文件：
+  1–2. 原多文件多 hunk（a.dart 1 + b.md 2）、hash 更新后 edit_file、restore_file、
+     未读/部分未读/stale/context mismatch 全部不写 —— 保持通过；
+  3. noeol_a.txt `a`→`b` 两者均带 marker 保持无尾 newline；noeol_b.txt `c`（带
+     marker）→`d`（无 marker）得到 `d\n`；CRLF `one\r\ntwo\r\n`→
+     `one\r\nchanged\r\n`（保持 CRLF）；空文件 `''` + hunk `-0,0 +1,2` →
+     `first\nsecond\n`，+2/-0；
+  4. `/dev/null` 新建 lib/new.txt `hello\nworld\n` → 输出 new file/+2/-0/read-back
+     verified；hash 更新 → edit_file 无需重读成功；restore_file 删除新建文件；
+     对已存在 lib/a.dart 的新建 patch → already exists 且 a 不变；未读 b 删除 →
+     error 且 b 仍在；读后删除 b 成功、输出 deleted/hash→deleted、文件消失，
+     restore_file 恢复原字节；
+  5. readonly 无/edit 有/readOnly=false；invalid 空、无 diff、rename、Binary、
+     `/dev/null` 两侧、计数不足、../outside、重复 section 全 error 且文件不变；
+     对 LF 源加 marker mismatch → error 且 a 不变；混合换行 lib/mixed.txt
+     (one\ntwo\r\n) → `Mixed CRLF/LF line endings are not supported` 原字节不变。
+  - 全量：**205 测试通过**（domain 38、contracts 2、adapters 121、UI 26、app 18；
+    adapters 119→121，+2）、格式 113 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    203 基线保持并 +2。
+- 限制/未验证：仍不支持 rename/copy/binary/quoted path/fuzzy；跨文件写/删失败
+  回滚未做确定性 IO 故障注入；仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
