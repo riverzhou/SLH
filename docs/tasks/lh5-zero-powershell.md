@@ -44,3 +44,41 @@
 
 每个里程碑本地 commit，可单独 revert；无持久状态/提示/协议变化。后续同样
 PowerShell 其实不在项目调用中即可保持；C4 输入自动化等仍按 roadmap 确认门。
+
+## 5. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`ced1c5d` — `refactor: replace observation
+  PowerShell calls with Dart FFI`；本收尾文档见所在提交。
+- 新增 `packages/slh_adapters/lib/src/platform/win32_desktop.dart`（ADR 0007
+  窄 FFI 目录）：`EnumWindows`/`IsWindowVisible`/`GetWindowTextW`/
+  `GetWindowThreadProcessId`/`OpenProcess`/`QueryFullProcessImageNameW` 实现
+  `listWin32Windows()`；COM `IUIAutomation`（CoCreateInstance →
+  get_ControlViewWalker → ElementFromHandle → ControlView 子/兄弟遍历 + 只读
+  Current 属性）实现 `readWin32UiaTree()`；HRESULT 错误带十六进制码、COM 对象
+  全部 Release、`out` 空指针按 `address == 0` 检查。`desktop_list_windows`
+  保留原行格式、≤80 行、12000 字符截断；`desktop_accessibility_tree` 保留顶层
+  可见窗口校验、depth/node/chars 边界与 Truncated 注记，并在独立 isolate 中
+  读取、20s 超时（kill isolate 并如实报错）。
+- `observation_tools.dart` 删除 `_axTreeScript`、`_utf16LeBase64`、
+  `powershell.exe` 调用；新增纯 Dart FFI fixture
+  `test/fixtures/win32_probe_window.dart`（CreateWindowExW 的 STATIC/BUTTON
+  窗口 + GetMessageW 循环），observation 测试用
+  `Platform.resolvedExecutable --packages=… fixture title` 启动它并读取 hwnd；
+  测试里的 `_encodePowerShell`/`_probeWindowScript` 已删除；tearDown 对 Windows
+  临时目录 sharing 错误做 10×100ms 重试。
+- 审计：`grep -rIn "powershell\|PowerShell\|pwsh" --include="*.dart"
+  --include="*.yaml" --include="*.json" packages apps tool` 仅剩 2 处
+  “不回退 cmd/PowerShell/WSL”的说明字符串与 fixture 注释 “PowerShell-free”；
+  无 `powershell.exe`/`pwsh` 触发点、无 `.ps1` 文件。
+- 验证：**161 测试通过**（domain 38、contracts 2、adapters 77、UI 26、app 18；
+  observation 真实窗口 smoke 仍通过：list 找到 hwnd/title；tree 读到
+  `Read-only accessibility probe label`、`Probe action`(Button)、`Probe group`、
+  `Nested probe text`，depth=0 / nodes=1 截断、坏 hwnd 拒绝）；格式 99 文件 0
+  待改、架构 59 文件 0 违规、`flutter analyze` 无问题、`flutter build windows`
+  Release 成功；无模型调用（0 tokens）。`desktop_list_windows` 本机 3 次
+  0–8ms（纯 Dart FFI，不再启动子进程）。
+- 限制：仅 Windows 11 实测；UIA 只读 Control View（不调用 pattern）；20s 是
+  等待 isolate 的上限，不保证能强杀卡死的 native COM 线程（调用者仍按时得到
+  错误、无 partial tree）；fixture 窗口在测试期间短暂可见、tearDown 关闭；
+  macOS/Linux 仍 unavailable。无 prompt/tool schema/参数/上限/提示资产变化，
+  零新增 token，无新依赖。未做 C4 受控输入等后续门。
