@@ -4215,6 +4215,11 @@ flutter analyze
   仅使用与真实格式一致的 JSON fixture；未验证其他版本/字段差异；不实现函数覆盖
   (`f`/`fnMap`)、V8 raw coverage、Istanbul HTML/summary JSON、Cobertura/XML、
   diff coverage/阈值 gate/报告合并；不证明覆盖率即测试正确性；C4 仍等待确认。
+- 复现说明：LH-87 验证中一次 `dart test -r compact` 全套出现一次瞬时失败（tail
+  仅保留 chain-stack-traces 提示，未捕获具体用例）；随后 `dart test -r expanded`
+  202 个适配器测试通过、再次 `dart test -r compact` 202 通过，UI/app 测试与
+  Windows Release 构建也通过。根因未定位；这是一次失败后重跑通过的记录，不把它
+  写成“零 flake”保证。
 
 ## 5. 安全与持久化检查（后续步骤）
 
