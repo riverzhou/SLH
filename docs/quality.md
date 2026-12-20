@@ -3988,6 +3988,37 @@ flutter analyze
   选择（fake 覆盖协议/自动路径）；未测试嵌套目录 marker 的真实 server 场景，
   虽路径校验/存在性检查支持相对路径；未增加 UI 配置/自动安装/常驻服务。
 
+### 4.107 LH-80 code_actions 只读 codeAction/resolve（2026-12-21）
+- 问题/范围：LSP code action 可只带 `data` 并且需 `codeAction/resolve` 才给出
+  edit/command；既有客户端未声明 resolve 能力且不解析此类结果，导致任意语言里
+  延迟解析 server 的预览信息不全。本步只读补齐，不执行 command/不应用 edit。
+- 实现：非 Dart initialize 的 `codeAction` 客户端能力增加 `dataSupport:true`、
+  `resolveSupport:{properties:['edit','command']}`（保留 literal/isPreferred/
+  disabled）；`readCodeActions(maxResolutions=20)` 收集原始 raw maps，解析初始
+  actions；若 `codeActionProvider` 为 Map 且 `resolveProvider==true`，对
+  command/edit/资源操作全空的 action 按返回顺序调只读 `codeAction/resolve`，最多
+  `maxResolutions` 个（`code_actions` 工具传 `max_items`），结果必须是 Map，再经
+  `LspCodeAction.fromJson` 严格 parse，否则抛
+  `Unexpected codeAction/resolve result (not an object).`。无 resolveProvider 或
+  action 已有内容不请求。
+- 输出/安全：resolve 只让既有预览看到 edit 数/目标文件/资源操作/command id；
+  arguments/data 仍不进入输出，不执行任何命令/不应用 edit，资源 ops 在 rename
+  apply 前整体拒绝的防护仍有效。主要 R1：仅 `code_actions` description
+  709→843 ASCII 字符（+134，约 33 token 本地粗估、非 provider tokenizer）；
+  无新工具/schema/prompt/依赖/权限。
+- 自动化证据（**292 测试**通过：domain43/contracts2/adapters195/UI29/app23；
+  格式130、架构67、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `multi_language_lsp_test.dart` 新增 1 个 fake LSP 测试：server 声明
+  `codeActionProvider:{resolveProvider:true}` 并返回未解析 `Resolved fix`（带
+  data）；`code_actions` 输出 `- [quickfix] Resolved fix preferred=true edits=1
+  files=example.fake command=fake.resolved.apply`，日志恰 1 次
+  `codeActionResolve`，不泄漏 data/argument 值、源文件字节不变；无 resolveProvider
+  配置不产生额外 resolve；`malformed_code_action_resolve` 返回数组时明确 error
+  且文件不变。
+- 未验证/限制：未在真实 Rust/Python/TS server 上找到/复验 unresolved code action
+  （gopls 既有真实 actions 走 direct 路径）；未对超过预算的 unresolved action
+  做部分标记/重试；未应用任何 action 或实现 resolve 结果的持久化。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

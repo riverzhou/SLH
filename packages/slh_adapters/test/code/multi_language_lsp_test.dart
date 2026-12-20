@@ -136,6 +136,8 @@ bool _malformedCodeLens = false;
 bool _renameResourceOps = false;
 bool _malformedResourceOp = false;
 bool _codeActionResourceOps = false;
+bool _resolveCodeActions = false;
+bool _malformedCodeActionResolve = false;
 
 String _alternateDiagnosticUri(String uri) {
   try {
@@ -205,6 +207,13 @@ Future<void> _handle(Map<String, Object?> message) async {
       if (options is Map && options['code_action_resource_ops'] == true) {
         _codeActionResourceOps = true;
       }
+      if (options is Map && options['resolve_code_actions'] == true) {
+        _resolveCodeActions = true;
+      }
+      if (options is Map &&
+          options['malformed_code_action_resolve'] == true) {
+        _malformedCodeActionResolve = true;
+      }
       if (options is Map && options['session_log'] is String) {
         File(options['session_log'] as String).writeAsStringSync(
           'initialize\n',
@@ -225,7 +234,9 @@ Future<void> _handle(Map<String, Object?> message) async {
             'referencesProvider': true,
             'hoverProvider': !_omitHover,
             'completionProvider': <String, Object?>{},
-            'codeActionProvider': true,
+            'codeActionProvider': _resolveCodeActions || _malformedCodeActionResolve
+                ? {'resolveProvider': true}
+                : true,
             'documentFormattingProvider': true,
             'renameProvider': true,
             'workspaceSymbolProvider': true,
@@ -432,7 +443,56 @@ Future<void> _handle(Map<String, Object?> message) async {
               ],
             },
           },
+        if (_resolveCodeActions || _malformedCodeActionResolve)
+          {
+            'title': 'Resolved fix',
+            'kind': 'quickfix',
+            'data': {'slot': 'edit', 'secret': 'CODE_ACTION_DATA_SECRET'},
+          },
       ],
+    });
+    return;
+  }
+  if (method == 'codeAction/resolve' && id != null) {
+    _log.writeAsStringSync('codeActionResolve\n', mode: FileMode.append);
+    if (_malformedCodeActionResolve) {
+      await _send({
+        'jsonrpc': '2.0',
+        'id': id,
+        'result': ['not-an-object'],
+      });
+      return;
+    }
+    final params = message['params'];
+    final title = params is Map && params['title'] is String
+        ? params['title'] as String
+        : 'Resolved fix';
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'title': title,
+        'kind': 'quickfix',
+        'isPreferred': true,
+        'edit': {
+          'changes': {
+            _fileUri: [
+              {
+                'range': {
+                  'start': {'line': 1, 'character': 6},
+                  'end': {'line': 1, 'character': 11},
+                },
+                'newText': '9',
+              },
+            ],
+          },
+        },
+        'command': {
+          'title': 'Resolved command',
+          'command': 'fake.resolved.apply',
+          'arguments': ['CODE_ACTION_RESOLVE_SECRET'],
+        },
+      },
     });
     return;
   }
@@ -2627,6 +2687,106 @@ class FakeThing {
       expect(diagnostics.text, contains('paths: lib/example.fake'));
       expect(diagnostics.text, contains('server: FakeLang'));
       expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+      expect(source.readAsStringSync(), original);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'code_actions resolves unresolved actions read-only and fails closed',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-action-resolve-');
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-action-resolve-server-',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      });
+      final source = File(p.join(root.path, 'example.fake'));
+      source.writeAsStringSync('''
+class FakeThing {
+  int value = 1;
+}
+''');
+      final original = source.readAsStringSync();
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+      script.writeAsStringSync(_fakeServerSource);
+      final log = File(p.join(serverDir.path, 'wire.log'));
+      Map<String, SlhAgentTool> toolsWith(Map<String, Object?> options) =>
+          _tools(
+            root.path,
+            environment: {
+              ...Platform.environment,
+              'SLH_LSP_SERVERS': jsonEncode({
+                'servers': [
+                  {
+                    'id': 'fake',
+                    'display_name': 'FakeLang',
+                    'command': Platform.resolvedExecutable,
+                    'args': [script.path, log.path],
+                    'extensions': ['.fake'],
+                    'language_id': 'fake-lang',
+                    'initialization_options': options,
+                  },
+                ],
+              }),
+            },
+          );
+
+      final resolvedTools = toolsWith({'resolve_code_actions': true});
+      final actions = await resolvedTools['code_actions']!.call({
+        'path': 'example.fake',
+        'line': 2,
+        'column': 7,
+      });
+      expect(actions.isError, isFalse, reason: actions.text);
+      expect(
+        actions.text,
+        contains(
+          '- [quickfix] Resolved fix preferred=true edits=1 '
+          'files=example.fake command=fake.resolved.apply',
+        ),
+      );
+      expect(actions.text, contains('Preview only; nothing was applied.'));
+      expect(actions.text, isNot(contains('CODE_ACTION_DATA_SECRET')));
+      expect(actions.text, isNot(contains('CODE_ACTION_RESOLVE_SECRET')));
+      expect(
+        log
+            .readAsLinesSync()
+            .where((line) => line == 'codeActionResolve')
+            .length,
+        1,
+      );
+      expect(source.readAsStringSync(), original);
+
+      final noResolveTools = toolsWith({'resolve_code_actions': false});
+      final noResolve = await noResolveTools['code_actions']!.call({
+        'path': 'example.fake',
+        'line': 2,
+        'column': 7,
+      });
+      expect(noResolve.isError, isFalse, reason: noResolve.text);
+      expect(
+        log
+            .readAsLinesSync()
+            .where((line) => line == 'codeActionResolve')
+            .length,
+        1,
+      );
+      expect(source.readAsStringSync(), original);
+
+      final badTools = toolsWith({'malformed_code_action_resolve': true});
+      final bad = await badTools['code_actions']!.call({
+        'path': 'example.fake',
+        'line': 2,
+        'column': 7,
+      });
+      expect(bad.isError, isTrue);
+      expect(
+        bad.text,
+        contains('Unexpected codeAction/resolve result (not an object)'),
+      );
       expect(source.readAsStringSync(), original);
     },
     timeout: const Timeout(Duration(seconds: 120)),

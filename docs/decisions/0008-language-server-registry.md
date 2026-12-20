@@ -283,3 +283,24 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
 - 验证：scripted fake LSP + `Gemfile` 证明自动 workspace symbol（selection
   auto: Gemfile、seed lib/example.fake）与自动诊断（FAKE_WARN/ERROR）；5 组非法
   manifest_files 配置断言。未在真实 Ruby/Java/Elixir server 上验证此路径。
+
+## 补记（LH-80，2026-12-21）
+
+完善只读 `code_actions` 对延迟解析 CodeAction 的支持，不增加执行能力：
+
+- 非 Dart 的 initialize 客户端 `codeAction` 能力增加 `dataSupport:true` 与
+  `resolveSupport.properties:['edit','command']`，保留既有 literal/preferred/
+  disabled 声明。
+- `readCodeActions(maxResolutions)` 在 `codeActionProvider` 为对象且
+  `resolveProvider:true` 时，对缺少 edit/command/resource operations 的 action
+  按返回顺序发只读 `codeAction/resolve`（最多 `max_resolutions` 个，由工具
+  `max_items` 传入）；仅当结果是非空对象时重新解析，否则
+  `Unexpected codeAction/resolve result (not an object).` fail-closed。已有
+  command/edit 的 action 不请求；无 resolveProvider 不请求。
+- resolve 得到的 text edits、资源操作、command id 仍仅作预览展示；arguments/data
+  不进入输出，不执行 command、不应用 edit；原资源操作 apply 前拒绝与只读输出
+  预算保持。无新依赖/prompt/命令来源；仅 `code_actions` description 说明此语义。
+- 验证：scripted fake LSP 覆盖 resolve 成功（edit count/files/command 可见、
+  arguments/data 不泄漏、日志一次 resolve）、无 resolveProvider 不请求、数组
+  响应 fail-closed。未在真实 server 上找到返回 unresolved action 的样本；
+  gopls 既有真实 actions 走 direct 路径保持。

@@ -2237,6 +2237,7 @@ Future<List<LspCodeAction>> readCodeActions({
   required int column,
   required int? endLine,
   required int? endColumn,
+  int maxResolutions = 20,
   Duration timeout = const Duration(seconds: 20),
 }) {
   return _withLanguageServerDocumentConnection(
@@ -2297,7 +2298,45 @@ Future<List<LspCodeAction>> readCodeActions({
       if (result is! List) {
         throw const LspException('Unexpected codeAction result (not a list).');
       }
-      return [for (final raw in result) LspCodeAction.fromJson(raw)];
+      final rawActions = <Map<String, Object?>>[];
+      final actions = <LspCodeAction>[];
+      for (final raw in result) {
+        if (raw is! Map) {
+          throw const LspException('codeAction entry is not an object.');
+        }
+        final action = raw.cast<String, Object?>();
+        rawActions.add(action);
+        actions.add(LspCodeAction.fromJson(action));
+      }
+      final provider = connection._capabilities['codeActionProvider'];
+      final supportsResolve =
+          provider is Map && provider['resolveProvider'] == true;
+      if (!supportsResolve || maxResolutions <= 0) return actions;
+      var resolvedCount = 0;
+      final resolvedActions = <LspCodeAction>[];
+      for (var index = 0; index < actions.length; index++) {
+        final action = actions[index];
+        final unresolved =
+            action.command.isEmpty &&
+            action.edits.isEmpty &&
+            action.resourceOperations.isEmpty;
+        if (unresolved && resolvedCount < maxResolutions) {
+          final resolved = await connection._request(
+            'codeAction/resolve',
+            rawActions[index],
+          );
+          if (resolved is! Map) {
+            throw const LspException(
+              'Unexpected codeAction/resolve result (not an object).',
+            );
+          }
+          resolvedActions.add(LspCodeAction.fromJson(resolved));
+          resolvedCount++;
+        } else {
+          resolvedActions.add(action);
+        }
+      }
+      return resolvedActions;
     },
   );
 }
@@ -2737,6 +2776,10 @@ final class _LspConnection {
               },
               'isPreferredSupport': true,
               'disabledSupport': true,
+              'dataSupport': true,
+              'resolveSupport': {
+                'properties': ['edit', 'command'],
+              },
             },
             'rename': {'prepareSupport': false},
             'formatting': <String, Object?>{},

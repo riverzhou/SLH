@@ -1512,9 +1512,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'otherwise the diagnostic at the cursor (if any) is used. Returns '
             'candidate title/kind/isPreferred/disabled/edit count + target '
             'files/command and any create/rename/delete resource operations '
-            '(reported only), bounded by max_items 1..100 (default 20) and '
-            '12000 chars. Does not apply edits or commands; a missing server '
-            'or capability is an error.',
+            '(reported only); when the server advertises resolveProvider, up '
+            'to max_items actions lacking edit/command are filled via '
+            'read-only codeAction/resolve. Bounded by max_items 1..100 '
+            '(default 20) and 12000 chars. Does not apply edits or commands; '
+            'a missing server or capability is an error.',
         displayName: '代码操作预览',
         readOnly: true,
         maxOutputChars: 12000,
@@ -5522,6 +5524,7 @@ final class _Workspace {
         column: src.column - 1,
         endLine: rawEndLine == null ? null : rawEndLine - 1,
         endColumn: rawEndColumn == null ? null : rawEndColumn - 1,
+        maxResolutions: maxItems,
         timeout: Duration(milliseconds: timeoutMs),
       );
       final unique = <LspCodeAction>[];
