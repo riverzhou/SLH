@@ -47,7 +47,7 @@
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.139；LH-111 卡补记原测试
   默认 cancel token 路径限制。
-- 本地提交（未 push/tag）：`<LH113_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`df3e439` —
   `test: cover new-session approval without gateway cancel token`；随后
   `docs: close LH-113 no-cancel approval regression batch`。
 
