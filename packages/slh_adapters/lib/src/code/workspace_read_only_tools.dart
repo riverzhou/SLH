@@ -323,6 +323,44 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'git_merge_base',
+        description:
+            'Read-only git merge-base for the workspace, or for a '
+            'workspace-relative workdir such as .slh-worktrees/<name>. '
+            'Explicit left and right revisions (commit/branch/tag; no leading '
+            '"-", whitespace or control characters) are compared with git '
+            'merge-base --all; returns bounded common-ancestor full hashes '
+            '(max_items 1..20, default 10). Disables pager; no '
+            'fetch/checkout/merge/commit/edit.',
+        displayName: '查看 Git 合并基点',
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
+            'left': {
+              'type': 'string',
+              'description': 'First revision (commit/branch/tag)',
+            },
+            'right': {
+              'type': 'string',
+              'description': 'Second revision (commit/branch/tag)',
+            },
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 20},
+          },
+          'required': ['left', 'right'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.gitMergeBase(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'git_show',
         description:
             'Read-only git show for one explicit revision (commit, tag, '
@@ -3106,6 +3144,80 @@ final class _Workspace {
       out.writeln(
         'Truncated: item budget $maxItems reached; ${tagLines.length} total '
         'tags. Increase max_items if needed.',
+      );
+    }
+    return SlhToolResult(
+      text: _clipBashOutput(out.toString().trimRight(), 12000),
+    );
+  }
+
+  Future<SlhToolResult> gitMergeBase(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    (String?, String?) validateRevision(Object? raw, String field) {
+      if (raw is! String || raw.trim().isEmpty) {
+        return (null, '$field is required.');
+      }
+      final value = raw.trim();
+      if (value.length > 200 ||
+          value.startsWith('-') ||
+          value.contains(RegExp(r'\s')) ||
+          value.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        return (
+          null,
+          '$field must be one revision without leading "-", whitespace or '
+              'control characters.',
+        );
+      }
+      return (value, null);
+    }
+
+    final (left, leftError) = validateRevision(input['left'], 'left');
+    if (leftError != null) return _fail(leftError);
+    final (right, rightError) = validateRevision(input['right'], 'right');
+    if (rightError != null) return _fail(rightError);
+    final maxItems = _intArg(input, 'max_items', 10, 1, 20);
+    final result = await _git([
+      'merge-base',
+      '--all',
+      left!,
+      right!,
+    ], workdir: workdir);
+    if (result.isError) return result;
+    final raw = result.text.trimRight();
+    final List<String> bases;
+    if (raw == '(git merge-base: no output)') {
+      bases = const <String>[];
+    } else {
+      bases = raw
+          .split('\n')
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty && line != '[exit code: 0]')
+          .toList(growable: false);
+    }
+    final shown = bases.take(maxItems).toList(growable: false);
+    final workdirLabel = p
+        .relative(workdir, from: canonicalRoot)
+        .replaceAll('\\', '/');
+    final out = StringBuffer()
+      ..writeln(
+        'Read-only git merge-base --all (workdir: $workdirLabel; '
+        '${shown.length} shown of ${bases.length}, max_items $maxItems).',
+      );
+    if (shown.isEmpty) {
+      out.writeln('No merge base found between $left and $right.');
+    }
+    for (var index = 0; index < shown.length; index++) {
+      out.writeln('- base[$index]: ${shown[index]}');
+    }
+    if (bases.length > shown.length) {
+      out.writeln(
+        'Truncated: item budget $maxItems reached; ${bases.length} total '
+        'merge bases. Increase max_items if needed.',
       );
     }
     return SlhToolResult(

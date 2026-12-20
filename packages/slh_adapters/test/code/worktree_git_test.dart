@@ -124,6 +124,7 @@ void main() {
       'git_blame',
       'git_branch_list',
       'git_tag_list',
+      'git_merge_base',
     ]) {
       final missing = await tools[name]!.call({'workdir': 'lib/nope'});
       expect(missing.isError, isTrue, reason: name);

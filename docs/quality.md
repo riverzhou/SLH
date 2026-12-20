@@ -3626,6 +3626,30 @@ flutter analyze
 - 限制/未验证：输出路径由 git 默认 quoting/重命名语义决定；不额外包含未跟踪
   文件、不做 name-status/自定义排序；与 stat_only 互斥；仅 Windows git 实测。
 
+### 4.95 LH-68 只读 git_merge_base（2026-12-20）
+- 范围：只读工具面增 `git_merge_base`（maxOutputChars 12000；workdir 可选、
+  left/right 必填、max_items 1..20 默认10；R1 description 382 字符）。
+  `gitMergeBase` 复用 `_resolveCheckWorkdir`/`_intArg`/`_git`；left/right 安全
+  校验（非空 trim、≤200、不以 "-" 开头、无空白/控制字符），分别有明确
+  `left/right is required`/`must be one revision without leading...`；执行
+  `git merge-base --all left right`；解析 stdout 忽略 exit marker；输出头
+  `Read-only git merge-base --all (workdir: .; N shown of M, max_items X).`；
+  每行 `- base[i]: <full hash>`；无共同祖先明确消息；max_items/Truncated；
+  ≤12000；不写文件/不 checkout/不 merge/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**254 测试**，
+  domain38/contracts2/adapters170/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  root commit → feature 分支提交修改 lib/a.dart → 回当前分支 main 提交修改
+  docs.md；`git_merge_base left:feature right:HEAD` → header `1 shown of 1,
+  max_items 10` + `- base[0]: <root full hash>`；missing left → left is
+  required；bad left `--octopus` → left must be one revision without leading；
+  bad right `HEAD main` → right must be one revision without leading；unknown
+  `does-not-exist` → `git merge-base failed` error；worktree bad workdir 循环与
+  read-only 工具列表含 git_merge_base；旧 git/LSP 测试保持通过。
+- 限制/未验证：只支持一对 revision；`--all` 多结果按 max_items 限制/full hash
+  输出；不做 fork-point/--octopus/多 pair/octopus merge/ahead-behind；
+  不改变文件或 refs；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -62,6 +62,7 @@ void main() {
         'git_blame',
         'git_branch_list',
         'git_tag_list',
+        'git_merge_base',
       ]),
     );
 
@@ -534,6 +535,80 @@ void main() {
         bounded.text,
         contains('Truncated: item budget 1 reached; 2 total tags.'),
       );
+    },
+  );
+
+  test(
+    'git_merge_base returns the common ancestor and validates revisions',
+    () async {
+      ProcessResult git(List<String> args) => Process.runSync(
+        'git',
+        args,
+        workingDirectory: workspace.path,
+        stdoutEncoding: const SystemEncoding(),
+        stderrEncoding: const SystemEncoding(),
+      );
+      expect(git(['init', '-q']).exitCode, 0);
+      expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+      expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+      expect(git(['add', 'lib/a.dart']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'root commit']).exitCode, 0);
+      final root = (git(['rev-parse', 'HEAD']).stdout as String).trim();
+      final current =
+          (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout as String).trim();
+      expect(git(['checkout', '-q', '-b', 'feature']).exitCode, 0);
+      File(p.join(workspace.path, 'lib', 'a.dart'))
+          .writeAsStringSync('feature change\n');
+      expect(git(['add', 'lib/a.dart']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'feature commit']).exitCode, 0);
+      expect(git(['checkout', '-q', current]).exitCode, 0);
+      File(p.join(workspace.path, 'docs.md'))
+          .writeAsStringSync('main docs change\n');
+      expect(git(['add', 'docs.md']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'main commit']).exitCode, 0);
+      final tools = _tools(workspace.path);
+
+      final result = await _call(tools, 'git_merge_base', {
+        'left': 'feature',
+        'right': 'HEAD',
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains(
+          'Read-only git merge-base --all (workdir: .; 1 shown of 1, '
+          'max_items 10).',
+        ),
+      );
+      expect(result.text, contains('- base[0]: $root'));
+
+      final missing = await _call(tools, 'git_merge_base', {'right': 'HEAD'});
+      expect(missing.isError, isTrue);
+      expect(missing.text, contains('left is required.'));
+      final badLeft = await _call(tools, 'git_merge_base', {
+        'left': '--octopus',
+        'right': 'HEAD',
+      });
+      expect(badLeft.isError, isTrue);
+      expect(
+        badLeft.text,
+        contains('left must be one revision without leading'),
+      );
+      final badRight = await _call(tools, 'git_merge_base', {
+        'left': 'feature',
+        'right': 'HEAD main',
+      });
+      expect(badRight.isError, isTrue);
+      expect(
+        badRight.text,
+        contains('right must be one revision without leading'),
+      );
+      final unknown = await _call(tools, 'git_merge_base', {
+        'left': 'does-not-exist',
+        'right': 'HEAD',
+      });
+      expect(unknown.isError, isTrue);
+      expect(unknown.text, contains('git merge-base failed'));
     },
   );
 
