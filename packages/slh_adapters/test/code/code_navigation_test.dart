@@ -415,6 +415,44 @@ func main() {
         1,
       );
 
+      final tree = await tools['code_call_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'max_depth': 2,
+      });
+      expect(tree.isError, isFalse, reason: tree.text);
+      expect(tree.text, contains('max_depth: 2'));
+      expect(
+        tree.text,
+        contains('call_tree: depth 2; nodes listed: 4 (max_items 20).'),
+      );
+      expect(tree.text, contains('- caller[0.0]: main [Function]'));
+      expect(tree.text, contains('- caller[1.0]: main [Function]'));
+      expect(tree.text, contains('call_site[0]: main.go range=16:10-16:16'));
+      expect(tree.text, contains('call_site[0]: main.go range=16:20-16:27'));
+      expect(tree.text, contains('- main.go sha256:$hash'));
+      expect(tree.text, isNot(contains(root.path)));
+
+      final treeBounded = await tools['code_call_hierarchy']!.call({
+        'path': 'main.go',
+        'line': 3,
+        'column': 7,
+        'max_depth': 2,
+        'max_items': 2,
+      });
+      expect(treeBounded.isError, isFalse, reason: treeBounded.text);
+      expect(
+        treeBounded.text,
+        contains('call_tree: depth 2; nodes listed: 2 (max_items 2).'),
+      );
+      expect(
+        treeBounded.text,
+        contains('Truncated: call tree node budget 2 reached'),
+      );
+      expect(treeBounded.text, contains('- caller[0.0]: main [Function]'));
+      expect(treeBounded.text, isNot(contains('- caller[1]: another')));
+
       final invalidDirection = await tools['code_call_hierarchy']!.call({
         'path': 'main.go',
         'line': 3,

@@ -3317,6 +3317,36 @@ flutter analyze
   Chrome/Edge；长页大图可能含敏感页面视觉内容（仅显式 http(s)+观察模式+OS temp）；
   只 Windows 实测，其它平台未验证。
 
+### 4.82 LH-55 code_call_hierarchy max_depth 多层调用树（2026-12-20）
+- 范围：`LspCallHierarchyCall` 增 `children`（默认 const []），
+  `LspCallHierarchyResult` 增 `nodeBudgetReached`；`readCallHierarchy` 增
+  `maxDepth`（默认1）/`maxNodes`（depth>1 时总节点预算）；同一 fresh LSP 会话
+  递归 incoming/outgoing，ancestor key=uri+selection 起点避免沿祖先环无限递归；
+  预算耗尽停止并标记；depth1 旧行为兼容。`code_call_hierarchy` schema 增
+  `max_depth` 1..3 默认1，description 744→859 字符；workspace 传
+  `maxDepth/maxNodes`，输出 `max_depth: N`；depth1 旧 Summary/Truncated 保持，
+  depth>1 输出 `call_tree: depth N; nodes listed: X (max_items M).` 与递归树
+  `caller[0.0]`/`callee[0.0]`、children、call_site（嵌套 outgoing 用 parent
+  文件）、目标 SHA-256 去重、node budget Truncated；输出仍≤12000；不写文件。
+- 证据（扩展 `code_navigation_test.dart` 真实 gopls 测试，测试数仍**244**：
+  domain38/contracts2/adapters160/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：
+  helper incoming max_depth2 → `max_depth: 2`、`call_tree: depth 2; nodes
+  listed: 4 (max_items 20).`、`caller[0.0]: main [Function]` 与
+  `caller[1.0]: main [Function]`、call_site main.go 16:10-16:16 与
+  16:20-16:27、main.go sha256、无绝对路径；max_depth2+max_items2 →
+  nodes listed2、`caller[0.0]: main` 保留、caller[1]:another 被省略、
+  `Truncated: call tree node budget 2 reached`；旧 depth1 incoming/outgoing/
+  max_items1/validation/超时测试保持通过。ignored
+  `.local/probe_code_call_hierarchy.dart`（已支持 max_depth/max_items）对
+  `.local/lh48_probe/go` 手探针：main outgoing max_depth2 → callee[0] caller
+  子 callee[0.0] helper call_site main.go 8:9-8:15、callee[1] another 子
+  callee[1.0] helper call_site 12:9-12:15；fixture未入库。
+- 限制/未验证：max_depth 仅1..3；只做祖先环保护（兄弟路径重复节点可出现）；
+  不提供完整程序调用图或全局去重；多级只 gopls 真实回归（pyright/其它 server
+  多层未逐一验证）；递归在同一 LSP 会话串行请求，受 max_items 总节点预算和
+  整体 timeout 约束；Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

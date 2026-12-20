@@ -837,9 +837,10 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             '(callers, default) or outgoing (callees). Returns the prepared '
             'item and bounded caller/callee hierarchy items with 1-based '
             'ranges, call-site ranges and SHA-256 of workspace target files; '
-            'max_items 1..100 (default 20), timeout_ms 1000..60000. Does not '
-            'edit files or run project code; a missing server or capability '
-            'is an error.',
+            'max_depth 1..3 (default 1; >1 recursively expands a multi-level '
+            'call tree within the max_items total node budget), max_items '
+            '1..100 (default 20), timeout_ms 1000..60000. Does not edit files '
+            'or run project code; a missing server or capability is an error.',
         displayName: '查看调用层级',
         readOnly: true,
         maxOutputChars: 12000,
@@ -853,6 +854,7 @@ List<SlhAgentTool> createCodingWorkspaceTools(
               'type': 'string',
               'enum': ['incoming', 'outgoing'],
             },
+            'max_depth': {'type': 'integer', 'minimum': 1, 'maximum': 3},
             'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
             'timeout_ms': {
               'type': 'integer',
@@ -5769,6 +5771,7 @@ final class _Workspace {
       return _fail('direction must be incoming or outgoing.');
     }
     final outgoing = rawDirection == 'outgoing';
+    final maxDepth = _intArg(input, 'max_depth', 1, 1, 3);
     final maxItems = _intArg(input, 'max_items', 20, 1, 100);
     final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
     final String filePath;
@@ -5822,6 +5825,8 @@ final class _Workspace {
         line: rawLine - 1,
         column: rawColumn - 1,
         outgoing: outgoing,
+        maxDepth: maxDepth,
+        maxNodes: maxDepth > 1 ? maxItems : null,
         timeout: Duration(milliseconds: timeoutMs),
       );
       final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
@@ -5840,7 +5845,8 @@ final class _Workspace {
           'source: ${_relative(filePath)} line $rawLine column $rawColumn',
         )
         ..writeln('source sha256: $hash (at query time; re-run after edits)')
-        ..writeln('direction: ${outgoing ? 'outgoing' : 'incoming'}');
+        ..writeln('direction: ${outgoing ? 'outgoing' : 'incoming'}')
+        ..writeln('max_depth: $maxDepth');
       String? workspaceRelative(String uriText) {
         try {
           final uri = Uri.parse(uriText);
@@ -5858,6 +5864,14 @@ final class _Workspace {
 
       String rangeText(int sl, int sc, int el, int ec) =>
           '${sl + 1}:${sc + 1}-${el + 1}:${ec + 1}';
+      int countCallNodes(List<LspCallHierarchyCall> calls) {
+        var count = 0;
+        for (final call in calls) {
+          count += 1 + countCallNodes(call.children);
+        }
+        return count;
+      }
+
       if (hierarchy == null || hierarchy.preparedItems.isEmpty) {
         out.writeln('No call hierarchy item found at that position.');
       } else {
@@ -5884,77 +5898,117 @@ final class _Workspace {
           'selection=$preparedSelection'
           '${prepared.detail.trim().isEmpty ? '' : ' detail=${_singleLineClip(prepared.detail, 200)}'}',
         );
-        final shown = hierarchy.calls.take(maxItems).toList(growable: false);
+        final showTree = maxDepth > 1;
+        final shown = showTree
+            ? hierarchy.calls
+            : hierarchy.calls.take(maxItems).toList(growable: false);
         final noun = outgoing ? 'callees' : 'callers';
-        out.writeln(
-          '$noun: ${shown.length} shown of ${hierarchy.calls.length} '
-          '(max_items $maxItems).',
-        );
+        if (showTree) {
+          out.writeln(
+            'call_tree: depth $maxDepth; nodes listed: '
+            '${countCallNodes(shown)} (max_items $maxItems).',
+          );
+        } else {
+          out.writeln(
+            '$noun: ${shown.length} shown of ${hierarchy.calls.length} '
+            '(max_items $maxItems).',
+          );
+        }
         if (shown.isEmpty) {
           out.writeln(
             outgoing ? 'No outgoing calls found.' : 'No incoming calls found.',
           );
         }
         final versions = <String, String?>{};
-        for (var index = 0; index < shown.length; index++) {
-          final call = shown[index];
-          final item = call.item;
-          final relative = workspaceRelative(item.uri);
-          final display = relative ?? _singleLineClip(item.uri, 300);
-          final itemRange = rangeText(
-            item.rangeStartLine,
-            item.rangeStartColumn,
-            item.rangeEndLine,
-            item.rangeEndColumn,
-          );
-          final itemSelection = rangeText(
-            item.selectionStartLine,
-            item.selectionStartColumn,
-            item.selectionEndLine,
-            item.selectionEndColumn,
-          );
-          out.writeln(
-            '- ${outgoing ? 'callee' : 'caller'}[$index]: '
-            '${_singleLineClip(item.name, 240)} '
-            '[${_lspSymbolKindName(item.kind)}] at $display '
-            'range=$itemRange selection=$itemSelection'
-            '${relative == null ? ' [outside workspace; not hashed]' : ''}'
-            '${item.detail.trim().isEmpty ? '' : ' detail=${_singleLineClip(item.detail, 200)}'}',
-          );
-          final callSiteFile = outgoing
-              ? _relative(filePath)
-              : (relative ?? _singleLineClip(item.uri, 300));
-          for (
-            var rangeIndex = 0;
-            rangeIndex < call.fromRanges.length;
-            rangeIndex++
-          ) {
-            final range = call.fromRanges[rangeIndex];
-            out.writeln(
-              '  call_site[$rangeIndex]: $callSiteFile range='
-              '${rangeText(range.startLine, range.startColumn, range.endLine, range.endColumn)}',
+        void renderCalls(
+          List<LspCallHierarchyCall> calls,
+          String indent,
+          String prefix, {
+          String? outgoingSiteFile,
+        }) {
+          for (var index = 0; index < calls.length; index++) {
+            final call = calls[index];
+            final item = call.item;
+            final relative = workspaceRelative(item.uri);
+            final display = relative ?? _singleLineClip(item.uri, 300);
+            final itemRange = rangeText(
+              item.rangeStartLine,
+              item.rangeStartColumn,
+              item.rangeEndLine,
+              item.rangeEndColumn,
             );
-          }
-          if (relative != null && !versions.containsKey(relative)) {
-            final uri = Uri.parse(item.uri);
-            final target = p.normalize(uri.toFilePath());
-            try {
-              final file = File(target);
-              versions[relative] = file.existsSync()
-                  ? _hashBytes(file.readAsBytesSync())
-                  : null;
-            } on FileSystemException {
-              versions[relative] = null;
-            } on Object {
-              versions[relative] = null;
+            final itemSelection = rangeText(
+              item.selectionStartLine,
+              item.selectionStartColumn,
+              item.selectionEndLine,
+              item.selectionEndColumn,
+            );
+            final label = '$prefix$index';
+            out.writeln(
+              '$indent- ${outgoing ? 'callee' : 'caller'}[$label]: '
+              '${_singleLineClip(item.name, 240)} '
+              '[${_lspSymbolKindName(item.kind)}] at $display '
+              'range=$itemRange selection=$itemSelection'
+              '${relative == null ? ' [outside workspace; not hashed]' : ''}'
+              '${item.detail.trim().isEmpty ? '' : ' detail=${_singleLineClip(item.detail, 200)}'}',
+            );
+            final callSiteFile = outgoing
+                ? (outgoingSiteFile ?? _relative(filePath))
+                : (relative ?? _singleLineClip(item.uri, 300));
+            for (
+              var rangeIndex = 0;
+              rangeIndex < call.fromRanges.length;
+              rangeIndex++
+            ) {
+              final range = call.fromRanges[rangeIndex];
+              out.writeln(
+                '$indent  call_site[$rangeIndex]: $callSiteFile range='
+                '${rangeText(range.startLine, range.startColumn, range.endLine, range.endColumn)}',
+              );
+            }
+            if (call.children.isNotEmpty) {
+              out.writeln('$indent  children:');
+              renderCalls(
+                call.children,
+                '$indent    ',
+                '$label.',
+                outgoingSiteFile: outgoing ? display : null,
+              );
+            }
+            if (relative != null && !versions.containsKey(relative)) {
+              final uri = Uri.parse(item.uri);
+              final target = p.normalize(uri.toFilePath());
+              try {
+                final file = File(target);
+                versions[relative] = file.existsSync()
+                    ? _hashBytes(file.readAsBytesSync())
+                    : null;
+              } on FileSystemException {
+                versions[relative] = null;
+              } on Object {
+                versions[relative] = null;
+              }
             }
           }
         }
-        if (hierarchy.calls.length > shown.length) {
+
+        renderCalls(
+          shown,
+          '',
+          '',
+          outgoingSiteFile: outgoing ? _relative(filePath) : null,
+        );
+        if (!showTree && hierarchy.calls.length > shown.length) {
           out.writeln(
             'Truncated: item budget $maxItems reached; '
             '${hierarchy.calls.length} total ${outgoing ? 'callees' : 'callers'}. '
             'Increase max_items if needed.',
+          );
+        }
+        if (showTree && hierarchy.nodeBudgetReached) {
+          out.writeln(
+            'Truncated: call tree node budget $maxItems reached; deeper/later '
+            'calls omitted. Increase max_items or reduce max_depth if needed.',
           );
         }
         if (versions.isNotEmpty) {

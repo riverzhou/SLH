@@ -700,20 +700,27 @@ final class LspCallHierarchyItem {
 }
 
 final class LspCallHierarchyCall {
-  const LspCallHierarchyCall({required this.item, required this.fromRanges});
+  const LspCallHierarchyCall({
+    required this.item,
+    required this.fromRanges,
+    this.children = const <LspCallHierarchyCall>[],
+  });
 
   final LspCallHierarchyItem item;
   final List<LspCallRange> fromRanges;
+  final List<LspCallHierarchyCall> children;
 }
 
 final class LspCallHierarchyResult {
   const LspCallHierarchyResult({
     required this.preparedItems,
     required this.calls,
+    this.nodeBudgetReached = false,
   });
 
   final List<LspCallHierarchyItem> preparedItems;
   final List<LspCallHierarchyCall> calls;
+  final bool nodeBudgetReached;
 }
 
 /// Runs one read-only `textDocument/prepareCallHierarchy` query followed by
@@ -727,6 +734,8 @@ Future<LspCallHierarchyResult?> readCallHierarchy({
   required int line,
   required int column,
   required bool outgoing,
+  int maxDepth = 1,
+  int? maxNodes,
   Duration timeout = const Duration(seconds: 20),
 }) {
   return _withLanguageServerDocumentConnection(
@@ -763,20 +772,35 @@ Future<LspCallHierarchyResult?> readCallHierarchy({
           calls: <LspCallHierarchyCall>[],
         );
       }
-      final rawResult = await connection._request(
-        outgoing
-            ? 'callHierarchy/outgoingCalls'
-            : 'callHierarchy/incomingCalls',
-        {'item': preparedItems.first.raw},
-      );
-      final calls = <LspCallHierarchyCall>[];
-      if (rawResult != null) {
+      final method = outgoing
+          ? 'callHierarchy/outgoingCalls'
+          : 'callHierarchy/incomingCalls';
+      var remaining = maxNodes;
+      var budgetReached = false;
+      String itemKey(LspCallHierarchyItem item) =>
+          '${item.uri}|${item.selectionStartLine}:'
+          '${item.selectionStartColumn}';
+
+      Future<List<LspCallHierarchyCall>> fetchCalls(
+        LspCallHierarchyItem parent,
+        int depthRemaining,
+        Set<String> ancestors,
+      ) async {
+        final rawResult = await connection._request(method, {
+          'item': parent.raw,
+        });
+        if (rawResult == null) return const <LspCallHierarchyCall>[];
         if (rawResult is! List) {
           throw const LspException(
             'Unexpected callHierarchy calls result (not a list).',
           );
         }
+        final calls = <LspCallHierarchyCall>[];
         for (final entry in rawResult) {
+          if (remaining != null && remaining! <= 0) {
+            budgetReached = true;
+            break;
+          }
           if (entry is! Map) {
             throw const LspException(
               'callHierarchy call entry is not an object.',
@@ -801,15 +825,36 @@ Future<LspCallHierarchyResult?> readCallHierarchy({
               ),
             );
           }
+          final item = LspCallHierarchyItem.fromJson(other);
+          if (remaining != null) remaining = remaining! - 1;
+          var children = const <LspCallHierarchyCall>[];
+          final key = itemKey(item);
+          if (depthRemaining > 1 && !ancestors.contains(key)) {
+            children = await fetchCalls(item, depthRemaining - 1, {
+              ...ancestors,
+              key,
+            });
+          }
           calls.add(
             LspCallHierarchyCall(
-              item: LspCallHierarchyItem.fromJson(other),
+              item: item,
               fromRanges: ranges,
+              children: children,
             ),
           );
         }
+        return calls;
       }
-      return LspCallHierarchyResult(preparedItems: preparedItems, calls: calls);
+
+      final root = preparedItems.first;
+      final calls = await fetchCalls(root, maxDepth < 1 ? 1 : maxDepth, {
+        itemKey(root),
+      });
+      return LspCallHierarchyResult(
+        preparedItems: preparedItems,
+        calls: calls,
+        nodeBudgetReached: budgetReached,
+      );
     },
   );
 }
