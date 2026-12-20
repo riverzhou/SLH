@@ -62,4 +62,5 @@
 - **限制/未验证**：仅本地 refs/heads（不含 remote-tracking）、不 fetch/不 checkout/
   不做 ahead/behind；upstream 仅显示已配置名；仅 Windows git 实测，其它平台
   未验证。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`09020fe` — `feat: add read-only git branch list
+  tool`；本卡收尾文档另见随后 `docs: close LH-59 ...` 提交。
