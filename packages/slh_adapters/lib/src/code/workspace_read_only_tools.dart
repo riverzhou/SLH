@@ -290,6 +290,34 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'git_tag_list',
+        description:
+            'Read-only git tag list for the workspace, or for a '
+            'workspace-relative workdir such as .slh-worktrees/<name>. Returns '
+            'bounded tag lines with tag name, target short hash, object type, '
+            'creator date (YYYY-MM-DD) and subject; max_items 1..200 (default '
+            '50). Uses local refs/tags; disables pager; no fetch/tag '
+            'creation/edit.',
+        displayName: '查看 Git 标签',
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'workdir': {
+              'type': 'string',
+              'description':
+                  'Optional workspace-relative directory (for example '
+                  '.slh-worktrees/<name>)',
+            },
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 200},
+          },
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.gitTagList(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'git_show',
         description:
             'Read-only git show for one explicit revision (commit, tag, '
@@ -2963,6 +2991,73 @@ final class _Workspace {
       out.writeln(
         'Truncated: item budget $maxItems reached; ${branchLines.length} '
         'total $totalLabel. Increase max_items if needed.',
+      );
+    }
+    return SlhToolResult(
+      text: _clipBashOutput(out.toString().trimRight(), 12000),
+    );
+  }
+
+  Future<SlhToolResult> gitTagList(Map<String, Object?> input) async {
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final maxItems = _intArg(input, 'max_items', 50, 1, 200);
+    final result = await _git([
+      'for-each-ref',
+      '--format=%(refname:short)%09%(objectname:short)%09%(*objectname:short)%09%(objecttype)%09%(creatordate:short)%09%(subject)',
+      'refs/tags',
+    ], workdir: workdir);
+    if (result.isError) return result;
+    final raw = result.text.trimRight();
+    final List<String> tagLines;
+    if (raw == '(git for-each-ref: no output)') {
+      tagLines = const <String>[];
+    } else {
+      tagLines = raw
+          .split('\n')
+          .where((line) => line != '[exit code: 0]' && line.trim().isNotEmpty)
+          .toList(growable: false);
+    }
+    final shown = tagLines.take(maxItems).toList(growable: false);
+    final workdirLabel = p
+        .relative(workdir, from: canonicalRoot)
+        .replaceAll('\\', '/');
+    final out = StringBuffer()
+      ..writeln(
+        'Read-only git tags (workdir: $workdirLabel; '
+        '${shown.length} shown of ${tagLines.length}, '
+        'max_items $maxItems).',
+      );
+    if (shown.isEmpty) {
+      out.writeln('No tags found.');
+    }
+    for (final line in shown) {
+      final parts = line.split('\t');
+      if (parts.length < 5) {
+        out.writeln(line);
+        continue;
+      }
+      final targetHash = parts[2].trim().isNotEmpty
+          ? parts[2].trim()
+          : parts[1].trim();
+      final type = parts[3].trim();
+      final date = parts[4].trim();
+      final subject = parts.length > 5 ? parts[5].trim() : '';
+      out.writeln(
+        '- ${_singleLineClip(parts[0].trim(), 240)}  hash=$targetHash'
+        '${type.isEmpty ? '' : '  type=$type'}'
+        '${date.isEmpty ? '' : '  date=$date'}'
+        '${subject.isEmpty ? '' : '  subject=${_singleLineClip(subject, 200)}'}',
+      );
+    }
+    if (tagLines.length > shown.length) {
+      out.writeln(
+        'Truncated: item budget $maxItems reached; ${tagLines.length} total '
+        'tags. Increase max_items if needed.',
       );
     }
     return SlhToolResult(

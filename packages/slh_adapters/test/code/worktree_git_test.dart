@@ -123,6 +123,7 @@ void main() {
       'git_show',
       'git_blame',
       'git_branch_list',
+      'git_tag_list',
     ]) {
       final missing = await tools[name]!.call({'workdir': 'lib/nope'});
       expect(missing.isError, isTrue, reason: name);

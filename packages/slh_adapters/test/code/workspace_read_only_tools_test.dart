@@ -61,6 +61,7 @@ void main() {
         'git_show',
         'git_blame',
         'git_branch_list',
+        'git_tag_list',
       ]),
     );
 
@@ -428,6 +429,60 @@ void main() {
       expect(detachedRemotes.text, contains('HEAD: detached at $shortHash'));
       expect(detachedRemotes.text, contains('3 shown of 3'));
       expect(detachedRemotes.text, contains('remote origin/main'));
+    },
+  );
+
+  test(
+    'git_tag_list returns lightweight and annotated tags with target hash',
+    () async {
+      ProcessResult git(List<String> args) => Process.runSync(
+        'git',
+        args,
+        workingDirectory: workspace.path,
+        stdoutEncoding: const SystemEncoding(),
+        stderrEncoding: const SystemEncoding(),
+      );
+      expect(git(['init', '-q']).exitCode, 0);
+      expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+      expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+      expect(git(['add', 'lib/a.dart']).exitCode, 0);
+      expect(git(['commit', '-q', '-m', 'first: add a']).exitCode, 0);
+      final shortHash = (git(['rev-parse', '--short', 'HEAD']).stdout as String)
+          .trim();
+      expect(git(['tag', 'v1.0.0']).exitCode, 0);
+      expect(git(['tag', '-a', 'v2.0.0', '-m', 'Release two']).exitCode, 0);
+      final tools = _tools(workspace.path);
+
+      final tags = await _call(tools, 'git_tag_list', {});
+      expect(tags.isError, isFalse, reason: tags.text);
+      expect(
+        tags.text,
+        contains(
+          'Read-only git tags (workdir: .; 2 shown of 2, max_items 50).',
+        ),
+      );
+      expect(
+        tags.text,
+        contains('- v1.0.0  hash=$shortHash  type=commit  date='),
+      );
+      expect(tags.text, contains('subject=first: add a'));
+      expect(tags.text, contains('- v2.0.0  hash=$shortHash  type=tag'));
+      expect(tags.text, contains('subject=Release two'));
+      expect(tags.text, matches(RegExp(r'date=\d{4}-\d{2}-\d{2}')));
+      expect(tags.text, isNot(contains(workspace.path)));
+
+      final bounded = await _call(tools, 'git_tag_list', {'max_items': 1});
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(
+        bounded.text,
+        contains('Read-only git tags (workdir: .; 1 shown of 2, max_items 1).'),
+      );
+      expect(bounded.text, contains('- v1.0.0 '));
+      expect(bounded.text, isNot(contains('- v2.0.0 ')));
+      expect(
+        bounded.text,
+        contains('Truncated: item budget 1 reached; 2 total tags.'),
+      );
     },
   );
 

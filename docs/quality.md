@@ -3552,6 +3552,31 @@ flutter analyze
   symbolic remote HEAD 被跳过；不展示 ahead/behind/提交图；detached 仅显示短
   hash；仅 Windows git 实测。
 
+### 4.92 LH-65 只读 git_tag_list（2026-12-20）
+- 范围：只读工具面增 `git_tag_list`（maxOutputChars 12000；workdir 可选、
+  max_items 1..200 默认50；R1 description 317 字符）。`gitTagList` 复用
+  `_resolveCheckWorkdir`/`_intArg`/`_git`；
+  `git for-each-ref --format=%(refname:short)%09%(objectname:short)%09%
+  (*objectname:short)%09%(objecttype)%09%(creatordate:short)%09%(subject)
+  refs/tags`；解析 tag 名/target short hash（annotated 优先 peeled
+  `*objectname`，lightweight 用 objectname）/objecttype/date/subject；输出头
+  `Read-only git tags (workdir: .; N shown of M, max_items X).`；每行
+  `- <tag>  hash=<target>  type=<type>  date=<YYYY-MM-DD>  subject=<...>`；
+  无 tag → `No tags found.`；截断 + Truncated；≤12000；不写文件/不 fetch/
+  不创建或移动 tag/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**251 测试**，
+  domain38/contracts2/adapters167/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  commit baseline 后 lightweight `v1.0.0` + annotated `v2.0.0 -m Release two`：
+  `2 shown of 2`、`v1.0.0 hash=<short> type=commit date=YYYY-MM-DD
+  subject=first: add a`、`v2.0.0 hash=<same short> type=tag`、
+  subject=Release two；max_items1 →1 shown of2/仅 v1 + Truncated item budget1/
+  2 total tags；无绝对路径；worktree_git_test bad workdir 循环与 read-only
+  工具列表含 git_tag_list；旧 git 工具测试保持通过。
+- 限制/未验证：只本地 refs/tags，不 fetch/远端 tag/签名验证/语义版本排序/
+  release 内容；subject/date 为 git for-each-ref creatordate/subject 原义；
+  仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
