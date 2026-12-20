@@ -260,5 +260,6 @@
     "answer": "The three lines are:\n\n1. **SLH VISION 42** (dark/black title)\n2. **ERROR CODE: E_AUTH_409** (in red)\n3. **port: 8080** (in blue)",
     "evidence": ".local/multimodal/interactive_stdout.txt / interactive_stderr.txt (ignored)"
   },
-  "followUp": "LH-74 adds desktop UI attach/preview/history and vision profile gating on top of this evidence; gateway behavior unchanged."
+  "followUp": "LH-74 adds desktop UI attach/preview/history and vision profile gating on top of this evidence; gateway behavior unchanged.",
+  "lh74FeatureCommit": "6e3014e012f03e2c9f417bca1050cf276559f745"
 }

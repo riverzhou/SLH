@@ -84,4 +84,5 @@
   fake picker widget 测试已做）；macOS/Linux picker fallback 未在本机实测；
   云端视觉未付费实测；图片仍只存内存会话（不写盘）、无裁剪/压缩/旋转/剪贴板/
   拖放；旋转/极小文字边界仍为模型限制。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`6e3014e` — `feat: complete multimodal UI and
+  capability gating`；本卡收尾文档另见随后 `docs: close LH-74 ...` 提交。
