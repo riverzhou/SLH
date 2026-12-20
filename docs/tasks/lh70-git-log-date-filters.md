@@ -60,4 +60,5 @@
   `--since=2999-01-01`（远未来年份）意外仍返回提交（日期解析溢出），测试用 git
   可正确处理的 2030-01-01；不做日期格式/时区/相对时间校验；不新增 range/--all/
   自定义 format；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`2fe87ca` — `feat: add date filters to git log`；
+  本卡收尾文档另见随后 `docs: close LH-70 ...` 提交。
