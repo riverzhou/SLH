@@ -1247,6 +1247,229 @@ Future<List<LspInlayHint>> readInlayHints({
   );
 }
 
+/// One LSP DocumentLink. Positions are zero-based UTF-16 code units and the
+/// target is reported only: SLH never opens or fetches it.
+final class LspDocumentLink {
+  const LspDocumentLink({
+    required this.startLine,
+    required this.startColumn,
+    required this.endLine,
+    required this.endColumn,
+    required this.target,
+    required this.tooltip,
+  });
+
+  factory LspDocumentLink.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const LspException('documentLink entry is not an object.');
+    }
+    final range = _positionFields(raw['range'], 'range');
+    if (range.$1 < 0 ||
+        range.$2 < 0 ||
+        range.$3 < 0 ||
+        range.$4 < 0 ||
+        range.$3 < range.$1 ||
+        (range.$3 == range.$1 && range.$4 < range.$2)) {
+      throw const LspException('documentLink has invalid range bounds.');
+    }
+    final rawTarget = raw['target'];
+    final rawTooltip = raw['tooltip'];
+    if ((rawTarget != null && rawTarget is! String) ||
+        (rawTooltip != null && rawTooltip is! String)) {
+      throw const LspException('documentLink target/tooltip is not a string.');
+    }
+    return LspDocumentLink(
+      startLine: range.$1,
+      startColumn: range.$2,
+      endLine: range.$3,
+      endColumn: range.$4,
+      target: rawTarget as String?,
+      tooltip: rawTooltip as String?,
+    );
+  }
+
+  final int startLine;
+  final int startColumn;
+  final int endLine;
+  final int endColumn;
+  final String? target;
+  final String? tooltip;
+}
+
+/// Runs one read-only LSP `textDocument/documentLink` query.
+Future<List<LspDocumentLink>> readDocumentLinks({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'documentLinkProvider',
+        'textDocument/documentLink',
+      );
+      final result = await connection._request('textDocument/documentLink', {
+        'textDocument': {'uri': fileUri},
+      });
+      if (result == null) return const <LspDocumentLink>[];
+      if (result is! List) {
+        throw const LspException(
+          'Unexpected documentLink result (not a list).',
+        );
+      }
+      return [for (final raw in result) LspDocumentLink.fromJson(raw)];
+    },
+  );
+}
+
+/// One LSP CodeLens. Only the range and command metadata are retained; command
+/// arguments and opaque data are deliberately not exposed or executed.
+final class LspCodeLens {
+  const LspCodeLens({
+    required this.startLine,
+    required this.startColumn,
+    required this.endLine,
+    required this.endColumn,
+    required this.title,
+    required this.command,
+  });
+
+  factory LspCodeLens.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const LspException('codeLens entry is not an object.');
+    }
+    final range = _positionFields(raw['range'], 'range');
+    if (range.$1 < 0 ||
+        range.$2 < 0 ||
+        range.$3 < 0 ||
+        range.$4 < 0 ||
+        range.$3 < range.$1 ||
+        (range.$3 == range.$1 && range.$4 < range.$2)) {
+      throw const LspException('codeLens has invalid range bounds.');
+    }
+    String? title;
+    String? command;
+    final rawCommand = raw['command'];
+    if (rawCommand != null) {
+      if (rawCommand is! Map) {
+        throw const LspException('codeLens command is not an object.');
+      }
+      final rawTitle = rawCommand['title'];
+      final rawId = rawCommand['command'];
+      if (rawTitle is! String ||
+          rawTitle.trim().isEmpty ||
+          rawId is! String ||
+          rawId.trim().isEmpty) {
+        throw const LspException(
+          'codeLens command has a missing title or command id.',
+        );
+      }
+      title = rawTitle;
+      command = rawId;
+    }
+    return LspCodeLens(
+      startLine: range.$1,
+      startColumn: range.$2,
+      endLine: range.$3,
+      endColumn: range.$4,
+      title: title,
+      command: command,
+    );
+  }
+
+  final int startLine;
+  final int startColumn;
+  final int endLine;
+  final int endColumn;
+  final String? title;
+  final String? command;
+}
+
+/// Runs one read-only LSP `textDocument/codeLens` query. When the server
+/// advertises `resolveProvider`, up to [maxResolutions] lenses without a
+/// command are filled with `codeLens/resolve`; returned commands are never
+/// executed.
+Future<List<LspCodeLens>> readCodeLenses({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  int maxResolutions = 50,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability('codeLensProvider', 'textDocument/codeLens');
+      final result = await connection._request('textDocument/codeLens', {
+        'textDocument': {'uri': fileUri},
+      });
+      if (result == null) return const <LspCodeLens>[];
+      if (result is! List) {
+        throw const LspException('Unexpected codeLens result (not a list).');
+      }
+      final pairs = <({LspCodeLens lens, Map<String, Object?> raw})>[];
+      for (final raw in result) {
+        if (raw is! Map) {
+          throw const LspException('codeLens entry is not an object.');
+        }
+        final map = raw.cast<String, Object?>();
+        pairs.add((lens: LspCodeLens.fromJson(map), raw: map));
+      }
+      pairs.sort((a, b) {
+        final al = a.lens;
+        final bl = b.lens;
+        var order = al.startLine.compareTo(bl.startLine);
+        if (order != 0) return order;
+        order = al.startColumn.compareTo(bl.startColumn);
+        if (order != 0) return order;
+        order = al.endLine.compareTo(bl.endLine);
+        if (order != 0) return order;
+        order = al.endColumn.compareTo(bl.endColumn);
+        if (order != 0) return order;
+        order = (al.title ?? '').compareTo(bl.title ?? '');
+        if (order != 0) return order;
+        return (al.command ?? '').compareTo(bl.command ?? '');
+      });
+      final provider = connection._capabilities['codeLensProvider'];
+      final supportsResolve =
+          provider is Map && provider['resolveProvider'] == true;
+      final lenses = <LspCodeLens>[];
+      for (var index = 0; index < pairs.length; index++) {
+        final pair = pairs[index];
+        if (supportsResolve &&
+            pair.lens.title == null &&
+            index < maxResolutions) {
+          final resolved = await connection._request(
+            'codeLens/resolve',
+            pair.raw,
+          );
+          if (resolved is! Map) {
+            throw const LspException(
+              'Unexpected codeLens/resolve result (not an object).',
+            );
+          }
+          lenses.add(LspCodeLens.fromJson(resolved));
+        } else {
+          lenses.add(pair.lens);
+        }
+      }
+      return lenses;
+    },
+  );
+}
+
 final class LspDocumentHighlight {
   const LspDocumentHighlight({
     required this.startLine,
@@ -2379,6 +2602,12 @@ final class _LspConnection {
             },
             'rename': {'prepareSupport': false},
             'formatting': <String, Object?>{},
+            'codeLens': {
+              'resolveSupport': {
+                'properties': ['command'],
+              },
+            },
+            'documentLink': {'tooltipSupport': true},
           },
         },
       },

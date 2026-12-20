@@ -222,3 +222,23 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
 - 不改信任边界/工作区命令读取；不新增依赖/工具/常驻 prompt 资产；仅
   `code_diagnostics` description + optional boolean schema。仍不做并行多 server/
   跨调用缓存/自动安装。
+
+## 补记（LH-76，2026-12-21）
+
+在同一只读 LSP 边界内新增两个观测工具，不扩大命令/文件/网络权限：
+
+- `code_document_links` 调真实 `textDocument/documentLink`，返回有界 1-based
+  range、target URI 字符串（可为空）、可选 tooltip 与查询时源码 SHA-256；
+  target 仅作为不可信数据展示，不打开/解析/抓取/发起网络请求。
+- `code_lenses` 调真实 `textDocument/codeLens`；仅当 server 明确声明
+  `codeLensProvider.resolveProvider=true` 时，对缺失 command 的前 `max_items`
+  项发 `codeLens/resolve` 补标题/命令 id。command 永不执行，arguments 与 data
+  不回显；输出按 range/title/command 有界排序。
+- 非 Dart server 的 initialize 客户端能力增加 `codeLens.resolveSupport` 与
+  `documentLink.tooltipSupport`；新增 parser 对 range/类型/缺失字段 fail-closed，
+  capability 缺失沿用原有明确 error；每调用仍新起 server + timeout + finally
+  清理，不写文件/不改 observed hash。无新依赖/命令来源/常驻服务/prompt 资产。
+- 验证范围：gopls v0.23.0 真实返回 3 链接/2 透镜，Dart 内置 server 查询不报错
+  （可为空集）；自定义 server 用 scripted fake 覆盖 resolve/预算/能力缺失/
+  畸形结果。未在真实 Rust/Python/TS server 复验这两个工具，也不声称执行了任何
+  lens command。未来 documentLink resolve/自动执行 lens/resource ops 仍需另卡。

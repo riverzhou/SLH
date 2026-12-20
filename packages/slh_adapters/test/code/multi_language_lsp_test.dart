@@ -128,6 +128,11 @@ Object? _clientCapabilities;
 String _fileUri = '';
 bool _omitHover = false;
 bool _requestSettings = false;
+bool _omitCodeLens = false;
+bool _omitDocumentLink = false;
+bool _resolveCodeLens = false;
+bool _malformedDocumentLink = false;
+bool _malformedCodeLens = false;
 
 String _alternateDiagnosticUri(String uri) {
   try {
@@ -173,6 +178,21 @@ Future<void> _handle(Map<String, Object?> message) async {
       if (options is Map && options['request_settings'] == true) {
         _requestSettings = true;
       }
+      if (options is Map && options['omit_code_lens'] == true) {
+        _omitCodeLens = true;
+      }
+      if (options is Map && options['omit_document_link'] == true) {
+        _omitDocumentLink = true;
+      }
+      if (options is Map && options['resolve_code_lens'] == true) {
+        _resolveCodeLens = true;
+      }
+      if (options is Map && options['malformed_document_link'] == true) {
+        _malformedDocumentLink = true;
+      }
+      if (options is Map && options['malformed_code_lens'] == true) {
+        _malformedCodeLens = true;
+      }
       if (options is Map && options['session_log'] is String) {
         File(options['session_log'] as String).writeAsStringSync(
           'initialize\n',
@@ -197,6 +217,10 @@ Future<void> _handle(Map<String, Object?> message) async {
             'documentFormattingProvider': true,
             'renameProvider': true,
             'workspaceSymbolProvider': true,
+            if (!_omitCodeLens)
+              'codeLensProvider': {'resolveProvider': _resolveCodeLens},
+            if (!_omitDocumentLink)
+              'documentLinkProvider': <String, Object?>{},
           },
           'serverInfo': {'name': 'slh-fake-lsp', 'version': '1'},
         },
@@ -378,6 +402,110 @@ Future<void> _handle(Map<String, Object?> message) async {
           },
         },
       ],
+    });
+    return;
+  }
+  if (method == 'textDocument/documentLink' && id != null) {
+    final links = <Map<String, Object?>>[
+      {
+        'range': {
+          'start': {'line': 1, 'character': 0},
+          'end': {'line': 1, 'character': 4},
+        },
+        'target': 'file:///outside/never-opened.txt',
+        'tooltip': 'Fake file link',
+      },
+      {
+        'range': {
+          'start': {'line': 0, 'character': 2},
+          'end': {'line': 0, 'character': 6},
+        },
+        'target': 'https://example.invalid/fake-doc',
+        'tooltip': 'Fake doc tooltip',
+        'data': {'secret': 'DOCUMENT_LINK_DATA_SECRET'},
+      },
+      {
+        'range': {
+          'start': {'line': 2, 'character': 0},
+          'end': {'line': 2, 'character': 3},
+        },
+      },
+    ];
+    if (_malformedDocumentLink) {
+      links.add({
+        'range': {
+          'start': {'line': 2, 'character': 5},
+          'end': {'line': 2, 'character': 1},
+        },
+        'target': 'https://example.invalid/bad',
+      });
+    }
+    await _send({'jsonrpc': '2.0', 'id': id, 'result': links});
+    return;
+  }
+  if (method == 'textDocument/codeLens' && id != null) {
+    final lenses = <Map<String, Object?>>[
+      {
+        'range': {
+          'start': {'line': 1, 'character': 2},
+          'end': {'line': 1, 'character': 8},
+        },
+        'data': {'slot': 'second', 'secret': 'CODE_LENS_DATA_SECRET'},
+      },
+      {
+        'range': {
+          'start': {'line': 0, 'character': 0},
+          'end': {'line': 0, 'character': 5},
+        },
+        'data': {'slot': 'first', 'secret': 'CODE_LENS_DATA_SECRET'},
+      },
+    ];
+    if (_malformedCodeLens) {
+      lenses.add({
+        'range': {
+          'start': {'line': 0, 'character': 9},
+          'end': {'line': 0, 'character': 1},
+        },
+        'data': {'slot': 'bad'},
+      });
+    }
+    if (_resolveCodeLens) {
+      await _send({'jsonrpc': '2.0', 'id': id, 'result': lenses});
+      return;
+    }
+    for (var index = 0; index < lenses.length; index++) {
+      lenses[index] = {
+        ...lenses[index],
+        'command': {
+          'title': 'Fake lens $index',
+          'command': 'fake.lens$index',
+          'arguments': ['CODE_LENS_CMD_SECRET'],
+        },
+      };
+    }
+    await _send({'jsonrpc': '2.0', 'id': id, 'result': lenses});
+    return;
+  }
+  if (method == 'codeLens/resolve' && id != null) {
+    _log.writeAsStringSync('codeLensResolve\n', mode: FileMode.append);
+    final params = message['params'];
+    final raw = params is Map ? params['data'] : null;
+    final slot = raw is Map ? '${raw['slot']}' : 'unknown';
+    final range = params is Map ? params['range'] : null;
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'range': range,
+        'data': raw,
+        'command': {
+          'title': 'Resolved lens $slot',
+          'command': 'fake.runLens',
+          'arguments': [
+            {'secret': 'CODE_LENS_RESOLVE_ARG_SECRET'},
+          ],
+        },
+      },
     });
     return;
   }
@@ -1822,4 +1950,309 @@ func makeWidget() Widget { return Widget{Name: "x"} }
     expect(restored.isError, isFalse, reason: restored.text);
     expect(cFile.readAsStringSync(), original);
   }, timeout: const Timeout(Duration(seconds: 180)));
+
+  test(
+    'real gopls exposes document links and code lenses without changing files',
+    () async {
+      final gopls = Process.runSync('gopls', ['version']);
+      if (gopls.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-links-lenses-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod'))
+          .writeAsStringSync('module slh_links_lenses\n\ngo 1.23\n');
+      final source = File(p.join(root.path, 'main.go'));
+      source.writeAsStringSync('''
+// Package main docs: https://go.dev/ and [fmt](https://pkg.go.dev/fmt).
+package main
+
+import "fmt"
+
+//go:generate echo hello
+
+func main() { fmt.Println("hi") }
+''');
+      final original = source.readAsStringSync();
+      final hash = _hash(source);
+      final tools = _tools(root.path);
+
+      final links = await tools['code_document_links']!.call({
+        'path': 'main.go',
+      });
+      expect(links.isError, isFalse, reason: links.text);
+      expect(
+        links.text,
+        contains(
+          'Go document links (LSP textDocument/documentLink via gopls '
+          'language-server; read-only):',
+        ),
+      );
+      expect(links.text, contains('source: main.go'));
+      expect(links.text, contains('source sha256: $hash'));
+      expect(links.text, contains('document links: 3 shown of 3'));
+      expect(links.text, contains('range=1:23-1:38 target=https://go.dev/'));
+      expect(
+        links.text,
+        contains('range=1:49-1:71 target=https://pkg.go.dev/fmt'),
+      );
+      expect(
+        links.text,
+        contains('range=4:9-4:12 target=https://pkg.go.dev/fmt'),
+      );
+      expect(links.text, isNot(contains(root.path)));
+      expect(links.text.length, lessThanOrEqualTo(12000));
+
+      final boundedLinks = await tools['code_document_links']!.call({
+        'path': 'main.go',
+        'max_items': 1,
+      });
+      expect(boundedLinks.isError, isFalse, reason: boundedLinks.text);
+      expect(boundedLinks.text, contains('document links: 1 shown of 3'));
+      expect(boundedLinks.text, contains('- link[0]:'));
+      expect(boundedLinks.text, isNot(contains('- link[1]:')));
+      expect(boundedLinks.text, contains('Truncated: item budget 1 reached'));
+
+      final lenses = await tools['code_lenses']!.call({'path': 'main.go'});
+      expect(lenses.isError, isFalse, reason: lenses.text);
+      expect(
+        lenses.text,
+        contains(
+          'Go code lenses (LSP textDocument/codeLens via gopls '
+          'language-server; read-only):',
+        ),
+      );
+      expect(lenses.text, contains('source sha256: $hash'));
+      expect(lenses.text, contains('code lenses: 2 shown of 2'));
+      expect(lenses.text, contains('title=run go generate'));
+      expect(lenses.text, contains('title=run go generate ./...'));
+      expect(lenses.text, contains('command=gopls.generate'));
+      expect(lenses.text, contains('lens commands are not executed'));
+      expect(lenses.text, isNot(contains('arguments=')));
+      expect(lenses.text, isNot(contains('"Dir"')));
+      expect(lenses.text, isNot(contains(root.path)));
+
+      final boundedLenses = await tools['code_lenses']!.call({
+        'path': 'main.go',
+        'max_items': 1,
+      });
+      expect(boundedLenses.isError, isFalse, reason: boundedLenses.text);
+      expect(boundedLenses.text, contains('code lenses: 1 shown of 2'));
+      expect(boundedLenses.text, contains('- lens[0]:'));
+      expect(boundedLenses.text, isNot(contains('- lens[1]:')));
+      expect(boundedLenses.text, contains('Truncated: item budget 1 reached'));
+
+      expect(source.readAsStringSync(), original);
+      expect(File(p.join(root.path, 'go.sum')).existsSync(), isFalse);
+      expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+      final missingLinks = await tools['code_document_links']!.call({
+        'path': 'nope.go',
+      });
+      expect(missingLinks.isError, isTrue);
+      expect(missingLinks.text, contains('does not exist'));
+      final missingLenses = await tools['code_lenses']!.call({});
+      expect(missingLenses.isError, isTrue);
+      expect(missingLenses.text, contains('path is required'));
+      final readonly = createReadOnlyWorkspaceTools(root.path)
+          .map((tool) => tool.spec.name)
+          .toSet();
+      expect(readonly, isNot(contains('code_document_links')));
+      expect(readonly, isNot(contains('code_lenses')));
+      expect(tools.keys, contains('code_document_links'));
+      expect(tools.keys, contains('code_lenses'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'custom LSP links and lenses are bounded, resolve-only, and fail closed',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-fake-links-');
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-fake-links-server-',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      });
+      final source = File(p.join(root.path, 'example.probe'));
+      source.writeAsStringSync('fake code lens and document link source\n');
+      final original = source.readAsStringSync();
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+      script.writeAsStringSync(_fakeServerSource);
+      final log = File(p.join(serverDir.path, 'wire.log'));
+
+      Map<String, SlhAgentTool> toolsWith(
+        Map<String, Object?> initializationOptions,
+      ) {
+        return _tools(
+          root.path,
+          environment: {
+            ...Platform.environment,
+            'SLH_LSP_SERVERS': jsonEncode({
+              'servers': [
+                {
+                  'id': 'fake',
+                  'display_name': 'FakeLang',
+                  'command': Platform.resolvedExecutable,
+                  'args': [script.path, log.path],
+                  'extensions': ['.probe'],
+                  'language_id': 'probe-lang',
+                  'initialization_options': initializationOptions,
+                },
+              ],
+            }),
+          },
+        );
+      }
+
+      final linkedTools = toolsWith({'omit_diagnostics': true});
+      final links = await linkedTools['code_document_links']!.call({
+        'path': 'example.probe',
+      });
+      expect(links.isError, isFalse, reason: links.text);
+      expect(
+        links.text,
+        contains(
+          'FakeLang document links (LSP textDocument/documentLink via '
+          'dart language-server; read-only):',
+        ),
+      );
+      expect(links.text, contains('document links: 3 shown of 3'));
+      expect(
+        links.text,
+        contains(
+          'range=1:3-1:7 target=https://example.invalid/fake-doc '
+          'tooltip=Fake doc tooltip',
+        ),
+      );
+      expect(
+        links.text,
+        contains(
+          'range=2:1-2:5 target=file:///outside/never-opened.txt '
+          'tooltip=Fake file link',
+        ),
+      );
+      expect(links.text, contains('range=3:1-3:4 target=(none)'));
+      expect(links.text, isNot(contains('DOCUMENT_LINK_DATA_SECRET')));
+      expect(links.text, contains('nothing was opened, resolved or fetched'));
+      final boundedLinks = await linkedTools['code_document_links']!.call({
+        'path': 'example.probe',
+        'max_items': 1,
+      });
+      expect(boundedLinks.isError, isFalse, reason: boundedLinks.text);
+      expect(boundedLinks.text, contains('document links: 1 shown of 3'));
+      expect(boundedLinks.text, isNot(contains('- link[1]:')));
+
+      final resolvedTools = toolsWith({
+        'omit_diagnostics': true,
+        'resolve_code_lens': true,
+      });
+      final oneLens = await resolvedTools['code_lenses']!.call({
+        'path': 'example.probe',
+        'max_items': 1,
+      });
+      expect(oneLens.isError, isFalse, reason: oneLens.text);
+      expect(oneLens.text, contains('code lenses: 1 shown of 2'));
+      expect(oneLens.text, contains('title=Resolved lens first'));
+      expect(oneLens.text, contains('command=fake.runLens'));
+      expect(oneLens.text, isNot(contains('Resolved lens second')));
+      expect(oneLens.text, isNot(contains('CODE_LENS_DATA_SECRET')));
+      expect(oneLens.text, isNot(contains('CODE_LENS_RESOLVE_ARG_SECRET')));
+      expect(oneLens.text, isNot(contains('CODE_LENS_CMD_SECRET')));
+      expect(oneLens.text, isNot(contains('arguments=')));
+      expect(
+        log.readAsLinesSync().where((line) => line == 'codeLensResolve').length,
+        1,
+      );
+
+      final twoLenses = await resolvedTools['code_lenses']!.call({
+        'path': 'example.probe',
+        'max_items': 2,
+      });
+      expect(twoLenses.isError, isFalse, reason: twoLenses.text);
+      expect(twoLenses.text, contains('code lenses: 2 shown of 2'));
+      expect(twoLenses.text, contains('title=Resolved lens first'));
+      expect(twoLenses.text, contains('title=Resolved lens second'));
+      expect(twoLenses.text, isNot(contains('CODE_LENS_DATA_SECRET')));
+      expect(twoLenses.text, isNot(contains('CODE_LENS_RESOLVE_ARG_SECRET')));
+      expect(
+        log.readAsLinesSync().where((line) => line == 'codeLensResolve').length,
+        3,
+      );
+
+      final noCaps = toolsWith({
+        'omit_diagnostics': true,
+        'omit_document_link': true,
+        'omit_code_lens': true,
+      });
+      final noLinks = await noCaps['code_document_links']!.call({
+        'path': 'example.probe',
+      });
+      expect(noLinks.isError, isTrue);
+      expect(noLinks.text, contains('does not advertise documentLinkProvider'));
+      final noLenses = await noCaps['code_lenses']!.call({
+        'path': 'example.probe',
+      });
+      expect(noLenses.isError, isTrue);
+      expect(noLenses.text, contains('does not advertise codeLensProvider'));
+
+      final badLinkTools = toolsWith({
+        'omit_diagnostics': true,
+        'malformed_document_link': true,
+      });
+      final badLinks = await badLinkTools['code_document_links']!.call({
+        'path': 'example.probe',
+      });
+      expect(badLinks.isError, isTrue);
+      expect(badLinks.text, contains('documentLink has invalid range bounds'));
+
+      final badLensTools = toolsWith({
+        'omit_diagnostics': true,
+        'malformed_code_lens': true,
+      });
+      final badLenses = await badLensTools['code_lenses']!.call({
+        'path': 'example.probe',
+      });
+      expect(badLenses.isError, isTrue);
+      expect(badLenses.text, contains('codeLens has invalid range bounds'));
+      expect(source.readAsStringSync(), original);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test('Dart built-in supports document links and code lens queries', () async {
+    if (resolveDartExecutable() == null) return;
+    final root = Directory.systemTemp.createTempSync('slh-dart-links-lenses-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: slh_dart_links_lenses\nenvironment:\n'
+      '  sdk: ">=3.14.0 <4.0.0"\n',
+    );
+    Directory(p.join(root.path, 'lib')).createSync();
+    final source = File(p.join(root.path, 'lib', 'main.dart'));
+    source.writeAsStringSync('''
+/// See https://dart.dev/language for language documentation.
+library;
+
+int value = 1;
+
+/// Returns the value.
+int readValue() => value;
+
+void main() {
+  print(readValue());
+}
+''');
+    final tools = _tools(root.path);
+    final links = await tools['code_document_links']!.call({
+      'path': 'lib/main.dart',
+    });
+    expect(links.isError, isFalse, reason: links.text);
+    expect(links.text, contains('Dart document links'));
+    expect(links.text, contains('source: lib/main.dart'));
+    final lenses = await tools['code_lenses']!.call({'path': 'lib/main.dart'});
+    expect(lenses.isError, isFalse, reason: lenses.text);
+    expect(lenses.text, contains('Dart code lenses'));
+    expect(lenses.text, contains('source: lib/main.dart'));
+    expect(source.readAsStringSync(), contains('https://dart.dev/language'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

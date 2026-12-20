@@ -3842,6 +3842,48 @@ flutter analyze
   不能提供命令。未知/失败路径保留错误与未运行状态；未测平台不声称通过。
   配置格式、备选与重审条件见 [ADR 0009](decisions/0009-trusted-project-check-registry.md)。
 
+### 4.103 LH-76 只读 LSP 文档链接与代码透镜（2026-12-21）
+- 范围/接口：在既有只读 LSP 框架新增 edit 工具面
+  `code_document_links`（真实 `textDocument/documentLink`）与 `code_lenses`
+  （真实 `textDocument/codeLens`）。`path` 经既有 canonical/symlink 校验读取
+  UTF-8 与 SHA-256，按扩展名从可信 registry 选 server；`max_items` 1..100
+  （默认50），`timeout_ms` 1000..60000（默认20000），输出被 `_clipBashOutput`
+  限制 ≤12000 字符。两项只在 `createCodingWorkspaceTools` 的 edit 工具面注册；
+  `createReadOnlyWorkspaceTools` 不含；不改文件、不更新 `_observedHashes`。
+- document links：`LspDocumentLink.fromJson` 严格校验 range（非负、起止有序）、
+  target/tooltip 类型；输出 1-based range、target URI（null 显示 `(none)`）、
+  可选 tooltip、查询时源码 SHA-256。target 作为不可信数据仅单行裁剪显示（≤400
+  字符），不打开/解析/抓取/网络请求；缺失 `documentLinkProvider` 在发请求前
+  fail-closed，畸形 range 报 `documentLink has invalid range bounds`。
+- code lenses：`LspCodeLens.fromJson` 校验 range/command title 与 command id；
+  按 range/title/id 稳定排序。server 只声明 `codeLensProvider` 时输出 range 和
+  command title/id；显式 `resolveProvider:true` 时只对缺失 command 的前
+  `max_items` 项发 `codeLens/resolve` 补元数据。arguments 与 data 从不进入工具
+  输出，任何 lens command 都不执行；输出≤12000。缺失 `codeLensProvider`/
+  `codeLens/resolve` 非对象/非法 range 都 fail-closed。非 Dart server 的
+  initialize 客户端能力增加 `codeLens.resolveSupport` 与
+  `documentLink.tooltipSupport`。
+- R1/成本：两个新工具仅在 edit 工具面，描述分别约 516/565 ASCII 字符（共 1081
+  源码字符；约 270 token 的本地粗估、非 provider tokenizer），再加既有形状的
+  schema；没有新 prompt 资产/依赖/服务器常驻/权限。收益是模型能看到文档链接目标
+  与 code action 标题，明确不被授权自动执行 command；不支持时能力门 error。
+- 自动化证据（**288 测试**通过：domain43/contracts2/adapters191/UI29/app23；
+  格式130、架构67、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `multi_language_lsp_test.dart` 新增 3 个测试。真实 gopls v0.23.0：3 个
+  document links（`https://go.dev/`、`https://pkg.go.dev/fmt` ×2）和 2 个
+  code lenses（`run go generate`、`run go generate ./...`，`gopls.generate`）；
+  `max_items=1` 截断/Truncated、源文件与 go.sum 不变、无 `.dart_tool`、缺失
+  路径和缺 path 拒绝、readonly 集合零暴露、输出≤12000、不回显绝对工作区路径。
+  scripted fake LSP：links 排序/tooltip/`target=(none)`、data 不回显；lens
+  resolve 首次 `max_items=1` 只 resolve 1 项、`max_items=2` 累计 resolve 3 次
+  （标题/command id 显示、arguments/data 不回显）；server 省略
+  codeLensProvider/documentLinkProvider 时两者分别明确能力错误；非法 link/lens
+  range 明确 error；源文件字节不变。Dart 内置 language server 上两个查询真实
+  执行成功（document links 返回空集属有效结果），未修改文件。
+- 未验证/限制：未执行任何 lens command/documentLink 目标，未在真实 Rust/Python/
+  TS server 上复验这两工具（fake 覆盖 resolve 异常）；未做 documentLink resolve、
+  codeLens resolve 重试、常驻连接或诊断/编辑变更；仅 Windows 10 主机实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

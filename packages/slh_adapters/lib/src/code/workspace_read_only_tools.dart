@@ -1244,6 +1244,73 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_document_links',
+        description:
+            'Read-only document links via an LSP server selected by file '
+            'extension (real textDocument/documentLink). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file. Returns bounded 1-based ranges with target URI '
+            '(reported only, never opened or fetched), optional tooltip and '
+            'source SHA-256; max_items 1..100 (default 50), timeout_ms '
+            '1000..60000. Does not edit files or run project code; a missing '
+            'server or capability is an error.',
+        displayName: '查看文档链接',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeDocumentLinks(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'code_lenses',
+        description:
+            'Read-only code lenses via an LSP server selected by file '
+            'extension (real textDocument/codeLens; codeLens/resolve only '
+            'fills missing command metadata when advertised). Built-ins: '
+            'Dart, Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file. Returns bounded 1-based ranges with lens title and '
+            'command id (arguments omitted) plus source SHA-256; NEVER '
+            'executes the lens command or applies edits. max_items 1..100 '
+            '(default 50), timeout_ms 1000..60000; a missing server or '
+            'capability is an error.',
+        displayName: '查看代码透镜',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeLenses(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_references',
         description:
             'Read-only find-references via an LSP server selected by file '
@@ -7415,6 +7482,180 @@ final class _Workspace {
     } on Object catch (e) {
       return _fail(
         '${server.displayName} inlay hints failed: ${e.runtimeType}.',
+      );
+    }
+  }
+
+  Future<SlhToolResult> codeDocumentLinks(Map<String, Object?> input) async {
+    final maxItems = _intArg(input, 'max_items', 50, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final ({String filePath, String text, String hash}) source;
+    final LanguageServerSpec server;
+    try {
+      source = _readTextFileForLsp(input);
+      server = _languageServerForFile(source.filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    try {
+      final links = await readDocumentLinks(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        filePath: source.filePath,
+        fileText: source.text,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final ordered = [...links]
+        ..sort((a, b) {
+          var order = a.startLine.compareTo(b.startLine);
+          if (order != 0) return order;
+          order = a.startColumn.compareTo(b.startColumn);
+          if (order != 0) return order;
+          order = a.endLine.compareTo(b.endLine);
+          if (order != 0) return order;
+          order = a.endColumn.compareTo(b.endColumn);
+          if (order != 0) return order;
+          order = (a.target ?? '').compareTo(b.target ?? '');
+          if (order != 0) return order;
+          return (a.tooltip ?? '').compareTo(b.tooltip ?? '');
+        });
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
+      final out = StringBuffer()
+        ..writeln(
+          '$serverName document links (LSP textDocument/documentLink via '
+          '$commandName language-server; read-only):',
+        )
+        ..writeln('source: ${_relative(source.filePath)}')
+        ..writeln(
+          'source sha256: ${source.hash} '
+          '(at query time; re-run after edits)',
+        )
+        ..writeln(
+          'targets are reported only; nothing was opened, resolved or fetched.',
+        );
+      if (ordered.isEmpty) {
+        out.writeln('No document links found.');
+      } else {
+        final shown = ordered.take(maxItems).toList(growable: false);
+        out.writeln(
+          'document links: ${shown.length} shown of ${ordered.length} '
+          '(max_items $maxItems).',
+        );
+        for (var index = 0; index < shown.length; index++) {
+          final link = shown[index];
+          final target = link.target == null
+              ? '(none)'
+              : _singleLineClip(link.target!, 400);
+          final parts = <String>[
+            'range=${link.startLine + 1}:${link.startColumn + 1}-'
+                '${link.endLine + 1}:${link.endColumn + 1}',
+            'target=$target',
+            if (link.tooltip != null && link.tooltip!.trim().isNotEmpty)
+              'tooltip=${_singleLineClip(link.tooltip!, 200)}',
+          ];
+          out.writeln('- link[$index]: ${parts.join(' ')}');
+        }
+        if (ordered.length > shown.length) {
+          out.writeln(
+            'Truncated: item budget $maxItems reached; ${ordered.length} total '
+            'document links. Increase max_items if needed.',
+          );
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on LspException catch (e) {
+      return _fail('${server.displayName} document links failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} document links failed: ${e.runtimeType}.',
+      );
+    }
+  }
+
+  Future<SlhToolResult> codeLenses(Map<String, Object?> input) async {
+    final maxItems = _intArg(input, 'max_items', 50, 1, 100);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final ({String filePath, String text, String hash}) source;
+    final LanguageServerSpec server;
+    try {
+      source = _readTextFileForLsp(input);
+      server = _languageServerForFile(source.filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    try {
+      final lenses = await readCodeLenses(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        filePath: source.filePath,
+        fileText: source.text,
+        maxResolutions: maxItems,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
+      final out = StringBuffer()
+        ..writeln(
+          '$serverName code lenses (LSP textDocument/codeLens via '
+          '$commandName language-server; read-only):',
+        )
+        ..writeln('source: ${_relative(source.filePath)}')
+        ..writeln(
+          'source sha256: ${source.hash} '
+          '(at query time; re-run after edits)',
+        )
+        ..writeln(
+          'lens commands are not executed; arguments are omitted and only '
+          'title/command id are reported.',
+        );
+      if (lenses.isEmpty) {
+        out.writeln('No code lenses found.');
+      } else {
+        final shown = lenses.take(maxItems).toList(growable: false);
+        out.writeln(
+          'code lenses: ${shown.length} shown of ${lenses.length} '
+          '(max_items $maxItems).',
+        );
+        for (var index = 0; index < shown.length; index++) {
+          final lens = shown[index];
+          final title = lens.title == null
+              ? '(unresolved)'
+              : _singleLineClip(lens.title!, 200);
+          final command = lens.command == null
+              ? ''
+              : ' command=${_singleLineClip(lens.command!, 120)}';
+          out.writeln(
+            '- lens[$index]: range=${lens.startLine + 1}:'
+            '${lens.startColumn + 1}-${lens.endLine + 1}:'
+            '${lens.endColumn + 1} title=$title$command',
+          );
+        }
+        if (lenses.length > shown.length) {
+          out.writeln(
+            'Truncated: item budget $maxItems reached; ${lenses.length} total '
+            'code lenses. Increase max_items if needed.',
+          );
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on LspException catch (e) {
+      return _fail('${server.displayName} code lenses failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} code lenses failed: ${e.runtimeType}.',
       );
     }
   }
