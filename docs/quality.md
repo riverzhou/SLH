@@ -4608,6 +4608,30 @@ flutter analyze
   为空间接证明预算生效），未做500+宽树压力测试/第三方 provider/offscreen/
   超时/其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.126 LH-100 browser_interact 最终输出填值脱敏（2026-12-21）
+- 问题：LH-95/97 已保证 fill 原文不出现在审批/工具事件/错误文本，但成功结果
+  的 final URL/title/AX outline 来自页面，页面可显示刚填入的文本（LH-97 测试
+  曾断言 `title: Ada Lovelace`、`saved Ada Lovelace`），可能把输入原文返回
+  模型/会话上下文，违反“不显示或记录输入文本到日志/证据”的边界。
+- 修复（生产代码，R1+0/无新 schema/动作/审批/预算/prompt/依赖）：
+  `_runApprovedBrowserInteract` 成功路径从本次 fill 动作构建敏感集合：原文、
+  `Uri.encodeQueryComponent`、`Uri.encodeComponent`、query component 的 `%20`→`+`
+  变体（去空/去重/长度降序）；组成单个 RegExp alternation（escape），对
+  finalUrl、finalTitle、每个 AX outline name 单次 `replaceAll(...,'<redacted>')`
+  （单 pass 防止短文本/标记被二次替换），再进行原有裁剪/输出≤12000。
+- 测试：真实成功用例页面 title=`Ada Lovelace`、AX 文本=`saved Ada Lovelace`；
+  新断言输出 `title: <redacted>`、`saved <redacted>`、不含原文 `Ada Lovelace`；
+  actions4/4、单次审批摘要 `<redacted: 12 chars>`、无 workspace 写入保持；
+  原有非法/缺失 selector、1s timeout、拒绝/无 surface/敏感计划/跨域测试保持。
+- 自动化证据（**321 测试**通过：domain45/contracts2/adapters216/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/code/controlled_input_tools_test.dart -r expanded` 5 tests全过；
+  无新测试函数/依赖。
+- 未验证/限制：仅直接覆盖原文与常见 URL 编码形式，页面衍生/变形文本（hash、
+  压缩、其他编码等）可能仍非匹配；短常见填值可能被过度脱敏，使 outline 信息
+  减少（隐私优先）；未构造 URL query 编码变体真实 E2E（代码覆盖但测试只碰
+  title/AX 原文）；无截图/其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

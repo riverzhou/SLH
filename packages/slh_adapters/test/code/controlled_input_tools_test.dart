@@ -87,8 +87,9 @@ void main() {
     expect(result.isError, isFalse, reason: result.text);
     expect(result.text, contains('per-call user approval; 4/4 actions'));
     expect(result.text, contains('final URL: $url'));
-    expect(result.text, contains('title: Ada Lovelace'));
-    expect(result.text, contains('saved Ada Lovelace'));
+    expect(result.text, contains('title: <redacted>'));
+    expect(result.text, contains('saved <redacted>'));
+    expect(result.text, isNot(contains('Ada Lovelace')));
     expect(result.text, contains('no screenshot was taken'));
     expect(requestsSeen, hasLength(1));
     expect(requestsSeen.single.toolName, 'browser_interact');

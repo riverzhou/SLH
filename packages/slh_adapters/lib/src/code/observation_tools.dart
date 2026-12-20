@@ -2705,8 +2705,26 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
   }
   await Future<void>.delayed(const Duration(milliseconds: 350));
   final location = await _browserLocation(client);
-  final finalUrl = '${location['url'] ?? ''}';
-  final finalTitle = _singleLine('${location['title'] ?? ''}');
+  final fillSecrets =
+      <String>{
+          for (final action in actions)
+            if (action.type == 'fill' &&
+                action.text != null &&
+                action.text!.isNotEmpty) ...[
+              action.text!,
+              Uri.encodeQueryComponent(action.text!),
+              Uri.encodeComponent(action.text!),
+              Uri.encodeQueryComponent(action.text!).replaceAll('%20', '+'),
+            ],
+        }.where((value) => value.isNotEmpty).toList()
+        ..sort((a, b) => b.length.compareTo(a.length));
+  final fillPattern = fillSecrets.isEmpty
+      ? null
+      : RegExp(fillSecrets.map(RegExp.escape).join('|'));
+  String redact(String value) =>
+      fillPattern == null ? value : value.replaceAll(fillPattern, '<redacted>');
+  final finalUrl = redact('${location['url'] ?? ''}');
+  final finalTitle = redact(_singleLine('${location['title'] ?? ''}'));
   final ax = await client.send('Accessibility.getFullAXTree', {'depth': 24});
   final rawNodes = ax['nodes'];
   final lines = <String>[];
@@ -2715,7 +2733,7 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
       if (raw is! Map) continue;
       if (raw['ignored'] == true) continue;
       final role = _singleLine(_axNodeValue(raw['role']));
-      final name = _singleLine(_axNodeValue(raw['name']));
+      final name = redact(_singleLine(_axNodeValue(raw['name'])));
       if (role.isEmpty || _browserAxNoiseRoles.contains(role)) continue;
       final line = StringBuffer(role);
       if (name.isNotEmpty) line.write(' "${_clipObservationText(name, 240)}"');
