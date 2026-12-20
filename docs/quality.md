@@ -4761,6 +4761,27 @@ flutter analyze
 - 未验证/限制：仅本机 Windows 并行大输出；不覆盖临时目录攻击/磁盘满/随机碰撞
   数学绝对不可能/跨机器；完整 CUA/工程深化待续。
 
+### 4.132 LH-106 run_check evidence 文件名防碰撞加固（2026-12-21）
+- 审计：run_check evidence 目录固定 systemTemp/slh_code_evidence，base=
+  `check_<sanitized-id>_<ISO timestamp alnum>`；stdout/stderr/attempt logs/
+  evidence JSON 共用该前缀。并列同 check id、同时间戳时可能互相覆盖证据。
+- 修复（生产，R1+0）：run_check evidence base 追加
+  `_${_bashTempRandom.nextInt(0x100000000)}`（复用共享 Random.secure），保留
+  check id sanitize、时间戳、所有后缀/内容/目录/权限/返回顺序；不改
+  run_check 执行/attempts/JSON 字段/安全筛选/依赖。
+- 回归：`workspace_read_only_tools_test.dart` 新
+  `parallel run_check calls keep distinct evidence artifacts`：workspace 写
+  package.json scripts.test=`node -e "console.log('ok')"`；`Future.wait` 同时
+  2 个独立 coding tool map 的 `run_check(node-test,timeout_ms:30000)`；两结果
+  isError=false，正则解析 `evidence:` 路径，断言路径互异且 File 存在。
+- 观察：临时把 base 改回旧时间戳命名后，本机该并行测试单次仍通过（两次完成
+  时间未碰撞）；因此本风险来自代码审计/属性测试守卫，不宣称已稳定复现旧覆盖。
+- 自动化证据（**327 测试**通过：domain45/contracts2/adapters222/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向新测试1 passed；LH-103/105 并发脚本/spill 回归保持；无新依赖。
+- 未验证/限制：旧命名本机未复现碰撞/临时目录攻击/磁盘满/跨机器；完整 CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

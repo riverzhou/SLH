@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -1171,6 +1172,41 @@ void main() {
       }
     }
   }, timeout: const Timeout(Duration(seconds: 180)));
+
+  test('parallel run_check calls keep distinct evidence artifacts', () async {
+    File(p.join(workspace.path, 'package.json')).writeAsStringSync(
+      jsonEncode({
+        'scripts': {'test': 'node -e "console.log(\'ok\')"'},
+      }),
+    );
+    final codingTools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final results = await Future.wait([
+      _call(codingTools, 'run_check', {
+        'check_id': 'node-test',
+        'timeout_ms': 30000,
+      }),
+      _call(codingTools, 'run_check', {
+        'check_id': 'node-test',
+        'timeout_ms': 30000,
+      }),
+    ]);
+    final evidencePaths = <String>[];
+    for (final result in results) {
+      expect(result.isError, isFalse, reason: result.text);
+      final match = RegExp(
+        r'^evidence: (.+)$',
+        multiLine: true,
+      ).firstMatch(result.text);
+      expect(match, isNotNull, reason: result.text);
+      final path = match!.group(1)!.trim();
+      expect(File(path).existsSync(), isTrue, reason: path);
+      evidencePaths.add(path);
+    }
+    expect(evidencePaths.toSet().length, 2);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test('bash timeout hands off to a background job that can be inspected and awaited', () async {
     if (!Platform.isWindows) return;

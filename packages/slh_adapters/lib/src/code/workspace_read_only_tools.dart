@@ -4481,7 +4481,8 @@ final class _Workspace {
       '',
     );
     final base =
-        'check_${check.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')}_$stamp';
+        'check_${check.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')}_'
+        '${stamp}_${_bashTempRandom.nextInt(0x100000000)}';
     final stdoutLog = File(p.join(evidenceDir.path, '$base.stdout.log'));
     final stderrLog = File(p.join(evidenceDir.path, '$base.stderr.log'));
     final evidence = File(p.join(evidenceDir.path, '$base.json'));
