@@ -66,4 +66,5 @@
   >16384px 直接 error；不做 crop/元素定位/点击/OCR/像素回归；依赖 CDP 和已
   安装 Chrome/Edge；长页大图可能含敏感内容（显式 URL+观察模式+OS temp）；仅
   Windows 实测，其它平台未验证。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`91cc53a` — `feat: add full-page browser
+  screenshot capture`；本卡收尾文档另见随后 `docs: close LH-54 ...` 提交。
