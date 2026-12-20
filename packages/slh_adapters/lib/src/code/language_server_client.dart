@@ -1692,23 +1692,145 @@ final class LspTextEdit {
   final String newText;
 }
 
-List<LspTextEdit> _parseWorkspaceEdit(Object? raw) {
-  if (raw == null) return const <LspTextEdit>[];
+/// One unsupported-by-apply LSP WorkspaceEdit resource operation.
+///
+/// Resource operations are parsed only for read-only previews and for an
+/// explicit fail-closed refusal before `code_rename_apply` writes anything.
+final class LspResourceOperation {
+  const LspResourceOperation({
+    required this.kind,
+    required this.uri,
+    required this.oldUri,
+    required this.newUri,
+    required this.enabledOptions,
+  });
+
+  factory LspResourceOperation.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const LspException('resource operation is not an object.');
+    }
+    final rawKind = raw['kind'];
+    if (rawKind is! String ||
+        (rawKind != 'create' && rawKind != 'rename' && rawKind != 'delete')) {
+      throw LspException(
+        'Unsupported workspace edit resource operation kind: '
+        '${rawKind ?? '(missing)'}.',
+      );
+    }
+    String requireUri(String field) {
+      final value = raw[field];
+      if (value is! String || value.trim().isEmpty) {
+        throw LspException(
+          'workspace edit $rawKind resource operation is missing $field.',
+        );
+      }
+      return value;
+    }
+
+    final options = raw['options'];
+    if (options != null && options is! Map) {
+      throw LspException(
+        'workspace edit $rawKind resource operation options is not an object.',
+      );
+    }
+    bool enabled(String name) {
+      if (options is! Map || !options.containsKey(name)) return false;
+      final value = options[name];
+      if (value is! bool) {
+        throw LspException(
+          'workspace edit resource option $name is not a boolean.',
+        );
+      }
+      return value;
+    }
+
+    final enabledOptions = <String>[];
+    void addIfEnabled(String name) {
+      if (enabled(name)) enabledOptions.add(name);
+    }
+
+    switch (rawKind) {
+      case 'create':
+        addIfEnabled('overwrite');
+        addIfEnabled('ignoreIfExists');
+        return LspResourceOperation(
+          kind: rawKind,
+          uri: requireUri('uri'),
+          oldUri: null,
+          newUri: null,
+          enabledOptions: List.unmodifiable(enabledOptions),
+        );
+      case 'rename':
+        addIfEnabled('overwrite');
+        addIfEnabled('ignoreIfExists');
+        return LspResourceOperation(
+          kind: rawKind,
+          uri: null,
+          oldUri: requireUri('oldUri'),
+          newUri: requireUri('newUri'),
+          enabledOptions: List.unmodifiable(enabledOptions),
+        );
+      case 'delete':
+        addIfEnabled('recursive');
+        addIfEnabled('ignoreIfNotExists');
+        return LspResourceOperation(
+          kind: rawKind,
+          uri: requireUri('uri'),
+          oldUri: null,
+          newUri: null,
+          enabledOptions: List.unmodifiable(enabledOptions),
+        );
+    }
+    throw const LspException(
+      'Unsupported workspace edit resource operation kind.',
+    );
+  }
+
+  final String kind;
+  final String? uri;
+  final String? oldUri;
+  final String? newUri;
+  final List<String> enabledOptions;
+}
+
+/// Parsed WorkspaceEdit: supported text edits plus any structural resource
+/// operations. Callers must inspect [resourceOperations] before applying edits.
+final class LspWorkspaceEdit {
+  const LspWorkspaceEdit({
+    required this.textEdits,
+    required this.resourceOperations,
+  });
+
+  static const empty = LspWorkspaceEdit(
+    textEdits: <LspTextEdit>[],
+    resourceOperations: <LspResourceOperation>[],
+  );
+
+  final List<LspTextEdit> textEdits;
+  final List<LspResourceOperation> resourceOperations;
+}
+
+LspWorkspaceEdit _parseWorkspaceEdit(Object? raw) {
+  if (raw == null) return LspWorkspaceEdit.empty;
   if (raw is! Map) {
     throw const LspException('Unexpected workspace edit result.');
   }
-  final out = <LspTextEdit>[];
-  void parseTextEdits(String uri, Object? edits) {
-    if (edits is! List) {
+  final textEdits = <LspTextEdit>[];
+  final resourceOperations = <LspResourceOperation>[];
+  void parseTextEdits(String uri, Object? rawEdits) {
+    if (rawEdits is! List) {
       throw const LspException('workspace edit edits is not a list.');
     }
-    for (final edit in edits) {
-      out.add(LspTextEdit.fromJson(uri, edit));
+    for (final edit in rawEdits) {
+      textEdits.add(LspTextEdit.fromJson(uri, edit));
     }
   }
 
   final changes = raw['changes'];
-  if (changes is Map) {
+  if (changes != null) {
+    if (changes is! Map) {
+      throw const LspException('workspace edit changes is not an object.');
+    }
     for (final entry in changes.entries) {
       if (entry.key is! String) {
         throw const LspException('workspace edit has a non-string URI.');
@@ -1717,6 +1839,9 @@ List<LspTextEdit> _parseWorkspaceEdit(Object? raw) {
     }
   }
   final documentChanges = raw['documentChanges'];
+  if (documentChanges != null && documentChanges is! List) {
+    throw const LspException('workspace edit documentChanges is not a list.');
+  }
   if (documentChanges is List) {
     for (final change in documentChanges) {
       if (change is! Map) {
@@ -1726,17 +1851,24 @@ List<LspTextEdit> _parseWorkspaceEdit(Object? raw) {
       final textDocument = change['textDocument'];
       if (textDocument is Map) {
         final uri = textDocument['uri'];
-        if (uri is String) parseTextEdits(uri, change['edits']);
+        if (uri is! String) {
+          throw const LspException(
+            'documentChanges textDocumentEdit is missing uri.',
+          );
+        }
+        parseTextEdits(uri, change['edits']);
+      } else {
+        resourceOperations.add(LspResourceOperation.fromJson(change));
       }
-      // Resource operations (createFile/renameFile/deleteFile) are not
-      // produced for symbol rename in tests; they are ignored rather than
-      // applied because this is a read-only preview.
     }
   }
-  return out;
+  return LspWorkspaceEdit(
+    textEdits: textEdits,
+    resourceOperations: resourceOperations,
+  );
 }
 
-Future<List<LspTextEdit>> readRenamePreview({
+Future<LspWorkspaceEdit> readRenamePreview({
   required LanguageServerSpec server,
   required String workspaceRoot,
   required String filePath,
@@ -1981,6 +2113,7 @@ final class LspCodeAction {
     required this.isPreferred,
     required this.disabledReason,
     required this.edits,
+    required this.resourceOperations,
     required this.command,
   });
 
@@ -2009,12 +2142,16 @@ final class LspCodeAction {
     } else if (rawCommand is Map && rawCommand['command'] is String) {
       command = rawCommand['command'] as String;
     }
+    final workspaceEdit = edit == null
+        ? LspWorkspaceEdit.empty
+        : _parseWorkspaceEdit(edit);
     return LspCodeAction(
       title: title,
       kind: kind is String ? kind : null,
       isPreferred: raw['isPreferred'] == true,
       disabledReason: disabledReason,
-      edits: edit == null ? const <LspTextEdit>[] : _parseWorkspaceEdit(edit),
+      edits: workspaceEdit.textEdits,
+      resourceOperations: workspaceEdit.resourceOperations,
       command: command,
     );
   }
@@ -2024,6 +2161,7 @@ final class LspCodeAction {
   final bool isPreferred;
   final String? disabledReason;
   final List<LspTextEdit> edits;
+  final List<LspResourceOperation> resourceOperations;
   final String command;
 }
 

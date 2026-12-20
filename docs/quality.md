@@ -3884,6 +3884,47 @@ flutter analyze
   TS server 上复验这两工具（fake 覆盖 resolve 异常）；未做 documentLink resolve、
   codeLens resolve 重试、常驻连接或诊断/编辑变更；仅 Windows 10 主机实测。
 
+### 4.104 LH-77 WorkspaceEdit resource operations 写前拒绝（2026-12-21）
+- 问题/范围：既有 `_parseWorkspaceEdit` 在 `documentChanges` 中只解析
+  `TextDocumentEdit`，对 create/rename/delete 资源操作静默忽略；这会让预览漏报
+  结构操作，并可能让 `code_rename_apply` 只写入文本修改而漏掉相应资源操作，属于
+  部分应用风险。本步不实现文件结构操作，而是将其显式解析、只读报告并在写入前
+  整体拒绝，属于收紧安全边界。
+- 实现：`language_server_client.dart` 新增 `LspWorkspaceEdit`（text edits +
+  resource operations）与 `LspResourceOperation`；`_parseWorkspaceEdit` 严格解析
+  `documentChanges` 的 `create`（uri）/`rename`（oldUri,newUri）/`delete`（uri），
+  校验字符串/非空 URI、options 中 overwrite/ignoreIfExists/recursive/
+  ignoreIfNotExists 的布尔类型，未知 kind/缺失 uri/错误 changes 或 documentChanges
+  容器均抛 `LspException`。`LspCodeAction` 同时保存 `resourceOperations`。
+- `code_rename_preview`：保持原 text edits 展示/截断/file hash；新增
+  `resource operations: N shown of N (reported only; NOT applied)` 与每条
+  `- resource[n]: create|rename|delete ... options=...`（URI 单行裁剪，不访问目标）；
+  `max_items` 也限制展示的 resource ops；有资源操作时明确提示
+  `code_rename_apply` 会拒绝。`code_actions`：action 行加 `resource_ops=N`，最多
+  展开 3 条资源操作；不执行 command/edit。
+- `code_rename_apply`：在 `readRenamePreview` 返回后、任何哈希/写入/回滚路径前，
+  若 `resourceOperations.isNotEmpty` 立即 error，包含数量/kind 集合与
+  “no files were changed”；普通纯文本 WorkspaceEdit 的 read-before-edit/hash/
+  atomicWrite/read-back/回滚/`restore_file` 逻辑不变。只读工具集合不变，无新权限。
+- R1：仅更新 `code_rename_preview`(+63)、`code_rename_apply`(+94)、
+  `code_actions`(+65) 三处工具描述，共 +222 ASCII 字符（约 55 token 本地粗估，非
+  provider tokenizer）；无 prompt 资产/schema 属性/依赖变更。明确告知模型资源
+  操作会被报告或拒绝，避免误以为已完整应用。
+- 自动化证据（**289 测试**通过：domain43/contracts2/adapters192/UI29/app23；
+  格式130、架构67、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `multi_language_lsp_test.dart` 新增 1 个测试（fake LSP，`documentChanges` 含
+  TextDocumentEdit + create/rename/delete）：`code_rename_preview` 成功展示文本
+  与三项资源操作（create options=overwrite,ignoreIfExists；rename old=example.fake
+  new=file:///outside/rename-moved.fake；delete options=recursive），原文件字节
+  不变；随后 `code_rename_apply` 报 “server also returned 3 resource operation(s)
+  (create, rename, delete)”、不产生部分文本 rename、工作区仍只有原文件且内容
+  未变；`code_actions` 的 create/rename 动作预览显示 `resource_ops=2` 与详情、
+  不写文件/不执行命令；畸形 create（uri=42）使 preview fail-closed。既有真实
+  gopls/Dart rename、code_actions 及其他 288 测试保持通过。
+- 未验证/限制：没有真实 server 返回资源操作的样本（gopls/Dart 既有测试未观察到），
+  只在 scripted fake 上验证；未实现 resource ops 应用、文件系统事务、
+  willRenameFiles/didRenameFiles、目录级操作或跨语言兼容；仅 Windows 10 本机。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

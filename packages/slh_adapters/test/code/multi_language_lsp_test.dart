@@ -133,6 +133,9 @@ bool _omitDocumentLink = false;
 bool _resolveCodeLens = false;
 bool _malformedDocumentLink = false;
 bool _malformedCodeLens = false;
+bool _renameResourceOps = false;
+bool _malformedResourceOp = false;
+bool _codeActionResourceOps = false;
 
 String _alternateDiagnosticUri(String uri) {
   try {
@@ -192,6 +195,15 @@ Future<void> _handle(Map<String, Object?> message) async {
       }
       if (options is Map && options['malformed_code_lens'] == true) {
         _malformedCodeLens = true;
+      }
+      if (options is Map && options['rename_resource_ops'] == true) {
+        _renameResourceOps = true;
+      }
+      if (options is Map && options['malformed_resource_op'] == true) {
+        _malformedResourceOp = true;
+      }
+      if (options is Map && options['code_action_resource_ops'] == true) {
+        _codeActionResourceOps = true;
       }
       if (options is Map && options['session_log'] is String) {
         File(options['session_log'] as String).writeAsStringSync(
@@ -401,6 +413,25 @@ Future<void> _handle(Map<String, Object?> message) async {
             'arguments': [],
           },
         },
+        if (_codeActionResourceOps)
+          {
+            'title': 'Create docs',
+            'kind': 'refactor',
+            'edit': {
+              'documentChanges': [
+                {
+                  'kind': 'create',
+                  'uri': 'file:///outside/action-created.txt',
+                  'options': {'overwrite': true},
+                },
+                {
+                  'kind': 'rename',
+                  'oldUri': 'file:///outside/action-old.txt',
+                  'newUri': 'file:///outside/action-new.txt',
+                },
+              ],
+            },
+          },
       ],
     });
     return;
@@ -530,20 +561,58 @@ Future<void> _handle(Map<String, Object?> message) async {
     final newName = params is Map && params['newName'] is String
         ? params['newName'] as String
         : 'Renamed';
+    final textEdits = [
+      {
+        'range': {
+          'start': {'line': 0, 'character': 6},
+          'end': {'line': 0, 'character': 15},
+        },
+        'newText': newName,
+      },
+    ];
+    if (_renameResourceOps || _malformedResourceOp) {
+      final documentChanges = <Map<String, Object?>>[
+        {
+          'textDocument': {'uri': _fileUri, 'version': 1},
+          'edits': textEdits,
+        },
+      ];
+      if (_renameResourceOps) {
+        documentChanges.addAll([
+          {
+            'kind': 'create',
+            'uri': 'file:///outside/rename-created.fake',
+            'options': {'overwrite': true, 'ignoreIfExists': true},
+          },
+          {
+            'kind': 'rename',
+            'oldUri': _fileUri,
+            'newUri': 'file:///outside/rename-moved.fake',
+            'options': {'ignoreIfExists': true},
+          },
+          {
+            'kind': 'delete',
+            'uri': 'file:///outside/rename-deleted.fake',
+            'options': {'recursive': true},
+          },
+        ]);
+      }
+      if (_malformedResourceOp) {
+        documentChanges.add({'kind': 'create', 'uri': 42});
+      }
+      await _send({
+        'jsonrpc': '2.0',
+        'id': id,
+        'result': {'documentChanges': documentChanges},
+      });
+      return;
+    }
     await _send({
       'jsonrpc': '2.0',
       'id': id,
       'result': {
         'changes': {
-          _fileUri: [
-            {
-              'range': {
-                'start': {'line': 0, 'character': 6},
-                'end': {'line': 0, 'character': 15},
-              },
-              'newText': newName,
-            },
-          ],
+          _fileUri: textEdits,
         },
       },
     });
@@ -2254,5 +2323,166 @@ void main() {
     expect(lenses.text, contains('Dart code lenses'));
     expect(lenses.text, contains('source: lib/main.dart'));
     expect(source.readAsStringSync(), contains('https://dart.dev/language'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('WorkspaceEdit resource operations are previewed read-only and never applied', () async {
+    final root = Directory.systemTemp.createTempSync('slh-resource-ops-');
+    final serverDir = Directory.systemTemp.createTempSync(
+      'slh-resource-ops-server-',
+    );
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    });
+    final source = File(p.join(root.path, 'example.fake'));
+    source.writeAsStringSync('''
+class FakeThing {
+  int value = 1;
+}
+''');
+    final original = source.readAsStringSync();
+    final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+    script.writeAsStringSync(_fakeServerSource);
+    final log = File(p.join(serverDir.path, 'wire.log'));
+
+    Map<String, SlhAgentTool> toolsWith(Map<String, Object?> options) => _tools(
+      root.path,
+      environment: {
+        ...Platform.environment,
+        'SLH_LSP_SERVERS': jsonEncode({
+          'servers': [
+            {
+              'id': 'fake',
+              'display_name': 'FakeLang',
+              'command': Platform.resolvedExecutable,
+              'args': [script.path, log.path],
+              'extensions': ['.fake'],
+              'language_id': 'fake-lang',
+              'initialization_options': options,
+            },
+          ],
+        }),
+      },
+    );
+
+    final tools = toolsWith({
+      'rename_resource_ops': true,
+      'omit_diagnostics': true,
+    });
+    final read = await tools['read_file']!.call({'path': 'example.fake'});
+    expect(read.isError, isFalse, reason: read.text);
+    final preview = await tools['code_rename_preview']!.call({
+      'path': 'example.fake',
+      'line': 1,
+      'column': 7,
+      'new_name': 'RenamedThing',
+    });
+    expect(preview.isError, isFalse, reason: preview.text);
+    expect(
+      preview.text,
+      contains('- example.fake range=1:7-1:16 new=RenamedThing'),
+    );
+    expect(
+      preview.text,
+      contains(
+        'resource operations: 3 shown of 3 (reported only; NOT applied)',
+      ),
+    );
+    expect(
+      preview.text,
+      contains(
+        '- resource[0]: create uri=file:///outside/rename-created.fake '
+        'options=overwrite,ignoreIfExists',
+      ),
+    );
+    expect(
+      preview.text,
+      contains(
+        '- resource[1]: rename old=example.fake '
+        'new=file:///outside/rename-moved.fake options=ignoreIfExists',
+      ),
+    );
+    expect(
+      preview.text,
+      contains(
+        '- resource[2]: delete uri=file:///outside/rename-deleted.fake '
+        'options=recursive',
+      ),
+    );
+    expect(
+      preview.text,
+      contains('NOTE: code_rename_apply refuses WorkspaceEdits'),
+    );
+    expect(preview.text.length, lessThanOrEqualTo(12000));
+    expect(source.readAsStringSync(), original);
+
+    final refused = await tools['code_rename_apply']!.call({
+      'path': 'example.fake',
+      'line': 1,
+      'column': 7,
+      'new_name': 'RenamedThing',
+    });
+    expect(refused.isError, isTrue, reason: refused.text);
+    expect(
+      refused.text,
+      contains(
+        'server also returned 3 resource operation(s) '
+        '(create, rename, delete)',
+      ),
+    );
+    expect(refused.text, contains('Resource operations are unsupported'));
+    expect(refused.text, contains('no files were changed'));
+    expect(source.readAsStringSync(), original);
+    expect(
+      root
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((file) => p.basename(file.path))
+          .toList(),
+      ['example.fake'],
+    );
+    expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+
+    final badTools = toolsWith({
+      'malformed_resource_op': true,
+      'omit_diagnostics': true,
+    });
+    final badPreview = await badTools['code_rename_preview']!.call({
+      'path': 'example.fake',
+      'line': 1,
+      'column': 7,
+      'new_name': 'RenamedThing',
+    });
+    expect(badPreview.isError, isTrue);
+    expect(
+      badPreview.text,
+      contains('create resource operation is missing uri'),
+    );
+    expect(source.readAsStringSync(), original);
+
+    final actionTools = toolsWith({'code_action_resource_ops': true});
+    final actions = await actionTools['code_actions']!.call({
+      'path': 'example.fake',
+      'line': 2,
+      'column': 7,
+    });
+    expect(actions.isError, isFalse, reason: actions.text);
+    expect(actions.text, contains('- [refactor] Create docs resource_ops=2'));
+    expect(
+      actions.text,
+      contains(
+        'resource: create uri=file:///outside/action-created.txt '
+        'options=overwrite',
+      ),
+    );
+    expect(
+      actions.text,
+      contains(
+        'resource: rename old=file:///outside/action-old.txt '
+        'new=file:///outside/action-new.txt',
+      ),
+    );
+    expect(actions.text, contains('Preview only; nothing was applied.'));
+    expect(source.readAsStringSync(), original);
   }, timeout: const Timeout(Duration(seconds: 120)));
 }

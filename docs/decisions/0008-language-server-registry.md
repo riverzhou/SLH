@@ -242,3 +242,23 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   （可为空集）；自定义 server 用 scripted fake 覆盖 resolve/预算/能力缺失/
   畸形结果。未在真实 Rust/Python/TS server 复验这两个工具，也不声称执行了任何
   lens command。未来 documentLink resolve/自动执行 lens/resource ops 仍需另卡。
+
+## 补记（LH-77，2026-12-21）
+
+修复 `WorkspaceEdit` 解析对 resource operations 的静默忽略，收紧写前语义：
+
+- 新增 `LspWorkspaceEdit`（text edits + resource operations）和
+  `LspResourceOperation`；解析 `documentChanges` 的 create/rename/delete，
+  校验必需 URI（`uri` 或 `oldUri`/`newUri`）、options 布尔值与已知 kind；畸形/
+  未知 kind/缺少 uri 明确 `LspException`，不再静默丢弃。
+- `code_rename_preview` 与 `code_actions` 只读报告资源操作（有界、URI 单行裁剪），
+  明确 NOT applied；从不访问目标 URI。`code_rename_apply` 在任何写入前遇到任意
+  resource operation 即整体 error（含数量/kind），不产生部分文本重命名、不改
+  observed hash、不进入 restore_file 路径。普通 text edits 的 read-before-edit/
+  hash/原子写/回滚保持原样。
+- 未新增文件操作能力：resource create/rename/delete 应用、`willRenameFiles`/
+  `didRenameFiles`、跨文件事务仍不做；无新依赖/命令来源/权限或 prompt 资产。
+- 验证用 scripted fake LSP 覆盖 preview、apply 拒绝且零写入、code action 资源操作
+  和畸形 create；真实 gopls/Dart 既有 rename/actions 测试保持通过，未观察到它们
+  返回 resource ops。未来若要实际应用结构性操作，需独立 ADR/任务卡和真实 server
+  证据。

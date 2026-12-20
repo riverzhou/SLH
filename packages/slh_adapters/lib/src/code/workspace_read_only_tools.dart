@@ -1393,7 +1393,8 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'new_name must be a Dart identifier for .dart files, otherwise a '
             'non-empty identifier without whitespace/control characters (max '
             '200). Returns bounded WorkspaceEdit text edits (file/range/'
-            'newText) and workspace file SHA-256; NEVER modifies files or '
+            'newText), any create/rename/delete resource operations (reported '
+            'only), and workspace file SHA-256; NEVER modifies files or '
             'applies edits. max_items 1..100 (default 50), timeout_ms '
             '1000..60000; a missing server or capability is an error.',
         displayName: '重命名预览',
@@ -1434,8 +1435,10 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'observation; returned text edits must be valid, non-overlapping '
             'workspace edits. Writes are atomic with rollback on failure; '
             'hashes and session undo originals are updated for restore_file. '
-            'Does not apply arbitrary edits or touch files outside the '
-            'workspace. timeout_ms 1000..60000 (default 20000); missing '
+            'Refuses any WorkspaceEdit containing create/rename/delete '
+            'resource operations before writing. Does not apply arbitrary '
+            'edits or touch files outside the workspace. timeout_ms '
+            '1000..60000 (default 20000); missing '
             'server/capability is an error.',
         displayName: '应用重命名',
         readOnly: false,
@@ -1506,7 +1509,8 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'Optional end_line/end_column specify a 1-based selection range; '
             'otherwise the diagnostic at the cursor (if any) is used. Returns '
             'candidate title/kind/isPreferred/disabled/edit count + target '
-            'files/command, bounded by max_items 1..100 (default 20) and '
+            'files/command and any create/rename/delete resource operations '
+            '(reported only), bounded by max_items 1..100 (default 20) and '
             '12000 chars. Does not apply edits or commands; a missing server '
             'or capability is an error.',
         displayName: '代码操作预览',
@@ -2569,6 +2573,23 @@ String _singleLineClip(String value, int maxChars) {
   final oneLine = value.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (oneLine.length <= maxChars) return oneLine;
   return '${oneLine.substring(0, maxChars)}…';
+}
+
+String _describeResourceOperation(
+  LspResourceOperation operation,
+  String Function(String uri) displayUri,
+) {
+  final options = operation.enabledOptions.isEmpty
+      ? ''
+      : ' options=${operation.enabledOptions.join(',')}';
+  return switch (operation.kind) {
+    'create' => 'create uri=${displayUri(operation.uri!)}$options',
+    'rename' =>
+      'rename old=${displayUri(operation.oldUri!)} '
+          'new=${displayUri(operation.newUri!)}$options',
+    'delete' => 'delete uri=${displayUri(operation.uri!)}$options',
+    _ => '${operation.kind}$options',
+  };
 }
 
 final class _Workspace {
@@ -4753,7 +4774,7 @@ final class _Workspace {
       final maxItems = _intArg(input, 'max_items', 50, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
       server = _languageServerForFile(src.filePath);
-      final edits = await readRenamePreview(
+      final workspaceEdit = await readRenamePreview(
         server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
@@ -4763,6 +4784,8 @@ final class _Workspace {
         newName: rawNewName,
         timeout: Duration(milliseconds: timeoutMs),
       );
+      final edits = workspaceEdit.textEdits;
+      final resourceOperations = workspaceEdit.resourceOperations;
       final unique = <LspTextEdit>[];
       final seen = <String>{};
       for (final edit in edits) {
@@ -4772,6 +4795,9 @@ final class _Workspace {
         if (seen.add(key)) unique.add(edit);
       }
       final shown = unique.take(maxItems).toList(growable: false);
+      final shownOperations = resourceOperations
+          .take(maxItems)
+          .toList(growable: false);
 
       String? workspaceRelative(String uriText) {
         try {
@@ -4811,8 +4837,12 @@ final class _Workspace {
           'edits: ${shown.length} shown of ${unique.length} returned '
           '(max_items $maxItems)',
         );
-      if (unique.isEmpty) {
+      if (unique.isEmpty && resourceOperations.isEmpty) {
         out.writeln('No rename edits returned at that position.');
+      } else if (unique.isEmpty) {
+        out.writeln(
+          'No text edits returned; only resource operations returned.',
+        );
       }
       for (final edit in shown) {
         final relative = workspaceRelative(edit.uri);
@@ -4843,6 +4873,24 @@ final class _Workspace {
           'edits. Increase max_items if needed.',
         );
       }
+      if (resourceOperations.isNotEmpty) {
+        out.writeln(
+          'resource operations: ${shownOperations.length} shown of '
+          '${resourceOperations.length} (reported only; NOT applied)',
+        );
+        for (var index = 0; index < shownOperations.length; index++) {
+          final operation = shownOperations[index];
+          out.writeln(
+            '- resource[$index]: ${_describeResourceOperation(operation, (uri) => workspaceRelative(uri) ?? _singleLineClip(uri, 300))}',
+          );
+        }
+        if (resourceOperations.length > shownOperations.length) {
+          out.writeln(
+            'Truncated: resource operation budget $maxItems reached; '
+            '${resourceOperations.length} total resource operations.',
+          );
+        }
+      }
       if (versions.isNotEmpty) {
         out.writeln(
           'File versions (sha256 at query time; re-run after edits):',
@@ -4852,6 +4900,12 @@ final class _Workspace {
             '- ${entry.key} sha256:${entry.value ?? '(unavailable)'}',
           );
         }
+      }
+      if (resourceOperations.isNotEmpty) {
+        out.writeln(
+          'NOTE: code_rename_apply refuses WorkspaceEdits with resource '
+          'operations; file create/rename/delete must be handled separately.',
+        );
       }
       out.writeln(
         'IMPORTANT: preview only; no files were modified. Apply any accepted '
@@ -4899,7 +4953,7 @@ final class _Workspace {
         );
       }
       server = _languageServerForFile(src.filePath);
-      final edits = await readRenamePreview(
+      final workspaceEdit = await readRenamePreview(
         server: server,
         workspaceRoot: canonicalRoot,
         filePath: src.filePath,
@@ -4909,6 +4963,19 @@ final class _Workspace {
         newName: rawNewName,
         timeout: Duration(milliseconds: timeoutMs),
       );
+      if (workspaceEdit.resourceOperations.isNotEmpty) {
+        final kinds = workspaceEdit.resourceOperations
+            .map((operation) => operation.kind)
+            .toSet()
+            .join(', ');
+        return _fail(
+          'Refusing to apply rename: server also returned '
+          '${workspaceEdit.resourceOperations.length} resource operation(s) '
+          '($kinds). Resource operations are unsupported; no files were '
+          'changed. Nothing was read back or applied.',
+        );
+      }
+      final edits = workspaceEdit.textEdits;
       if (edits.isEmpty) {
         return _fail(
           'No rename edits returned at that position; nothing was changed.',
@@ -5443,9 +5510,18 @@ final class _Workspace {
                   '${_hashBytes(utf8.encode(e.newText))}',
             )
             .join(',');
+        final resourceSummary = action.resourceOperations
+            .map(
+              (operation) =>
+                  '${operation.kind}:${operation.uri ?? ''}:'
+                  '${operation.oldUri ?? ''}:${operation.newUri ?? ''}:'
+                  '${operation.enabledOptions.join(',')}',
+            )
+            .join(',');
         final key =
             '${action.title}|${action.kind}|${action.isPreferred}|'
-            '${action.disabledReason}|${action.command}|$editSummary';
+            '${action.disabledReason}|${action.command}|$editSummary|'
+            '$resourceSummary';
         if (seen.add(key)) unique.add(action);
       }
       final shown = unique.take(maxItems).toList(growable: false);
@@ -5517,10 +5593,29 @@ final class _Workspace {
             'files=${_singleLineClip(files.join(', '), 300)}',
           );
         }
+        if (action.resourceOperations.isNotEmpty) {
+          line.write(' resource_ops=${action.resourceOperations.length}');
+        }
         if (action.command.isNotEmpty) {
           line.write(' command=${_singleLineClip(action.command, 160)}');
         }
         out.writeln(line);
+        if (action.resourceOperations.isNotEmpty) {
+          final shownOperations = action.resourceOperations
+              .take(3)
+              .toList(growable: false);
+          for (final operation in shownOperations) {
+            out.writeln(
+              '    resource: ${_describeResourceOperation(operation, (uri) => workspaceRelative(uri) ?? _singleLineClip(uri, 200))}',
+            );
+          }
+          if (action.resourceOperations.length > shownOperations.length) {
+            out.writeln(
+              '    … ${action.resourceOperations.length - shownOperations.length} '
+              'more resource operation(s) omitted',
+            );
+          }
+        }
       }
       if (unique.length > shown.length) {
         out.writeln(
