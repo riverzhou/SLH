@@ -596,6 +596,39 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_workspace_symbols',
+        description:
+            'Read-only semantic workspace symbol search from the official Dart '
+            'language server (LSP workspace/symbol). query is a non-empty '
+            'search string (trimmed; clipped to 300 chars). Returns classes, '
+            'functions, methods and other symbols across workspace .dart files '
+            'with kind, name, containerName, 1-based range, workspace-relative '
+            'path and SHA-256 at query time; bounded to max_items 1..100 '
+            '(default 20) and 12000 chars. timeout_ms 1000..60000. Does not '
+            'edit files or execute project code; requires Dart/Flutter SDK or '
+            'SLH_DART_PATH.',
+        displayName: '工作区符号搜索',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'query': {'type': 'string'},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['query'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeWorkspaceSymbols(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'restore_file',
         description:
             'Restore one file changed in this session to its first observed '
@@ -2849,6 +2882,137 @@ final class _Workspace {
       return _fail('Rename apply failed: ${e.message}');
     } on Object catch (e) {
       return _fail('Dart rename apply failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> codeWorkspaceSymbols(Map<String, Object?> input) async {
+    try {
+      final rawQuery = input['query'];
+      if (rawQuery is! String || rawQuery.trim().isEmpty) {
+        return _fail('query is required and must not be empty.');
+      }
+      final trimmedQuery = rawQuery.trim();
+      final query = trimmedQuery.length <= 300
+          ? trimmedQuery
+          : trimmedQuery.substring(0, 300);
+      final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+      final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final executable = resolveDartExecutable(override: _dartPathOverride);
+      if (executable == null) {
+        return _fail(
+          'Dart executable not found. Install the Dart or Flutter SDK '
+          '(dart on PATH) or set SLH_DART_PATH.',
+        );
+      }
+      final symbols = await readDartWorkspaceSymbols(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        query: query,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final unique = <DartLspWorkspaceSymbol>[];
+      final seen = <String>{};
+      for (final symbol in symbols) {
+        final key =
+            '${symbol.uri}|${symbol.rangeStartLine}:'
+            '${symbol.rangeStartColumn}-${symbol.rangeEndLine}:'
+            '${symbol.rangeEndColumn}|${symbol.kind}|${symbol.name}|'
+            '${symbol.containerName}';
+        if (seen.add(key)) unique.add(symbol);
+      }
+      final shown = unique.take(maxItems).toList(growable: false);
+      String? workspaceRelative(String uriText) {
+        try {
+          final uri = Uri.parse(uriText);
+          if (uri.scheme != 'file') return null;
+          final target = p.normalize(uri.toFilePath());
+          if (p.isWithin(canonicalRoot, target) ||
+              p.equals(canonicalRoot, target)) {
+            return _relative(target);
+          }
+        } on Object {
+          // Keep malformed/non-file URIs as opaque clipped text.
+        }
+        return null;
+      }
+
+      final versions = <String, String?>{};
+      final out = StringBuffer()
+        ..writeln(
+          'Dart workspace symbol search (LSP workspace/symbol via dart '
+          'language-server; read-only):',
+        )
+        ..writeln('query: ${_singleLineClip(query, 300)}')
+        ..writeln(
+          'results: ${shown.length} shown of ${unique.length} returned '
+          '(max_items $maxItems)',
+        );
+      if (shown.isEmpty) out.writeln('No matching workspace symbols returned.');
+      for (final symbol in shown) {
+        final relative = workspaceRelative(symbol.uri);
+        final display = relative ?? _singleLineClip(symbol.uri, 300);
+        final line = StringBuffer(
+          '- ${_lspSymbolKindName(symbol.kind)} '
+          '${_singleLineClip(symbol.name, 160)}',
+        );
+        if (symbol.containerName.isNotEmpty) {
+          line.write(
+            ' container=${_singleLineClip(symbol.containerName, 120)}',
+          );
+        }
+        line.write(
+          ' range=${symbol.rangeStartLine + 1}:'
+          '${symbol.rangeStartColumn + 1}-${symbol.rangeEndLine + 1}:'
+          '${symbol.rangeEndColumn + 1}',
+        );
+        line.write(
+          relative == null
+              ? ' uri=$display [outside workspace; not hashed]'
+              : ' path=$display',
+        );
+        out.writeln(line);
+        if (relative != null && !versions.containsKey(relative)) {
+          try {
+            final uri = Uri.parse(symbol.uri);
+            final target = p.normalize(uri.toFilePath());
+            final file = File(target);
+            versions[relative] = file.existsSync()
+                ? _hashBytes(file.readAsBytesSync())
+                : null;
+          } on Object {
+            versions[relative] = null;
+          }
+        }
+      }
+      if (unique.length > shown.length) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; ${unique.length} total '
+          'symbols. Increase max_items if needed.',
+        );
+      }
+      if (versions.isNotEmpty) {
+        out.writeln(
+          'File versions (sha256 at query time; re-run after edits):',
+        );
+        for (final entry in versions.entries) {
+          out.writeln(
+            '- ${entry.key} sha256:${entry.value ?? '(unavailable)'}',
+          );
+        }
+      }
+      out.writeln(
+        'Summary: ${shown.length} shown of ${unique.length} symbols '
+        '(max_items $maxItems).',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on DartLspException catch (e) {
+      return _fail('Dart workspace symbols failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail('Dart workspace symbols failed: ${e.runtimeType}.');
     }
   }
 

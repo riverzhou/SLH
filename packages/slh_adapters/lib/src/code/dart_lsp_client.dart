@@ -555,6 +555,140 @@ Future<List<DartLspTextEdit>> readDartRenamePreview({
   );
 }
 
+final class DartLspWorkspaceSymbol {
+  const DartLspWorkspaceSymbol({
+    required this.name,
+    required this.kind,
+    required this.containerName,
+    required this.uri,
+    required this.rangeStartLine,
+    required this.rangeStartColumn,
+    required this.rangeEndLine,
+    required this.rangeEndColumn,
+  });
+
+  factory DartLspWorkspaceSymbol.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const DartLspException('workspace symbol is not an object.');
+    }
+    final name = raw['name'];
+    final kind = raw['kind'];
+    if (name is! String || kind is! int) {
+      throw const DartLspException('workspace symbol is missing name or kind.');
+    }
+    final location = raw['location'];
+    if (location is! Map) {
+      throw const DartLspException('workspace symbol is missing location.');
+    }
+    final uri = location['uri'];
+    if (uri is! String) {
+      throw const DartLspException('workspace symbol location is missing uri.');
+    }
+    final range = _positionFields(location['range'], 'location.range');
+    final container = raw['containerName'];
+    return DartLspWorkspaceSymbol(
+      name: name,
+      kind: kind,
+      containerName: container is String ? container : '',
+      uri: uri,
+      rangeStartLine: range.$1,
+      rangeStartColumn: range.$2,
+      rangeEndLine: range.$3,
+      rangeEndColumn: range.$4,
+    );
+  }
+
+  final String name;
+  final int kind;
+  final String containerName;
+  final String uri;
+  final int rangeStartLine;
+  final int rangeStartColumn;
+  final int rangeEndLine;
+  final int rangeEndColumn;
+}
+
+Future<T> _withDartWorkspaceConnection<T>({
+  required String executable,
+  required String workspaceRoot,
+  required Duration timeout,
+  required Future<T> Function(_DartLspConnection connection) action,
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  Process? process;
+  _DartLspConnection? connection;
+  try {
+    process = await Process.start(executable, [
+      'language-server',
+      '--protocol=lsp',
+      '--client-id=slh-code-workspace-symbols',
+      '--client-version=0.1',
+    ], workingDirectory: workspaceRoot);
+    connection = _DartLspConnection(process, workspaceRoot, deadline, timeout);
+    await connection.initializeWorkspace();
+    await connection.waitForAnalysisIdle();
+    final value = await action(connection);
+    await connection.gracefulShutdown();
+    return value;
+  } on ProcessException catch (e) {
+    throw DartLspException(
+      'Dart language server failed to start: ${e.message}. '
+      'Install the Dart or Flutter SDK or set SLH_DART_PATH.',
+    );
+  } on TimeoutException {
+    throw DartLspException(
+      'Dart language server timed out after ${timeout.inMilliseconds}ms; '
+      'the server was stopped.',
+    );
+  } on DartLspException {
+    rethrow;
+  } on FormatException catch (e) {
+    throw DartLspException(
+      'Invalid Dart language server response: ${e.message}',
+    );
+  } finally {
+    try {
+      await process?.stdin.close();
+    } on Object {
+      // The server may already have closed its stdin.
+    }
+    process?.kill();
+    if (process != null) {
+      try {
+        await process.exitCode.timeout(const Duration(seconds: 2));
+      } on TimeoutException {
+        // Killed; the caller has already received/recorded the reason.
+      }
+    }
+    connection?.dispose();
+  }
+}
+
+Future<List<DartLspWorkspaceSymbol>> readDartWorkspaceSymbols({
+  required String executable,
+  required String workspaceRoot,
+  required String query,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartWorkspaceConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    timeout: timeout,
+    action: (connection) async {
+      final result = await connection._request('workspace/symbol', {
+        'query': query,
+      });
+      if (result == null) return const <DartLspWorkspaceSymbol>[];
+      if (result is! List) {
+        throw const DartLspException(
+          'Unexpected workspace/symbol result (not a list).',
+        );
+      }
+      return [for (final raw in result) DartLspWorkspaceSymbol.fromJson(raw)];
+    },
+  );
+}
+
 final class _DartLspConnection {
   _DartLspConnection(
     this.process,
@@ -588,6 +722,46 @@ final class _DartLspConnection {
 
   void dispose() {
     _stderrSub?.cancel();
+  }
+
+  Future<void> initializeWorkspace() async {
+    final rootUri = Uri.directory(workspaceRoot).toString();
+    final init = await _request('initialize', {
+      'processId': pid,
+      'rootUri': rootUri,
+      'workspaceFolders': [
+        {'uri': rootUri, 'name': 'slh-workspace-symbols'},
+      ],
+      'capabilities': {
+        'workspace': {
+          'symbol': {
+            'symbolKind': {
+              'valueSet': [for (var i = 1; i <= 26; i++) i],
+            },
+          },
+        },
+      },
+    });
+    if (init is! Map) {
+      throw const DartLspException('Unexpected initialize result.');
+    }
+    _notify('initialized', const {});
+  }
+
+  Future<void> waitForAnalysisIdle() async {
+    while (true) {
+      final message = await _readMessage();
+      final method = message['method'];
+      final id = message['id'];
+      if (method is String && id != null) {
+        await _answerServerRequest(method, id, message['params']);
+        continue;
+      }
+      if (method == r'$/analyzerStatus') {
+        final params = message['params'];
+        if (params is Map && params['isAnalyzing'] == false) return;
+      }
+    }
   }
 
   Future<void> initializeDocument(String fileUri, String fileText) async {
