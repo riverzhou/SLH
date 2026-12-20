@@ -59,7 +59,7 @@ prompt，description 不变（R1 +0）。
 - 全量门禁：**300 测试通过**（domain43/contracts2/adapters203/UI29/app23）、
   格式135、架构71、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.114。
-- 本地提交（未 push/tag）：`<LH88_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`e894d01` —
   `fix: accept UTF-8 BOM in coverage reports`；随后
   `docs: close LH-88 coverage BOM batch`。
 
