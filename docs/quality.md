@@ -1479,6 +1479,59 @@ flutter analyze
   workspace 外 edit URI 只显示不 hash；查询期间文件变化有竞争需重跑；仅 Windows
   11 实测；timeout 直接杀 language server（非 job object）。
 
+### 4.38 LH-11 受控应用 Dart LSP 重命名（code_rename_apply，2026-12-20）
+- LH-10 只读 `code_rename_preview` 之后，新增 edit 工具面**可写** `code_rename_apply`
+  （readOnly=false；readonly 工具面不暴露）。只应用真实 Dart LSP
+  `textDocument/rename` 的 text edits；无新依赖、无 prompt 资产变化。
+- 输入校验：复用 `_readDartPositionInput`（path 经 `_canonicalExisting`
+  containment/symlink；`.dart` 现存普通文件；1-based line/column 在文件范围）；
+  `new_name` 必填且匹配 Dart 标识符正则（不查关键字交 LSP）；`timeout_ms`
+  1000–60000 默认 20000。只读源文件必须先有 fresh `read_file`：
+  `_observedHashes[src] == src.hash`，否则 fail（不再自动/隐式标记可编辑）。
+- LSP 结果到受控写入：
+  - `readDartRenamePreview` 的每个 text edit：URI 必须是 `file` scheme → `toFilePath`
+    → `_canonicalExisting`（拒绝 workspace 外/不存在/symlink 逃逸）；必须普通文件；
+    按 canonical path/range/newText 去重后按文件分组。
+  - 每个受影响文件：必须有 `_observedHashes[path]` 且当前 SHA-256 等于观察值；
+    source 还必须仍等于本次 LSP 请求时的 `src.hash`；rewrite 前检查所有文件
+    （**先全部预检再写**，未读/陈旧时一个字节都不写）。
+  - range→offset：`_lspOffsetForPosition`（0-based UTF-16 line/character，支持
+    `\r\n` 时排除 `\r`）；`_applyDartRenameTextEdits` 按 start 升序验证
+    end≥start、无重叠，再**从后往前**以原始文本偏移应用，保持其余字节/换行；
+    `utf8.decode/encode`；no-op 文件跳过；全部 no-op → error 不写。
+  - 写入：`_originals.putIfAbsent(path, originalBytes)` 保存 first-edit 原字节供
+    `restore_file`；`_atomicWrite` 原子写每文件；写后 read-back SHA-256 必须等于
+    预期；任一写入/read-back 失败 → 逆序 `_atomicWrite` 已写原字节做回滚；返回
+    error 说明回滚成功或 incomplete，且 **不更新** `_observedHashes`；全部成功后
+    才把 `_observedHashes` 更新为 new hash。
+  - 成功输出 ≤12000 字符：应用到 new_name、file(s) 数、text edit 总数、source
+    line/column、每个文件 `- rel: N edit(s) · sha256 old → new · read-back
+    verified`、`restore_file` 可回退提示。失败均 isError=true 且不修改文件。
+- 成本/R1：`code_rename_apply` schema/source block 约 1409 字符进入 edit 工具面
+  每请求（非零 token，未精确 tokenizer）；无新依赖。
+- 测试：新 `test/code/code_rename_apply_test.dart` 4 个，真实临时 Dart 包 + 真实
+  language server（不 mock）：
+  1. 单文件：read_file 后 apply greet→welcome，真实改 2 处（声明与调用），内容
+     含 `String welcome(String who)` / `g.welcome('you')`、无 `g.greet`；无
+     `.dart_tool`；`_observedHashes` 更新后可免再读继续 edit_file（replace_all
+     welcome→salute 成功）验证哈希更新。
+  2. 多文件：read lib/a.dart+lib/b.dart 后 class WidgetModel→RenamedWidget，
+     两个文件都改（`class RenamedWidget`、`RenamedWidget()`）且无旧名；
+     `restore_file` 分别恢复两文件为原始字节。
+  3. fail-closed：未 read source 直接 apply → error 且文件不变；只 read a.dart
+     就 apply → error 提到 lib/b.dart，a/b 都未写；read 后外部改文件 → stale
+     error，外部内容保留。
+  4. 校验/暴露：readonly 无 / edit 有；spec.readOnly=false；非法 new_name、缺
+     new_name、line 越界、空白位置 no edits 都 error 且文件不变。
+  - 全量：**181 测试通过**（domain 38、contracts 2、adapters 97、UI 26、app 18；
+    adapters 93→97，+4）、格式 105 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制/未直接测试：只应用 `textDocument/rename` 的 text edits，不支持/不应用
+  文件重命名等 resource operations（LSP 符号 rename 实测为 text edits）；写失败
+  回滚与 read-back mismatch 分支已实现但没有确定性 IO 故障注入测试；仅支持
+  单 `.dart` source、无常驻 server、每调用新起服务器；workspace 外目标拒绝
+  （不写外部）；只 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

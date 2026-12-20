@@ -560,6 +560,42 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_rename_apply',
+        description:
+            'Apply a Dart LSP rename (textDocument/rename) to workspace '
+            'files. path is a workspace-relative .dart file; line and column '
+            'are 1-based (UTF-16 code units); new_name must be a Dart '
+            'identifier. Every affected file must first be read with read_file '
+            'and still match that observation; all returned text edits must be '
+            'valid, non-overlapping workspace edits. Writes are atomic with '
+            'rollback on failure; hashes and session undo originals are '
+            'updated for restore_file. Does not apply arbitrary edits or touch '
+            'files outside the workspace. timeout_ms 1000..60000 (default '
+            '20000).',
+        displayName: '应用重命名',
+        readOnly: false,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'new_name': {'type': 'string'},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column', 'new_name'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeRenameApply(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'restore_file',
         description:
             'Restore one file changed in this session to its first observed '
@@ -1054,6 +1090,67 @@ String _clipBashOutput(String text, int maxChars) {
     edges -= ((result.length - maxChars) + 1) ~/ 2;
   }
   return text.substring(0, maxChars);
+}
+
+int _lspOffsetForPosition(String text, int line, int character) {
+  var lineStart = 0;
+  for (var current = 0; current < line; current++) {
+    final newline = text.indexOf('\n', lineStart);
+    if (newline < 0) {
+      throw FormatException('line $line is outside the file');
+    }
+    lineStart = newline + 1;
+  }
+  final newline = text.indexOf('\n', lineStart);
+  var lineEnd = newline < 0 ? text.length : newline;
+  if (lineEnd > lineStart && text.codeUnitAt(lineEnd - 1) == 13) {
+    lineEnd--;
+  }
+  final offset = lineStart + character;
+  if (character < 0 || offset > lineEnd) {
+    throw FormatException(
+      'column $character is outside line $line (length ${lineEnd - lineStart})',
+    );
+  }
+  return offset;
+}
+
+String _applyDartRenameTextEdits(String text, List<DartLspTextEdit> edits) {
+  final resolved = <({int start, int end, String newText})>[];
+  for (final edit in edits) {
+    final start = _lspOffsetForPosition(
+      text,
+      edit.rangeStartLine,
+      edit.rangeStartColumn,
+    );
+    final end = _lspOffsetForPosition(
+      text,
+      edit.rangeEndLine,
+      edit.rangeEndColumn,
+    );
+    if (end < start) {
+      throw const FormatException('reversed edit range');
+    }
+    resolved.add((start: start, end: end, newText: edit.newText));
+  }
+  resolved.sort((a, b) {
+    final byStart = a.start.compareTo(b.start);
+    return byStart != 0 ? byStart : a.end.compareTo(b.end);
+  });
+  for (var i = 1; i < resolved.length; i++) {
+    if (resolved[i].start < resolved[i - 1].end) {
+      throw const FormatException('overlapping edit ranges');
+    }
+  }
+  var result = text;
+  for (var i = resolved.length - 1; i >= 0; i--) {
+    final edit = resolved[i];
+    result =
+        result.substring(0, edit.start) +
+        edit.newText +
+        result.substring(edit.end);
+  }
+  return result;
 }
 
 String _lspCompletionKindName(int kind) => switch (kind) {
@@ -2541,6 +2638,217 @@ final class _Workspace {
       return _fail('Dart language server timed out and was stopped.');
     } on Object catch (e) {
       return _fail('Dart rename preview failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> codeRenameApply(Map<String, Object?> input) async {
+    try {
+      final src = _readDartPositionInput(input);
+      final rawNewName = input['new_name'];
+      if (rawNewName is! String || rawNewName.isEmpty) {
+        return _fail('new_name is required.');
+      }
+      if (!RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(rawNewName)) {
+        return _fail(
+          'new_name must be a valid Dart identifier '
+          '(letters, digits, _ or \$, not starting with a digit).',
+        );
+      }
+      final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final observedSource = _observedHashes[src.filePath];
+      if (observedSource == null) {
+        return _fail(
+          'Read the source file with read_file before applying rename: '
+          '${_relative(src.filePath)}',
+        );
+      }
+      if (observedSource != src.hash) {
+        return _fail(
+          'File changed since read_file; read it again before applying rename: '
+          '${_relative(src.filePath)}',
+        );
+      }
+      final executable = resolveDartExecutable(override: _dartPathOverride);
+      if (executable == null) {
+        return _fail(
+          'Dart executable not found. Install the Dart or Flutter SDK '
+          '(dart on PATH) or set SLH_DART_PATH.',
+        );
+      }
+      final edits = await readDartRenamePreview(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        filePath: src.filePath,
+        fileText: src.text,
+        line: src.line - 1,
+        column: src.column - 1,
+        newName: rawNewName,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      if (edits.isEmpty) {
+        return _fail(
+          'No rename edits returned at that position; nothing was changed.',
+        );
+      }
+      final byFile = <String, List<DartLspTextEdit>>{};
+      final seen = <String>{};
+      for (final edit in edits) {
+        final uri = Uri.tryParse(edit.uri);
+        if (uri == null || uri.scheme != 'file') {
+          return _fail(
+            'Refusing to apply rename: edit target is not a workspace file '
+            'URI (${_singleLineClip(edit.uri, 200)}).',
+          );
+        }
+        final String targetPath;
+        try {
+          targetPath = uri.toFilePath();
+        } on Object {
+          return _fail(
+            'Refusing to apply rename: invalid file URI '
+            '(${_singleLineClip(edit.uri, 200)}).',
+          );
+        }
+        final String canonical;
+        try {
+          canonical = _canonicalExisting(targetPath);
+        } on _WorkspaceError catch (e) {
+          return _fail('Refusing to apply rename: ${e.message}');
+        }
+        if (FileSystemEntity.typeSync(canonical, followLinks: false) !=
+            FileSystemEntityType.file) {
+          return _fail(
+            'Refusing to apply rename: target is not a regular file '
+            '(${_relative(canonical)}).',
+          );
+        }
+        final key =
+            '$canonical|${edit.rangeStartLine}:${edit.rangeStartColumn}-'
+            '${edit.rangeEndLine}:${edit.rangeEndColumn}|${edit.newText}';
+        if (!seen.add(key)) continue;
+        byFile.putIfAbsent(canonical, () => []).add(edit);
+      }
+      if (byFile.isEmpty) {
+        return _fail('No applicable text edits returned; nothing was changed.');
+      }
+
+      final originals = <String, List<int>>{};
+      final nextBytes = <String, List<int>>{};
+      final oldHashes = <String, String>{};
+      final newHashes = <String, String>{};
+      final editCounts = <String, int>{};
+      for (final entry in byFile.entries) {
+        final path = entry.key;
+        final relative = _relative(path);
+        final observed = _observedHashes[path];
+        if (observed == null) {
+          return _fail(
+            'Read the affected file with read_file before applying rename: '
+            '$relative',
+          );
+        }
+        final oldBytes = File(path).readAsBytesSync();
+        final oldHash = _hashBytes(oldBytes);
+        if (oldHash != observed) {
+          return _fail(
+            'File changed since read_file; read it again before applying '
+            'rename: $relative',
+          );
+        }
+        if (path == src.filePath && oldHash != src.hash) {
+          return _fail(
+            'Source file changed while the rename was being computed; '
+            'nothing was changed. Run the tool again.',
+          );
+        }
+        final String oldText;
+        try {
+          oldText = utf8.decode(oldBytes);
+        } on FormatException catch (e) {
+          return _fail('$relative is not valid UTF-8: ${e.message}');
+        }
+        final String newText;
+        try {
+          newText = _applyDartRenameTextEdits(oldText, entry.value);
+        } on FormatException catch (e) {
+          return _fail(
+            'Invalid or overlapping rename edits for $relative: ${e.message}',
+          );
+        }
+        if (newText == oldText) continue;
+        originals[path] = oldBytes;
+        nextBytes[path] = utf8.encode(newText);
+        oldHashes[path] = oldHash;
+        newHashes[path] = _hashBytes(nextBytes[path]!);
+        editCounts[path] = entry.value.length;
+      }
+      if (nextBytes.isEmpty) {
+        return _fail(
+          'Rename returned no effective text changes; nothing was written.',
+        );
+      }
+
+      final applied = <String>[];
+      try {
+        for (final entry in nextBytes.entries) {
+          final path = entry.key;
+          _originals.putIfAbsent(path, () => List<int>.of(originals[path]!));
+          _atomicWrite(File(path), entry.value);
+          applied.add(path);
+          final readBack = _hashBytes(File(path).readAsBytesSync());
+          if (readBack != newHashes[path]) {
+            throw StateError('read-back hash mismatch for ${_relative(path)}');
+          }
+        }
+      } on Object catch (e) {
+        var rollbackOk = true;
+        for (final path in applied.reversed) {
+          try {
+            _atomicWrite(File(path), originals[path]!);
+          } on Object {
+            rollbackOk = false;
+          }
+        }
+        return _fail(
+          'Rename apply failed: ${e.runtimeType}. '
+          '${rollbackOk ? 'All previously written files were rolled back.' : 'Rollback was incomplete; inspect affected files.'} '
+          'No observation hashes were updated.',
+        );
+      }
+      for (final path in nextBytes.keys) {
+        _observedHashes[path] = newHashes[path]!;
+      }
+      final out = StringBuffer()
+        ..writeln(
+          'Applied Dart LSP rename to "$rawNewName" in '
+          '${nextBytes.length} file(s), ${editCounts.values.fold<int>(0, (a, b) => a + b)} text edit(s).',
+        )
+        ..writeln(
+          'source: ${_relative(src.filePath)} line ${src.line} column ${src.column}',
+        );
+      for (final path in nextBytes.keys) {
+        out.writeln(
+          '- ${_relative(path)}: ${editCounts[path]} edit(s) · '
+          'sha256 ${oldHashes[path]} → ${newHashes[path]} · read-back verified',
+        );
+      }
+      out.writeln(
+        'Pre-edit bytes saved in this session (restore_file can revert each '
+        'file if it is still at the post-rename hash).',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on DartLspException catch (e) {
+      return _fail('Dart rename apply failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on FormatException catch (e) {
+      return _fail('Rename apply failed: ${e.message}');
+    } on Object catch (e) {
+      return _fail('Dart rename apply failed: ${e.runtimeType}.');
     }
   }
 
