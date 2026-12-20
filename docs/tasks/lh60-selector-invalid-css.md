@@ -52,4 +52,5 @@
   断言保持通过；无匹配仍 `No element matched selector`。
 - **限制/未验证**：错误描述随 Chrome/Edge 版本变化，测试只断稳定前缀；只识别
   querySelector 抛出的异常，不做 selector 自动纠错；仅 Windows 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`18c70d4` — `fix: diagnose invalid selector
+  syntax in screenshots`；本卡收尾文档另见随后 `docs: close LH-60 ...` 提交。
