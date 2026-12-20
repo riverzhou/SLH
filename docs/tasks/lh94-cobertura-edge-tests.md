@@ -51,7 +51,7 @@ LH-93 增加 Cobertura XML 后，README 写“五种格式均兼容 UTF-8 BOM”
 - 全量门禁：**302 测试通过**（domain43/contracts2/adapters205/UI29/app23）、
   格式136、架构72、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.120。
-- 本地提交（未 push/tag）：`<LH94_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`5754595` —
   `test: cover Cobertura BOM and XML scanner edges`；随后
   `docs: close LH-94 Cobertura edge test batch`。
 
