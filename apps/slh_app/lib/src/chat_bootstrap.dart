@@ -59,10 +59,16 @@ ChatConnection? chatConnectionFromEnvironment(
       _flag(value('SLH_CODE_READONLY'), fallback: true);
   WorkspaceInstructions? workspaceInstructions;
   List<SlhAgentTool> codeTools = const [];
+  SlhInputApprovalBroker? inputApprovalBroker;
   if (codeEditEnabled || codeReadOnlyEnabled) {
     try {
       if (codeEditEnabled) {
         final observe = _flag(value('SLH_OBSERVE'), fallback: false);
+        final browserInteract =
+            observe && _flag(value('SLH_BROWSER_INTERACT'), fallback: false);
+        if (browserInteract) {
+          inputApprovalBroker = SlhInputApprovalBroker();
+        }
         codeTools = [
           ...createCodingWorkspaceTools(
             workspacePath,
@@ -73,9 +79,18 @@ ChatConnection? chatConnectionFromEnvironment(
               workspacePath,
               browserPath: value('SLH_BROWSER_PATH'),
             ),
+          if (inputApprovalBroker != null)
+            ...createControlledInputTools(
+              workspacePath,
+              approvalBroker: inputApprovalBroker,
+              browserPath: value('SLH_BROWSER_PATH'),
+              browserInteract: browserInteract,
+            ),
         ];
         promptAsset = promptAssets?.byId(
-          observe ? 'code_workspace.v10' : 'code_workspace.v6',
+          inputApprovalBroker != null
+              ? 'code_workspace.v11'
+              : (observe ? 'code_workspace.v10' : 'code_workspace.v6'),
         );
       } else {
         codeTools = createReadOnlyWorkspaceTools(workspacePath);
@@ -307,6 +322,7 @@ ChatConnection? chatConnectionFromEnvironment(
     promptProfileId: promptAsset?.id ?? profile?.promptProfile,
     codeReadOnlyEnabled: codeReadOnlyEnabled,
     codeEditEnabled: codeEditEnabled,
+    inputApprovalBroker: inputApprovalBroker,
     contextManagerFactory: (config) => switch (gatewayToClose) {
       OpenAiResponsesGateway() => gatewayToClose.createContextManager(
         config: config,
@@ -324,6 +340,7 @@ ChatConnection? chatConnectionFromEnvironment(
       strategyConfig = config;
     },
     dispose: () async {
+      inputApprovalBroker?.dispose();
       if (gatewayToClose is OpenAiResponsesGateway) {
         await gatewayToClose.close();
       } else if (gatewayToClose is AnthropicGateway) {

@@ -213,6 +213,7 @@ final class ChatState {
     this.strategyConfig = const ContextStrategyConfig(),
     this.lastCompression,
     this.lastComposition,
+    this.pendingInputApproval,
   });
 
   final List<ChatEntry> entries;
@@ -245,6 +246,9 @@ final class ChatState {
   /// Breakdown of the latest assembled prompt, computed with the same local
   /// estimator as the prompt assembler. Null when no prompt was assembled.
   final ChatPromptComposition? lastComposition;
+
+  /// The exact controlled-input plan awaiting an explicit user decision.
+  final SlhInputApprovalRequest? pendingInputApproval;
 
   bool get hasEntries => entries.isNotEmpty;
 
@@ -313,6 +317,7 @@ final class ChatState {
     ContextStrategyConfig? strategyConfig,
     Object? lastCompression = _notProvided,
     Object? lastComposition = _notProvided,
+    Object? pendingInputApproval = _notProvided,
   }) {
     return ChatState(
       entries: entries == null ? this.entries : List.unmodifiable(entries),
@@ -340,6 +345,9 @@ final class ChatState {
       lastComposition: identical(lastComposition, _notProvided)
           ? this.lastComposition
           : lastComposition as ChatPromptComposition?,
+      pendingInputApproval: identical(pendingInputApproval, _notProvided)
+          ? this.pendingInputApproval
+          : pendingInputApproval as SlhInputApprovalRequest?,
     );
   }
 }
@@ -358,6 +366,7 @@ class ChatController extends Notifier<ChatState> {
   CancelToken? _activeCancel;
   String? _activeAssistantId;
   int _nextId = 1;
+  Completer<SlhInputApprovalDecision>? _pendingApprovalDecision;
   List<Message> _completedHistory = [];
   DateTime? _startedAt;
   DateTime? _firstTokenAt;
@@ -399,8 +408,29 @@ class ChatController extends Notifier<ChatState> {
   }
 
   void cancelActive() {
+    _settlePendingApproval(const SlhInputApprovalDecision.denied('cancelled'));
     _cancelRequested = true;
     _activeCancel?.cancel();
+  }
+
+  /// Explicit decision from the UI approval panel for the single pending
+  /// controlled-input request. Repeated clicks after settlement are no-ops.
+  void respondInputApproval(bool approved) {
+    _settlePendingApproval(
+      approved
+          ? const SlhInputApprovalDecision.approved()
+          : const SlhInputApprovalDecision.denied('denied by user'),
+    );
+  }
+
+  void _settlePendingApproval(SlhInputApprovalDecision decision) {
+    final pending = _pendingApprovalDecision;
+    if (pending != null && !pending.isCompleted) {
+      pending.complete(decision);
+    }
+    if (state.pendingInputApproval != null) {
+      state = state.copyWith(pendingInputApproval: null);
+    }
   }
 
   /// Validated runtime strategy change. Takes effect on the next request; a
@@ -558,6 +588,38 @@ class ChatController extends Notifier<ChatState> {
     ModelCompleted? completed;
     ModelFailed? failed;
     var cancelled = false;
+    final approvalBroker = connection.inputApprovalBroker;
+    Future<SlhInputApprovalDecision> approvalHandler(
+      SlhInputApprovalRequest request,
+      CancelToken? requestCancel,
+    ) async {
+      if (_pendingApprovalDecision != null) {
+        return const SlhInputApprovalDecision.denied('approval_in_progress');
+      }
+      final completer = Completer<SlhInputApprovalDecision>();
+      _pendingApprovalDecision = completer;
+      void onCancel() {
+        _settlePendingApproval(
+          const SlhInputApprovalDecision.denied('cancelled'),
+        );
+      }
+
+      requestCancel?.addListener(onCancel);
+      state = state.copyWith(pendingInputApproval: request);
+      try {
+        return await completer.future;
+      } finally {
+        requestCancel?.removeListener(onCancel);
+        if (identical(_pendingApprovalDecision, completer)) {
+          _pendingApprovalDecision = null;
+        }
+        if (identical(state.pendingInputApproval, request)) {
+          state = state.copyWith(pendingInputApproval: null);
+        }
+      }
+    }
+
+    approvalBroker?.setHandler(approvalHandler);
 
     try {
       await for (final event in connection.gateway.stream(prompt, cancel)) {
@@ -678,6 +740,11 @@ class ChatController extends Notifier<ChatState> {
         );
       }
       return;
+    } finally {
+      approvalBroker?.clearHandler(approvalHandler);
+      _settlePendingApproval(
+        const SlhInputApprovalDecision.denied('stream_ended'),
+      );
     }
 
     if (_activeAssistantId != assistantId) {

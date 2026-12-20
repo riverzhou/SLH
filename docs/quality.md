@@ -4391,6 +4391,75 @@ flutter analyze
 - 未验证/限制：仅合成合法边界/真实 Python coverage XML；未验证其他 Cobertura
   实现或通用 XML 合法性；CDATA 内容仍跳过不解析标签；C4 仍等待确认。
 
+### 4.121 LH-95 逐调用审批 seam 与 browser_interact 切片 A（2026-12-21）
+- 授权：用户明确回复 `选C，AB都做。全部授权。继续自动执行实现目标`；ADR 0010
+  改为已接受，Q2 UI+CLI 逐调用审批与 Q3 浏览器限额沿用；A 由本轮 LH-95 交付，
+  B（Windows UIA，`desktop_interact`）在 LH-96 继续。本轮不宣称 C4 全部完成。
+- 逐调用审批 seam：新 domain `packages/slh_domain/lib/src/input/input_approval.dart`
+  (`SlhInputApprovalRequest`/`SlhInputApprovalDecision`/`SlhInputApprovalHandler`/
+  `SlhInputApprovalBroker`). Broker 只允许一个活动 handler 与一个活动 request；
+  `no_approval_surface`/`cancelled`/`approval_in_progress`/`approval_failed`/
+  `broker_disposed` 均结构化拒绝；handler 抛错/空拒绝原因被归一拒绝；一次
+  request 只对应一次决定，不缓存/不重用于后续调用。handler 由 UI/CLI 在流
+  期间安装；模型、页面、工具输出不能安装。
+- `createControlledInputTools` 与 `browser_interact`：
+  - 显式 gate `SLH_CODE_MODE=edit` + `SLH_OBSERVE=1` +
+    `SLH_BROWSER_INTERACT=1`；gate 关闭不创建 broker/不注入 schema/不加 v11
+    指引（旧 v6/v10 字节不变）。gate 开启 app bootstrap 创建 broker、注入工具
+    并 pin `code_workspace.v11`（v10 + 841 chars 指引，stable 3566→4407）。
+  - 输入仅 http(s) URL + 1..8 actions；click 通过固定 DOM 几何查询后左键中心
+    (`Input.dispatchMouseEvent`)，fill 通过 DOM.focus + 内部固定 Ctrl+A +
+    `Input.insertText`（text 非空≤2000/no NUL；仅可编辑且非 disabled/readOnly；
+    password type/敏感命名/placeholder/autocomplete 拒绝），press 仅 Enter/
+    Tab/Escape；未知字段/类型/键/长度/零动作/超过8个在审批前拒绝。
+  - 先 `await broker.request` 并生成 target URL + 脱敏动作摘要；拒绝/取消/无
+    surface 不启动浏览器、不发 HTTP 请求。批准后临时独立 headless profile/
+    进程，Page.navigate 显式 URL，load≤12s，尝试 setDownloadBehavior deny
+    （仅额外硬化）；每个动作后检查同 origin，跨域立即返回错误并停止剩余
+    动作；总 timeout 1000..30000 默认20000 覆盖启动；完成/拒绝后/超时/异常
+    finally 关闭 CDP/socket、kill 浏览器、清 profile。输出 final URL/title、
+    actions 计数与 ≤120 AX outline（≤12000、untrusted），无截图/不写 workspace/
+    不打开源文件；不执行模型提供 JavaScript；不承诺页面自身脚本无网络副作用。
+  - schema description 831 ASCII chars（约208 token 本地粗估、非 provider
+    tokenizer），readOnly=false、maxOutputChars 12000；gateway tool detail 对
+    browser_interact actions[].text 与 desktop_interact value 统一脱敏
+    `<redacted: N chars>`（desktop 为 LH-96 预留），其他工具 detail 不变。
+- UI 审批面：`ChatConnection.inputApprovalBroker`；`ChatState.pendingInputApproval`；
+  `ChatController.send` 仅在流期间安装 handler，发 request 后设置状态等待；
+  `respondInputApproval(true/false)` 只结算当前请求；取消/异常/流结束
+  `cancelled`/`stream_ended` 清 panel+handler。`ConversationPane` inline panel
+  （key `input-approval-panel`）显示工具/目标/已脱敏动作；按钮
+  `input-approval-approve`/`input-approval-deny`。它不是系统级模态/沙箱。
+- CLI 审批面：`buildCliCodeSession(..., browserInteract, hasInteractiveApproval)`
+  仅在 edit+observe+gate+交互终端 (prompt==null && stdin.hasTerminal) 创建
+  broker/工具/v11；非交互/单条 prompt 无工具。`_ChatSession.ask` 安装 handler，
+  `promptCliInputApproval` 将摘要写 stderr，只接受 trim 后 `y/Y/yes/批准/同意`；
+  其他行/EOF/取消拒绝；`_interactive` 共用 stdin.readLineSync 先读消息后读批准
+  行；help 增 `SLH_BROWSER_INTERACT=1` 说明。
+- 自动化证据（全量 **315 测试**通过：domain45/contracts2/adapters210/UI33/
+  app25；format141、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  - domain +2：broker 单次/无 surface/取消/重叠/异常/dispose。
+  - adapters +5：`controlled_input_tools_test.dart` 4 个：真实 Chrome/Edge
+    本地页 click #inc + fill #name=Ada Lovelace + Tab + click #save，title
+    “Ada Lovelace”、AX 含 saved Ada Lovelace、4/4 actions、handler 只一次、
+    approval actions 为脱敏 `<redacted: 12 chars>`且无原文、零 workspace 写入；
+    拒绝/no surface 时 HTTP 请求数保持0；8 类非法/敏感计划 approvals=0；
+    跨域链接点击后停止剩余动作并报错；gateway +1 detail 脱敏测试。
+  - UI +4：controller 批准等待/拒绝/取消清 panel/handler；widget panel 显示
+    摘要并实际点批准/拒绝，gateway 收到对应决定。
+  - app +2 新 +2 扩展：CLI prompt y/Y/yes/批准/同意批准、其他/EOF/取消拒绝；
+    CLI gate：无审批面/无明显 observe 不暴露，gate+交互终端暴露并 v11；
+    app bootstrap 同样 gate/v11/broker，gate 关闭 v6/v10。
+  - R1：gate 开启时 browser_interact description 831 chars（约208 token 本地
+    粗估）+ v11 stable 前缀 +841 chars（约211 token 本地粗估），合计约419 token
+    本地粗估、非 provider tokenizer；默认 gate 关闭时零新增工具/描述/指引。
+    无新依赖/存储/权限/插件；旧工具与只读测试保持。
+- 未验证/限制：本轮验证真实本机 Windows headless Chrome/Edge、本地 HTTP 页面、
+  UI/CLI 审批控制流，不是完整真实模型质量 A/B；未验证 macOS/Linux 浏览器；
+  密码/敏感字段仅按 selector/属性与 DOM 提示拒绝，不是系统级防护；页面脚本
+  自身网络副作用、下载策略/内容与无截图未覆盖；没有 HTTP 拦截，跨域动作可能
+  先触发导航后发现并停剩余动作；Windows UIA 输入 B 未实现，LH-96 继续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

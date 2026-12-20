@@ -601,7 +601,65 @@ void main() {
         expect(events.last, isA<ModelCompleted>());
       },
     );
+
+    test(
+      'redacts controlled-input fill text and desktop value from call details',
+      () async {
+        final client = FakeModelClient([
+          FakeTurn.tools([
+            const FakeToolCall('call-browser', 'browser_interact', {
+              'url': 'http://127.0.0.1/',
+              'actions': [
+                {'type': 'click', 'selector': '#go'},
+                {'type': 'fill', 'selector': '#name', 'text': 's3cret'},
+              ],
+            }),
+            const FakeToolCall('call-desktop', 'desktop_interact', {
+              'hwnd': 123,
+              'name': 'Name',
+              'action': 'set_value',
+              'value': 's3cret',
+            }),
+          ]),
+          FakeTurn.text('done'),
+        ]);
+        final gateway = HarnessModelGateway(
+          modelClient: client,
+          codeTools: [
+            _StubInputTool('browser_interact'),
+            _StubInputTool('desktop_interact'),
+          ],
+        );
+        final events = await gateway.stream(makePrompt(), null).toList();
+        final started = events.whereType<ModelToolCallStarted>().toList();
+        expect(started, hasLength(2));
+        expect(started[0].detail, contains('"text":"<redacted: 6 chars>"'));
+        expect(started[0].detail, contains('"selector":"#go"'));
+        expect(started[0].detail, isNot(contains('s3cret')));
+        expect(started[1].detail, contains('"value":"<redacted: 6 chars>"'));
+        expect(started[1].detail, isNot(contains('s3cret')));
+        expect(events.last, isA<ModelCompleted>());
+      },
+    );
   });
+}
+
+final class _StubInputTool implements SlhAgentTool {
+  _StubInputTool(this.specName);
+
+  final String specName;
+
+  @override
+  SlhToolSpec get spec => SlhToolSpec(
+    name: specName,
+    description: 'Stub controlled-input tool for detail-redaction tests.',
+    readOnly: false,
+    inputSchema: const {'type': 'object'},
+  );
+
+  @override
+  Future<SlhToolResult> call(Map<String, Object?> input) async =>
+      const SlhToolResult(text: 'stub result');
 }
 
 final class _ImageReturningTool implements SlhAgentTool {

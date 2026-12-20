@@ -652,4 +652,77 @@ void main() {
       expect(find.textContaining('0 tok · 未生成'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'shows one-use input approval panel and sends approve/deny decisions',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final broker = SlhInputApprovalBroker();
+      final gateway = ApprovalGateway(broker);
+      final container = ProviderContainer(
+        overrides: [
+          chatConnectionProvider.overrideWithValue(
+            testConnection(gateway, inputApprovalBroker: broker),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: container, child: const SlhApp()),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('composer-input')),
+        'click it',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer-send')));
+      for (var attempt = 0; attempt < 50; attempt++) {
+        await tester.pump(const Duration(milliseconds: 5));
+        if (find
+            .byKey(const Key('input-approval-panel'))
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.byKey(const Key('input-approval-panel')), findsOneWidget);
+      expect(find.textContaining('browser_interact'), findsOneWidget);
+      expect(find.textContaining('http://127.0.0.1/test'), findsOneWidget);
+      expect(find.textContaining('click selector="#go"'), findsOneWidget);
+      expect(find.byKey(const Key('input-approval-approve')), findsOneWidget);
+      expect(find.byKey(const Key('input-approval-deny')), findsOneWidget);
+      expect(gateway.decisions, isEmpty);
+
+      await tester.tap(find.byKey(const Key('input-approval-approve')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('input-approval-panel')), findsNothing);
+      expect(gateway.decisions.single.approved, isTrue);
+      expect(find.textContaining('approved done'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('composer-input')), 'again');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer-send')));
+      for (var attempt = 0; attempt < 50; attempt++) {
+        await tester.pump(const Duration(milliseconds: 5));
+        if (find
+            .byKey(const Key('input-approval-panel'))
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.byKey(const Key('input-approval-panel')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('input-approval-deny')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('input-approval-panel')), findsNothing);
+      expect(gateway.decisions, hasLength(2));
+      expect(gateway.decisions.last.approved, isFalse);
+      expect(gateway.decisions.last.reason, 'denied by user');
+      expect(find.textContaining('denied done'), findsOneWidget);
+    },
+  );
 }

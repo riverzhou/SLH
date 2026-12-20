@@ -221,6 +221,16 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                         scrollController: _scrollController,
                       ),
               ),
+              if (state.pendingInputApproval != null)
+                _InputApprovalPanel(
+                  request: state.pendingInputApproval!,
+                  onApprove: () => ref
+                      .read(chatControllerProvider.notifier)
+                      .respondInputApproval(true),
+                  onDeny: () => ref
+                      .read(chatControllerProvider.notifier)
+                      .respondInputApproval(false),
+                ),
               _ConversationComposer(
                 connection: connection,
                 isStreaming: state.isStreaming,
@@ -249,6 +259,90 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _InputApprovalPanel extends StatelessWidget {
+  const _InputApprovalPanel({
+    required this.request,
+    required this.onApprove,
+    required this.onDeny,
+  });
+
+  final SlhInputApprovalRequest request;
+  final VoidCallback onApprove;
+  final VoidCallback onDeny;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SlhColors.of(context);
+    return Container(
+      key: const Key('input-approval-panel'),
+      width: double.infinity,
+      alignment: Alignment.center,
+      color: colors.warmWash,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _conversationMaxWidth),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.shield_outlined, size: 16, color: colors.warm),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    '输入需要你的明确批准 · ${request.toolName}',
+                    style: TextStyle(
+                      color: colors.ink,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              request.target,
+              style: TextStyle(color: colors.inkMuted, fontSize: 11),
+            ),
+            const SizedBox(height: 4),
+            for (final action in request.actions)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  '• $action',
+                  style: TextStyle(color: colors.ink, fontSize: 11),
+                ),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              '批准只授权本次调用；拒绝或取消不会执行任何输入，也不会启动临时浏览器。',
+              style: TextStyle(color: colors.inkMuted, fontSize: 10.5),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton(
+                  key: const Key('input-approval-deny'),
+                  onPressed: onDeny,
+                  child: const Text('拒绝'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const Key('input-approval-approve'),
+                  onPressed: onApprove,
+                  child: const Text('批准本次调用'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

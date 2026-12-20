@@ -109,6 +109,47 @@ void main() {
           contains('browser_accessibility_tree'),
         ),
       );
+      expect(observing.inputApprovalBroker, isNull);
+
+      final controlled = chatConnectionFromEnvironment(
+        {
+          'SLH_PROFILE': 'cloud-deepseek-v4.1-flash',
+          'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+          'SLH_API_KEY': 'test-only-key',
+          'SLH_WORKSPACE': dir.path,
+          'SLH_CODE_MODE': 'edit',
+          'SLH_OBSERVE': '1',
+          'SLH_BROWSER_INTERACT': '1',
+        },
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(controlled, isNotNull);
+      addTearDown(controlled!.close);
+      expect(controlled.promptProfileId, 'code_workspace.v11');
+      expect(controlled.inputApprovalBroker, isNotNull);
+      final controlledPrompt =
+          (controlled.promptAssembler as HarnessPromptAssembler)
+              .stableInstructions;
+      expect(controlledPrompt, contains('per-call-approved controlled-input'));
+      expect(controlledPrompt, contains('browser_interact'));
+
+      final gateWithoutObserve = chatConnectionFromEnvironment(
+        {
+          'SLH_PROFILE': 'cloud-deepseek-v4.1-flash',
+          'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+          'SLH_API_KEY': 'test-only-key',
+          'SLH_WORKSPACE': dir.path,
+          'SLH_CODE_MODE': 'edit',
+          'SLH_BROWSER_INTERACT': '1',
+        },
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(gateWithoutObserve, isNotNull);
+      addTearDown(gateWithoutObserve!.close);
+      expect(gateWithoutObserve.promptProfileId, 'code_workspace.v6');
+      expect(gateWithoutObserve.inputApprovalBroker, isNull);
 
       expect(
         chatConnectionFromEnvironment(

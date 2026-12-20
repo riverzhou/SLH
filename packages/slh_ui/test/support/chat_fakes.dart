@@ -52,6 +52,7 @@ ChatConnection testConnection(
   ContextStrategyConfig strategyConfig = const ContextStrategyConfig(),
   ContextManager Function(ContextStrategyConfig config)? contextManagerFactory,
   void Function(ContextStrategyConfig config)? applyStrategyConfig,
+  SlhInputApprovalBroker? inputApprovalBroker,
 }) {
   return ChatConnection(
     gateway: gateway,
@@ -66,6 +67,7 @@ ChatConnection testConnection(
     strategyConfig: strategyConfig,
     contextManagerFactory: contextManagerFactory,
     applyStrategyConfig: applyStrategyConfig,
+    inputApprovalBroker: inputApprovalBroker,
   );
 }
 
@@ -125,5 +127,51 @@ final class ControllableGateway implements ModelGateway {
         await controller.close();
       }
     }
+  }
+}
+
+/// Requests one controlled-input approval through the injected broker.
+final class ApprovalGateway implements ModelGateway {
+  ApprovalGateway(this.broker);
+
+  final SlhInputApprovalBroker broker;
+  final List<SlhInputApprovalDecision> decisions = [];
+  final List<AssembledPrompt> prompts = [];
+
+  @override
+  TokenCount countTokens(String text) => TokenCount.localEstimate(text.length);
+
+  @override
+  Stream<ModelEvent> stream(
+    AssembledPrompt prompt,
+    CancelToken? cancel,
+  ) async* {
+    prompts.add(prompt);
+    final decision = await broker.request(
+      SlhInputApprovalRequest(
+        toolName: 'browser_interact',
+        target: 'http://127.0.0.1/test',
+        actions: const ['click selector="#go"', 'one approval for this plan'],
+      ),
+      cancel: cancel,
+    );
+    decisions.add(decision);
+    yield const ModelToolCallStarted(
+      toolCallId: 'call-input-1',
+      name: 'browser_interact',
+      label: '受控浏览器输入',
+      detail: '{"url":"http://127.0.0.1/test"}',
+    );
+    yield ModelToolCallFinished(
+      toolCallId: 'call-input-1',
+      failed: !decision.approved,
+      output: decision.approved ? 'completed' : 'approval denied',
+    );
+    if (cancel?.isCancelled ?? false) {
+      yield const ModelCancelled(reason: 'cancelled during approval');
+      return;
+    }
+    yield ModelTextDelta(decision.approved ? 'approved done' : 'denied done');
+    yield const ModelCompleted(finishReason: FinishReason.stop);
   }
 }

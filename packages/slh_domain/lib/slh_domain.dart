@@ -11,6 +11,7 @@ export 'src/context/context_strategy_config.dart';
 export 'src/conversation/message.dart';
 export 'src/conversation/message_image.dart';
 export 'src/conversation/session_state.dart';
+export 'src/input/input_approval.dart';
 export 'src/model/model_event.dart';
 export 'src/prompt/assembled_prompt.dart';
 export 'src/tokens/budget.dart';

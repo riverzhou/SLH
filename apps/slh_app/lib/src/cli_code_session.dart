@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_domain/slh_domain.dart';
 
 import 'prompt_assets.dart';
 
@@ -16,6 +17,7 @@ final class CliCodeSession {
     required this.systemPrompt,
     required this.codeTools,
     this.workingSetContextProvider,
+    this.inputApprovalBroker,
   });
 
   final String workspaceRoot;
@@ -23,6 +25,7 @@ final class CliCodeSession {
   final String systemPrompt;
   final List<SlhAgentTool> codeTools;
   final String Function()? workingSetContextProvider;
+  final SlhInputApprovalBroker? inputApprovalBroker;
 }
 
 /// Returns null for ordinary chat (no workspace/code flags).
@@ -35,6 +38,8 @@ CliCodeSession? buildCliCodeSession({
   bool workingSetContext = false,
   String? bashPath,
   String? browserPath,
+  bool browserInteract = false,
+  bool hasInteractiveApproval = false,
   String? systemOverride,
   String? promptAssetPath,
 }) {
@@ -60,7 +65,13 @@ CliCodeSession? buildCliCodeSession({
   if (observe && effectiveMode != 'edit') {
     throw const FormatException('--observe requires --code-mode edit.');
   }
-  final promptId = effectiveMode == 'readonly'
+  final browserGate = observe && effectiveMode == 'edit' && browserInteract;
+  final SlhInputApprovalBroker? broker = browserGate && hasInteractiveApproval
+      ? SlhInputApprovalBroker()
+      : null;
+  final promptId = broker != null
+      ? 'code_workspace.v11'
+      : effectiveMode == 'readonly'
       ? 'code_readonly.v1'
       : (observe ? 'code_workspace.v10' : 'code_workspace.v6');
   final registry = PromptAssetRegistry.parse(
@@ -87,6 +98,13 @@ CliCodeSession? buildCliCodeSession({
       ...createCodingWorkspaceTools(workspacePath, bashPath: bashPath),
       if (observe)
         ...createObservationTools(workspacePath, browserPath: browserPath),
+      if (broker != null)
+        ...createControlledInputTools(
+          workspacePath,
+          approvalBroker: broker,
+          browserPath: browserPath,
+          browserInteract: true,
+        ),
     ];
   }
   final String Function()? workingSetContextProvider = workingSetContext
@@ -98,6 +116,7 @@ CliCodeSession? buildCliCodeSession({
     systemPrompt: systemPrompt,
     codeTools: tools,
     workingSetContextProvider: workingSetContextProvider,
+    inputApprovalBroker: broker,
   );
 }
 

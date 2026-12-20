@@ -99,6 +99,61 @@ void main() {
       expect(observed.systemPrompt, contains('browser_diagnostics'));
       expect(observed.systemPrompt, contains('browser_accessibility_tree'));
 
+      final noApprovalSurface = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        observe: true,
+        browserInteract: true,
+        promptAssetPath: promptAssets,
+      );
+      expect(noApprovalSurface!.promptProfileId, 'code_workspace.v10');
+      expect(noApprovalSurface.inputApprovalBroker, isNull);
+      expect(
+        noApprovalSurface.codeTools.map((tool) => tool.spec.name),
+        isNot(contains('browser_interact')),
+      );
+
+      final gated = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        observe: true,
+        browserInteract: true,
+        hasInteractiveApproval: true,
+        promptAssetPath: promptAssets,
+      );
+      expect(gated!.promptProfileId, 'code_workspace.v11');
+      expect(gated.inputApprovalBroker, isNotNull);
+      final interact = gated.codeTools.singleWhere(
+        (tool) => tool.spec.name == 'browser_interact',
+      );
+      expect(interact.spec.readOnly, isFalse);
+      expect(
+        gated.systemPrompt,
+        contains('per-call-approved controlled-input'),
+      );
+      expect(gated.systemPrompt, contains('browser_interact'));
+      expect(
+        gated.codeTools.map((tool) => tool.spec.name),
+        containsAll([
+          'browser_snapshot',
+          'desktop_list_windows',
+          'browser_interact',
+        ]),
+      );
+      final noObserveGate = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        browserInteract: true,
+        hasInteractiveApproval: true,
+        promptAssetPath: promptAssets,
+      );
+      expect(noObserveGate!.promptProfileId, 'code_workspace.v6');
+      expect(noObserveGate.inputApprovalBroker, isNull);
+      expect(
+        noObserveGate.codeTools.map((tool) => tool.spec.name),
+        isNot(contains('browser_interact')),
+      );
+
       expect(
         () => buildCliCodeSession(
           workspace: workspace.path,

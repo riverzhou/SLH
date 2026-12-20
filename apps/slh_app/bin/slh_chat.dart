@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/cli_code_session.dart';
 import 'package:slh_app/src/cli_image_loader.dart';
+import 'package:slh_app/src/cli_input_approval.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
@@ -60,6 +61,7 @@ Super Light Harness · 最小流式命令行
   后两个是 provider 专用备选。loopback 上的 Strata 兼容端点可无 key。
   SLH_WORKSPACE / SLH_CODE_MODE / SLH_OBSERVE / SLH_BASH_PATH / SLH_BROWSER_PATH
   SLH_PROMPT_ASSETS / SLH_WORKING_SET_CONTEXT=1（working_set 动态上下文，默认关闭）
+  SLH_BROWSER_INTERACT=1（需 --observe + 交互终端；每次调用必须在终端明确批准才执行）
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -124,6 +126,8 @@ Future<int> _run(List<String> arguments) async {
           workspace != null && _envFlag('SLH_WORKING_SET_CONTEXT'),
       bashPath: options.bashPath ?? _env('SLH_BASH_PATH'),
       browserPath: options.browserPath ?? _env('SLH_BROWSER_PATH'),
+      browserInteract: _envFlag('SLH_BROWSER_INTERACT'),
+      hasInteractiveApproval: options.prompt == null && stdin.hasTerminal,
       systemOverride: options.systemPrompt,
       promptAssetPath: options.promptAssetPath ?? _env('SLH_PROMPT_ASSETS'),
     );
@@ -156,6 +160,7 @@ Future<int> _run(List<String> arguments) async {
       maxOutputTokens: options.maxOutputTokens,
     ),
     dynamicContextProvider: codeSession?.workingSetContextProvider,
+    approvalBroker: codeSession?.inputApprovalBroker,
     outSink: stdout,
     errSink: stderr,
   );
@@ -278,69 +283,63 @@ Future<void> _closeGateway(ModelGateway gateway) async {
 
 Future<int> _interactive(_ChatSession session) async {
   final showPrompt = stdin.hasTerminal;
-  final iterator = StreamIterator<String>(
-    stdin.transform(utf8.decoder).transform(const LineSplitter()),
-  );
   var failed = false;
   final pendingImages = <MessageImage>[];
-  try {
-    while (true) {
-      if (showPrompt) {
-        stdout.write('\n> ');
-        await stdout.flush();
-      }
-      if (!await iterator.moveNext()) {
-        break;
-      }
-      final input = iterator.current.trim();
-      if (input.isEmpty) {
-        continue;
-      }
-      if (input == ':quit' || input == ':exit' || input == ':q') {
-        break;
-      }
-      if (input == '/images') {
-        stderr.writeln(
-          '[图片] 已附加 ${pendingImages.length}/'
-          '${MessageImage.maxImagesPerMessage} 张（尚未发送）',
-        );
-        continue;
-      }
-      if (input == '/clear-images') {
-        pendingImages.clear();
-        stderr.writeln('[图片] 已清空尚未发送的图片');
-        continue;
-      }
-      if (input == '/image' || input.startsWith('/image ')) {
-        final rawPath = input == '/image' ? '' : input.substring(7).trim();
-        try {
-          final loaded = loadMessageImages([rawPath]);
-          if (pendingImages.length + loaded.length >
-              MessageImage.maxImagesPerMessage) {
-            throw FormatException(
-              '最多附加 ${MessageImage.maxImagesPerMessage} 张图片。',
-            );
-          }
-          pendingImages.addAll(loaded);
-          stderr.writeln(
-            '[图片] 已附加 ${loaded.single.name ?? rawPath}'
-            '（${pendingImages.length}/'
-            '${MessageImage.maxImagesPerMessage}）',
-          );
-        } on FormatException catch (error) {
-          stderr.writeln('[图片错误] ${error.message}');
-        }
-        continue;
-      }
-      final images = List<MessageImage>.unmodifiable(pendingImages);
-      if (!await session.ask(input, images: images)) {
-        failed = true;
-      } else if (images.isNotEmpty) {
-        pendingImages.clear();
-      }
+  while (true) {
+    if (showPrompt) {
+      stdout.write('\n> ');
+      await stdout.flush();
     }
-  } finally {
-    await iterator.cancel();
+    final inputLine = stdin.readLineSync(encoding: utf8);
+    if (inputLine == null) {
+      break;
+    }
+    final input = inputLine.trim();
+    if (input.isEmpty) {
+      continue;
+    }
+    if (input == ':quit' || input == ':exit' || input == ':q') {
+      break;
+    }
+    if (input == '/images') {
+      stderr.writeln(
+        '[图片] 已附加 ${pendingImages.length}/'
+        '${MessageImage.maxImagesPerMessage} 张（尚未发送）',
+      );
+      continue;
+    }
+    if (input == '/clear-images') {
+      pendingImages.clear();
+      stderr.writeln('[图片] 已清空尚未发送的图片');
+      continue;
+    }
+    if (input == '/image' || input.startsWith('/image ')) {
+      final rawPath = input == '/image' ? '' : input.substring(7).trim();
+      try {
+        final loaded = loadMessageImages([rawPath]);
+        if (pendingImages.length + loaded.length >
+            MessageImage.maxImagesPerMessage) {
+          throw FormatException(
+            '最多附加 ${MessageImage.maxImagesPerMessage} 张图片。',
+          );
+        }
+        pendingImages.addAll(loaded);
+        stderr.writeln(
+          '[图片] 已附加 ${loaded.single.name ?? rawPath}'
+          '（${pendingImages.length}/'
+          '${MessageImage.maxImagesPerMessage}）',
+        );
+      } on FormatException catch (error) {
+        stderr.writeln('[图片错误] ${error.message}');
+      }
+      continue;
+    }
+    final images = List<MessageImage>.unmodifiable(pendingImages);
+    if (!await session.ask(input, images: images)) {
+      failed = true;
+    } else if (images.isNotEmpty) {
+      pendingImages.clear();
+    }
   }
   return failed ? 1 : 0;
 }
@@ -352,6 +351,7 @@ final class _ChatSession {
     required this.budget,
     required IOSink outSink,
     required IOSink errSink,
+    this.approvalBroker,
     String Function()? dynamicContextProvider,
   }) : _out = outSink,
        _err = errSink,
@@ -362,6 +362,7 @@ final class _ChatSession {
 
   final ModelGateway gateway;
   final Budget budget;
+  final SlhInputApprovalBroker? approvalBroker;
   final IOSink _out;
   final IOSink _err;
   final HarnessPromptAssembler _assembler;
@@ -402,6 +403,17 @@ final class _ChatSession {
     ModelCompleted? completed;
     ModelFailed? failed;
     var cancelled = false;
+    final broker = approvalBroker;
+    SlhInputApprovalHandler? approvalHandler;
+    if (broker != null) {
+      approvalHandler = (request, requestCancel) => promptCliInputApproval(
+        request,
+        readLine: () => stdin.readLineSync(encoding: utf8),
+        write: (line) => _err.writeln(line),
+        cancel: requestCancel,
+      );
+      broker.setHandler(approvalHandler);
+    }
 
     try {
       await for (final event in gateway.stream(prompt, cancel)) {
@@ -440,6 +452,7 @@ final class _ChatSession {
       _err.writeln('\n[请求异常] $error');
       return false;
     } finally {
+      if (approvalHandler != null) broker?.clearHandler(approvalHandler);
       _activeCancel = null;
     }
 

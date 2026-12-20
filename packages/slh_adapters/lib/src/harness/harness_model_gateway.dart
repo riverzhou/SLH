@@ -217,7 +217,11 @@ final class HarnessModelGateway implements ModelGateway {
                 toolCallId: toolUseId,
                 name: name,
                 label: isSubagent ? _subagentLabel(input) : displayLabel,
-                detail: _toolDetail(input, isSubagent: isSubagent),
+                detail: _toolDetail(
+                  input,
+                  isSubagent: isSubagent,
+                  toolName: name,
+                ),
               );
               if (isSubagent) {
                 subagentTaskIds.add(toolUseId);
@@ -400,6 +404,7 @@ final class HarnessModelGateway implements ModelGateway {
   static String? _toolDetail(
     Map<String, Object?> input, {
     required bool isSubagent,
+    required String toolName,
   }) {
     if (isSubagent) {
       final task = input['task'];
@@ -407,7 +412,35 @@ final class HarnessModelGateway implements ModelGateway {
         return task.trim();
       }
     }
-    return input.isEmpty ? null : jsonEncode(input);
+    if (input.isEmpty) return null;
+    if (toolName == 'browser_interact' || toolName == 'desktop_interact') {
+      final redacted = Map<String, Object?>.of(input);
+      if (toolName == 'browser_interact') {
+        final actions = input['actions'];
+        if (actions is List) {
+          redacted['actions'] = [
+            for (final action in actions)
+              if (action is Map)
+                {
+                  for (final entry in action.entries)
+                    if (entry.key == 'text' && entry.value is String)
+                      entry.key:
+                          '<redacted: ${(entry.value as String).runes.length} chars>'
+                    else
+                      entry.key: entry.value,
+                }
+              else
+                action,
+          ];
+        }
+      }
+      if (toolName == 'desktop_interact' && input['value'] is String) {
+        redacted['value'] =
+            '<redacted: ${(input['value'] as String).runes.length} chars>';
+      }
+      return jsonEncode(redacted);
+    }
+    return jsonEncode(input);
   }
 
   _HarnessConversation _toHarnessConversation(List<Message> messages) {

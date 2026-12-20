@@ -472,6 +472,98 @@ void main() {
       'u-5',
     ]);
   });
+
+  test(
+    'waits for explicit UI input approval before completing the tool call',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gateway = ApprovalGateway(broker);
+      final container = _container(
+        testConnection(gateway, inputApprovalBroker: broker),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+      final turn = notifier.send('click the button');
+      await _waitForPendingApproval(container);
+      var state = container.read(chatControllerProvider);
+      expect(state.isStreaming, isTrue);
+      expect(state.pendingInputApproval?.toolName, 'browser_interact');
+      expect(state.pendingInputApproval?.target, 'http://127.0.0.1/test');
+      expect(state.pendingInputApproval?.actions, [
+        'click selector="#go"',
+        'one approval for this plan',
+      ]);
+      expect(gateway.decisions, isEmpty);
+      notifier.respondInputApproval(true);
+      await turn;
+      state = container.read(chatControllerProvider);
+      expect(gateway.decisions.single.approved, isTrue);
+      expect(state.pendingInputApproval, isNull);
+      expect(state.entries.last.status, ChatEntryStatus.complete);
+      expect(state.entries.last.text, 'approved done');
+      expect(state.isStreaming, isFalse);
+      expect(broker.hasHandler, isFalse);
+    },
+  );
+
+  test(
+    'user denial settles the tool as failed and clears the approval state',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gateway = ApprovalGateway(broker);
+      final container = _container(
+        testConnection(gateway, inputApprovalBroker: broker),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+      final turn = notifier.send('click the button');
+      await _waitForPendingApproval(container);
+      notifier.respondInputApproval(false);
+      await turn;
+      final state = container.read(chatControllerProvider);
+      expect(gateway.decisions.single.approved, isFalse);
+      expect(gateway.decisions.single.reason, 'denied by user');
+      expect(state.pendingInputApproval, isNull);
+      expect(state.entries.last.status, ChatEntryStatus.complete);
+      expect(state.entries.last.text, 'denied done');
+      expect(
+        state.entries.last.toolCalls.single.status,
+        ChatToolCallStatus.failed,
+      );
+      expect(broker.hasHandler, isFalse);
+    },
+  );
+
+  test(
+    'cancelling while approval is pending denies input and clears the panel',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gateway = ApprovalGateway(broker);
+      final container = _container(
+        testConnection(gateway, inputApprovalBroker: broker),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+      final turn = notifier.send('click the button');
+      await _waitForPendingApproval(container);
+      notifier.cancelActive();
+      await turn;
+      final state = container.read(chatControllerProvider);
+      expect(gateway.decisions.single.approved, isFalse);
+      expect(gateway.decisions.single.reason, 'cancelled');
+      expect(state.pendingInputApproval, isNull);
+      expect(state.entries.last.status, ChatEntryStatus.cancelled);
+      expect(state.isStreaming, isFalse);
+      expect(broker.hasHandler, isFalse);
+    },
+  );
+}
+
+Future<void> _waitForPendingApproval(ProviderContainer container) async {
+  for (var attempt = 0; attempt < 200; attempt++) {
+    if (container.read(chatControllerProvider).pendingInputApproval != null) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+  fail('Input approval request was not published.');
 }
 
 final class _RecordingContextManager implements ContextManager {

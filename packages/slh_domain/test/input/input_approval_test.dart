@@ -1,0 +1,89 @@
+import 'dart:async';
+
+import 'package:slh_domain/slh_domain.dart';
+import 'package:test/test.dart';
+
+SlhInputApprovalRequest _request([String action = 'click #go']) {
+  return SlhInputApprovalRequest(
+    toolName: 'browser_interact',
+    target: 'http://127.0.0.1/test',
+    actions: [action],
+  );
+}
+
+void main() {
+  test(
+    'broker fails closed without a surface and is single-use per request',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      expect((await broker.request(_request())).reason, 'no_approval_surface');
+      var calls = 0;
+      Future<SlhInputApprovalDecision> handler(
+        SlhInputApprovalRequest request,
+        CancelToken? cancel,
+      ) async {
+        calls++;
+        expect(request.toolName, 'browser_interact');
+        return const SlhInputApprovalDecision.approved();
+      }
+
+      broker.setHandler(handler);
+      expect(broker.hasHandler, isTrue);
+      final approved = await broker.request(_request());
+      expect(approved.approved, isTrue);
+      expect(calls, 1);
+      expect((await broker.request(_request('press Tab'))).approved, isTrue);
+      expect(calls, 2);
+      broker.clearHandler(handler);
+      expect(broker.hasHandler, isFalse);
+      expect((await broker.request(_request())).reason, 'no_approval_surface');
+      expect(calls, 2);
+    },
+  );
+
+  test(
+    'broker denies cancelled, overlapping, throwing and disposed requests',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final pending = Completer<SlhInputApprovalDecision>();
+      var calls = 0;
+      Future<SlhInputApprovalDecision> handler(
+        SlhInputApprovalRequest request,
+        CancelToken? cancel,
+      ) {
+        calls++;
+        return pending.future;
+      }
+
+      broker.setHandler(handler);
+      final first = broker.request(_request());
+      await Future<void>.delayed(Duration.zero);
+      expect(broker.isActive, isTrue);
+      final overlap = await broker.request(_request('fill #x'));
+      expect(overlap.approved, isFalse);
+      expect(overlap.reason, 'approval_in_progress');
+      expect(calls, 1);
+      pending.complete(const SlhInputApprovalDecision.denied('denied by user'));
+      final denied = await first;
+      expect(denied.approved, isFalse);
+      expect(denied.reason, 'denied by user');
+      expect(broker.isActive, isFalse);
+
+      final cancelled = CancelToken()..cancel();
+      expect(
+        (await broker.request(_request(), cancel: cancelled)).reason,
+        'cancelled',
+      );
+      expect(calls, 1);
+
+      broker.setHandler((request, cancel) async {
+        throw StateError('surface failed');
+      });
+      expect((await broker.request(_request())).reason, 'approval_failed');
+      expect(broker.isActive, isFalse);
+
+      broker.dispose();
+      expect((await broker.request(_request())).reason, 'broker_disposed');
+    },
+  );
+}

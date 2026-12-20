@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-94 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-95 已落地；C4 只读观察与 LH-95 受控浏览器输入（逐调用审批）已落地；C4 Windows UIA 输入（B，LH-96）与 C6 插件/部分工程深化待继续。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -506,12 +506,12 @@ slh/
   发布渠道也尚未定。
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
-- C4 受控输入仍是独立确认门：**ADR 0010（提议，未接受）**与 LH-82 决策卡整理
-  了首切片选择（推荐隔离 headless 浏览器有界 click/fill/press）、必须的 UI+CLI
-  逐调用审批及安全边界。当前 `SlhAgentTool`/`ModelEvent` 没有审批 seam，生产代码
-  未实现输入；用户确认前不新增输入工具/审批事件/提示资产。
+- C4 受控输入：用户 2026-12-21 已确认 **C（A、B 都做，全部授权）**，ADR 0010
+  已接受。LH-95 交付 domain `SlhInputApprovalBroker` + UI panel/CLI prompt +
+  `browser_interact`（隔离 headless，逐调用审批，拒绝零动作）；Windows UIA
+  `desktop_interact`（显式 hwnd + 进程 allowlist + Invoke/SetValue）在 LH-96 继续。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-94，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-95，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -698,6 +698,12 @@ slh/
   未授权实体）与 `coverage_summary` `<` 分派：解析 Cobertura class filename 下
   line hits/condition-coverage，行/分支有界汇总，不访问源文件，畸形 fail-closed。
 - LH-94 仅为 `coverage_summary` Cobertura/BOM 测试补充边界断言；生产架构不变。
+- LH-95 新增 domain `input_approval.dart`（`SlhInputApprovalBroker`）作为
+  UI/CLI 与受控输入工具之间的逐调用审批 seam；适配器 `createControlledInputTools`
+  提供 `browser_interact`（`SLH_BROWSER_INTERACT=1` 显式总闸，隔离 headless，
+  审批后 click/fill/press/清理；工具本身不写 workspace）；`ChatConnection`/`ChatState`
+  /controller/ConversationPane 与 CLI 交互终端安装审批面并渲染/确认；新 v11 prompt。
+  Windows UIA 输入（B）在 LH-96。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

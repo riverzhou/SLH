@@ -26,6 +26,7 @@ final class ChatConnection {
     this.promptProfileId,
     this.codeReadOnlyEnabled = false,
     this.codeEditEnabled = false,
+    this.inputApprovalBroker,
     this.contextManagerFactory,
     this.applyStrategyConfig,
     this.dispose,
@@ -70,6 +71,10 @@ final class ChatConnection {
 
   /// True when the explicit edit/bash consent mode is enabled for a workspace.
   final bool codeEditEnabled;
+
+  /// Per-call approval gate for explicitly gated controlled-input tools.
+  /// Null means no controlled-input approval surface is attached.
+  final SlhInputApprovalBroker? inputApprovalBroker;
 
   /// Composition-root factory for a real context manager. UI stays free of
   /// vendor types; it only passes SLH's [ContextStrategyConfig].

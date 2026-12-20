@@ -1,0 +1,288 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_domain/slh_domain.dart';
+import 'package:test/test.dart';
+
+Future<void> _deleteTemp(Directory root) async {
+  for (var attempt = 0; attempt < 10; attempt++) {
+    try {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+      return;
+    } on FileSystemException {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+}
+
+String _controlledPage(String otherOrigin) =>
+    '''
+<!doctype html><html><head><title>Controlled</title></head><body>
+<button id="inc" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Increment</button>
+<label for="name">Your name</label><input id="name" aria-label="Your name">
+<label for="secret">Secret</label><input id="secret" type="password" aria-label="Secret">
+<button id="save" onclick="document.title=document.getElementById('name').value;document.getElementById('out').textContent='saved '+document.getElementById('name').value">Save</button>
+<a id="leave" href="$otherOrigin/elsewhere">Leave site</a>
+<p id="out">idle</p>
+<script>window.n=0;</script>
+</body></html>
+''';
+
+void main() {
+  late Directory workspace;
+  setUp(() {
+    workspace = Directory.systemTemp.createTempSync('slh-input-');
+  });
+  tearDown(() => _deleteTemp(workspace));
+
+  test('browser_interact requires approval before launch and sends approved actions', () async {
+    if (resolveBrowserExecutable() == null) return;
+    final other = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => other.close(force: true));
+    other.listen((request) async {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write('<title>Other origin</title><p>elsewhere</p>');
+      await request.response.close();
+    });
+    final otherOrigin = 'http://127.0.0.1:${other.port}';
+    var requests = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      if (request.uri.path == '/favicon.ico') {
+        request.response.statusCode = 404;
+        await request.response.close();
+        return;
+      }
+      requests++;
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(_controlledPage(otherOrigin));
+      await request.response.close();
+    });
+    final broker = SlhInputApprovalBroker();
+    final requestsSeen = <SlhInputApprovalRequest>[];
+    broker.setHandler((request, cancel) async {
+      requestsSeen.add(request);
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+    ).single;
+    expect(tool.spec.name, 'browser_interact');
+    expect(tool.spec.readOnly, isFalse);
+    expect(tool.spec.description, contains('per-call user approval'));
+    final url = 'http://127.0.0.1:${server.port}/';
+    final result = await tool.call({
+      'url': url,
+      'actions': [
+        {'type': 'click', 'selector': '#inc'},
+        {'type': 'fill', 'selector': '#name', 'text': 'Ada Lovelace'},
+        {'type': 'press', 'key': 'Tab'},
+        {'type': 'click', 'selector': '#save'},
+      ],
+    });
+    expect(result.isError, isFalse, reason: result.text);
+    expect(result.text, contains('per-call user approval; 4/4 actions'));
+    expect(result.text, contains('final URL: $url'));
+    expect(result.text, contains('title: Ada Lovelace'));
+    expect(result.text, contains('saved Ada Lovelace'));
+    expect(result.text, contains('no screenshot was taken'));
+    expect(requestsSeen, hasLength(1));
+    expect(requestsSeen.single.toolName, 'browser_interact');
+    expect(requestsSeen.single.target, url);
+    final joined = requestsSeen.single.actions.join('\n');
+    expect(joined, contains('click selector="#inc"'));
+    expect(joined, contains('fill selector="#name" text=<redacted: 12 chars>'));
+    expect(joined, contains('press key=Tab'));
+    expect(joined, isNot(contains('Ada Lovelace')));
+    expect(joined, contains('isolated temporary headless browser'));
+    expect(requests, 1);
+    expect(workspace.listSync(), isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'denied or surface-less browser_interact never starts a browser',
+    () async {
+      var requests = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        requests++;
+        request.response.write('<title>Should not load</title>');
+        await request.response.close();
+      });
+      final url = 'http://127.0.0.1:${server.port}/';
+      final broker = SlhInputApprovalBroker();
+      var decided = 0;
+      broker.setHandler((request, cancel) async {
+        decided++;
+        return const SlhInputApprovalDecision.denied('denied by user');
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+      ).single;
+      final denied = await tool.call({
+        'url': url,
+        'actions': [
+          {'type': 'click', 'selector': '#inc'},
+        ],
+      });
+      expect(denied.isError, isTrue);
+      expect(denied.text, contains('Input approval denied (denied by user)'));
+      expect(denied.text, contains('no browser was launched'));
+      expect(decided, 1);
+      expect(requests, 0);
+
+      final noSurface = SlhInputApprovalBroker();
+      final noSurfaceTool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: noSurface,
+      ).single;
+      final deniedNoSurface = await noSurfaceTool.call({
+        'url': url,
+        'actions': [
+          {'type': 'press', 'key': 'Tab'},
+        ],
+      });
+      expect(deniedNoSurface.isError, isTrue);
+      expect(
+        deniedNoSurface.text,
+        contains('Input approval denied (no_approval_surface)'),
+      );
+      expect(requests, 0);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  test('browser_interact validates plan and refuses sensitive actions before approval', () async {
+    final broker = SlhInputApprovalBroker();
+    var approvals = 0;
+    broker.setHandler((request, cancel) async {
+      approvals++;
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+    ).single;
+    const url = 'http://127.0.0.1:9/';
+    final cases = <(Map<String, Object?>, String)>[
+      (
+        {
+          'url': 'file:///C:/Windows/win.ini',
+          'actions': [
+            {'type': 'press', 'key': 'Tab'},
+          ],
+        },
+        'only explicit http:// or https://',
+      ),
+      ({'url': url, 'actions': <Object?>[]}, 'actions must be a list of 1..8'),
+      (
+        {
+          'url': url,
+          'actions': [
+            for (var i = 0; i < 9; i++) {'type': 'press', 'key': 'Tab'},
+          ],
+        },
+        'actions must be a list of 1..8',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'press', 'key': 'F5'},
+          ],
+        },
+        'press key must be Enter, Tab or Escape',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'fill', 'selector': '#password', 'text': 'x'},
+          ],
+        },
+        'Sensitive action refused',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'fill', 'selector': '#name', 'text': ''},
+          ],
+        },
+        'fill text must be a non-empty',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'click', 'selector': '#inc', 'extra': true},
+          ],
+        },
+        'does not allow field "extra"',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'fill', 'selector': '#name'},
+          ],
+        },
+        'fill text must be a non-empty',
+      ),
+    ];
+    for (final entry in cases) {
+      final result = await tool.call(entry.$1);
+      expect(result.isError, isTrue, reason: '${entry.$1}');
+      expect(result.text, contains(entry.$2), reason: result.text);
+    }
+    expect(approvals, 0);
+  });
+
+  test(
+    'browser_interact stops remaining actions after a cross-origin navigation',
+    () async {
+      if (resolveBrowserExecutable() == null) return;
+      final other = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => other.close(force: true));
+      other.listen((request) async {
+        request.response.headers.contentType = ContentType.html;
+        request.response.write('<title>Other origin</title><p>elsewhere</p>');
+        await request.response.close();
+      });
+      final otherOrigin = 'http://127.0.0.1:${other.port}';
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response.headers.contentType = ContentType.html;
+        request.response.write(_controlledPage(otherOrigin));
+        await request.response.close();
+      });
+      final broker = SlhInputApprovalBroker();
+      broker.setHandler(
+        (request, cancel) async => const SlhInputApprovalDecision.approved(),
+      );
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+      ).single;
+      final result = await tool.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'actions': [
+          {'type': 'click', 'selector': '#leave'},
+          {'type': 'click', 'selector': '#inc'},
+        ],
+      });
+      expect(result.isError, isTrue);
+      expect(result.text, contains('stopped after action 1/2'));
+      expect(result.text, contains('left the approved origin'));
+      expect(result.text, contains('Remaining actions were not executed'));
+      expect(result.text, isNot(contains('final URL')));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+}
