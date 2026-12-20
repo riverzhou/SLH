@@ -3291,6 +3291,32 @@ flutter analyze
   跟踪/ignore-revs；path 必须当前存在文件；行数/文本按 UTF-8 allowMalformed
   本地读取；日期/短 hash 依赖 git 版本；仅 Windows git 实测；其它平台未测。
 
+### 4.81 LH-54 browser_screenshot full_page（2026-12-20）
+- 范围：`browser_screenshot` schema 增可选 `full_page` bool，description 从 373
+  增至 477 字符；`_browserScreenshot` 在 `full_page==true` 时走
+  `_browserFullPageScreenshot`：`_launchHeadlessBrowser` CDP、
+  `Page.enable`、`Emulation.setDeviceMetricsOverride`（width/height/
+  deviceScaleFactor=1/mobile=false）、`Page.navigate`+loadEventFired 15s 超时、
+  250ms settle、`Page.getLayoutMetrics` 的 `cssContentSize.height`（ceil）、
+  >16384px error、`Page.captureScreenshot`（PNG/fromSurface/
+  captureBeyondViewport/clip x0 y0 width x max(height,contentHeight) scale1）、
+  base64 解码写 OS temp full PNG、PNG signature/16MiB 校验；成功输出
+  `Observed full-page screenshot ... (read-only, full_page: true).` + path/
+  bytes/实际宽高/sha256；失败清理 browser/profile/artifact；不输入/不改 workspace。
+- 证据（扩展现有 `observation_tools_test.dart` 真实截图测试，测试数仍**244**：
+  domain38/contracts2/adapters160/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：本地 HTTP 测试页
+  `html,body{min-height:1600px;margin:0}`；viewport 截图仍 640x480；随后
+  `full_page:true` width640/height480 → isError=false、header
+  `Observed full-page screenshot of`/`full_page: true`、`width: 640`、
+  从输出解析 PNG 实际 height>=1600、bytes/sha256 与 full PNG 文件一致、路径不在
+  workspace、workspace empty、PNG signature；测试 teardown 删除两张 PNG。
+  旧非 http 拒绝/snapshot/diagnostics/accessibility/桌面测试保持通过。
+- 限制/未验证：full_page 只扩展可滚动垂直高度（固定所选宽度，不横向 overflow）；
+  >16384px 直接 error；不提供 crop/元素定位/点击/OCR/像素回归；依赖 CDP 与已安装
+  Chrome/Edge；长页大图可能含敏感页面视觉内容（仅显式 http(s)+观察模式+OS temp）；
+  只 Windows 实测，其它平台未验证。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

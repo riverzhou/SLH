@@ -250,7 +250,8 @@ void main() {
         request.response.headers.contentType = ContentType.html;
         request.response.write(
           '<!doctype html><html><head><title>SLH Screenshot</title>'
-          '<style>body{background:#1d4ed8;color:white;font-size:40px}</style>'
+          '<style>html,body{min-height:1600px;margin:0}'
+          'body{background:#1d4ed8;color:white;font-size:40px}</style>'
           '</head><body><h1>Screenshot heading</h1></body></html>',
         );
         await request.response.close();
@@ -288,6 +289,52 @@ void main() {
       expect(workspace.listSync(), isEmpty);
       final header = png.readAsBytesSync().take(8).toList();
       expect(header, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+
+      final fullPage = await screenshot.call({
+        'url': 'http://127.0.0.1:${server.port}/',
+        'width': 640,
+        'height': 480,
+        'full_page': true,
+      });
+      expect(fullPage.isError, isFalse, reason: fullPage.text);
+      expect(fullPage.text, contains('Observed full-page screenshot of'));
+      expect(fullPage.text, contains('full_page: true'));
+      final fullPathMatch = RegExp(
+        r'^screenshot: (.+)$',
+        multiLine: true,
+      ).firstMatch(fullPage.text);
+      expect(fullPathMatch, isNotNull, reason: fullPage.text);
+      final fullPng = File(fullPathMatch!.group(1)!.trim());
+      addTearDown(() {
+        if (fullPng.existsSync()) fullPng.deleteSync();
+      });
+      expect(fullPng.existsSync(), isTrue);
+      expect(fullPage.text, contains('bytes: ${fullPng.lengthSync()}'));
+      expect(fullPage.text, contains('width: 640'));
+      final fullHeightMatch = RegExp(
+        r'^height: (\d+)$',
+        multiLine: true,
+      ).firstMatch(fullPage.text);
+      expect(fullHeightMatch, isNotNull, reason: fullPage.text);
+      final fullHeight = int.parse(fullHeightMatch!.group(1)!);
+      expect(fullHeight, greaterThanOrEqualTo(1600));
+      expect(fullPage.text, contains('height: $fullHeight'));
+      expect(
+        fullPage.text,
+        contains('sha256: ${sha256.convert(fullPng.readAsBytesSync())}'),
+      );
+      expect(fullPng.path.startsWith(workspace.path), isFalse);
+      expect(workspace.listSync(), isEmpty);
+      expect(fullPng.readAsBytesSync().take(8).toList(), [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
     },
     timeout: const Timeout(Duration(seconds: 60)),
   );
