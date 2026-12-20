@@ -189,6 +189,106 @@ end_of_record
       });
       expect(tooLarge.isError, isTrue);
       expect(tooLarge.text, contains('too large'));
+
+      final goCases = <(String, String)>[
+        ('mode: weird\nlib/a.go:1.1,2.2 1 1\n', 'must start with "mode: set"'),
+        ('mode: set\n', 'contains no blocks'),
+        ('mode: set\nnot-a-block\n', 'block is malformed'),
+        (
+          'mode: set\nlib/a.go:0.1,2.2 1 1\n',
+          'invalid bounds/statements/count',
+        ),
+        (
+          'mode: set\nlib/a.go:3.1,2.2 1 1\n',
+          'invalid bounds/statements/count',
+        ),
+        ('mode: set\nlib/a.go:1.1,2.2 1 -1\n', 'block is malformed'),
+      ];
+      for (final entry in goCases) {
+        report.writeAsStringSync(entry.$1);
+        final result = await tools['coverage_summary']!.call({
+          'path': 'coverage/lcov.info',
+        });
+        expect(result.isError, isTrue, reason: entry.$1);
+        expect(result.text, contains('Invalid Go coverage profile'));
+        expect(result.text, contains(entry.$2));
+      }
     },
+  );
+
+  test(
+    'coverage_summary reads a real go test coverprofile as statements',
+    () async {
+      final goVersion = Process.runSync('go', ['version']);
+      if (goVersion.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-go-coverprofile-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod')).writeAsStringSync('''
+module example.com/slhcoverage
+
+go 1.23
+''');
+      final source = File(p.join(root.path, 'calc.go'));
+      source.writeAsStringSync('''
+package slhcoverage
+
+func Add(a, b int) int { return a + b }
+
+func Unused(x int) int {
+	if x > 0 {
+		return x
+	}
+	return -x
+}
+''');
+      File(p.join(root.path, 'calc_test.go')).writeAsStringSync('''
+package slhcoverage
+
+import "testing"
+
+func TestAdd(t *testing.T) {
+	if Add(1, 2) != 3 {
+		t.Fatal("unexpected sum")
+	}
+}
+''');
+      final original = source.readAsStringSync();
+      final test = Process.runSync('go', [
+        'test',
+        '-coverprofile=coverage.out',
+        './...',
+      ], workingDirectory: root.path);
+      expect(test.exitCode, 0, reason: '${test.stdout}\n${test.stderr}');
+      final report = File(p.join(root.path, 'coverage.out'));
+      expect(report.existsSync(), isTrue);
+      final bytesBefore = report.readAsBytesSync();
+      final hash = sha256.convert(bytesBefore).toString();
+      final tools = _tools(root.path);
+
+      final result = await tools['coverage_summary']!.call({
+        'path': 'coverage.out',
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains(
+          'Go coverage summary (read-only; no tests or coverage command was '
+          'run):',
+        ),
+      );
+      expect(result.text, contains('report: coverage.out'));
+      expect(result.text, contains('report sha256: $hash'));
+      expect(result.text, contains('format: go coverprofile (mode: set)'));
+      expect(result.text, contains('files: 1'));
+      expect(result.text, contains('statement coverage: '));
+      expect(result.text, contains('calc.go'));
+      expect(result.text, contains('statements '));
+      expect(result.text, contains('uncovered_blocks='));
+      expect(result.text, isNot(contains('100.0%')));
+      expect(result.text.length, lessThanOrEqualTo(12000));
+      expect(source.readAsStringSync(), original);
+      expect(report.readAsBytesSync(), bytesBefore);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
   );
 }

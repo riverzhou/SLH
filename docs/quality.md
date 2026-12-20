@@ -4111,6 +4111,36 @@ flutter analyze
   uncovered functions、diff coverage、阈值 gate 或报告合并；未证明覆盖率即测试
   正确性；未验证其他平台。
 
+### 4.111 LH-85 coverage_summary 支持 Go coverprofile（2026-12-21）
+- 范围/实现：新增 `coverage_go_profile.dart`，`coverage_summary` 按首非空行
+  是否 `mode:` 识别 Go `go test -coverprofile` 文本；mode 仅
+  `set`/`count`/`atomic`，逐块解析 `name.go:line.col,line.col numStmt count`，
+  line/col≥1、endLine≥startLine（同线 endCol≥startCol）、numStmt≥1、count≥0；
+  空/无块/非法 mode/畸形块/坏 bounds/statements/count fail-closed；同 range 去重、
+  ≤5000文件；Go 文件路径仅展示，workspace 内绝对转相对、外部/`..` 脱敏
+  `basename [outside workspace]`，不打开/不读取/不哈希源文件。
+- 工具输出：`Go coverage summary (read-only; no tests or coverage command was
+  run):`、report/报告 SHA-256、`format: go coverprofile (mode: ...)`、files、
+  `statement coverage: hit/found (%)`、按最差 statement 覆盖率排序文件行
+  `statements hit/found (pct)`、每文件≤8 `uncovered_blocks=startLine.startCol-endLine.endCol`
+  （超出 `(+N more)`）；沿用 max_files1..100默认20/截断/总输出≤12000/报告≤2MiB/
+  UTF-8/workspace containment；不运行 Go、不写文件/不改 `_observedHashes`。
+  LCOV 分支与 Go statement 指标明确分开，不把 statement 冒充 line/branch。
+  R1：`coverage_summary` description 573→698 ASCII字符（+125，约31 token本地
+  粗估、非 provider tokenizer）；无新工具/schema/依赖/prompt。
+- 自动化证据（**297 测试**通过：domain43/contracts2/adapters200/UI29/app23；
+  格式133、架构69、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `coverage_summary_test.dart` 第二个测试追加 6 个非法 Go profile（非法 mode、
+  无块、畸形块、startLine=0、endLine<startLine、负 count）；新增真实
+  `go test -coverprofile=coverage.out ./...` 测试：临时 Go module（Add 有测试、
+  Unused 未调用），断言 go test exit0、报告存在，工具输出 Go header、
+  `format: go coverprofile (mode: set)`、files 1、statement coverage、calc.go、
+  uncovered_blocks、非100%、≤12000；源文件和报告字节不变。原有 2 个 LCOV
+  测试及 199 个 adapters 测试保持通过。
+- 未验证/限制：Go 端到端只在本机 Windows 已安装 Go 的临时 module 运行一次，
+  未验证其他 Go 版本/OS；仅 statement/block 摘要，不支持函数级/HTML/diff coverage/
+  阈值 gate/报告合并；未执行/验证其他语言 coverage runner；C4 受控输入仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

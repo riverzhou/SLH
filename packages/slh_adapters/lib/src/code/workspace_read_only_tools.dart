@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_job.dart';
+import 'coverage_go_profile.dart';
 import 'coverage_lcov.dart';
 import 'language_server_client.dart';
 import 'language_server_registry.dart';
@@ -794,16 +795,18 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'coverage_summary',
         description:
-            'Read-only summary of an existing LCOV line/branch coverage '
-            'report inside the workspace (generic LCOV format emitted by '
-            'many language toolchains). path is a workspace-relative report '
-            'file such as coverage/lcov.info. Parses SF/DA/BRDA records, '
-            'dedupes repeated line/branch hits, and returns total/per-file '
-            'hit/found counts, percentages and bounded uncovered line samples '
-            '(up to 12 per file). Does not run tests, invoke coverage tools, '
-            'open referenced source paths, or modify files. max_files 1..100 '
-            '(default 20); output <=12000 chars; malformed or >2 MiB reports '
-            'fail closed.',
+            'Read-only summary of an existing coverage report inside the '
+            'workspace: LCOV (SF/DA/BRDA line/branch coverage) or Go '
+            'coverprofile (mode: set/count/atomic; statement coverage). path '
+            'is a workspace-relative report file such as coverage/lcov.info '
+            'or coverage.out. For LCOV it dedupes repeated line/branch hits '
+            'and returns total/per-file hit/found counts, percentages and up '
+            'to 12 uncovered line samples per file; for Go profiles it '
+            'returns statement hit/found counts, percentages and up to 8 '
+            'uncovered blocks per file. Does not run tests, invoke coverage '
+            'tools, open referenced source paths, or modify files. max_files '
+            '1..100 (default 20); output <=12000 chars; malformed or >2 MiB '
+            'reports fail closed.',
         displayName: '汇总覆盖率报告',
         readOnly: true,
         maxOutputChars: 12000,
@@ -4692,7 +4695,7 @@ final class _Workspace {
     }
     if (declaredSize > maxLcovReportBytes) {
       return _fail(
-        'LCOV report is too large ($declaredSize bytes; maximum '
+        'Coverage report is too large ($declaredSize bytes; maximum '
         '$maxLcovReportBytes).',
       );
     }
@@ -4704,7 +4707,7 @@ final class _Workspace {
     }
     if (bytes.length > maxLcovReportBytes) {
       return _fail(
-        'LCOV report is too large (${bytes.length} bytes; maximum '
+        'Coverage report is too large (${bytes.length} bytes; maximum '
         '$maxLcovReportBytes).',
       );
     }
@@ -4712,7 +4715,85 @@ final class _Workspace {
     try {
       text = utf8.decode(bytes);
     } on FormatException catch (e) {
-      return _fail('LCOV report is not valid UTF-8: ${e.message}');
+      return _fail('Coverage report is not valid UTF-8: ${e.message}');
+    }
+    String percent(int hit, int found) =>
+        found == 0 ? 'n/a' : '${(hit * 100 / found).toStringAsFixed(1)}%';
+    final firstNonEmpty = const LineSplitter()
+        .convert(text)
+        .map((line) => line.trim())
+        .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+    if (firstNonEmpty.startsWith('mode:')) {
+      final GoCoverageSummary report;
+      try {
+        report = parseGoCoverprofile(text, workspaceRoot: canonicalRoot);
+      } on FormatException catch (e) {
+        return _fail('Invalid Go coverage profile: ${e.message}');
+      }
+      final ordered = [...report.files]
+        ..sort((a, b) {
+          double statementRatio(GoCoverageFile file) =>
+              file.statementsFound == 0
+              ? 2.0
+              : file.statementsHit / file.statementsFound;
+          var order = statementRatio(a).compareTo(statementRatio(b));
+          if (order != 0) return order;
+          order = (b.statementsFound - b.statementsHit).compareTo(
+            a.statementsFound - a.statementsHit,
+          );
+          if (order != 0) return order;
+          return a.path.compareTo(b.path);
+        });
+      final shown = ordered.take(maxFiles).toList(growable: false);
+      final out = StringBuffer()
+        ..writeln(
+          'Go coverage summary (read-only; no tests or coverage command was '
+          'run):',
+        )
+        ..writeln('report: ${_relative(filePath)}')
+        ..writeln(
+          'report sha256: ${_hashBytes(bytes)} '
+          '(at query time; re-run after report changes)',
+        )
+        ..writeln('format: go coverprofile (mode: ${report.mode})')
+        ..writeln('files: ${report.files.length}')
+        ..writeln(
+          'statement coverage: ${report.statementsHit}/'
+          '${report.statementsFound} '
+          '(${percent(report.statementsHit, report.statementsFound)})',
+        )
+        ..writeln(
+          'files sorted worst statement coverage first; showing '
+          '${shown.length} of ${ordered.length}:',
+        );
+      for (final file in shown) {
+        final line = StringBuffer(
+          '- ${_singleLineClip(file.path, 200)}: '
+          'statements ${file.statementsHit}/${file.statementsFound} '
+          '(${percent(file.statementsHit, file.statementsFound)})',
+        );
+        if (file.uncoveredBlocks.isNotEmpty) {
+          final sample = file.uncoveredBlocks.take(8).join(',');
+          final more = file.uncoveredBlocks.length > 8
+              ? ' (+${file.uncoveredBlocks.length - 8} more)'
+              : '';
+          line.write('; uncovered_blocks=$sample$more');
+        }
+        out.writeln(line);
+      }
+      if (ordered.length > shown.length) {
+        out.writeln(
+          'Truncated: file budget $maxFiles reached; ${ordered.length} total '
+          'files. Increase max_files if needed.',
+        );
+      }
+      out.writeln(
+        'Summary: ${shown.length} shown of ${ordered.length} coverage files '
+        '(max_files $maxFiles).',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
     }
     final LcovCoverageSummary report;
     try {
@@ -4720,8 +4801,6 @@ final class _Workspace {
     } on FormatException catch (e) {
       return _fail('Invalid LCOV report: ${e.message}');
     }
-    String percent(int hit, int found) =>
-        found == 0 ? 'n/a' : '${(hit * 100 / found).toStringAsFixed(1)}%';
     final ordered = [...report.files]
       ..sort((a, b) {
         double lineRatio(LcovFileCoverage file) =>
