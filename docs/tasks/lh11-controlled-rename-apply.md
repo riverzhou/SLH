@@ -54,3 +54,42 @@
 
 - code actions / completion resolve / 文件重命名等更强 WorkspaceEdit 支持；
   worktree、子代理等待确认。
+
+## 6. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`441f9e9` — `feat: add controlled Dart LSP rename
+  apply`。
+- edit 工具面新增可写 `code_rename_apply`（readOnly=false；readonly 不暴露）：
+  path + 1-based line/column + `new_name`（Dart 标识符正则）+ timeout_ms
+  1000–60000（默认 20000）。调用真实 `textDocument/rename` 的 text edits；
+  URI 必须 file scheme → `_canonicalExisting` containment/symlink → 普通文件；
+  按 canonical path/range/newText 去重、按文件分组；workspace 外/坏 URI 拒绝。
+- 安全/写路径：源文件及每个受影响文件必须有 fresh read_file 的
+  `_observedHashes` 且等于当前字节 hash；source 还要等于 LSP 请求时 hash。
+  先全部预检再写，未读/只读部分/外部改动 stale 都是一个字节不写。`_lspOffsetForPosition`
+  以 UTF-16 line/character（CRLF 排除 \r）验证 range，按 start 排序验证 end≥start
+  且无 overlap，倒序应用到原始文本；UTF-8 编解码/其余换行保持；no-op skip；
+  没有有效改动 error。`_originals.putIfAbsent` 保存 pre-edit bytes 供
+  `restore_file`；`_atomicWrite` 每文件、写后 read-back SHA-256 必须一致；任一
+  写入/校验失败逆序回滚已写文件并如实报告，不更新 observed hash；全部成功才
+  更新 `_observedHashes` 为新 hash。成功输出≤12000字符摘要（每文件 edit 数、
+  old→new sha256、read-back verified、restore 提示）。
+- 测试：新 `test/code/code_rename_apply_test.dart` 4 个真实 LSP（不 mock）：
+  1. read nav 后 greet→welcome：声明+调用 2 处被改、无 `.dart_tool`；更新后的
+     observed hash 允许免再次 read 的 edit_file（replace_all welcome→salute）成功。
+  2. read lib/a.dart + lib/b.dart 后 class WidgetModel→RenamedWidget：两文件都
+     更新（class RenamedWidget / RenamedWidget()），无旧名；restore_file 两文件
+     均恢复为原始字节。
+  3. 未读 source、只读 a.dart 但还有 b.dart、read 后外部改文件 stale → 都拒绝
+     且不改任何文件（a/b 均保持）。
+  4. readonly 不暴露/edit 有、spec.readOnly=false；非法 new_name、缺 new_name、
+     line 越界、空白位置无 edits error 且文件不变。
+  - 全量：**181 测试通过**（domain 38、contracts 2、adapters 97、UI 26、app 18；
+    adapters 93→97，+4）、格式 105 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 成本：无新依赖/无 prompt 资产；`code_rename_apply` schema/source 块约 1409
+  字符进入 edit 工具面每请求（非零 token，未精确 tokenizer）。
+- 限制/未直接测试：只应用 textDocument/rename 的 text edits，不支持/不应用
+  文件重命名等 resource operations；写失败回滚/read-back mismatch 分支已实现但
+  没有确定性 IO 故障注入测试；仅单个 `.dart` source、每调用新起 server；
+  workspace 外目标拒绝；仅 Windows 11 实测。
