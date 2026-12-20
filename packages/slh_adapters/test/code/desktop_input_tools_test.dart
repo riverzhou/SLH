@@ -147,8 +147,7 @@ void main() {
 
       final setValue = await tool.call({
         'hwnd': hwnd,
-        'class_name': 'Edit',
-        'control_type': 'Edit',
+        'automation_id': '102',
         'action': 'set_value',
         'value': 'UIA hello',
       });
@@ -259,6 +258,59 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test('desktop_interact fails closed for password, read-only and disabled targets', () async {
+    if (!Platform.isWindows) return;
+    final probe = await _startInputProbe();
+    addTearDown(() => _stopProbe(probe));
+    final hwnd = await probe.hwnd;
+    final row = win32.listWin32Windows().firstWhere(
+      (entry) => entry.hwnd == hwnd,
+    );
+    final broker = SlhInputApprovalBroker();
+    var approvals = 0;
+    broker.setHandler((request, cancel) async {
+      approvals++;
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+      browserInteract: false,
+      desktopInteract: true,
+      desktopProcessAllowlist: {row.processName.toLowerCase()},
+    ).single;
+
+    final password = await tool.call({
+      'hwnd': hwnd,
+      'automation_id': '105',
+      'action': 'set_value',
+      'value': 'new password',
+    });
+    expect(password.isError, isTrue);
+    expect(password.text, contains('Password fields are refused'));
+    expect(approvals, 0);
+
+    final readOnly = await tool.call({
+      'hwnd': hwnd,
+      'automation_id': '106',
+      'action': 'set_value',
+      'value': 'change locked',
+    });
+    expect(readOnly.isError, isTrue);
+    expect(readOnly.text, contains('read-only; no action was performed'));
+    expect(approvals, 1);
+
+    final disabled = await tool.call({
+      'hwnd': hwnd,
+      'name': 'Disabled action',
+      'control_type': 'Button',
+      'action': 'invoke',
+    });
+    expect(disabled.isError, isTrue);
+    expect(disabled.text, contains('disabled; no action was performed'));
+    expect(approvals, 1);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }
 
 final class _Probe {

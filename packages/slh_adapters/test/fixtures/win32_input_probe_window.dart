@@ -142,7 +142,7 @@ void main(List<String> arguments) {
     120,
     120,
     480,
-    320,
+    390,
     nullptr,
     nullptr,
     nullptr,
@@ -161,6 +161,21 @@ void main(List<String> arguments) {
   _child(window, 'STATIC', 'Probe field', 20, 100, 420, 24, 0);
   _edit = _child(window, 'EDIT', 'initial', 20, 130, 400, 28, 102);
   _status = _child(window, 'STATIC', 'Idle', 20, 175, 420, 24, 103);
+  _child(window, 'STATIC', 'Probe password label', 20, 205, 420, 20, 0);
+  _child(window, 'EDIT', 'pw-secret', 20, 225, 400, 26, 105, 0x20);
+  _child(window, 'STATIC', 'Probe locked label', 20, 255, 420, 20, 0);
+  _child(window, 'EDIT', 'locked', 20, 275, 400, 26, 106, 0x0800);
+  _child(
+    window,
+    'BUTTON',
+    'Disabled action',
+    20,
+    310,
+    160,
+    32,
+    107,
+    0x08000000,
+  );
 
   final wndProc = NativeCallable<_WndProcNative>.isolateLocal((
     Pointer<Void> hwnd,
@@ -206,14 +221,16 @@ Pointer<Void> _child(
   int y,
   int width,
   int height,
-  int id,
-) {
+  int id, [
+  int extraStyle = 0,
+]) {
   const wsVisible = 0x10000000;
   const wsChild = 0x40000000;
   const wsTabStop = 0x00010000;
-  final style = className == 'EDIT'
+  final baseStyle = className == 'EDIT'
       ? wsChild | wsVisible | wsTabStop | 0x80 | 0x00200000
       : wsChild | wsVisible | (className == 'BUTTON' ? wsTabStop : 0);
+  final style = baseStyle | extraStyle;
   final cls = _utf16(className);
   final label = _utf16(text);
   final child = _createWindowEx(

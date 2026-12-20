@@ -4547,6 +4547,39 @@ flutter analyze
   macOS/Linux/真实模型质量 A/B；desktop_interact 真实密码/只读/disabled 控件
   fixture 仍未补；完整 CUA/跨平台与后续工程深化待继续。
 
+### 4.124 LH-98 desktop_interact 敏感/只读/禁用控件真实测试（2026-12-21）
+- 范围：仅测试/文档，不改生产代码/描述/schema/prompt/R1/依赖。补强 LH-96
+  留下的真实控件 fail-closed 缺口。
+- 探针 `win32_input_probe_window.dart`：窗口高 320→390；`_child` 可选
+  `extraStyle`；新增标准 Win32 password EDIT（text `pw-secret`，id105，
+  `ES_PASSWORD=0x20`）、read-only EDIT（text `locked`，id106，
+  `ES_READONLY=0x0800`）、disabled BUTTON `Disabled action`（id107，
+  `WS_DISABLED=0x08000000`）；原正常 EDIT id102 不变。先前临时 UIA 树检查
+  确认 Win32 标准控件 AutomationId 等于 control id，故现有 `set_value` 测试
+  改用 `automation_id:'102'`。
+- 新真实测试 `desktop_interact fails closed for password, read-only and
+  disabled targets`：
+  - password（automation_id105）set_value → `Password fields are refused`，
+    approvals=0（preflight `isPassword` 在审批前拒绝）；
+  - read-only（automation_id106）set_value → 审批1次，平台
+    `performWin32UiaAction` 读 `CurrentIsReadOnly` 后返回
+    `read-only; no action was performed`，SetValue未调用；
+  - disabled BUTTON（name `Disabled action` + control_type Button）invoke →
+    审批前 `disabled; no action was performed`，approvals仍1。
+- 尝试 offscreen：窗口外子控件（y380、x-500）未被 Win32 UIA 稳定标为
+  Offscreen，测试会实际成功而非拒绝，因此**移除该实验控件/断言，不计入真实
+  offscreen 证据**；保留生产 `target.offscreen` fail-closed 与既有只读树
+  offscreen 标志测试，不修改生产来迁就 fixture。
+- 自动化证据（**321 测试**通过：domain45/contracts2/adapters216/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/code/desktop_input_tools_test.dart -r expanded` 5 tests
+  全过（原4 + 新1）；原真实 Invoke/ValuePattern SetValue、拒绝/错 allowlist/
+  found2/found0/app/CLI gate 测试保持；临时 debug print 已删除；无新文件计数
+  变化/无新依赖。
+- 未验证/限制：仅真实标准 Win32 EDIT/BUTTON password/readOnly/disabled；无稳定
+  offscreen 真控件 fixture、无自定义 provider/第三方应用/UIA 阻塞超时/macOS/
+  Linux/真实模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
