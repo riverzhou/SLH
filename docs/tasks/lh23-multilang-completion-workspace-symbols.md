@@ -86,4 +86,5 @@ LH-22 已让 `code_symbols` / `code_definition` / `code_references` / `code_hove
   `code_rename_apply`/`code_diagnostics` 仍 Dart-only；其他平台未测。
 - **回滚**：revert 该 feature commit；或只回退对两个 handler/schema description
   的改动，Dart 省略 path 的旧语义不变。详细证据见 quality §4.50。
-- **本地提交（未 push/tag）**：完成后由收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`8a87118` — `feat: add multi-language completion
+  and workspace symbols`；本卡收尾文档另见随后 `docs: close LH-23 ...` 提交。
