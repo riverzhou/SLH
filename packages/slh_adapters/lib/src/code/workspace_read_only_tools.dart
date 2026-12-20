@@ -729,7 +729,8 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'List check/test commands detected from real workspace manifests '
             '(Dart/Flutter, Node scripts, Python/pytest, Rust Cargo, Go, '
             '.NET, Maven, Gradle, CTest), plus manifest-scoped entries from '
-            'the trusted SLH_PROJECT_CHECKS environment JSON. '
+            'the trusted SLH_PROJECT_CHECKS environment JSON (custom checks '
+            'may define a test_filter_template). '
             'Returns stable check ids and sources; it does not run anything. '
             'Optional workdir is a workspace-relative directory (for example '
             '.slh-worktrees/<name>) to discover checks from instead of the '
@@ -762,9 +763,10 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'runner filters '
             '(dart/flutter -n/--plain-name, pytest -k, go -run, cargo filter, '
             'dotnet --filter, maven -Dtest, gradle --tests, ctest -R, node '
-            '--test-name-pattern, jest/vitest -t); the value is shell-quoted '
-            'as one argument and other checks error. Requires explicit edit '
-            'mode.',
+            '--test-name-pattern, jest/vitest -t), or custom checks that '
+            'define test_filter_template with one {filter} placeholder; the '
+            'value is shell-quoted as one argument and other checks error. '
+            'Requires explicit edit mode.',
         displayName: '运行项目检查',
         readOnly: false,
         maxOutputChars: 30000,
@@ -1858,6 +1860,7 @@ final class _ProjectCheckSpec {
     this.nodeManager,
     this.nodeScriptBody,
     this.isCustom = false,
+    this.testFilterTemplate,
   });
   final String id;
   final String kind;
@@ -1866,6 +1869,7 @@ final class _ProjectCheckSpec {
   final String? nodeManager;
   final String? nodeScriptBody;
   final bool isCustom;
+  final String? testFilterTemplate;
 }
 
 List<_ProjectCheckSpec> _discoverProjectChecks(
@@ -2102,6 +2106,7 @@ List<_ProjectCheckSpec> _discoverProjectChecks(
             '$projectChecksEnvironmentKey'
             '${manifest == null ? '' : ' (manifest: $manifest)'}',
         isCustom: true,
+        testFilterTemplate: custom.testFilterTemplate,
       ),
     );
   }
@@ -2124,11 +2129,14 @@ String? _nodeTestRunner(String scriptBody) {
 }
 
 String? _commandWithTestFilter(_ProjectCheckSpec check, String filter) {
-  if (check.isCustom) return null;
+  final quoted = _bashSingleQuote(filter);
+  if (check.isCustom) {
+    final template = check.testFilterTemplate;
+    return template?.replaceAll('{filter}', quoted);
+  }
   final nodeTestCheck =
       check.id.startsWith('node-') && check.kind.contains('test');
   if (check.kind != 'test' && !nodeTestCheck) return null;
-  final quoted = _bashSingleQuote(filter);
   if (nodeTestCheck) {
     final scriptBody = check.nodeScriptBody;
     final manager = check.nodeManager;
@@ -4335,8 +4343,8 @@ final class _Workspace {
         'test_filter is only supported for built-in dart-test, '
         'python-pytest, go-test, rust-test, dotnet-test, maven-test and '
         'gradle-test and ctest-test checks, and recognized Node test scripts '
-        '(node --test, Jest or Vitest via npm/pnpm); ${check.id} is not '
-        'supported.',
+        '(node --test, Jest or Vitest via npm/pnpm), or custom checks with '
+        'test_filter_template; ${check.id} is not supported.',
       );
     }
     final attempts = <Map<String, Object?>>[];

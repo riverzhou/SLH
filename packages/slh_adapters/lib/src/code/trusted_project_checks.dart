@@ -20,6 +20,7 @@ final class TrustedProjectCheckSpec {
     required this.kind,
     required this.command,
     this.manifest,
+    this.testFilterTemplate,
   });
 
   final String id;
@@ -29,6 +30,10 @@ final class TrustedProjectCheckSpec {
   /// Normalized, workspace-relative marker file that must exist before this
   /// check is offered. Null means the check applies whenever configured.
   final String? manifest;
+
+  /// Optional trusted command template for `run_check.test_filter`; contains
+  /// exactly one `{filter}` placeholder replaced by a shell-quoted value.
+  final String? testFilterTemplate;
 }
 
 final class TrustedProjectCheckRegistry {
@@ -122,7 +127,13 @@ _parseTrustedProjectChecks(Map<String, String> environment) {
     }
     final check = rawCheck.cast<String, Object?>();
     final unknown = check.keys.where(
-      (key) => !const {'id', 'kind', 'command', 'manifest'}.contains(key),
+      (key) => !const {
+        'id',
+        'kind',
+        'command',
+        'manifest',
+        'test_filter_template',
+      }.contains(key),
     );
     if (unknown.isNotEmpty) {
       return (
@@ -186,12 +197,39 @@ _parseTrustedProjectChecks(Map<String, String> environment) {
       }
       manifest = normalized;
     }
+    String? testFilterTemplate;
+    final rawFilterTemplate = check['test_filter_template'];
+    if (rawFilterTemplate != null) {
+      if (kind != 'test') {
+        return (
+          checks: const <TrustedProjectCheckSpec>[],
+          error: '$where.test_filter_template requires kind "test".',
+        );
+      }
+      final template = rawFilterTemplate is String
+          ? rawFilterTemplate.trim()
+          : '';
+      if (rawFilterTemplate is! String ||
+          template.isEmpty ||
+          template.length > 4096 ||
+          RegExp(r'[\u0000-\u001F\u007F]').hasMatch(template) ||
+          '{filter}'.allMatches(template).length != 1) {
+        return (
+          checks: const <TrustedProjectCheckSpec>[],
+          error:
+              '$where.test_filter_template must be a non-empty single-line '
+              'string (<=4096 chars) with exactly one {filter} placeholder.',
+        );
+      }
+      testFilterTemplate = template;
+    }
     checks.add(
       TrustedProjectCheckSpec(
         id: id,
         kind: kind,
         command: command,
         manifest: manifest,
+        testFilterTemplate: testFilterTemplate,
       ),
     );
   }

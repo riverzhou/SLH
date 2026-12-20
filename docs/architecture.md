@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-77 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-78 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-77，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-78，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -637,6 +637,10 @@ slh/
   `code_rename_preview` 与 `code_actions` 只读展示资源操作（有界/不访问目标），
   `code_rename_apply` 遇任何资源操作在任何写入前整体拒绝；普通文本编辑的
   read-before-edit/hash/原子写/回滚不变，未实现资源操作应用。
+- LH-78 在 `trusted_project_checks.dart` 的 `kind:"test"` 自定义项增加可选
+  `test_filter_template`（单行≤4096、恰好一个 `{filter}`，畸形 fail-closed）；
+  `run_check.test_filter` 用既有 `_bashSingleQuote` 替换占位符并记录展开后的
+  `executed_command`，不提供 filter 时仍用原 `command`；无自动摘要/新执行来源。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

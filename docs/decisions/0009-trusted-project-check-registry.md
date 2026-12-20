@@ -72,3 +72,18 @@ bash。这不是“所有语言”的产品目标所允许的长期终态。
 若需要 UI 配置、工作区级配置、结构化 argv/过滤参数、自动发现更多真实 manifest、
 或把自定义检查带到其他入口（除 `createCodingWorkspaceTools`/CLI code-mode），
 应先扩展本 ADR 并补充权限/验证证据。
+
+## 补记（LH-78，2026-12-21）
+
+在同一可信注册表/权限边界内，为自定义 `kind:"test"` 检查增加可选
+`test_filter_template`（单行 ≤4096 字符、无控制字符、恰好一个 `{filter}` 占位符）：
+
+- 配置仍只来自用户进程环境/嵌入覆盖；非 `test` kind、错误类型、缺失/重复占位符
+  均 fail-closed。未提供模板的自定义项保持原行为：带 `test_filter` 明确 error；
+  filter 不提供时不使用模板，仍执行原 `command`。
+- `run_check.test_filter` 沿用既有 trim 非空≤300/无控制字符校验；模板中唯一的
+  `{filter}` 用现有 `_bashSingleQuote` 替换为单个带引号参数（单引号转义），
+  不添加新 shell 求值或命令来源。`executed_command` 记录展开后命令，
+  `test_filter` 记录原值；其他 timeout/后台/attempts/日志/evidence 不变。
+- 无新增结构化摘要/coverage/备用 runner；模板仍允许可信 shell 语法。没有运行
+  真实 Ruby/PHP/Swift/Elixir 工具链；只用真实 bash printf 参数与注入探针验证。

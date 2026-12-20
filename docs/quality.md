@@ -3925,6 +3925,34 @@ flutter analyze
   只在 scripted fake 上验证；未实现 resource ops 应用、文件系统事务、
   willRenameFiles/didRenameFiles、目录级操作或跨语言兼容；仅 Windows 10 本机。
 
+### 4.105 LH-78 自定义检查安全测试筛选模板（2026-12-21）
+- 范围：`SLH_PROJECT_CHECKS` 的 `kind:"test"` 自定义检查新增可选
+  `test_filter_template`；可信进程环境/嵌入配置中必须是单行≤4096 字符、无控制
+  字符、恰好一个 `{filter}` 占位符的字符串；非 test kind/非字符串/缺失或重复
+  占位符/多行/超长 fail-closed（带 `checks[i].test_filter_template` 错误）。
+  不新增执行来源/权限/依赖；未提供 filter 时仍用原 `command`，模板不参与。
+- 执行/安全：`run_check.test_filter` 沿用 trim 非空≤300/拒绝控制字符校验；
+  自定义项有模板时用既有 `_bashSingleQuote` 将 filter 变成单一带引号参数后
+  替换唯一 `{filter}`；无模板仍返回原错误（错误文案提及 custom checks with
+  test_filter_template）。evidence `executed_command` 保存展开后的命令、
+  `test_filter` 保留原值；timeout/后台/attempts/日志/输出预算不变，仍无自动
+  自定义测试摘要 parser。
+- R1：`project_checks`/`run_check` description 分别 +50/+81 ASCII 字符（共 +131，
+  约 33 token 本地粗估、非 provider tokenizer）；无新 schema 属性/prompt 资产。
+  明确告知模型自定义项何时可安全缩窄目标测试，以及占位符契约。
+- 自动化证据（**290 测试**通过：domain43/contracts2/adapters193/UI29/app23；
+  格式130、架构67、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `trusted_project_checks_test.dart` 扩展 6 组非法模板配置断言（非 test kind、
+  非字符串、缺占位符、两个占位符、多行、超长），原 5 个测试继续通过；新增 1 个
+  真实 bash 测试：无 filter 执行原 command/证据无 test_filter；`needle` 输出
+  `filtered:needle` 且 evidence executed_command 为带单引号替换后的模板；
+  `x'; touch injected.txt; #` 原样作为 printf 的参数输出（含单引号、分号与
+  `#`），工作区未生成 `injected.txt`，证明 shell 注入未执行。无新依赖。
+- 未验证/限制：模板只做字符串占位，未调用真实 Ruby/PHP/Swift/Elixir runner；
+  具体 runner 的目标过滤语法由用户可信模板提供（例如 `bundle exec rspec
+  {filter}`），SLH 不猜测参数。未实现自定义结构化摘要/coverage、双占位符、
+  无 filter 的回退模板或其他语言自动发现；仅 Windows 10 本机。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
