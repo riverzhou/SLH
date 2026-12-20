@@ -38,3 +38,37 @@
 
 - `git_status`/`git_diff` workdir，worktree 内 checkpoint/working_set，worktree
   自动清理/merge 策略等另行排期。
+
+## 5. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`27aac0b` — `feat: allow project checks in
+  worktrees`。
+- `project_checks` / `run_check` 新增可选 `workdir`：
+  - `_resolveCheckWorkdir`：缺省 canonicalRoot；非 String/空白 error；经
+    `_canonicalExisting` containment/symlink 校验；必须目录；
+  - `project_checks(Map input)` 从 workdir 发现 manifest 检查；非默认时输出
+    `workdir: <relative>`；空结果默认文本兼容，非默认注明目录；不运行命令；
+  - `run_check` 从 workdir 发现 checks、`_captureBash(workdir: workdir)`；正常与
+    backgrounded evidence JSON `cwd` 改为 workdir；其余 PASS/FAIL/attempts/
+    hints/output_complete/background handoff 语义保持；不传 workdir 旧行为不变；
+  - schema 新增 workdir string+description；源码块约 +241/+225=466 字符（非零
+    token）；无新依赖/无 prompt 资产。
+- 测试：新 `test/code/worktree_checks_test.dart` 2 个，真实临时 git 仓库 +
+  `worktree_create` + 真实 bash/dart analyze（不 mock）：
+  1. worktree 内 `project_checks(workdir: .slh-worktrees/probe)` 显示 workdir 头 +
+     dart-analyze；默认 project_checks 无 workdir 头；worktree lib/good.dart 改为
+     `int add( {` 后 `run_check(check_id: dart-analyze, workdir: .slh-worktrees/
+     probe, timeout_ms:60000)` → FAIL、含 good.dart 诊断、输出 evidence 路径；
+     evidence JSON `passed=false`、`cwd` 等于 worktree 规范路径；主仓 lib/good.dart
+     未变、主仓 git status --porcelain 为空；默认 run_check 仍 PASS。
+  2. 两工具分别 reject missing workdir / file workdir / `../outside` / workdir:42 /
+     空白 → 对应 does not exist / not a directory / outside workspace /
+     non-empty workspace-relative directory 错误。
+  - 全量：**195 测试通过**（domain 38、contracts 2、adapters 111、UI 26、app 18；
+    adapters 109→111，+2）、格式 110 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制/未验证：仅 project_checks/run_check 加 workdir；git_status/git_diff、
+  working_set、checkpoint 仍以主 workspace 为准；worktree 内 background timeout
+  handoff 的 evidence cwd 代码路径已改但未单独构造分支测试；非 Dart 检查在
+  worktree 未实测；workdir 可传根内绝对路径（同 canonicalExisting）；仅 Windows
+  11 实测。
