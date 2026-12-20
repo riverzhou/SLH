@@ -70,4 +70,5 @@
 - **限制/未验证**：只真实测 Dart analyzer；其它内置/自定义 server/平台未逐一
   验证；只处理顶层 activeParameter、无 trigger_character/retrigger；参数偏移
   仅 UTF-16 截取；文档经既有 markup→文本归一化。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`5a5d0d9` — `feat: add code_signature_help LSP
+  tool`；本卡收尾文档另见随后 `docs: close LH-46 ...` 提交。
