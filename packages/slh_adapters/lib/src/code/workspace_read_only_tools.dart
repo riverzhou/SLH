@@ -639,6 +639,42 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_type_definition',
+        description:
+            'Read-only go-to-type-definition via an LSP server selected by '
+            'file extension (real textDocument/typeDefinition). Built-ins: '
+            'Dart, Go, C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (column in UTF-16 code '
+            'units). Returns type declaration locations with 1-based '
+            'range/selection plus SHA-256 of workspace target files; '
+            'max_items 1..100 (default 20), timeout_ms 1000..60000. Does not '
+            'edit files or run project code; a missing server or capability '
+            'is an error.',
+        displayName: '转到类型定义',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeTypeDefinition(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_references',
         description:
             'Read-only find-references via an LSP server selected by file '
@@ -4994,6 +5030,9 @@ final class _Workspace {
   Future<SlhToolResult> codeImplementation(Map<String, Object?> input) =>
       _codeNavigation(input, references: false, implementations: true);
 
+  Future<SlhToolResult> codeTypeDefinition(Map<String, Object?> input) =>
+      _codeNavigation(input, references: false, typeDefinitions: true);
+
   Future<SlhToolResult> codeReferences(Map<String, Object?> input) =>
       _codeNavigation(input, references: true);
 
@@ -5001,6 +5040,7 @@ final class _Workspace {
     Map<String, Object?> input, {
     required bool references,
     bool implementations = false,
+    bool typeDefinitions = false,
   }) async {
     final rawPath = input['path'];
     if (rawPath is! String || rawPath.trim().isEmpty) {
@@ -5067,7 +5107,17 @@ final class _Workspace {
     }
     final hash = _hashBytes(bytes);
     try {
-      final locations = implementations
+      final locations = typeDefinitions
+          ? await readTypeDefinitions(
+              server: server,
+              workspaceRoot: canonicalRoot,
+              filePath: filePath,
+              fileText: text,
+              line: rawLine - 1,
+              column: rawColumn - 1,
+              timeout: Duration(milliseconds: timeoutMs),
+            )
+          : implementations
           ? await readImplementations(
               server: server,
               workspaceRoot: canonicalRoot,
@@ -5144,12 +5194,16 @@ final class _Workspace {
       final commandName = server.isBuiltinDart
           ? 'dart'
           : p.basenameWithoutExtension(server.executable ?? server.command);
-      final queryTitle = implementations
+      final queryTitle = typeDefinitions
+          ? 'type definitions'
+          : implementations
           ? 'implementations'
           : references
           ? 'references'
           : 'definition';
-      final lspMethod = implementations
+      final lspMethod = typeDefinitions
+          ? 'typeDefinition'
+          : implementations
           ? 'implementation'
           : references
           ? 'references'
@@ -5169,7 +5223,9 @@ final class _Workspace {
       }
       if (shown.isEmpty) {
         out.writeln(
-          implementations
+          typeDefinitions
+              ? 'No type definition found at that position.'
+              : implementations
               ? 'No implementations found at that position.'
               : references
               ? 'No references found at that position.'
@@ -5196,7 +5252,9 @@ final class _Workspace {
       }
       out.writeln(
         'Summary: ${shown.length} shown of ${unique.length} '
-        '${implementations
+        '${typeDefinitions
+            ? 'type definition'
+            : implementations
             ? 'implementation'
             : references
             ? 'reference'
@@ -5224,7 +5282,9 @@ final class _Workspace {
       );
     } on LspException catch (e) {
       return _fail(
-        '${server.displayName} ${implementations
+        '${server.displayName} ${typeDefinitions
+            ? 'type definitions'
+            : implementations
             ? 'implementations'
             : references
             ? 'references'
@@ -5236,7 +5296,9 @@ final class _Workspace {
       return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
       return _fail(
-        '${server.displayName} ${implementations
+        '${server.displayName} ${typeDefinitions
+            ? 'type definitions'
+            : implementations
             ? 'implementations'
             : references
             ? 'references'

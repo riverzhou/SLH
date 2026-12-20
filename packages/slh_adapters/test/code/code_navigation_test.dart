@@ -197,6 +197,61 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'code_type_definition uses real gopls to locate interface types',
+    () async {
+      final gopls = Process.runSync('gopls', ['version']);
+      if (gopls.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-typede-f-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod'))
+          .writeAsStringSync('module slh_typede_f\n\ngo 1.23\n');
+      final source = File(p.join(root.path, 'main.go'));
+      source.writeAsStringSync('''
+package main
+
+type Speaker interface {
+	Speak() string
+}
+
+type Dog struct{}
+
+func (d Dog) Speak() string { return "woof" }
+
+func main() {
+	var s Speaker = Dog{}
+	println(s.Speak())
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+      final variable = await tools['code_type_definition']!.call({
+        'path': 'main.go',
+        'line': 12,
+        'column': 6,
+      });
+      expect(variable.isError, isFalse, reason: variable.text);
+      expect(
+        variable.text,
+        contains('Go type definitions (LSP textDocument/typeDefinition'),
+      );
+      expect(variable.text, contains('source sha256: $hash'));
+      expect(variable.text, contains('range=3:6-3:13'));
+      expect(variable.text, contains('Summary: 1 shown of 1 type definition'));
+      expect(variable.text, isNot(contains(root.path)));
+
+      final usage = await tools['code_type_definition']!.call({
+        'path': 'main.go',
+        'line': 13,
+        'column': 10,
+      });
+      expect(usage.isError, isFalse, reason: usage.text);
+      expect(usage.text, contains('range=3:6-3:13'));
+      expect(usage.text, contains('Summary: 1 shown of 1 type definition'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('code_references uses real Dart LSP, filters declarations and respects wire bounds', () async {
     if (resolveDartExecutable() == null) return;
     final root = _fixture();
@@ -264,15 +319,21 @@ void main() {
         readonly.map((tool) => tool.spec.name),
         isNot(contains('code_implementation')),
       );
+      expect(
+        readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_type_definition')),
+      );
       final tools = _tools(root.path);
       expect(tools.keys, contains('code_definition'));
       expect(tools.keys, contains('code_references'));
       expect(tools.keys, contains('code_implementation'));
+      expect(tools.keys, contains('code_type_definition'));
 
       for (final name in [
         'code_definition',
         'code_references',
         'code_implementation',
+        'code_type_definition',
       ]) {
         final missing = await tools[name]!.call({
           'path': 'lib/nope.dart',

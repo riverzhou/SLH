@@ -3025,6 +3025,34 @@ flutter analyze
   声明 implementationProvider 会按能力门 error（不伪造空成功）；角度/结果语义由
   LSP 决定，不提供 semantic refactoring；Windows 实测，其它平台未测。
 
+### 4.72 LH-45 code_type_definition 类型定义定位（2026-12-20）
+- 范围：`language_server_client.dart` 增只读 `readTypeDefinitions`
+  （`requireCapability('typeDefinitionProvider', 'textDocument/typeDefinition')`
+  + 请求 + `_parseLspLocations`；复用 fresh document session/超时/清理）。
+  workspace 只读工具面增 `code_type_definition`（readOnly、12000；复用
+  path/line/column + max_items/timeout_ms schema；R1 tool description 562
+  字符）。`_codeNavigation` 增 typeDefinitions 分支，复用输入校验/canonical 路径/
+  source+target SHA-256/去重/截断；头/Summary/空结果/error 输出 type definitions
+  / `textDocument/typeDefinition` 标签；不写文件/不改 observed hash。
+- 证据（`code_navigation_test.dart` 新增1测试→**234 测试**，
+  domain38/contracts2/adapters150/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可）：
+  - 真实 gopls fixture（Speaker 接口、Dog、`var s Speaker = Dog{}`，
+    `println(s.Speak())`）`code_type_definition` line12 col6（变量 s）→
+    `Go type definitions (LSP textDocument/typeDefinition ...)`、source/target
+    sha256、`range=3:6-3:13`、`Summary: 1 shown of 1 type definition`、响应
+    不含绝对路径；line13 col10（s.Speak 的 s）→ 同一 Speaker 类型定义范围。
+    validation 测试循环含新工具（readonly 不含、edit 工具集含、缺失/越界/非法
+    行列/非 Dart error 一致）；旧 definition/references/implementation/超时
+    测试保持通过。
+  - ignored Dart 探针 `.local/probe_code_type_definition.dart` 对
+    `.local/lh44_probe/dart` 的 Shape 变量/用法/类型名/方法等测试位置均返回
+    `No type definition found at that position.`（未报 capability 错误，但无
+    非空目标）；Dart 的非空 typeDefinition 未验证，不声称找到类型。
+- 限制/未验证：只真实测 Go gopls 非空 typeDefinition；Dart analyzer 对测试位置
+  返回空；其它内置/自定义 server 未验证，未声明 capability 时按能力门 error；
+  不提供 semantic refactoring；Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
