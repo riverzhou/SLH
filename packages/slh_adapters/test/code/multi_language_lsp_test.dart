@@ -1296,6 +1296,112 @@ class FakeThing {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test('all_languages groups explicit files across trusted servers and shares budget', () async {
+    final root = Directory.systemTemp.createTempSync('slh-grouped-diag-');
+    final serverDir = Directory.systemTemp.createTempSync(
+      'slh-fake-grouped-lsp-',
+    );
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    });
+    File(p.join(root.path, 'a.alpha')).writeAsStringSync('class A {}\n');
+    File(p.join(root.path, 'b.beta')).writeAsStringSync('class B {}\n');
+    final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+    script.writeAsStringSync(_fakeServerSource);
+    final alphaWire = File(p.join(serverDir.path, 'alpha.wire.log'));
+    final betaWire = File(p.join(serverDir.path, 'beta.wire.log'));
+    final alphaSessions = File(p.join(serverDir.path, 'alpha.sessions.log'));
+    final betaSessions = File(p.join(serverDir.path, 'beta.sessions.log'));
+    final env = <String, String>{
+      ...Platform.environment,
+      'SLH_LSP_SERVERS': jsonEncode({
+        'servers': [
+          {
+            'id': 'alpha',
+            'display_name': 'AlphaLang',
+            'command': Platform.resolvedExecutable,
+            'args': [script.path, alphaWire.path],
+            'extensions': ['.alpha'],
+            'language_id': 'alpha-lang',
+            'initialization_options': {
+              'alternate_diagnostic_uri': true,
+              'require_publish_capability': true,
+              'session_log': alphaSessions.path,
+            },
+          },
+          {
+            'id': 'beta',
+            'display_name': 'BetaLang',
+            'command': Platform.resolvedExecutable,
+            'args': [script.path, betaWire.path],
+            'extensions': ['.beta'],
+            'language_id': 'beta-lang',
+            'initialization_options': {
+              'alternate_diagnostic_uri': true,
+              'require_publish_capability': true,
+              'session_log': betaSessions.path,
+            },
+          },
+        ],
+      }),
+    };
+    final tools = _tools(root.path, environment: env);
+    final mixed = await tools['code_diagnostics']!.call({
+      'paths': ['a.alpha', 'b.beta'],
+    });
+    expect(mixed.isError, isTrue);
+    expect(mixed.text, contains('must select one language server per call'));
+
+    final grouped = await tools['code_diagnostics']!.call({
+      'paths': ['a.alpha', 'b.beta'],
+      'all_languages': true,
+      'timeout_ms': 30000,
+    });
+    expect(grouped.isError, isFalse, reason: grouped.text);
+    expect(grouped.text, contains('Multi-language LSP diagnostics'));
+    expect(
+      grouped.text,
+      contains('all_languages: 2 server group(s), 2 file(s)'),
+    );
+    expect(grouped.text, contains('--- AlphaLang (1 file(s)) ---'));
+    expect(grouped.text, contains('--- BetaLang (1 file(s)) ---'));
+    expect(grouped.text, contains('ERROR a.alpha:3:1 [FAKE_ERROR] fake error'));
+    expect(grouped.text, contains('ERROR b.beta:3:1 [FAKE_ERROR] fake error'));
+    expect(
+      grouped.text,
+      contains(
+        'Summary: 4 shown across 2 of 2 server group(s) (max_items 50).',
+      ),
+    );
+    expect(alphaSessions.readAsLinesSync(), hasLength(1));
+    expect(betaSessions.readAsLinesSync(), hasLength(1));
+    expect(alphaWire.readAsLinesSync(), hasLength(1));
+    expect(betaWire.readAsLinesSync(), hasLength(1));
+
+    final sharedBudget = await tools['code_diagnostics']!.call({
+      'paths': ['a.alpha', 'b.beta'],
+      'all_languages': true,
+      'max_items': 2,
+      'timeout_ms': 30000,
+    });
+    expect(sharedBudget.isError, isFalse, reason: sharedBudget.text);
+    expect(
+      sharedBudget.text,
+      contains('WARNING a.alpha:2:7 [FAKE_WARN] fake warning value'),
+    );
+    expect(
+      sharedBudget.text,
+      contains('WARNING b.beta:2:7 [FAKE_WARN] fake warning value'),
+    );
+    expect(
+      sharedBudget.text,
+      contains('Summary: 2 shown across 2 of 2 server group(s) (max_items 2).'),
+    );
+    expect(alphaSessions.readAsLinesSync(), hasLength(2));
+    expect(betaSessions.readAsLinesSync(), hasLength(2));
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
   test('SLH_LSP_SERVERS rejects malformed or unsafe definitions', () async {
     final root = Directory.systemTemp.createTempSync('slh-multilang-config-');
     addTearDown(() => root.deleteSync(recursive: true));

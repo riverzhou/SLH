@@ -206,3 +206,19 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   原 taskkill 树/直接 kill 清理。footer 标出 one server session。
 - 不实现跨调用常驻连接/缓存、并行多连接或单调用多 server 分组；不新增依赖/
   工具/prompt 资产/description 变更（R1 +0）；仍不做 didChange/pull diagnostics。
+
+## 补记（LH-31，2026-12-20）
+
+`code_diagnostics` 的 opt-in 多 server 分组（`all_languages:true`）：
+
+- 默认 false 旧行为不变；true 时显式非 Dart 文件可跨多个可信 server，显式目录/
+  no paths 用 `_walk` 按已配置/可用 server 的扩展分组（未知扩展忽略、内建 Dart
+  排除；显式 .dart 在 all_languages 下 error）。匹配到 server 但不可用 fail-closed；
+  跨组总文件仍 ≤20，零匹配/超限 error。Dart analyzer 不混入组。
+- 每组仍调用 LH-30 单会话 batch（initialize 一次/逐文件 didOpen）；组按 displayName/
+  id 排序；总 timeout 逐组扣减；max_items 按剩余组公平分配（onCounts 回调准确
+  统计 even if text clipped）；20k 输出动态按剩余组分配，预算不足 Truncated 列出
+  未扫描组；最终 Summary 显示总 shown/组数。组内错误原样 fail-closed。
+- 不改信任边界/工作区命令读取；不新增依赖/工具/常驻 prompt 资产；仅
+  `code_diagnostics` description + optional boolean schema。仍不做并行多 server/
+  跨调用缓存/自动安装。

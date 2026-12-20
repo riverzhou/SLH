@@ -2513,6 +2513,53 @@ flutter analyze
   多文件覆盖仍是单文件 fixture（Go/C/C++/Rust/fake 多文件）；未测其它平台；
   未增加并行/跨文件结果排序变化。
 
+### 4.58 LH-31 单调用多 server 诊断分组（2026-12-20）
+- 范围：`code_diagnostics` 新增可选 boolean `all_languages`（默认 false，旧行为
+  不变）；true 时一次调用可分析多个已配置的**非 Dart** LSP server 组：显式文件
+  可跨 server（无 flag 的混合 error 保留）、显式目录/no paths 按 `_walk` 支持
+  扩展的源文件分组；Dart 文件不在组内（显式 `.dart` 在 all_languages 下明确
+  error，扫描中 Dart 计数用于空结果提示）。不新增依赖/工具/prompt 资产；
+  只改 `code_diagnostics` description 988→1188（+200）与 schema 的
+  `all_languages` 可选 boolean。任务卡
+  `docs/tasks/lh31-diagnostics-multi-server-grouping.md`。
+- 分组：用 `_languageServers.serverForFile` 对扫描文件按 spec 分组（不支持扩展
+  忽略、内建 Dart 排除）；每组要 server 可执行，缺失 fail-closed；
+  `_maxLspDiagnosticFiles=20` 是跨组总上限（超限明确 error，0 匹配明确 error）；
+  文件 canonical 去重/按相对路径排序，组按 displayName 再 id 排序；每个组复用
+  LH-30 单会话批量 `_codeDiagnosticsLsp`（initialize 一次/逐文件 didOpen）。
+- 预算/输出：Stopwatch 逐组扣减总 timeoutMs，剩 <=0 返回
+  `Multi-language diagnostics timed out ...`；max_items 公平分给剩余组
+  （`ceil(remainingItems/remainingGroups)`），`_codeDiagnosticsLsp` 新增可选
+  `onCounts(shown,matched)` 回调让总 shown 在文本被裁剪时仍准确，最终
+  `Summary: X shown across Y of Z server group(s) (max_items ...)`。20k 输出按
+  `remainingChars~/remainingGroups` 动态分配（`_codeDiagnosticsLsp` 新增可选
+  `maxOutputChars` 默认 20000）；组 item/字符预算不足时写
+  `Truncated: ... not scanned.` 并列出剩余组名，不静默丢弃。头部有
+  `Multi-language LSP diagnostics...`/`all_languages: N server group(s), M file(s),
+  one session per group`/`groups: ...`，每组件有 `--- DisplayName (n file(s)) ---`；
+  组内格式/错误 fail-closed 结果原样返回；单 server 路径输出不变。
+- 证据：
+  - fake 两可信 server Alpha/Beta（`.alpha`/`.beta`，alternate URI+publish
+    capability），无 flag 两显式文件仍报 `must select one language server per
+    call`；all_languages 成功分组 Alpha/Beta 各1 file，两个 FAKE_ERROR 输出；
+    alpha/beta sessions 各1、wire 各1（每组件一次 initialize/一次 didOpen）；
+    `max_items:2` 时公平分配每组1个（WARNING 2:7），最终
+    `Summary: 2 shown across 2 of 2 server group(s) (max_items 2).`，sessions 各变
+    2（每调用1）；证明共享预算与重复调用无串组。
+  - 真实 Go+Python 根（无 paths，Go broken/bad.go 与 main.py），
+    `all_languages:true` 实际输出 Go/Python 两组（各1 file）及
+    `ERROR broken/bad.go:4:2 [UndeclaredName] undefined: misnamedCall` /
+    `ERROR main.py:6:19 [reportArgumentType]`，最终
+    `Summary: 2 shown across 2 of 2 server group(s) (max_items 50).`；无 flag 时
+    同一对文件仍混合 server error。
+  - 新增 2 测试：**223 测试通过**（domain38/contracts2/adapters139/UI26/app18）；
+    格式117文件、架构61文件0违规、`flutter analyze` 无问题、Windows Release成功；
+    无模型调用 0 tokens、无新 pub 依赖/许可变化；本地提交未 push/tag。
+- 限制/未验证：all_languages 仅非 Dart LSP 分组（Dart analyzer 不混跑；仍用
+  Dart 旧路径）；缺任一匹配 server 会失败；总20文件/单调用（不跨调用缓存/并行/
+  自动安装）；强错误首组可能优先占用其公平份额，可提高 max_items 或指定路径；
+  只有 fake 两 server 和真实 Go+Python 多组覆盖，未测其他语言两两组合/平台。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

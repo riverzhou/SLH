@@ -488,7 +488,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             '1..100 and timeout_ms 1000..120000. Returns severity, code, '
             'file:line:column, message and SHA-256; output is bounded to '
             '20000 chars and diagnostics are not fixes. Does not edit files or '
-            'run project code. Missing Dart/SDK/server is an error.',
+            'run project code. Missing Dart/SDK/server is an error. Set '
+            'all_languages=true to group files from multiple trusted non-Dart '
+            'servers in one call (explicit mixed servers allowed; Dart files '
+            'excluded), sharing max_items, timeout_ms and output across '
+            'groups.',
         displayName: '代码诊断',
         readOnly: true,
         maxOutputChars: 20000,
@@ -510,6 +514,7 @@ List<SlhAgentTool> createCodingWorkspaceTools(
               'minimum': 1000,
               'maximum': 120000,
             },
+            'all_languages': {'type': 'boolean'},
           },
           'additionalProperties': false,
         },
@@ -5039,6 +5044,22 @@ final class _Workspace {
     final minSeverity = rawSeverity.toUpperCase();
     final maxItems = _intArg(input, 'max_items', 50, 1, 100);
     final timeoutMs = _intArg(input, 'timeout_ms', 60000, 1000, 120000);
+    final rawAllLanguages = input['all_languages'];
+    if (rawAllLanguages != null && rawAllLanguages is! bool) {
+      return _fail('all_languages must be a boolean.');
+    }
+    if (rawAllLanguages == true) {
+      try {
+        return await _codeDiagnosticsAllLanguages(
+          rawPathList: rawPathList,
+          minSeverity: minSeverity,
+          maxItems: maxItems,
+          timeoutMs: timeoutMs,
+        );
+      } on _WorkspaceError catch (e) {
+        return _fail(e.message);
+      }
+    }
     List<({String filePath, String relative})>? lspFiles;
     LanguageServerSpec? lspServer;
     try {
@@ -5329,12 +5350,189 @@ final class _Workspace {
     }
   }
 
+  Future<SlhToolResult> _codeDiagnosticsAllLanguages({
+    required List<String> rawPathList,
+    required String minSeverity,
+    required int maxItems,
+    required int timeoutMs,
+  }) async {
+    _throwIfLanguageServerConfigInvalid();
+    final byPath =
+        <
+          String,
+          ({LanguageServerSpec server, String filePath, String relative})
+        >{};
+    var ignoredDart = 0;
+    void addScannedFile(String path) {
+      final spec = _languageServers.serverForFile(path);
+      if (spec == null) return;
+      if (spec.isBuiltinDart) {
+        ignoredDart++;
+        return;
+      }
+      final server = _languageServerForFile(path);
+      final normalized = p.normalize(path);
+      byPath[normalized] = (
+        server: server,
+        filePath: normalized,
+        relative: _relative(normalized),
+      );
+    }
+
+    if (rawPathList.isEmpty) {
+      for (final file in _walk('.')) {
+        addScannedFile(file.path);
+      }
+    } else {
+      for (final raw in rawPathList) {
+        final resolved = _canonicalExisting(raw);
+        final type = FileSystemEntity.typeSync(resolved, followLinks: false);
+        final relative = _relative(resolved);
+        if (type == FileSystemEntityType.file) {
+          if (p.extension(resolved).toLowerCase() == '.dart') {
+            throw const _WorkspaceError(
+              'all_languages groups non-Dart LSP files only; omit Dart files '
+              'or call code_diagnostics without all_languages for the Dart '
+              'analyzer.',
+            );
+          }
+          final server = _languageServerForFile(resolved);
+          final normalized = p.normalize(resolved);
+          byPath[normalized] = (
+            server: server,
+            filePath: normalized,
+            relative: relative,
+          );
+        } else if (type == FileSystemEntityType.directory) {
+          final start = relative.isEmpty ? '.' : relative;
+          for (final file in _walk(start)) {
+            addScannedFile(file.path);
+          }
+        }
+      }
+    }
+
+    final sorted = byPath.values.toList()
+      ..sort((a, b) => a.relative.compareTo(b.relative));
+    if (sorted.isEmpty) {
+      throw _WorkspaceError(
+        'No supported non-Dart source files found for all_languages'
+        '${ignoredDart > 0 ? ' (Dart files are excluded; call without '
+                  'all_languages for the Dart analyzer)' : ''}.',
+      );
+    }
+    if (sorted.length > _maxLspDiagnosticFiles) {
+      throw _WorkspaceError(
+        'Found ${sorted.length} non-Dart source files across all configured '
+        'servers; code_diagnostics can analyze at most '
+        '$_maxLspDiagnosticFiles non-Dart files per call. Narrow paths or '
+        'pass fewer files.',
+      );
+    }
+    final groups =
+        <
+          String,
+          ({
+            LanguageServerSpec server,
+            List<({String filePath, String relative})> files,
+          })
+        >{};
+    for (final entry in sorted) {
+      final group = groups.putIfAbsent(
+        entry.server.id,
+        () => (
+          server: entry.server,
+          files: <({String filePath, String relative})>[],
+        ),
+      );
+      group.files.add((filePath: entry.filePath, relative: entry.relative));
+    }
+    final groupList = groups.values.toList()
+      ..sort((a, b) {
+        final byName = a.server.displayName.compareTo(b.server.displayName);
+        return byName != 0 ? byName : a.server.id.compareTo(b.server.id);
+      });
+    final stopwatch = Stopwatch()..start();
+    final out = StringBuffer()
+      ..writeln(
+        'Multi-language LSP diagnostics (read-only; LSP '
+        'textDocument/publishDiagnostics; severity >= $minSeverity):',
+      )
+      ..writeln(
+        'all_languages: ${groupList.length} server group(s), '
+        '${sorted.length} file(s), one session per group',
+      )
+      ..writeln(
+        'groups: ${groupList.map((group) => '${group.server.displayName} '
+            '(${group.files.length})').join(', ')}',
+      );
+    var totalShown = 0;
+    var groupsRun = 0;
+    for (var index = 0; index < groupList.length; index++) {
+      final group = groupList[index];
+      final remainingGroups = groupList.length - index;
+      final remainingMs = timeoutMs - stopwatch.elapsedMilliseconds;
+      if (remainingMs <= 0) {
+        return _fail(
+          'Multi-language diagnostics timed out after ${timeoutMs}ms; the '
+          'language servers were stopped.',
+        );
+      }
+      final remainingItems = maxItems - totalShown;
+      if (remainingItems <= 0) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; '
+          '${groupList.skip(index).map((group) => group.server.displayName).join(', ')} '
+          'not scanned.',
+        );
+        break;
+      }
+      final remainingChars = 20000 - out.length - 200;
+      if (remainingChars < remainingGroups * 400) {
+        out.writeln(
+          'Truncated: output budget reached; '
+          '${groupList.skip(index).map((group) => group.server.displayName).join(', ')} '
+          'not scanned.',
+        );
+        break;
+      }
+      final groupItemLimit = (remainingItems / remainingGroups).ceil();
+      final groupCharLimit = remainingChars ~/ remainingGroups;
+      out.writeln(
+        '--- ${group.server.displayName} (${group.files.length} file(s)) ---',
+      );
+      var groupShown = 0;
+      final result = await _codeDiagnosticsLsp(
+        files: group.files,
+        server: group.server,
+        minSeverity: minSeverity,
+        maxItems: groupItemLimit,
+        timeoutMs: remainingMs,
+        maxOutputChars: groupCharLimit,
+        onCounts: (shown, _) => groupShown = shown,
+      );
+      if (result.isError) return result;
+      totalShown += groupShown;
+      groupsRun++;
+      out.writeln(result.text);
+    }
+    out.writeln(
+      'Summary: $totalShown shown across $groupsRun of ${groupList.length} '
+      'server group(s) (max_items $maxItems).',
+    );
+    return SlhToolResult(
+      text: _clipBashOutput(out.toString().trimRight(), 20000),
+    );
+  }
+
   Future<SlhToolResult> _codeDiagnosticsLsp({
     required List<({String filePath, String relative})> files,
     required LanguageServerSpec server,
     required String minSeverity,
     required int maxItems,
     required int timeoutMs,
+    int maxOutputChars = 20000,
+    void Function(int shown, int matched)? onCounts,
   }) async {
     final stopwatch = Stopwatch()..start();
     final minRank = _severityRank(minSeverity);
@@ -5425,6 +5623,7 @@ final class _Workspace {
       );
     }
     final shown = matched.take(maxItems).toList(growable: false);
+    onCounts?.call(shown.length, matched.length);
     final hasMore = matched.length > shown.length;
     final versions = <String, String>{};
     for (final item in shown) {
@@ -5477,7 +5676,7 @@ final class _Workspace {
       'first publish after didOpen]',
     );
     return SlhToolResult(
-      text: _clipBashOutput(out.toString().trimRight(), 20000),
+      text: _clipBashOutput(out.toString().trimRight(), maxOutputChars),
     );
   }
 

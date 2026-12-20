@@ -396,4 +396,62 @@ pub fn helper(value: i32) -> i32 {
     expect(workspaceSymbols.text, contains('Struct Widget'));
     expect(workspaceSymbols.text, contains('path=src/main.rs'));
   }, timeout: const Timeout(Duration(seconds: 180)));
+
+  test('all_languages diagnostics groups Go and Python in one call', () async {
+    if (!_presetAvailable('gopls', 'SLH_GOPLS_PATH') ||
+        !_presetAvailable('pyright-langserver', 'SLH_PYRIGHT_PATH')) {
+      return;
+    }
+    final root = _fixture({
+      'go.mod': 'module slhgrouped\n\ngo 1.20\n',
+      'broken/bad.go': '''
+package broken
+
+func bad() {
+	misnamedCall()
+}
+''',
+      'main.py': '''
+def add(a: int, b: int) -> int:
+    return a + b
+
+
+def use():
+    return add(1, "x")
+''',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final mixed = await tools['code_diagnostics']!.call({
+      'paths': ['broken/bad.go', 'main.py'],
+    });
+    expect(mixed.isError, isTrue);
+    expect(mixed.text, contains('must select one language server per call'));
+
+    final grouped = await tools['code_diagnostics']!.call({
+      'all_languages': true,
+      'timeout_ms': 60000,
+    });
+    expect(grouped.isError, isFalse, reason: grouped.text);
+    expect(grouped.text, contains('Multi-language LSP diagnostics'));
+    expect(
+      grouped.text,
+      contains('all_languages: 2 server group(s), 2 file(s)'),
+    );
+    expect(grouped.text, contains('--- Go (1 file(s)) ---'));
+    expect(grouped.text, contains('--- Python (1 file(s)) ---'));
+    expect(
+      grouped.text,
+      contains(
+        'ERROR broken/bad.go:4:2 [UndeclaredName] undefined: misnamedCall',
+      ),
+    );
+    expect(grouped.text, contains('ERROR main.py:6:19 [reportArgumentType]'));
+    expect(
+      grouped.text,
+      contains(
+        'Summary: 2 shown across 2 of 2 server group(s) (max_items 50).',
+      ),
+    );
+  }, timeout: const Timeout(Duration(seconds: 180)));
 }
