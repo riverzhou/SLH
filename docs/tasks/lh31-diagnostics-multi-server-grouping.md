@@ -82,4 +82,5 @@
   匹配 server 缺失会失败；仍单调用≤20文件/无跨调用缓存/并行/自动安装；首组
   强错误可能用满其公平份额，可提高 max_items 或指定路径；真实多组只 Go+Python/
   fake 两 server，未测其他两两组合/平台。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`9ae7f36` — `feat: group diagnostics across trusted
+  language servers`；本卡收尾文档另见随后 `docs: close LH-31 ...` 提交。
