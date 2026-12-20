@@ -772,6 +772,40 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_hover',
+        description:
+            'Read-only Dart hover information from the official Dart language '
+            'server (LSP textDocument/hover). path is a workspace-relative '
+            '.dart file; line and column are 1-based (UTF-16 code units). '
+            'Returns markdown/plain hover contents (types, signatures, docs) '
+            'at the position, optionally with the hover range, bounded to '
+            '12000 chars. Returns a clear no-hover result when the server has '
+            'none. Does not write files or change observed hashes. Optional '
+            'timeout_ms 1000..60000 (default 20000); requires Dart/Flutter '
+            'SDK or SLH_DART_PATH.',
+        displayName: 'Dart 悬停信息',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'line': {'type': 'integer', 'minimum': 1},
+            'column': {'type': 'integer', 'minimum': 1},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path', 'line', 'column'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeHover(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'worktree_list',
         description:
             'Read-only list of git worktrees for this repository using '
@@ -4355,6 +4389,78 @@ final class _Workspace {
       return _fail(e.message);
     } on Object catch (e) {
       return _fail('apply_patch failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> codeHover(Map<String, Object?> input) async {
+    try {
+      final src = _readDartPositionInput(input);
+      final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final executable = resolveDartExecutable(override: _dartPathOverride);
+      if (executable == null) {
+        return _fail(
+          'Dart executable not found. Install the Dart or Flutter SDK '
+          '(dart on PATH) or set SLH_DART_PATH.',
+        );
+      }
+      final hover = await readDartHover(
+        executable: executable,
+        workspaceRoot: canonicalRoot,
+        filePath: src.filePath,
+        fileText: src.text,
+        line: src.line - 1,
+        column: src.column - 1,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final out = StringBuffer()
+        ..writeln(
+          'Dart hover (LSP textDocument/hover via dart language-server; '
+          'read-only):',
+        )
+        ..writeln(
+          'source: ${_relative(src.filePath)} line ${src.line} '
+          'column ${src.column}',
+        )
+        ..writeln(
+          'source sha256: ${src.hash} (at query time; re-run after edits)',
+        );
+      if (hover == null) {
+        out.writeln('No hover information at that position.');
+      } else {
+        final startLine = hover.rangeStartLine;
+        final startColumn = hover.rangeStartColumn;
+        final endLine = hover.rangeEndLine;
+        final endColumn = hover.rangeEndColumn;
+        if (startLine != null &&
+            startColumn != null &&
+            endLine != null &&
+            endColumn != null) {
+          out.writeln(
+            'range: ${startLine + 1}:${startColumn + 1}-'
+            '${endLine + 1}:${endColumn + 1}',
+          );
+        }
+        final contents = hover.contents.trim();
+        if (contents.isEmpty) {
+          out.writeln('No hover information at that position.');
+        } else {
+          out
+            ..writeln('--- hover ---')
+            ..writeln(contents)
+            ..writeln('--- end hover ---');
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on DartLspException catch (e) {
+      return _fail('Dart hover failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Dart language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail('Dart hover failed: ${e.runtimeType}.');
     }
   }
 

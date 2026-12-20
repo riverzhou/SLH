@@ -1991,6 +1991,55 @@ flutter analyze
 - 限制/未验证：仍不支持 rename/copy/binary/quoted path/fuzzy；跨文件写/删失败
   回滚未做确定性 IO 故障注入；仅 Windows 11 实测。
 
+### 4.48 LH-21 Dart LSP Hover 悬停信息（code_hover，2026-12-20）
+- edit 工具面新增只读 `code_hover`（spec.readOnly=true；readonly 不暴露）：
+  真实 Dart language server `textDocument/hover`，让模型无需读整文件即可查询
+  符号类型/构造器/签名/文档；无新依赖/无 prompt 资产变化。
+- `dart_lsp_client.dart`：
+  - 新 `DartLspHover`（contents 归一化文本 + 可选零基 range 四元组）；
+    `_hoverContentsToText` 支持 MarkupContent `{value}` / MarkedString string /
+    MarkedString[]（数组用空行连接，带 language 的 MarkedString 用 fenced 代码块）；
+    null/坏 shape 明确 `DartLspException`；
+  - `readDartHover`：`_withDartDocumentConnection` initialize/didOpen →
+    `waitForAnalysisIdle()`（`$/analyzerStatus isAnalyzing:false`）→
+    `textDocument/hover`（位置 line/character 零基）→ `DartLspHover?`；
+    null→null；超时/kill/stderr drain 沿用既有 client。
+- 工具 `code_hover`（edit 工具面只读）：输入 path（`.dart`，复用
+  `_readDartPositionInput`：containment/symlink、现存普通文件、1-based
+  line/column 在文件范围）、可选 `timeout_ms` 1000–60000（默认 20000）；缺/坏
+  path/line/column、缺 Dart 明确 error。输出 header
+  `Dart hover (LSP textDocument/hover via dart language-server; read-only):`、
+  source line/column、source sha256、可选 `range: L:C-L:C`（1-based）、
+  `--- hover ---` 文本/`--- end hover ---`；hover null 或 contents 空 →
+  `No hover information at that position.`（isError=false）；整段
+  `_clipBashOutput(...,12000)` 严格≤12000；不写文件/不建 `.dart_tool`/不改
+  `_observedHashes`。
+- 真实行为（Dart server）：use.dart 第3行 col13 的 `WidgetModel()` 悬停返回
+  markdown：`(new) WidgetModel()`、`Declared in WidgetModel in lib/model.dart.`、
+  range `3:13-3:24`；第4行 col12 的 `describe` 悬停返回含 `String` 签名/文档；
+  blank 文件空行返回 No hover information；hover 后未 read 的 edit_file 仍被拒。
+- 成本/R1：`code_hover` description/schema 源码块约 1290 字符进入 edit 工具面
+  每请求（非零 token，未精确 tokenizer 测量）。
+- 测试：新 `test/code/code_hover_test.dart` 3 个，真实临时 Dart 包 + 真实
+  language server（不 mock）：
+  1. 类构造器 hover（含 `WidgetModel()`、`Declared in`、fenced ```dart、range、
+     source sha256、≤12000）；方法 hover 含 describe/String；blank 空行 No hover
+     information；hover 未授予 edit 权限（未 read edit_file 被拒）、文件未变、
+     无 `.dart_tool`。
+  2. readonly 无/edit 有、spec.readOnly=true；line 0/column 0/line 越界/column
+     越界/不存在 path/../outside/非 .dart 全部明确 error；缺 dartPath → Dart
+     executable not found。
+  3. Windows 假慢 `.bat` + timeout_ms=1000 → timed out after 1000ms（<6s），
+     teardown retry 防子 ping 占用 cwd。
+  - 全量：**208 测试通过**（domain 38、contracts 2、adapters 124、UI 26、app 18；
+    adapters 121→124，+3）、格式 114 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    205 基线保持并 +3。
+- 限制/未验证：只覆盖 `.dart`/Dart language server；hover 返回内容/sections 由
+  server 决定（真实响应是 MarkupContent；MarkedString[] 归一化代码未被真实响应
+  直接覆盖）；不提供 hover 内嵌编辑/跳转；每次新起 server + 等 analyzer idle；
+  仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

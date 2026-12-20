@@ -905,6 +905,111 @@ Future<List<DartLspCodeAction>> readDartCodeActions({
   );
 }
 
+final class DartLspHover {
+  const DartLspHover({
+    required this.contents,
+    required this.rangeStartLine,
+    required this.rangeStartColumn,
+    required this.rangeEndLine,
+    required this.rangeEndColumn,
+  });
+
+  factory DartLspHover.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const DartLspException('hover result is not an object.');
+    }
+    final contents = _hoverContentsToText(raw['contents']);
+    final rawRange = raw['range'];
+    int? startLine;
+    int? startColumn;
+    int? endLine;
+    int? endColumn;
+    if (rawRange != null) {
+      final range = _positionFields(rawRange, 'hover.range');
+      startLine = range.$1;
+      startColumn = range.$2;
+      endLine = range.$3;
+      endColumn = range.$4;
+    }
+    return DartLspHover(
+      contents: contents,
+      rangeStartLine: startLine,
+      rangeStartColumn: startColumn,
+      rangeEndLine: endLine,
+      rangeEndColumn: endColumn,
+    );
+  }
+
+  final String contents;
+  final int? rangeStartLine;
+  final int? rangeStartColumn;
+  final int? rangeEndLine;
+  final int? rangeEndColumn;
+}
+
+String _hoverContentsToText(Object? raw) {
+  if (raw is String) return raw;
+  if (raw is Map) {
+    final value = raw['value'];
+    if (value is String) return value;
+    throw const DartLspException('hover contents.value is not a string.');
+  }
+  if (raw is List) {
+    final parts = <String>[];
+    for (final item in raw) {
+      if (item is String) {
+        parts.add(item);
+      } else if (item is Map) {
+        final value = item['value'];
+        if (value is! String) {
+          throw const DartLspException(
+            'hover MarkedString.value is not a string.',
+          );
+        }
+        final language = item['language'];
+        if (language is String && language.isNotEmpty) {
+          parts.add('```$language\n$value\n```');
+        } else {
+          parts.add(value);
+        }
+      } else {
+        throw const DartLspException(
+          'hover contents has an unsupported array item.',
+        );
+      }
+    }
+    return parts.join('\n\n');
+  }
+  throw const DartLspException('hover contents has an unsupported shape.');
+}
+
+Future<DartLspHover?> readDartHover({
+  required String executable,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withDartDocumentConnection(
+    executable: executable,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      await connection.waitForAnalysisIdle();
+      final result = await connection._request('textDocument/hover', {
+        'textDocument': {'uri': fileUri},
+        'position': {'line': line, 'character': column},
+      });
+      if (result == null) return null;
+      return DartLspHover.fromJson(result);
+    },
+  );
+}
+
 final class _DartLspConnection {
   _DartLspConnection(
     this.process,
