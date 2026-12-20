@@ -57,7 +57,7 @@ LH-89 交付的 `code_workspace_symbols all_languages:true` 只有双 fake serve
 - 全量门禁：**302 测试通过**（domain43/contracts2/adapters205/UI29/app23）、
   格式135、架构71、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.117。
-- 本地提交（未 push/tag）：`<LH91_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`555295b` —
   `test: verify all-language workspace symbols with real servers`；随后
   `docs: close LH-91 real all-languages symbols batch`。
 
