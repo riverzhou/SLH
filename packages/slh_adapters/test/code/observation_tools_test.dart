@@ -105,6 +105,94 @@ void main() {
     expect(result.text, contains('ERR_CONNECTION_REFUSED'));
   }, timeout: const Timeout(Duration(seconds: 90)));
 
+  test('browser_accessibility_tree rejects non-http URLs', () async {
+    final tools = createObservationTools(workspace.path);
+    final tree = tools.firstWhere(
+      (t) => t.spec.name == 'browser_accessibility_tree',
+    );
+    final result = await tree.call({'url': 'file:///C:/Windows/win.ini'});
+    expect(result.isError, isTrue);
+    expect(result.text, contains('http:// or https://'));
+  });
+
+  test('browser_accessibility_tree returns a bounded semantic outline from a real page', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(
+        '<!doctype html><html><head><title>SLH Accessibility probe</title>'
+        '</head><body><main><h1>Accessible heading</h1>'
+        '<p>Plain paragraph text</p>'
+        '<h2>Secondary heading</h2>'
+        '<p>Additional paragraph text for a longer outline</p>'
+        '<p>Region one: extra named text content for accessibility outline padding</p>'
+        '<p>Region two: more named text content for accessibility outline padding</p>'
+        '<p>Region three: final named text content for accessibility outline padding</p>'
+        '<label for="q">Search label</label>'
+        '<input id="q" type="text" value="prefilled">'
+        '<button>Probe button</button><a href="#details">Probe link</a>'
+        '<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Probe image">'
+        '<ul><li>First item</li><li>Second item</li></ul>'
+        '<input type="checkbox" id="c" checked>'
+        '<label for="c">Probe checkbox</label></main></body></html>',
+      );
+      await request.response.close();
+    });
+    final tools = createObservationTools(workspace.path);
+    final tree = tools.firstWhere(
+      (t) => t.spec.name == 'browser_accessibility_tree',
+    );
+    final url = 'http://127.0.0.1:${server.port}/';
+    final result = await tree.call({
+      'url': url,
+      'max_depth': 4,
+      'max_nodes': 120,
+    });
+    expect(result.isError, isFalse, reason: result.text);
+    expect(result.text, contains('Read-only browser accessibility outline'));
+    expect(result.text, contains('RootWebArea "SLH Accessibility probe"'));
+    expect(result.text, contains('heading "Accessible heading"'));
+    expect(result.text, contains('button "Probe button"'));
+    expect(result.text, contains('link "Probe link"'));
+    expect(result.text, contains('image "Probe image"'));
+    expect(result.text, contains('textbox "Search label"'));
+    expect(result.text, contains('checkbox "Probe checkbox"'));
+    expect(result.text, contains('StaticText "Plain paragraph text"'));
+    expect(result.text, contains('Secondary heading'));
+    expect(result.text, contains('StaticText "First item"'));
+    expect(result.text, isNot(contains('InlineTextBox')));
+    expect(result.text, isNot(contains('Truncated:')));
+    expect(result.text, contains('untrusted'));
+    expect(result.text, contains('No click/input'));
+    expect(
+      RegExp('Accessible heading').allMatches(result.text).length,
+      1,
+      reason: result.text,
+    );
+    expect(result.text.length, lessThanOrEqualTo(12000));
+
+    final shallow = await tree.call({'url': url, 'max_depth': 1});
+    expect(shallow.isError, isFalse, reason: shallow.text);
+    expect(shallow.text, contains('1 main'));
+    expect(shallow.text, contains('depth limit 1 reached'));
+    expect(shallow.text, isNot(contains('Accessible heading')));
+
+    final one = await tree.call({'url': url, 'max_nodes': 1});
+    expect(one.isError, isFalse, reason: one.text);
+    expect(one.text, contains('RootWebArea'));
+    expect(one.text, contains('node budget 1 reached'));
+    expect(one.text, isNot(contains('1 main')));
+
+    final clipped = await tree.call({'url': url, 'max_chars': 1000});
+    expect(clipped.isError, isFalse, reason: clipped.text);
+    expect(clipped.text.length, lessThanOrEqualTo(1000));
+    expect(
+      clipped.text,
+      contains('browser accessibility outline output truncated at 1000'),
+    );
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
   test(
     'browser_snapshot observes a real local page through headless browser',
     () async {

@@ -837,6 +837,39 @@ flutter analyze
   （untrusted、无持久化）；仅监听上述有限事件，未做 accessibility tree（LH-1.3）、
   截图、Harness UI 展示、真实模型调用或非 Windows 实测。
 
+### 4.27 LH-1.3 浏览器 accessibility outline（2026-12-20）
+- 新只读工具 `browser_accessibility_tree`（仅 `SLH_OBSERVE=1` 的观察工具面）：显式
+  http/https URL，在隔离 headless Chrome/Edge 中经 Page.load（≤15s）+500ms settle
+  后 `Accessibility.enable` + `Accessibility.getFullAXTree`（CDP raw depth =
+  `(max_depth*3+6).clamp(6,32)`），不点击/输入/截图、不持久化、内容标 untrusted。
+  参数 `max_depth` 0–8（默认 4，outline 根为 0）、`max_nodes` 1–200（默认 80）、
+  `max_chars` 1000–16000（默认 12000）。
+- 输出：Dart 端按 childIds 重建树、从 root 遍历（visited 防环），折叠
+  ignored/none/generic/GenericContainer/InlineTextBox/ListMarker 节点（其子节点提升到
+  同一深度），跳过与具名父节点同名的冗余 StaticText（如 heading/button/link 的子文本），
+  输出 `indent + depth + role + "name"` 行；无名结构角色仍保留（main/paragraph/list/
+  listitem/LabelText…）。节点预算、深度上限、CDP 未返回后代（missing child）均以
+  `Truncated:` 注记；`isError=true` 用于导航错误/15s 未 load（仍返回 partial outline）；
+  `max_chars` 超限在换行边界截断并注记。非法 URL / 浏览器缺失 / CDP 失败如实 error。
+- Prompt：observe 模式 `code_workspace.v10` = v9 + 167 字符补充
+  `browser_accessibility_tree` 的 role/name outline；字符数 3399→3566。R1：让模型知道
+  有页面无障碍 outline 工具（与 DOM、console 诊断分工）；R2：仅显式 observe 模式，
+  v9 资产保留可回滚，非观察仍 v6；未用 tokenizer 冒称精确 token 数。
+- 测试：`observation_tools_test` 新增 2 个：非法 URL 拒绝；真实本地语义 HTML +
+  headless Chrome smoke（h1/h2/p/label+textbox/button/link/img alt/list/checkbox）断言
+  `RootWebArea`、heading/button/link/image/textbox/checkbox 名称、paragraph 文本、无
+  InlineTextBox、无重复 “Accessible heading”、完整输出无 `Truncated:`；`max_depth=1`
+  仅 root+main 且有 depth 截断；`max_nodes=1` 仅 root 且有 node budget 截断；
+  `max_chars=1000` 输出≤1000 且带 outline 截断注记。app/CLI bootstrap 与本地持久化
+  测试更新为 `code_workspace.v10`，断言 `browser_accessibility_tree` 仅 observe 出现。
+- 全量实际运行：**151 测试通过**（domain 38、contracts 2、adapters 69、UI 26、
+  app 16），格式 95 文件、架构 57 文件 0 违规、`flutter analyze` 无问题，
+  `flutter build windows` Release 成功；无云端/本地模型调用（0 tokens）。
+- 限制：仅输出 role/name，不含 description、level、checked/disabled 等 AX 状态/属性或
+  链接 URL；StaticText 去重是名称启发式；CDP raw depth 上限 32 且在 `Truncated`
+  后不完整（未向上请求更多）；完整 AX 响应在 Dart 端再按产出预算截断；未做截图、
+  受控输入、Harness UI 展示、真实模型调用或非 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

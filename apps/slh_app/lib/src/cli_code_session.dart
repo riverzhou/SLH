@@ -59,7 +59,7 @@ CliCodeSession? buildCliCodeSession({
   }
   final promptId = effectiveMode == 'readonly'
       ? 'code_readonly.v1'
-      : (observe ? 'code_workspace.v9' : 'code_workspace.v6');
+      : (observe ? 'code_workspace.v10' : 'code_workspace.v6');
   final registry = PromptAssetRegistry.parse(
     _resolvePromptFile(promptAssetPath).readAsStringSync(),
   );

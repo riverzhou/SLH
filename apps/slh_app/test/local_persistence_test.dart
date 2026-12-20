@@ -143,7 +143,7 @@ void main() {
       expect(withCodeTools.codeEditEnabled, isTrue);
       expect(withCodeTools.codeObserveEnabled, isTrue);
       expect(withCodeTools.connection!.codeEditEnabled, isTrue);
-      expect(withCodeTools.connection!.promptProfileId, 'code_workspace.v9');
+      expect(withCodeTools.connection!.promptProfileId, 'code_workspace.v10');
       final serialized = jsonEncode(store.load());
       expect(serialized, isNot(contains('test-only-secret-key')));
       expect(

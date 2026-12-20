@@ -45,10 +45,11 @@ void main() {
     expect(names, isNot(contains('browser_snapshot')));
     expect(names, isNot(contains('browser_diagnostics')));
     expect(names, isNot(contains('desktop_accessibility_tree')));
+    expect(names, isNot(contains('browser_accessibility_tree')));
   });
 
   test(
-    'CLI edit and observe modes select v6/v9 tools with explicit gating',
+    'CLI edit and observe modes select v6/v10 tools with explicit gating',
     () {
       final edit = buildCliCodeSession(
         workspace: workspace.path,
@@ -72,6 +73,7 @@ void main() {
       expect(editNames, isNot(contains('browser_snapshot')));
       expect(editNames, isNot(contains('browser_diagnostics')));
       expect(editNames, isNot(contains('desktop_accessibility_tree')));
+      expect(editNames, isNot(contains('browser_accessibility_tree')));
       expect(edit.systemPrompt, contains('working_set'));
 
       final observed = buildCliCodeSession(
@@ -80,12 +82,13 @@ void main() {
         observe: true,
         promptAssetPath: promptAssets,
       );
-      expect(observed!.promptProfileId, 'code_workspace.v9');
+      expect(observed!.promptProfileId, 'code_workspace.v10');
       expect(
         observed.codeTools.map((tool) => tool.spec.name),
         containsAll([
           'browser_snapshot',
           'browser_diagnostics',
+          'browser_accessibility_tree',
           'desktop_list_windows',
           'desktop_accessibility_tree',
         ]),
@@ -93,6 +96,7 @@ void main() {
       expect(observed.systemPrompt, contains('browser_snapshot'));
       expect(observed.systemPrompt, contains('desktop_accessibility_tree'));
       expect(observed.systemPrompt, contains('browser_diagnostics'));
+      expect(observed.systemPrompt, contains('browser_accessibility_tree'));
 
       expect(
         () => buildCliCodeSession(
