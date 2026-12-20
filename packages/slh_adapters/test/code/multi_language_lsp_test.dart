@@ -117,11 +117,13 @@ import 'dart:io';
 final List<int> _buffer = [];
 Future<void> _handleQueue = Future<void>.value();
 late final File _log;
+late final File? _configLog;
 String _languageId = 'unknown';
 Object? _initializationOptions;
 Object? _clientCapabilities;
 String _fileUri = '';
 bool _omitHover = false;
+bool _requestSettings = false;
 
 String _alternateDiagnosticUri(String uri) {
   try {
@@ -151,6 +153,10 @@ Future<void> _send(Map<String, Object?> message) async {
 Future<void> _handle(Map<String, Object?> message) async {
   final method = message['method'];
   final id = message['id'];
+  if (method == null && id == 900) {
+    _configLog?.writeAsStringSync(jsonEncode(message['result']), flush: true);
+    return;
+  }
   if (method == 'initialize') {
     final params = message['params'];
     if (params is Map) {
@@ -159,6 +165,9 @@ Future<void> _handle(Map<String, Object?> message) async {
       final options = _initializationOptions;
       if (options is Map && options['omit_hover'] == true) {
         _omitHover = true;
+      }
+      if (options is Map && options['request_settings'] == true) {
+        _requestSettings = true;
       }
     }
     if (id != null) {
@@ -179,6 +188,23 @@ Future<void> _handle(Map<String, Object?> message) async {
             'workspaceSymbolProvider': true,
           },
           'serverInfo': {'name': 'slh-fake-lsp', 'version': '1'},
+        },
+      });
+    }
+    return;
+  }
+  if (method == 'initialized') {
+    if (_requestSettings) {
+      await _send({
+        'jsonrpc': '2.0',
+        'id': 900,
+        'method': 'workspace/configuration',
+        'params': {
+          'items': [
+            {'section': 'fake.settings'},
+            {'section': 'fake.missing'},
+            <String, Object?>{},
+          ],
         },
       });
     }
@@ -478,6 +504,7 @@ int _findHeaderEnd() {
 
 Future<void> main(List<String> args) async {
   _log = File(args.first);
+  _configLog = args.length > 1 ? File(args[1]) : null;
   stdin.listen((chunk) {
     _buffer.addAll(chunk);
     _consume();
@@ -768,6 +795,7 @@ class FakeThing {
       final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
       script.writeAsStringSync(_fakeServerSource);
       final log = File(p.join(serverDir.path, 'wire.log'));
+      final configLog = File(p.join(serverDir.path, 'config.json'));
       final env = <String, String>{
         ...Platform.environment,
         'SLH_LSP_SERVERS': jsonEncode({
@@ -776,13 +804,20 @@ class FakeThing {
               'id': 'fake',
               'display_name': 'FakeLang',
               'command': Platform.resolvedExecutable,
-              'args': [script.path, log.path],
+              'args': [script.path, log.path, configLog.path],
               'extensions': ['.fake'],
               'language_id': 'fake-lang',
+              'settings': {
+                'fake': {
+                  'settings': {'mode': 'strict', 'level': 2},
+                },
+                'other': true,
+              },
               'initialization_options': {
                 'marker': 'custom-ok',
                 'require_publish_capability': true,
                 'alternate_diagnostic_uri': true,
+                'request_settings': true,
               },
             },
           ],
@@ -985,8 +1020,19 @@ class FakeThing {
           'marker': 'custom-ok',
           'require_publish_capability': true,
           'alternate_diagnostic_uri': true,
+          'request_settings': true,
         });
       }
+      expect(jsonDecode(configLog.readAsStringSync()), [
+        {'mode': 'strict', 'level': 2},
+        null,
+        {
+          'fake': {
+            'settings': {'mode': 'strict', 'level': 2},
+          },
+          'other': true,
+        },
+      ]);
       expect(source.readAsStringSync(), original);
     },
     timeout: const Timeout(Duration(seconds: 120)),
@@ -1151,6 +1197,34 @@ class FakeThing {
         ],
       }),
       'language_ids is missing mapping(s) for .fake2',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+            'settings': ['bad'],
+          },
+        ],
+      }),
+      'settings must be a JSON object',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+            'wait_for_server_status': 'yes',
+          },
+        ],
+      }),
+      'wait_for_server_status must be a boolean',
     );
   });
 

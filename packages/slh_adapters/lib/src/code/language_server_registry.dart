@@ -18,6 +18,7 @@ final class LanguageServerSpec {
     required this.executable,
     required this.unavailableReason,
     this.initializationOptions,
+    this.settings,
     this.waitForAnalyzerIdle = false,
     this.waitForServerStatus = false,
     this.isBuiltinDart = false,
@@ -35,6 +36,7 @@ final class LanguageServerSpec {
   final String? executable;
   final String? unavailableReason;
   final Object? initializationOptions;
+  final Map<String, Object?>? settings;
 
   /// Dart's server has a private `$/analyzerStatus` notification. Other LSP
   /// servers must not be made to wait for a notification they never send.
@@ -202,7 +204,9 @@ final class LanguageServerRegistry {
       'language_id',
       'language_ids',
       'initialization_options',
+      'settings',
       'wait_for_analyzer_idle',
+      'wait_for_server_status',
     };
     final unknown = server.keys.where((k) => !allowedFields.contains(k));
     if (unknown.isNotEmpty) {
@@ -386,11 +390,30 @@ final class LanguageServerRegistry {
         error: '$where.initialization_options must be a JSON object.',
       );
     }
+    final rawSettings = server['settings'];
+    if (rawSettings != null && rawSettings is! Map) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where.settings must be a JSON object.',
+      );
+    }
+    final Map<String, Object?>? settings = rawSettings == null
+        ? null
+        : Map<String, Object?>.unmodifiable(
+            (rawSettings as Map).cast<String, Object?>(),
+          );
     final rawWaitForAnalyzerIdle = server['wait_for_analyzer_idle'];
     if (rawWaitForAnalyzerIdle != null && rawWaitForAnalyzerIdle is! bool) {
       return (
         servers: const <LanguageServerSpec>[],
         error: '$where.wait_for_analyzer_idle must be a boolean.',
+      );
+    }
+    final rawWaitForServerStatus = server['wait_for_server_status'];
+    if (rawWaitForServerStatus != null && rawWaitForServerStatus is! bool) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where.wait_for_server_status must be a boolean.',
       );
     }
     final explicitCommandPath = command.trim();
@@ -409,7 +432,9 @@ final class LanguageServerRegistry {
                   'at the executable in $languageServersEnvironmentKey.'
             : null,
         initializationOptions: initializationOptions,
+        settings: settings,
         waitForAnalyzerIdle: rawWaitForAnalyzerIdle == true,
+        waitForServerStatus: rawWaitForServerStatus == true,
       ),
     );
   }

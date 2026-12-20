@@ -2343,6 +2343,47 @@ flutter analyze
   产品运行时；didChangeConfiguration/settings、pull diagnostics、resource ops、
   全仓诊断/格式化、后台常驻仍不做；其他平台未测；临时工具版本只对本机验证有效。
 
+### 4.54 LH-27 任意语言 LSP 的 settings 与 readiness 配置（2026-12-20）
+- 范围：扩展 `SLH_LSP_SERVERS` 可信 server 定义：可选 `settings`（JSON object）
+  用于回答 `workspace/configuration`，可选 `wait_for_server_status`（boolean）
+  让自定义 server 使用 LH-26 的 quiescent readiness。无新依赖/工具/prompt 资产/
+  模型可见 description 变化（R1 成本 +0 token）；不改工作区配置信任边界。
+  任务卡 `docs/tasks/lh27-lsp-settings-and-readiness.md`。
+- settings：
+  - `LanguageServerSpec` 新增 `settings`；custom parser 允许字段 `settings`、
+    `wait_for_server_status`，严格拒绝非对象/非布尔的配置（失败信息分别含
+    `settings must be a JSON object`、`wait_for_server_status must be a boolean`），
+    仍受 64KiB 总配置/未知字段/重复扩展等校验。
+  - 仅 `server.settings != null` 时在 initialize 声明 `workspace.configuration=true`
+    （document/workspace 两路径）；无 settings 的旧 server 行为不变。
+  - `_answerServerRequest('workspace/configuration')` 对每个 item：
+    `section` 为字符串时按精确 key 或点分嵌套 map 查找（如 `fake.settings`→
+    `settings.fake.settings`；缺失返回 null），无/空 section 返回完整 settings；
+    无 settings 时仍返回全 null 列表（兼容旧行为）。settings 只存在进程环境→spec
+    内存，不写盘、不打印/日志、不入 prompt/模型可见输出。
+- readiness：`wait_for_server_status=true` 让 custom server 的 spec 复用
+  `waitForServerStatus`（initialize 声明
+  `experimental.serverStatusNotification`，document connection didOpen 后等
+  `experimental/serverStatus.quiescent=true`）；内置 Rust 默认仍 true，其它内置/
+  未配置默认 false。Dart 仍用 analyzerStatus；无新 readiness 分支。
+- 测试/证据：custom fake LSP 现在声明的 `settings` 为
+  `{'fake': {'settings': {'mode': 'strict', 'level': 2}}, 'other': true}`，
+  initialization_options 加 `request_settings=true`；fake 在 `initialized` 后向
+  客户端发 `workspace/configuration`（id 900）items
+  `[{'section':'fake.settings'},{'section':'fake.missing'},{}]`，客户端回包写入
+  config log；测试断言实际结果为
+  `[{'mode':'strict','level':2}, null, 完整 settings map]`，且 14 次 didOpen
+  log/原有 diagnostics/actions/format/rename 断言全部保持；config 校验测试增
+  非法 settings（数组）与非法 wait flag（字符串）拒绝。未新增测试函数，仍 220。
+- 验证：全量 **220 测试通过**（domain 38、contracts 2、adapters 136、UI 26、
+  app 18）、格式 117 文件 0 待改、架构 61 文件 0 违规、`flutter analyze` 无问题、
+  `flutter build windows` Release 成功（真实 server env 设置时预设测试执行）；
+  无模型调用（0 tokens）、无新 pub 依赖/许可变化；本地提交，未 push/tag。
+- 限制：不实现 settings 的自动推送/didChangeConfiguration/动态注册/UI 配置或
+  工作区配置文件来源；自定义 wait_for_server_status 依赖 server 真正发
+  experimental/serverStatus（不发则超时）；payload 只对 JSON 类型做保守校验，
+  server-specific 语义由用户/服务端负责；其它平台未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-20）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-26 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-27 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-26，2026-12-20）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-27，2026-12-20）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -535,8 +535,10 @@ slh/
   TS/Rust preset 验证，并修复 `publishDiagnostics` 的跨 server URI 规范化
   （仅内部 key）、非 Dart client capabilities（publishDiagnostics/completion/
   codeAction/rename/formatting）、Rust `experimental/serverStatus` quiescent 等待、
-  以及 Windows LSP 进程树 taskkill 清理。不要把 LH-26 误读为“所有语言的所有能力
-  均已完成”。
+  以及 Windows LSP 进程树 taskkill 清理。LH-27 在可信 `SLH_LSP_SERVERS` 配置上
+  增加可选 `settings`（workspace/configuration section 应答）和
+  `wait_for_server_status`（自定义 quiescent readiness）；settings 不写盘/不入
+  日志或 prompt。不要把 LH-27 误读为“所有语言的所有能力均已完成”。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

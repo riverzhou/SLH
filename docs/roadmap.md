@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（code_symbols / code_definition / code_references / code_hover；Dart/Go/C/C++ 实测、可信 `SLH_LSP_SERVERS` 注册表）、LH-23 多语言补全与工作区符号（code_completion / code_workspace_symbols）、LH-24 多语言诊断与 Code Actions（code_diagnostics 非 Dart 显式文件 / code_actions）、LH-25 多语言格式化与受控重命名（code_format / code_rename_preview / code_rename_apply）、LH-26 真实多语言 server 验证与协议兼容加固（pyright/TS5/rust-analyzer；URI/capability/quiescence/进程树）已完成；C4 输入/截图、LSP resource operations/更高级长任务与子代理待继续**（用户已总体批准本次编程助手长程目标）。
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（code_symbols / code_definition / code_references / code_hover；Dart/Go/C/C++ 实测、可信 `SLH_LSP_SERVERS` 注册表）、LH-23 多语言补全与工作区符号（code_completion / code_workspace_symbols）、LH-24 多语言诊断与 Code Actions（code_diagnostics 非 Dart 显式文件 / code_actions）、LH-25 多语言格式化与受控重命名（code_format / code_rename_preview / code_rename_apply）、LH-26 真实多语言 server 验证与协议兼容加固（pyright/TS5/rust-analyzer；URI/capability/quiescence/进程树）、LH-27 任意语言 LSP 的 settings 与 readiness 配置（workspace/configuration、自定义 wait_for_server_status）已完成；C4 输入/截图、LSP resource operations/更高级长任务与子代理待继续**（用户已总体批准本次编程助手长程目标）。
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,7 +71,7 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-26 后）：**220 个测试通过**（domain 38、contracts 2、
+最近一次全量验证（2026-12-20 LH-27 后）：**220 个测试通过**（domain 38、contracts 2、
 adapters 136、UI 26、app 18）、格式 117 文件、`flutter analyze` 无问题、架构 61 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
@@ -571,6 +571,18 @@ Windows LSP 清理用 `taskkill /PID /T /F` 收尾包装器子进程；fake LSP 
 publish capability 与 alternate URI。全量 220 测试（adapters 136）、格式 117 文件、
 架构 61 文件、analyze/Windows Release 通过；见 quality §4.53、task card
 `lh26-language-server-preset-hardening.md`。
+
+**LH-27 补充（2026-12-20，任意语言 LSP 的 settings 与 readiness 配置）**：
+`SLH_LSP_SERVERS` server 条目支持可信可选 `settings`（JSON object）与
+`wait_for_server_status`（boolean）；有 settings 时客户端声明
+`workspace.configuration=true`，对 `workspace/configuration` 的每个 item 按
+`section` 返回精确 key/点分嵌套值（无 section 返回完整 settings，缺失返回 null，
+无 settings 保持全 null）。自定义 server 可 opt-in 复用内置 Rust 的
+`experimental/serverStatusNotification` quiescent 等待。严格校验错类型 fail-closed；
+fake LSP 主动请求 3 个 section item 并断言配置 log、14 次 didOpen 与全回归保持；
+无新依赖/工具/模型可见 description（R1 +0 token）。全量 220 测试（adapters 136）、
+格式 117 文件、架构 61 文件、analyze/Windows Release 通过；见 quality §4.54、
+task card `lh27-lsp-settings-and-readiness.md`。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

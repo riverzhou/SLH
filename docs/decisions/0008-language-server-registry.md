@@ -143,3 +143,20 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
 - TypeScript 验证需要兼容的 TypeScript 5（server 6.1.0 + TS 5.9.3 成功；TS 7.1.2
   缺 `tsserver.js` 被拒绝）；install hint 已提示 `typescript@5`。未实现
   didChangeConfiguration/settings、pull diagnostics、全仓诊断或 resource ops。
+
+## 补记（LH-27，2026-12-20）
+
+可信 server 定义进一步支持标准配置接缝，仍只来自用户进程环境：
+
+- `SLH_LSP_SERVERS` server 条目可带可选 `settings` JSON object 与
+  `wait_for_server_status` boolean。错类型 fail-closed，仍受总 64KiB/未知字段/
+  重复扩展等约束。
+- `settings` 只在 `server.settings != null` 时声明 `workspace.configuration=true`；
+  `workspace/configuration` 的每个 item 按 `section` 返回精确 key 或点分嵌套
+  map 值，无/空 section 返回完整 settings，缺失 section 返回 null；无 settings
+  时延续全 null。settings 仅驻留进程内存，不写盘/日志/prompt/模型输出。
+- `wait_for_server_status=true` 让自定义 server 复用内置 Rust 的
+  `experimental.serverStatusNotification` + `experimental/serverStatus`
+  quiescent 等待；内置 Rust 默认仍 true，其它默认 false。
+- 不做 settings 自动推送/didChangeConfiguration/动态注册/UI 编辑或工作区文件
+  配置来源；不新增依赖/工具/prompt 资产。

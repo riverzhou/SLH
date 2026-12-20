@@ -19,6 +19,17 @@ String _lspUriKey(String uri) {
   return uri;
 }
 
+Object? _lookupSettingsSection(Object? settings, String section) {
+  if (settings is! Map) return null;
+  if (settings.containsKey(section)) return settings[section];
+  Object? current = settings;
+  for (final part in section.split('.')) {
+    if (current is! Map || !current.containsKey(part)) return null;
+    current = current[part];
+  }
+  return current;
+}
+
 Future<void> _terminateLanguageServerProcess(Process process) async {
   if (Platform.isWindows) {
     try {
@@ -1316,6 +1327,7 @@ final class _LspConnection {
               'valueSet': [for (var i = 1; i <= 26; i++) i],
             },
           },
+          if (server.settings != null) 'configuration': true,
         },
       },
     });
@@ -1384,6 +1396,7 @@ final class _LspConnection {
       'capabilities': {
         if (server.waitForServerStatus)
           'experimental': {'serverStatusNotification': true},
+        if (server.settings != null) 'workspace': {'configuration': true},
         'textDocument': {
           'documentSymbol': {'hierarchicalDocumentSymbolSupport': true},
           'definition': {'linkSupport': true},
@@ -1486,13 +1499,27 @@ final class _LspConnection {
     Object? result;
     if (method == 'workspace/configuration' && params is Map) {
       final items = params['items'];
-      if (items is List) result = List<Object?>.filled(items.length, null);
+      if (items is List) {
+        result = [for (final item in items) _configurationValue(item)];
+      }
     } else if (method == 'workspace/workspaceFolders') {
       result = [
         {'uri': Uri.directory(workspaceRoot).toString(), 'name': 'workspace'},
       ];
     }
     _send({'jsonrpc': '2.0', 'id': id, 'result': result});
+  }
+
+  Object? _configurationValue(Object? item) {
+    final settings = server.settings;
+    if (settings == null) return null;
+    if (item is Map) {
+      final rawSection = item['section'];
+      if (rawSection is String && rawSection.trim().isNotEmpty) {
+        return _lookupSettingsSection(settings, rawSection.trim());
+      }
+    }
+    return settings;
   }
 
   void _notify(String method, Object? params) {
