@@ -274,6 +274,75 @@ end_of_record
       expect(badJson.isError, isTrue);
       expect(badJson.text, contains('Invalid JSON coverage report'));
       expect(badJson.text, contains('not valid JSON'));
+
+      final xmlCases = <(String, String)>[
+        ('<coverage></coverage>', 'contains no class file records'),
+        (
+          '<coverage><class><line number="1" hits="1"/></class></coverage>',
+          'Cobertura class is missing filename',
+        ),
+        (
+          '<coverage><class filename="a.py">'
+              '<line number="0" hits="1"/></class></coverage>',
+          'invalid number/hits',
+        ),
+        (
+          '<coverage><class filename="a.py">'
+              '<line number="1" hits="-1"/></class></coverage>',
+          'invalid number/hits',
+        ),
+        (
+          '<coverage><class filename="a.py">'
+              '<line number="1" hits="1" condition-coverage="oops"/>'
+              '</class></coverage>',
+          'condition-coverage is malformed',
+        ),
+        (
+          '<coverage><class filename="a.py">'
+              '<line number="1" hits="1" '
+              'condition-coverage="50% (2/1)"/></class></coverage>',
+          'condition-coverage counts are invalid',
+        ),
+        (
+          '<coverage><line number="1" hits="1"/></coverage>',
+          '<line> appears outside a <class>',
+        ),
+        (
+          '<!DOCTYPE coverage><coverage></coverage>',
+          'DTD/DOCTYPE declarations are not supported',
+        ),
+        ('<other></other>', 'expected <coverage>'),
+        (
+          '<coverage><class filename="a.py">'
+              '<line number="1" hits="1"></class></coverage>',
+          'Mismatched XML closing tag',
+        ),
+        (
+          '<coverage><class filename="lib/&bogus;.py">'
+              '<line number="1" hits="1"/></class></coverage>',
+          'Unknown XML entity reference',
+        ),
+      ];
+      for (final entry in xmlCases) {
+        report.writeAsStringSync(entry.$1);
+        final result = await tools['coverage_summary']!.call({
+          'path': 'coverage/lcov.info',
+        });
+        expect(result.isError, isTrue, reason: entry.$1);
+        expect(result.text, contains('Invalid Cobertura XML report'));
+        expect(result.text, contains(entry.$2));
+      }
+
+      report.writeAsStringSync(
+        '<coverage><class filename="lib/a&amp;b.py">'
+        '<line number="1" hits="1"/></class></coverage>',
+      );
+      final entityOk = await tools['coverage_summary']!.call({
+        'path': 'coverage/lcov.info',
+      });
+      expect(entityOk.isError, isFalse, reason: entityOk.text);
+      expect(entityOk.text, contains('lib/a&b.py'));
+      expect(entityOk.text, contains('line coverage: 1/1 (100.0%)'));
     },
   );
 
@@ -353,17 +422,19 @@ func TestAdd(t *testing.T) {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
-  test('coverage_summary reads a real coverage.py JSON report', () async {
-    final coverageVersion = Process.runSync('python', [
-      '-m',
-      'coverage',
-      '--version',
-    ]);
-    if (coverageVersion.exitCode != 0) return;
-    final root = Directory.systemTemp.createTempSync('slh-py-coverage-');
-    addTearDown(() => root.deleteSync(recursive: true));
-    final source = File(p.join(root.path, 'calc.py'));
-    source.writeAsStringSync('''
+  test(
+    'coverage_summary reads real coverage.py JSON and Cobertura XML reports',
+    () async {
+      final coverageVersion = Process.runSync('python', [
+        '-m',
+        'coverage',
+        '--version',
+      ]);
+      if (coverageVersion.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-py-coverage-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final source = File(p.join(root.path, 'calc.py'));
+      source.writeAsStringSync('''
 def add(a, b):
     return a + b
 
@@ -377,7 +448,7 @@ def unused(x):
         return x
     return -x
 ''');
-    File(p.join(root.path, 'test_calc.py')).writeAsStringSync('''
+      File(p.join(root.path, 'test_calc.py')).writeAsStringSync('''
 import unittest
 from calc import add, classify
 
@@ -391,57 +462,100 @@ class CalcTest(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 ''');
-    final original = source.readAsStringSync();
-    final run = Process.runSync('python', [
-      '-m',
-      'coverage',
-      'run',
-      '--branch',
-      '--source=.',
-      '-m',
-      'unittest',
-      'test_calc.py',
-    ], workingDirectory: root.path);
-    expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
-    final jsonRun = Process.runSync('python', [
-      '-m',
-      'coverage',
-      'json',
-      '-o',
-      'coverage.json',
-    ], workingDirectory: root.path);
-    expect(jsonRun.exitCode, 0, reason: '${jsonRun.stdout}\n${jsonRun.stderr}');
-    final report = File(p.join(root.path, 'coverage.json'));
-    expect(report.existsSync(), isTrue);
-    final bytesBefore = report.readAsBytesSync();
-    final hash = sha256.convert(bytesBefore).toString();
-    final tools = _tools(root.path);
+      final original = source.readAsStringSync();
+      final run = Process.runSync('python', [
+        '-m',
+        'coverage',
+        'run',
+        '--branch',
+        '--source=.',
+        '-m',
+        'unittest',
+        'test_calc.py',
+      ], workingDirectory: root.path);
+      expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
+      final jsonRun = Process.runSync('python', [
+        '-m',
+        'coverage',
+        'json',
+        '-o',
+        'coverage.json',
+      ], workingDirectory: root.path);
+      expect(
+        jsonRun.exitCode,
+        0,
+        reason: '${jsonRun.stdout}\n${jsonRun.stderr}',
+      );
+      final report = File(p.join(root.path, 'coverage.json'));
+      expect(report.existsSync(), isTrue);
+      final bytesBefore = report.readAsBytesSync();
+      final hash = sha256.convert(bytesBefore).toString();
+      final tools = _tools(root.path);
 
-    final result = await tools['coverage_summary']!.call({
-      'path': 'coverage.json',
-    });
-    expect(result.isError, isFalse, reason: result.text);
-    expect(
-      result.text,
-      contains(
-        'Python coverage.py JSON summary (read-only; no tests or coverage '
-        'command was run):',
-      ),
-    );
-    expect(result.text, contains('report: coverage.json'));
-    expect(result.text, contains('report sha256: $hash'));
-    expect(result.text, contains('format: coverage.py JSON'));
-    expect(result.text, contains('files: '));
-    expect(result.text, contains('statement coverage: '));
-    expect(result.text, contains('branch coverage: '));
-    expect(result.text, contains('calc.py'));
-    expect(result.text, contains('statements '));
-    expect(result.text, contains('uncovered_lines='));
-    expect(result.text, isNot(contains('100.0%')));
-    expect(result.text.length, lessThanOrEqualTo(12000));
-    expect(source.readAsStringSync(), original);
-    expect(report.readAsBytesSync(), bytesBefore);
-  }, timeout: const Timeout(Duration(seconds: 120)));
+      final result = await tools['coverage_summary']!.call({
+        'path': 'coverage.json',
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains(
+          'Python coverage.py JSON summary (read-only; no tests or coverage '
+          'command was run):',
+        ),
+      );
+      expect(result.text, contains('report: coverage.json'));
+      expect(result.text, contains('report sha256: $hash'));
+      expect(result.text, contains('format: coverage.py JSON'));
+      expect(result.text, contains('files: '));
+      expect(result.text, contains('statement coverage: '));
+      expect(result.text, contains('branch coverage: '));
+      expect(result.text, contains('calc.py'));
+      expect(result.text, contains('statements '));
+      expect(result.text, contains('uncovered_lines='));
+      expect(result.text, isNot(contains('100.0%')));
+      expect(result.text.length, lessThanOrEqualTo(12000));
+      expect(source.readAsStringSync(), original);
+      expect(report.readAsBytesSync(), bytesBefore);
+
+      final xmlRun = Process.runSync('python', [
+        '-m',
+        'coverage',
+        'xml',
+        '-o',
+        'coverage.xml',
+      ], workingDirectory: root.path);
+      expect(xmlRun.exitCode, 0, reason: '${xmlRun.stdout}\n${xmlRun.stderr}');
+      final xmlReport = File(p.join(root.path, 'coverage.xml'));
+      expect(xmlReport.existsSync(), isTrue);
+      final xmlBytesBefore = xmlReport.readAsBytesSync();
+      final xmlHash = sha256.convert(xmlBytesBefore).toString();
+      final xmlResult = await tools['coverage_summary']!.call({
+        'path': 'coverage.xml',
+      });
+      expect(xmlResult.isError, isFalse, reason: xmlResult.text);
+      expect(
+        xmlResult.text,
+        contains(
+          'Cobertura XML coverage summary (read-only; no tests or coverage '
+          'command was run):',
+        ),
+      );
+      expect(xmlResult.text, contains('report: coverage.xml'));
+      expect(xmlResult.text, contains('report sha256: $xmlHash'));
+      expect(xmlResult.text, contains('format: cobertura XML'));
+      expect(xmlResult.text, contains('files: '));
+      expect(xmlResult.text, contains('line coverage: '));
+      expect(xmlResult.text, contains('branch coverage: '));
+      expect(xmlResult.text, contains('calc.py'));
+      expect(xmlResult.text, contains('lines '));
+      expect(xmlResult.text, contains('uncovered_lines='));
+      expect(xmlResult.text, isNot(contains('100.0%')));
+      expect(xmlResult.text.length, lessThanOrEqualTo(12000));
+      expect(source.readAsStringSync(), original);
+      expect(xmlReport.readAsBytesSync(), xmlBytesBefore);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 
   test('coverage_summary parses Istanbul coverage-final.json and rejects malformed data', () async {
     final root = Directory.systemTemp.createTempSync('slh-istanbul-');

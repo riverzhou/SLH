@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_job.dart';
+import 'coverage_cobertura_xml.dart';
 import 'coverage_go_profile.dart';
 import 'coverage_istanbul_json.dart';
 import 'coverage_lcov.dart';
@@ -804,16 +805,18 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'coverprofile (mode: set/count/atomic; statement coverage) or '
             'coverage.py JSON (statement/branch counts) or Istanbul '
             'coverage-final.json (statementMap/s line coverage, branchMap/b '
-            'branches). path is a workspace-relative report file such as '
+            'branches) or Cobertura XML (line hits and condition-coverage '
+            'branch counts). path is a workspace-relative report file such as '
             'coverage/lcov.info, coverage.out, coverage.json or '
-            'coverage-final.json. For LCOV it dedupes repeated line/branch '
+            'coverage-final.json or coverage.xml. For LCOV it dedupes repeated line/branch '
             'hits and returns total/per-file hit/found counts, percentages '
             'and up to 12 uncovered line samples per file; for Go profiles it '
             'returns statement hit/found counts, percentages and up to 8 '
             'uncovered blocks per file; for coverage.py JSON it returns '
             'statement/branch totals and up to 12 uncovered lines per file; '
             'for Istanbul JSON it returns line/branch totals and up to 12 '
-            'uncovered lines per file. Does not run tests, invoke coverage '
+            'uncovered lines per file; for Cobertura XML it returns line/branch '
+            'totals and up to 12 uncovered lines per file. Does not run tests, invoke coverage '
             'tools, open referenced source paths, or modify files. max_files '
             '1..100 (default 20); output <=12000 chars; malformed or >8 MiB '
             'reports fail closed.',
@@ -4755,6 +4758,84 @@ final class _Workspace {
         .convert(text)
         .map((line) => line.trim())
         .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+    if (firstNonEmpty.startsWith('<')) {
+      final CoberturaCoverageSummary report;
+      try {
+        report = parseCoberturaXml(text, workspaceRoot: canonicalRoot);
+      } on FormatException catch (e) {
+        return _fail('Invalid Cobertura XML report: ${e.message}');
+      }
+      final ordered = [...report.files]
+        ..sort((a, b) {
+          double lineRatio(CoberturaFileCoverage file) =>
+              file.linesFound == 0 ? 2.0 : file.linesHit / file.linesFound;
+          var order = lineRatio(a).compareTo(lineRatio(b));
+          if (order != 0) return order;
+          order = (b.linesFound - b.linesHit).compareTo(
+            a.linesFound - a.linesHit,
+          );
+          if (order != 0) return order;
+          return a.path.compareTo(b.path);
+        });
+      final shown = ordered.take(maxFiles).toList(growable: false);
+      final out = StringBuffer()
+        ..writeln(
+          'Cobertura XML coverage summary (read-only; no tests or coverage '
+          'command was run):',
+        )
+        ..writeln('report: ${_relative(filePath)}')
+        ..writeln(
+          'report sha256: ${_hashBytes(bytes)} '
+          '(at query time; re-run after report changes)',
+        )
+        ..writeln('format: cobertura XML')
+        ..writeln('files: ${report.files.length}')
+        ..writeln(
+          'line coverage: ${report.linesHit}/${report.linesFound} '
+          '(${percent(report.linesHit, report.linesFound)})',
+        )
+        ..writeln(
+          'branch coverage: ${report.branchesHit}/${report.branchesFound} '
+          '(${percent(report.branchesHit, report.branchesFound)})',
+        )
+        ..writeln(
+          'files sorted worst line coverage first; showing ${shown.length} of '
+          '${ordered.length}:',
+        );
+      for (final file in shown) {
+        final line = StringBuffer(
+          '- ${_singleLineClip(file.path, 200)}: '
+          'lines ${file.linesHit}/${file.linesFound} '
+          '(${percent(file.linesHit, file.linesFound)}), '
+          'branches ${file.branchesHit}/${file.branchesFound} '
+          '(${percent(file.branchesHit, file.branchesFound)})',
+        );
+        if (file.uncoveredLines.isNotEmpty) {
+          final sample = file.uncoveredLines
+              .take(12)
+              .map((lineNumber) => '$lineNumber')
+              .join(',');
+          final more = file.uncoveredLines.length > 12
+              ? ' (+${file.uncoveredLines.length - 12} more)'
+              : '';
+          line.write('; uncovered_lines=$sample$more');
+        }
+        out.writeln(line);
+      }
+      if (ordered.length > shown.length) {
+        out.writeln(
+          'Truncated: file budget $maxFiles reached; ${ordered.length} total '
+          'files. Increase max_files if needed.',
+        );
+      }
+      out.writeln(
+        'Summary: ${shown.length} shown of ${ordered.length} coverage files '
+        '(max_files $maxFiles).',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    }
     if (firstNonEmpty.startsWith('{') || firstNonEmpty.startsWith('[')) {
       final Object? decoded;
       try {

@@ -4336,6 +4336,42 @@ flutter analyze
   手工构造的有效 fixture，覆盖共享读取/大小路径）；不做流式/更大报告；未测
   内存峰值/其他平台；C4 受控输入仍等待确认。
 
+### 4.119 LH-93 coverage_summary 支持 Cobertura XML（2026-12-21）
+- 范围/实现：新增 `coverage_cobertura_xml.dart`，`coverageSummary` 对首个非空
+  字符 `<` 的文本按 Cobertura XML 解析，错误前缀
+  `Invalid Cobertura XML report:`。手写受限 XML 扫描（无 xml 依赖）：
+  允许 XML declaration/注释/CDATA；拒绝其他 `<!`（含 DOCTYPE/ENTITY）、
+  未知/畸形实体、重复属性、标签错配/未闭合、嵌套>64、未加引号属性及属性内 `<`；
+  正规实体 `&amp; &lt; &gt; &quot; &apos;` 与数字引用解码。仅提取
+  `<class filename>` 下 `<line number hits [condition-coverage="P% (hit/found)"]>`：
+  filename 非空、number int≥1、hits int≥0、condition hit/found int 且 0≤hit≤found；
+  行 hits 取最大合并、branch 按 (file,line) 取最大 tuple；未覆盖行排序；
+  `<line>` 必须在 class 内；需 `<coverage>` 根与至少一个 class；其他元素忽略
+  但需平衡。路径仅展示标签（workspace 内绝对相对化、外部/`..` 脱敏），不打开
+  引用源文件。
+- 输出：`Cobertura XML coverage summary (read-only; no tests or coverage
+  command was run):`、report/报告 SHA-256、`format: cobertura XML`、files、
+  `line coverage`（hits>0行/行总数）、`branch coverage`（condition hit/found 累加）、
+  最差 line 优先文件行（lines/branches hit/found%)+≤12 `uncovered_lines`；
+  沿用 ≤8MiB/UTF-8/单 BOM/workspace containment/max_files1..100默认20/
+  Truncated/Summary/≤12000。不执行覆盖率工具、不写文件/不改 `_observedHashes`；
+  不解析根级 line-rate/branch-rate 或方法/类级覆盖。R1：description 1045→1214
+  ASCII字符（+169，约42 token本地粗估、非 provider tokenizer）；无新工具/
+  schema 属性/依赖/prompt。
+- 自动化证据（**302 测试**通过：domain43/contracts2/adapters205/UI29/app23；
+  格式136、架构72、`flutter analyze` 无问题、Windows Release 构建通过）：
+  既有真实 Python coverage.py 测试扩展/改名 `... real coverage.py JSON and
+  Cobertura XML reports`：运行 `python -m coverage xml -o coverage.xml`（7.16.1）
+  后断言 Cobertura header/report/hash/format/files/line & branch coverage/
+  calc.py/lines/uncovered_lines/非100%/≤12000，源文件与 XML bytes 不变；
+  非法输入测试追加 11 个 XML 用例（空class、缺filename、number0、负hits、畸形
+  condition、hit>found、line class外、DOCTYPE、非coverage root、错配标签、未知
+  实体）均明确 fail-closed，并验证 `filename="lib/a&amp;b.py"` 成功且显示
+  `lib/a&b.py`、line1/1 (100.0%)。既有 LCOV/Go/Python JSON/Istanbul/BOM 测试保持。
+- 未验证/限制：仅真实 Python coverage.py XML，未验证 Java/.NET/Ruby Cobertura
+  输出、版本/命名空间/无 condition-coverage 变体；无通用 XML schema 校验/外部
+  实体；不解析根级比率或源码；未测内存峰值/其他平台；C4 仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
