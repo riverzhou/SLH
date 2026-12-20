@@ -69,7 +69,7 @@ server 不完整。补齐：
 - 全量门禁：**293 测试通过**（domain43/contracts2/adapters196/UI29/app23）、
   格式 130、架构 67、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：ADR 0008 补记、README/AGENTS/roadmap/architecture/quality §4.108。
-- 本地提交（未 push/tag）：`<LH81_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`c19d905` —
   `feat: resolve LSP document links read-only`；随后
   `docs: close LH-81 document link resolve batch`。
 
