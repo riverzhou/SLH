@@ -64,4 +64,5 @@
 - **限制/未验证**：不新增 --ignore-space-change/--ignore-blank-lines 独立开关；
   不改变 rev 安全校验/workdir/path containment/stat_only 语义；ignoring 策略
   按 git --ignore-all-space 原义；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`65deb2b` — `feat: add name-only and whitespace
+  options to git show`；本卡收尾文档另见随后 `docs: close LH-72 ...` 提交。
