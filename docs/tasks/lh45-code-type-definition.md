@@ -62,4 +62,5 @@
   capability 错误但无非空目标；Dart 非空 typeDefinition 未验证）。
 - **限制/未验证**：仅 Go gopls 真实验证非空 typeDefinition；Dart 返回空；其它
   server 未验证，未声明 capability 时按能力门 error；Windows 实测，其它平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`e9ee8dd` — `feat: add code_type_definition LSP
+  navigation`；本卡收尾文档另见随后 `docs: close LH-45 ...` 提交。
