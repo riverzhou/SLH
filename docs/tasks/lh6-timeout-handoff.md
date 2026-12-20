@@ -48,3 +48,53 @@
 
 每个里程碑本地 commit，可单独 revert 到此前直接 kill 的超时行为（见 LH-3/4）。
 无持久状态/提示资产/协议变化。后续可选 TTL/跨进程持久 job 需单独确认。
+
+## 5. 交付结果（2026-12-20）
+
+- 本地 commit（未 push/tag）：`78483b3` — `feat: hand off timed-out bash and
+  checks to background jobs`；本收尾文档见所在提交。
+- `bash`/`run_check` 超时不再直接 kill：`_BashJob` 保留仍运行进程、Win32 Job
+  Object、stdout/stderr 订阅和输出缓冲，`_runBash` 在 timeout 后调用
+  `beginBackground()` 并返回 job id（`bash_1` 递增）与
+  `TIMEOUT after Nms — command is NOT killed; it continues in the background.`
+  （isError=false）；之后正常退出的 job 记录 completed + exit code + 最终输出。
+- 新工具 `bash_job`（只在 `createCodingWorkspaceTools` edit 工具面）：
+  - `list`（session 中的 jobs/state/elapsed/exit/命令摘要；空态）；
+  - `status`（state、elapsed、exit code（未知为 not exited yet）、命令摘要、
+    timeout 说明、stdout/stderr 各 ≤5000 字符的头尾有界展示、下一步提示）；
+  - `wait`（`wait_ms` 100–30000，默认 5000；等待超时仅返回 running，不杀）；
+  - `kill`（唯一主动终止入口；Windows `Win32Job.terminate(1)`，失败回退
+    `process.kill(sigkill)`；等 exit ≤2s，再 forceKill ≤1s；state killed）。
+  - 未知 id / 缺 job_id / 非法 action → 明确 error；readonly 工具集不暴露。
+- 资源边界：active job 上限 8（达到时新 bash 开跑前返回明确 _WorkspaceError），
+  记录上限 16（超出清理最旧 completed）。仅内存/当前 workspace session；无自动
+  TTL；进程退出时 Job Object 句柄关闭由 OS 清理。后台完整输出仍在内存累积，查询
+  展示有界（这是已知限制）。
+- `run_check` 超时 → attempt 记 `state: 'backgrounded'`、`job_id`、`timed_out:
+  true`、`passed: null`、`elapsed_ms`；不自动重试；文本
+  `check … — RUNNING IN BACKGROUND (NOT PASS/FAIL)`（isError=false）+ 下一步提示。
+  证据 JSON `status: 'backgrounded'`、`passed: null`、`exit_code: null`、
+  `timed_out: true`、`background_job_id`、partial stdout/stderr logs。正常完成
+  check 证据移除不再适用的 `tree_terminated`，保留 output_complete 等字段；PASS/
+  FAIL/attempts≤2/hints/logs 回归通过。
+- 成本：无新依赖/权限，未改 prompt 资产。`bash` description 与新增 `bash_job`
+  的 tool schema 约增加 1.4k 源码字符（bash 块 868→1131，bash_job 块约 1164），
+  不是零 token；未用精确 tokenizer 测量。已修正任务卡原先“零新增 token”的表述。
+- 验证：**163 测试通过**（domain 38、contracts 2、adapters 79、UI 26、app 18；
+  新增 2 个 handoff 测试：原 1 个直接 kill 超时测试改为 3 个）。真实证据：
+  - `sleep 2` 超时 1000ms → isError=false、bash_1 running、无 after 输出；
+    `bash_job status` running；`wait_ms=200` 仍 running；`wait_ms=6000` →
+    completed、exit 0、出现 after-timeout/late-after-child、marker 写入；
+    list `[completed]`。
+  - `sleep 3; printf late > marker; echo late-after-child` 超时 1000ms → kill
+    后 `job tree terminated`、state killed、无 stdout；3.5s 后 marker 仍不存在、
+    status 仍 killed。
+  - Node/npm hang.js `timeout_ms=2000` → run_check RUNNING IN BACKGROUND、
+    `hang-start`、job bash_1；证据 backgrounded/passed null/exit null/timed_out
+    true/background_job_id；`bash_job status` running → `kill` job tree
+    terminated + killed；测试后人工检查 hang.js 残留进程 0。
+  - 格式 99 文件 0 待改、架构 59 文件 0 违规、`flutter analyze` 无问题、
+    `flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制：仅 Windows 11 实测；未处理的后台 job 无 TTL，会继续到显式 kill 或进程
+  退出；无跨重启/跨连接持久化，无显式后台启动参数；后台输出无 ring buffer/spill；
+  20s  isolate 超时限制属于 desktop Observation，不是 bash job。
