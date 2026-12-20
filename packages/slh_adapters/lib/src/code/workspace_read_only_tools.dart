@@ -8,6 +8,7 @@ import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_job.dart';
 import 'coverage_go_profile.dart';
+import 'coverage_istanbul_json.dart';
 import 'coverage_lcov.dart';
 import 'coverage_python_json.dart';
 import 'language_server_client.dart';
@@ -799,17 +800,21 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'Read-only summary of an existing coverage report inside the '
             'workspace: LCOV (SF/DA/BRDA line/branch coverage), Go '
             'coverprofile (mode: set/count/atomic; statement coverage) or '
-            'coverage.py JSON (statement/branch counts). path is a '
-            'workspace-relative report file such as coverage/lcov.info, '
-            'coverage.out or coverage.json. For LCOV it dedupes repeated '
-            'line/branch hits and returns total/per-file hit/found counts, '
-            'percentages and up to 12 uncovered line samples per file; for Go '
-            'profiles it returns statement hit/found counts, percentages and '
-            'up to 8 uncovered blocks per file; for coverage.py JSON it '
-            'returns statement/branch totals and up to 12 uncovered lines per '
-            'file. Does not run tests, invoke coverage tools, open referenced '
-            'source paths, or modify files. max_files 1..100 (default 20); '
-            'output <=12000 chars; malformed or >2 MiB reports fail closed.',
+            'coverage.py JSON (statement/branch counts) or Istanbul '
+            'coverage-final.json (statementMap/s line coverage, branchMap/b '
+            'branches). path is a workspace-relative report file such as '
+            'coverage/lcov.info, coverage.out, coverage.json or '
+            'coverage-final.json. For LCOV it dedupes repeated line/branch '
+            'hits and returns total/per-file hit/found counts, percentages '
+            'and up to 12 uncovered line samples per file; for Go profiles it '
+            'returns statement hit/found counts, percentages and up to 8 '
+            'uncovered blocks per file; for coverage.py JSON it returns '
+            'statement/branch totals and up to 12 uncovered lines per file; '
+            'for Istanbul JSON it returns line/branch totals and up to 12 '
+            'uncovered lines per file. Does not run tests, invoke coverage '
+            'tools, open referenced source paths, or modify files. max_files '
+            '1..100 (default 20); output <=12000 chars; malformed or >2 MiB '
+            'reports fail closed.',
         displayName: '汇总覆盖率报告',
         readOnly: true,
         maxOutputChars: 12000,
@@ -4727,6 +4732,95 @@ final class _Workspace {
         .map((line) => line.trim())
         .firstWhere((line) => line.isNotEmpty, orElse: () => '');
     if (firstNonEmpty.startsWith('{') || firstNonEmpty.startsWith('[')) {
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(text);
+      } on FormatException catch (e) {
+        return _fail(
+          'Invalid JSON coverage report: not valid JSON: ${e.message}',
+        );
+      }
+      if (looksLikeIstanbulCoverageJson(decoded)) {
+        final IstanbulCoverageSummary report;
+        try {
+          report = parseIstanbulCoverageJson(
+            text,
+            workspaceRoot: canonicalRoot,
+          );
+        } on FormatException catch (e) {
+          return _fail('Invalid Istanbul coverage JSON report: ${e.message}');
+        }
+        final ordered = [...report.files]
+          ..sort((a, b) {
+            double lineRatio(IstanbulCoverageFile file) =>
+                file.linesFound == 0 ? 2.0 : file.linesHit / file.linesFound;
+            var order = lineRatio(a).compareTo(lineRatio(b));
+            if (order != 0) return order;
+            order = (b.linesFound - b.linesHit).compareTo(
+              a.linesFound - a.linesHit,
+            );
+            if (order != 0) return order;
+            return a.path.compareTo(b.path);
+          });
+        final shown = ordered.take(maxFiles).toList(growable: false);
+        final out = StringBuffer()
+          ..writeln(
+            'Istanbul coverage JSON summary (read-only; no tests or coverage '
+            'command was run):',
+          )
+          ..writeln('report: ${_relative(filePath)}')
+          ..writeln(
+            'report sha256: ${_hashBytes(bytes)} '
+            '(at query time; re-run after report changes)',
+          )
+          ..writeln('format: istanbul JSON')
+          ..writeln('files: ${report.files.length}')
+          ..writeln(
+            'line coverage: ${report.linesHit}/${report.linesFound} '
+            '(${percent(report.linesHit, report.linesFound)})',
+          )
+          ..writeln(
+            'branch coverage: ${report.branchesHit}/${report.branchesFound} '
+            '(${percent(report.branchesHit, report.branchesFound)})',
+          )
+          ..writeln(
+            'files sorted worst line coverage first; showing '
+            '${shown.length} of ${ordered.length}:',
+          );
+        for (final file in shown) {
+          final line = StringBuffer(
+            '- ${_singleLineClip(file.path, 200)}: '
+            'lines ${file.linesHit}/${file.linesFound} '
+            '(${percent(file.linesHit, file.linesFound)}), '
+            'branches ${file.branchesHit}/${file.branchesFound} '
+            '(${percent(file.branchesHit, file.branchesFound)})',
+          );
+          if (file.uncoveredLines.isNotEmpty) {
+            final sample = file.uncoveredLines
+                .take(12)
+                .map((lineNumber) => '$lineNumber')
+                .join(',');
+            final more = file.uncoveredLines.length > 12
+                ? ' (+${file.uncoveredLines.length - 12} more)'
+                : '';
+            line.write('; uncovered_lines=$sample$more');
+          }
+          out.writeln(line);
+        }
+        if (ordered.length > shown.length) {
+          out.writeln(
+            'Truncated: file budget $maxFiles reached; ${ordered.length} total '
+            'files. Increase max_files if needed.',
+          );
+        }
+        out.writeln(
+          'Summary: ${shown.length} shown of ${ordered.length} coverage files '
+          '(max_files $maxFiles).',
+        );
+        return SlhToolResult(
+          text: _clipBashOutput(out.toString().trimRight(), 12000),
+        );
+      }
       final PythonCoverageSummary report;
       try {
         report = parsePythonCoverageJson(text, workspaceRoot: canonicalRoot);

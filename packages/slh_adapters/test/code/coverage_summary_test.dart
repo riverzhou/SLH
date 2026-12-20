@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
@@ -215,7 +216,6 @@ end_of_record
       }
 
       final jsonCases = <(String, String)>[
-        ('{not-json', 'not valid JSON'),
         ('[]', 'top-level JSON value is not an object'),
         ('{"files": {}}', 'contains no files'),
         ('{"files": {"a.py": []}}', 'file "a.py" is not an object'),
@@ -255,6 +255,13 @@ end_of_record
         expect(result.text, contains('Invalid coverage.py JSON report'));
         expect(result.text, contains(entry.$2));
       }
+      report.writeAsStringSync('{not-json');
+      final badJson = await tools['coverage_summary']!.call({
+        'path': 'coverage/lcov.info',
+      });
+      expect(badJson.isError, isTrue);
+      expect(badJson.text, contains('Invalid JSON coverage report'));
+      expect(badJson.text, contains('not valid JSON'));
     },
   );
 
@@ -422,5 +429,174 @@ if __name__ == "__main__":
     expect(result.text.length, lessThanOrEqualTo(12000));
     expect(source.readAsStringSync(), original);
     expect(report.readAsBytesSync(), bytesBefore);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('coverage_summary parses Istanbul coverage-final.json and rejects malformed data', () async {
+    final root = Directory.systemTemp.createTempSync('slh-istanbul-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final report = File(p.join(root.path, 'coverage-final.json'));
+    report.writeAsStringSync(
+      jsonEncode({
+        'lib/good.js': {
+          'path': 'lib/good.js',
+          'statementMap': {
+            '0': {
+              'start': {'line': 1, 'column': 0},
+              'end': {'line': 1, 'column': 10},
+            },
+            '1': {
+              'start': {'line': 2, 'column': 0},
+              'end': {'line': 4, 'column': 1},
+            },
+            '2': {
+              'start': {'line': 6, 'column': 0},
+              'end': {'line': 6, 'column': 4},
+            },
+          },
+          's': {'0': 1, '1': 0, '2': 1},
+          'branchMap': {
+            '0': {
+              'type': 'if',
+              'locations': [
+                {
+                  'start': {'line': 2},
+                },
+                {
+                  'start': {'line': 4},
+                },
+              ],
+            },
+          },
+          'b': {
+            '0': [1, 0],
+          },
+        },
+        'lib/partial.js': {
+          'statementMap': {
+            '0': {
+              'start': {'line': 10, 'column': 0},
+              'end': {'line': 12, 'column': 1},
+            },
+            '1': {
+              'start': {'line': 14, 'column': 0},
+              'end': {'line': 14, 'column': 2},
+            },
+          },
+          's': {'0': 1, '1': 0},
+          'branchMap': {
+            '0': {
+              'type': 'if',
+              'locations': <Map<String, Object?>>[{}, {}],
+            },
+          },
+          'b': {
+            '0': [0, 0],
+          },
+        },
+        '/outside/generated.js': {
+          'statementMap': {
+            '0': {
+              'start': {'line': 1, 'column': 0},
+              'end': {'line': 1, 'column': 1},
+            },
+          },
+          's': {'0': 1},
+          'branchMap': <String, Object?>{},
+          'b': <String, Object?>{},
+        },
+      }),
+    );
+    final bytesBefore = report.readAsBytesSync();
+    final hash = sha256.convert(bytesBefore).toString();
+    final tools = _tools(root.path);
+    final result = await tools['coverage_summary']!.call({
+      'path': 'coverage-final.json',
+    });
+    expect(result.isError, isFalse, reason: result.text);
+    expect(
+      result.text,
+      contains(
+        'Istanbul coverage JSON summary (read-only; no tests or coverage '
+        'command was run):',
+      ),
+    );
+    expect(result.text, contains('report: coverage-final.json'));
+    expect(result.text, contains('report sha256: $hash'));
+    expect(result.text, contains('format: istanbul JSON'));
+    expect(result.text, contains('files: 3'));
+    expect(result.text, contains('line coverage: 6/10 (60.0%)'));
+    expect(result.text, contains('branch coverage: 1/4 (25.0%)'));
+    expect(
+      result.text,
+      contains(
+        '- lib/good.js: lines 2/5 (40.0%), branches 1/2 (50.0%); '
+        'uncovered_lines=2,3,4',
+      ),
+    );
+    expect(
+      result.text,
+      contains(
+        '- lib/partial.js: lines 3/4 (75.0%), branches 0/2 (0.0%); '
+        'uncovered_lines=14',
+      ),
+    );
+    expect(
+      result.text,
+      contains(
+        '- generated.js [outside workspace]: lines 1/1 (100.0%), '
+        'branches 0/0 (n/a)',
+      ),
+    );
+    expect(result.text.length, lessThanOrEqualTo(12000));
+    expect(report.readAsBytesSync(), bytesBefore);
+
+    final cases = <(String, String)>[
+      ('{"a.js":{"statementMap":[],"s":{}}}', 'statementMap is not an object'),
+      ('{"a.js":{"statementMap":{},"s":[]}}', 's is not an object'),
+      (
+        '{"a.js":{"statementMap":{"0":{"start":[],'
+            '"end":{"line":2}}},"s":{"0":1}}}',
+        'start/end must be objects',
+      ),
+      (
+        '{"a.js":{"statementMap":{"0":{"start":{},'
+            '"end":{"line":2}}},"s":{"0":1}}}',
+        'invalid line bounds',
+      ),
+      (
+        '{"a.js":{"statementMap":{"0":{"start":{"line":2},'
+            '"end":{"line":1}}},"s":{"0":1}}}',
+        'invalid line bounds',
+      ),
+      (
+        '{"a.js":{"statementMap":{"0":{"start":{"line":1},'
+            '"end":{"line":1}}},"s":{"0":-1}}}',
+        'invalid hit count',
+      ),
+      (
+        '{"a.js":{"statementMap":{},"s":{},"branchMap":{},'
+            '"b":[]}}',
+        'b is not an object',
+      ),
+      (
+        '{"a.js":{"statementMap":{},"s":{},"branchMap":{"0":{}},'
+            '"b":{}}}',
+        'branch 0 counts are missing/not a list',
+      ),
+      (
+        '{"a.js":{"statementMap":{},"s":{},"branchMap":{"0":{}},'
+            '"b":{"0":[-1]}}}',
+        'branch 0 has an invalid hit count',
+      ),
+    ];
+    for (final entry in cases) {
+      report.writeAsStringSync(entry.$1);
+      final bad = await tools['coverage_summary']!.call({
+        'path': 'coverage-final.json',
+      });
+      expect(bad.isError, isTrue, reason: entry.$1);
+      expect(bad.text, contains('Invalid Istanbul coverage JSON report'));
+      expect(bad.text, contains(entry.$2));
+    }
   }, timeout: const Timeout(Duration(seconds: 120)));
 }

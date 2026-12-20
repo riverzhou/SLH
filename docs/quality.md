@@ -4178,6 +4178,44 @@ flutter analyze
   Cobertura/XML/HTML、函数级/HTML 报告、diff coverage、阈值或报告合并。
   C4 受控输入仍等待用户确认。
 
+### 4.113 LH-87 coverage_summary 支持 Istanbul coverage-final.json（2026-12-21）
+- 范围/实现：新增 `coverage_istanbul_json.dart`；JSON decode 后若顶层不是
+  coverage.py `files` map、且文件值含 `statementMap`/`branchMap`/`s`/`b` 之一，
+  按 Istanbul `coverage-final.json` 解析。顶层非空且≤5000文件、key 非空字符串、
+  文件值对象、`statementMap`/`s` 对象；每条语句 id 字符串、range start/end
+  对象、start.line≥1、end.line≥start.line、`s[id]` int≥0；`branchMap`/`b` 必须
+  成对为 Map，每个 branchMap id 的 b[id] List<int≥0>；缺失/畸形 fail-closed。
+  忽略 path/fnMap/f/all 等本摘要不需要字段。
+- 行/分支算法：语句整数行区间分别与 hit>0 语句区间取并集（相邻也合并），
+  并集长度分别为 linesFound/linesHit；`_uncoveredLineSample` 用区间差集取前 12
+  行，避免按恶意超大行号展开。分支 found=各 b 数组 arm 总数、hit=count>0 arms。
+  路径仅作展示，workspace 内绝对相对化、外部/`..` 脱敏
+  `basename [outside workspace]`，不打开/不读取/不哈希 JS/TS 源文件。
+- 输出/安全：`Istanbul coverage JSON summary (read-only; no tests or coverage
+  command was run):`、report/报告 SHA-256、`format: istanbul JSON`、files、总
+  `line coverage` 与 `branch coverage`、最差 line 覆盖率优先文件行（lines/branches
+  hit/found %）+≤12 `uncovered_lines`；沿用 max_files1..100默认20/截断/≤12000/
+  报告≤2MiB/UTF-8/workspace containment；不运行 Jest/nyc/Vitest 或 Node coverage、
+  不写文件/不改 `_observedHashes`。非法 JSON 语法统一
+  `Invalid JSON coverage report: not valid JSON...`；Istanbul 结构错误
+  `Invalid Istanbul coverage JSON report: ...`。R1：description 852→1045 ASCII
+  字符（+193，约48 token本地粗估、非 provider tokenizer）；无新工具/schema/依赖。
+- 自动化证据（**299 测试**通过：domain43/contracts2/adapters202/UI29/app23；
+  格式135、架构71、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `coverage_summary_test.dart` 新增 1 个 Istanbul 测试：jsonEncode 多文件 fixture
+  （lib/good.js、lib/partial.js、/outside/generated.js）含 statementMap/s 与
+  branchMap/b；断言 header、report/hash、format、files 3、line 6/10 (60.0%)、
+  branch 1/4 (25.0%)、good `lines 2/5 (40.0%), branches 1/2 (50.0%);
+  uncovered_lines=2,3,4`、partial `lines 3/4 (75.0%), branches 0/2 (0.0%);
+  uncovered_lines=14`、generated.js outside 100.0%、≤12000、报告字节不变；9 个
+  非法 Istanbul 结构（statementMap/s 非对象、start 非对象、start 缺 line、
+  end.line<start.line、负 hit、b 非对象、branch counts 缺失、负 branch count）
+  全部明确失败；原有 LCOV/Go 真实/Python 真实共4个测试保持通过。
+- 未验证/限制：未用真实 Jest/nyc/Vitest 或其他工具生成 coverage-final.json，
+  仅使用与真实格式一致的 JSON fixture；未验证其他版本/字段差异；不实现函数覆盖
+  (`f`/`fnMap`)、V8 raw coverage、Istanbul HTML/summary JSON、Cobertura/XML、
+  diff coverage/阈值 gate/报告合并；不证明覆盖率即测试正确性；C4 仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
