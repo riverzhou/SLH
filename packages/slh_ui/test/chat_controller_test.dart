@@ -600,6 +600,39 @@ void main() {
       expect(broker.hasHandler, isFalse);
     },
   );
+
+  test(
+    'a new session can request approval immediately after settling one',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gateway = ApprovalGateway(broker, forwardCancel: false);
+      final container = _container(
+        testConnection(gateway, inputApprovalBroker: broker),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+      final oldTurn = notifier.send('first');
+      await _waitForPendingApproval(container);
+      notifier.startNewSession();
+      await Future<void>.delayed(Duration.zero);
+      final nextTurn = notifier.send('second');
+      await _waitForPendingApproval(container);
+      expect(
+        container.read(chatControllerProvider).pendingInputApproval,
+        isNotNull,
+      );
+      notifier.respondInputApproval(true);
+      await Future.wait([oldTurn, nextTurn]);
+      final state = container.read(chatControllerProvider);
+      expect(gateway.decisions, hasLength(2));
+      expect(gateway.decisions[0].approved, isFalse);
+      expect(gateway.decisions[0].reason, 'new_session');
+      expect(gateway.decisions[1].approved, isTrue);
+      expect(state.pendingInputApproval, isNull);
+      expect(state.isStreaming, isFalse);
+      expect(state.entries.last.status, ChatEntryStatus.complete);
+      expect(broker.hasHandler, isFalse);
+    },
+  );
 }
 
 Future<void> _waitForPendingApproval(ProviderContainer container) async {

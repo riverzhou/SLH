@@ -431,6 +431,7 @@ class ChatController extends Notifier<ChatState> {
     if (pending != null && !pending.isCompleted) {
       pending.complete(decision);
     }
+    _pendingApprovalDecision = null;
     if (state.pendingInputApproval != null) {
       state = state.copyWith(pendingInputApproval: null);
     }
@@ -745,9 +746,11 @@ class ChatController extends Notifier<ChatState> {
       return;
     } finally {
       approvalBroker?.clearHandler(approvalHandler);
-      _settlePendingApproval(
-        const SlhInputApprovalDecision.denied('stream_ended'),
-      );
+      if (_activeAssistantId == assistantId) {
+        _settlePendingApproval(
+          const SlhInputApprovalDecision.denied('stream_ended'),
+        );
+      }
     }
 
     if (_activeAssistantId != assistantId) {

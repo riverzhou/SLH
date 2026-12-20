@@ -4932,6 +4932,29 @@ flutter analyze
 - 未验证/限制：仅 UI fake gateway 两种 cancel 转发路径；未真实 Native UI/CLI
   端到端；完整 CUA/工程深化待续。
 
+### 4.140 LH-114 审批结算清理/旧 stream 所有权（2026-12-21）
+- 防御性 UI 生命周期加固（R1+0/无外部 API）：`_settlePendingApproval` 完成
+  pending 后立即 `_pendingApprovalDecision=null`，避免已结算但尚未 finalize 的
+  旧 completer 占位；旧 approvalHandler finally 仍按 identical 守护不会清新
+  completer。
+- `ChatController.send` finally 改为仅当 `_activeAssistantId == assistantId` 时
+  才 `_settlePendingApproval(denied stream_ended)`；已取消/已被新会话替换的旧
+  stream finalize 不再误结算新会话的 pending approval。clearHandler 仍按
+  identity 仅清匹配 handler。
+- 新 UI 测试 `a new session can request approval immediately after settling one`：
+  ApprovalGateway(forwardCancel:false)，旧 send pending → startNewSession →
+  `Future.delayed(Duration.zero)`（等待 broker request 结束、active 释放）→
+  新 send → 新 pending → respondInputApproval(true) → await 旧/新 turn；
+  gateway decisions 2个：old approved=false reason new_session、new approved=true；
+  state pending null/isStreaming false/entries.last complete/broker.hasHandler false。
+- 观察：无 `Duration.zero` 的同步新 send 在 domain broker `_active` 尚未释放会
+  返回 approval_in_progress，这是预期重叠审批拒绝；新增测试不宣称稳定复现旧
+  stream 误结算，两处生产改动按生命周期审计/属性测试记录。
+- 自动化证据（**335 测试**通过：domain47/contracts2/adapters225/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `packages/slh_ui/test/chat_controller_test.dart` 16 tests全过；无新依赖。
+- 未验证/限制：未真实 UI 高速跨会话点击/CLI 端到端；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
