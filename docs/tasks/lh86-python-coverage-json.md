@@ -88,7 +88,7 @@ missing lines），而非 LCOV。让 `coverage_summary` 按内容识别并只读
   格式 134、架构 70、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README（总览、工具说明、覆盖率小节加 Python）、AGENTS（LH-86 bullet
   与基线）、roadmap、architecture、quality §4.112。
-- 本地提交（未 push/tag）：`<LH86_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`9a95faf` —
   `feat: support coverage.py JSON in coverage summary`；随后
   `docs: close LH-86 Python coverage JSON batch`。
 
