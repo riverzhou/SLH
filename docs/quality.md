@@ -2767,6 +2767,36 @@ flutter analyze
   `dotnet test` 多 target/project 汇总只取最后汇总行；dotnet-test 不在
   test_filter 支持范围；其他平台未测。
 
+### 4.64 LH-37 .NET / Maven / Gradle 的 test_filter（2026-12-20）
+- 范围：`_commandWithTestFilter` 在原有四内置基础上加：
+  `dotnet-test` → `dotnet test --filter <quoted>`；
+  `maven-test` → `mvn -q test -Dtest=<quoted>`；
+  `gradle-test` → `<gradle/gradlew> test --tests <quoted>`。仍仅 kind=test 的
+  7 个内置 test id；Node/自定义仍 unsupported error（文案列全 7 个）；filter
+  校验（非空≤300/拒绝控制/单引号 argv）与 evidence `executed_command`/
+  `test_filter` 沿用 LH-34。无新工具/依赖/ADR/schema；R1 仅 run_check
+  description 618→700 字符（+82）。
+- 自动测试（`run_check_filter_test.dart` 新增 1 测试→**229 测试**，
+  domain38/contracts2/adapters145/UI26/app18；格式120、架构62、analyze/Windows
+  Release 通过；无模型调用0 tokens、无新 pub 依赖/许可）：
+  - 本机 mvn/gradle missing（`command -v` false）；真实 run_check 对
+    `maven-test`+filter `"Example Test"`、`gradle-test`+同 filter 执行后记录
+    evidence：原 command `mvn -q test`/`gradle test`、executed_command
+    `mvn -q test -Dtest='Example Test'` / `gradle test --tests 'Example Test'`、
+    test_filter 保留；因工具缺失 run_check isError=true（真实失败，不证明
+    Maven/Gradle 过滤语义）。若环境中 mvn/gradle 存在则跳过对应 missing-tool
+    wiring 断言，不伪造执行。
+- 真实 dotnet（ignored `.local/lh35_probe/dotnet/SlhProbe`，xUnit AddsOk/
+  AddsWrong，英文环境）经 `.local/probe_dotnet_filter.dart` 真实 run_check：
+  - test_filter `FullyQualifiedName=SlhProbe.UnitTest1.AddsOk` → PASS、exit0、
+    1322ms、`test_summary: dotnet-test failed=0 passed=1 skipped=0`，命令
+    `dotnet test --filter 'FullyQualifiedName=SlhProbe.UnitTest1.AddsOk'`；
+  - `...AddsWrong` → FAIL、exit1、1734ms、`test_summary: dotnet-test failed=1
+    passed=0 skipped=0`、`failed_tests: SlhProbe.UnitTest1.AddsWrong`。
+- 限制/未验证：Maven/Gradle 未安装，仅命令构造/evidence 验证，未真实运行
+  Surefire/Gradle `--tests`/多模块/wrapper 过滤；Node/Jest/Vitest 仍不支持
+  test_filter；dotnet filter 语义由 dotnet test 自身解释；其它平台未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

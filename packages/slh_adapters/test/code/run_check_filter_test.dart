@@ -235,4 +235,60 @@ mod tests {
 
     expect(ran, greaterThan(0), reason: 'No supported test runner available.');
   }, timeout: const Timeout(Duration(seconds: 240)));
+
+  test('run_check builds native filters for Maven and Gradle checks', () async {
+    final bash = resolveBashExecutable();
+    if (bash == null) return;
+    final mvnMissing = !_hasCommand(bash, 'mvn');
+    final gradleMissing = !_hasCommand(bash, 'gradle');
+    if (!mvnMissing && !gradleMissing) return;
+    final root = Directory.systemTemp.createTempSync('slh-filter-jvm-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    File(p.join(root.path, 'pom.xml')).writeAsStringSync(
+      '<project><modelVersion>4.0.0</modelVersion>'
+      '<groupId>slh</groupId><artifactId>fixture</artifactId>'
+      '<version>1.0</version></project>\n',
+    );
+    File(p.join(root.path, 'build.gradle')).writeAsStringSync('');
+    final tools = _tools(root.path);
+    var checked = 0;
+
+    if (mvnMissing) {
+      final result = await tools['run_check']!.call({
+        'check_id': 'maven-test',
+        'test_filter': 'Example Test',
+        'timeout_ms': 10000,
+      });
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains("command: mvn -q test -Dtest='Example Test'"),
+      );
+      final json = _evidence(result.text);
+      expect(json['command'], 'mvn -q test');
+      expect(json['executed_command'], "mvn -q test -Dtest='Example Test'");
+      expect(json['test_filter'], 'Example Test');
+      checked++;
+    }
+
+    if (gradleMissing) {
+      final result = await tools['run_check']!.call({
+        'check_id': 'gradle-test',
+        'test_filter': 'Example Test',
+        'timeout_ms': 10000,
+      });
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains("command: gradle test --tests 'Example Test'"),
+      );
+      final json = _evidence(result.text);
+      expect(json['command'], 'gradle test');
+      expect(json['executed_command'], "gradle test --tests 'Example Test'");
+      expect(json['test_filter'], 'Example Test');
+      checked++;
+    }
+
+    expect(checked, greaterThan(0));
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }

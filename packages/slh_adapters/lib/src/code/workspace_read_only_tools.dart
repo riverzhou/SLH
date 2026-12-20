@@ -450,10 +450,12 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'Optional workdir is a workspace-relative directory to discover '
             'and run the check in (for example .slh-worktrees/<name>); default '
             'is the workspace root. Optional test_filter narrows built-in '
-            'dart-test/python-pytest/go-test/rust-test checks with native '
-            'runner filters (dart/flutter -n/--plain-name, pytest -k, go -run, '
-            'cargo filter); the value is shell-quoted as one argument and '
-            'other checks error. Requires explicit edit mode.',
+            'dart-test/python-pytest/go-test/rust-test/dotnet-test/'
+            'maven-test/gradle-test checks with native runner filters '
+            '(dart/flutter -n/--plain-name, pytest -k, go -run, cargo filter, '
+            'dotnet --filter, maven -Dtest, gradle --tests); the value is '
+            'shell-quoted as one argument and other checks error. Requires '
+            'explicit edit mode.',
         displayName: '运行项目检查',
         readOnly: false,
         maxOutputChars: 30000,
@@ -1316,6 +1318,9 @@ String? _commandWithTestFilter(_ProjectCheckSpec check, String filter) {
     'python-pytest' => '${check.command} -k $quoted',
     'go-test' => 'go test -run $quoted ./...',
     'rust-test' => '${check.command} $quoted',
+    'dotnet-test' => '${check.command} --filter $quoted',
+    'maven-test' => '${check.command} -Dtest=$quoted',
+    'gradle-test' => '${check.command} --tests $quoted',
     _ => null,
   };
 }
@@ -2874,8 +2879,8 @@ final class _Workspace {
     if (testFilter != null && executedCommand == null) {
       return _fail(
         'test_filter is only supported for built-in dart-test, '
-        'python-pytest, go-test and rust-test checks; ${check.id} is not '
-        'supported.',
+        'python-pytest, go-test, rust-test, dotnet-test, maven-test and '
+        'gradle-test checks; ${check.id} is not supported.',
       );
     }
     final attempts = <Map<String, Object?>>[];
