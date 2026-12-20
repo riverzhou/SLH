@@ -313,15 +313,20 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         description:
             'List check/test commands detected from real workspace manifests '
             '(Dart/Flutter, Node scripts, Python/pytest, Rust Cargo, Go). '
-            'Returns stable check ids and sources; it does not run anything.',
+            'Returns stable check ids and sources; it does not run anything. '
+            'Optional workdir is a workspace-relative directory (for example '
+            '.slh-worktrees/<name>) to discover checks from instead of the '
+            'workspace root.',
         displayName: '发现项目检查',
         inputSchema: {
           'type': 'object',
-          'properties': {},
+          'properties': {
+            'workdir': {'type': 'string'},
+          },
           'additionalProperties': false,
         },
       ),
-      run: (input) => workspace.projectChecks(),
+      run: (input) => workspace.projectChecks(input),
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -330,7 +335,9 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'Run one check id discovered by project_checks with the real bash '
             'environment. Records attempts, duration, exit code, timeout and '
             'failure hints in a local evidence artifact; never edits tests. '
-            'Requires explicit edit mode.',
+            'Optional workdir is a workspace-relative directory to discover '
+            'and run the check in (for example .slh-worktrees/<name>); default '
+            'is the workspace root. Requires explicit edit mode.',
         displayName: '运行项目检查',
         readOnly: false,
         maxOutputChars: 30000,
@@ -338,6 +345,7 @@ List<SlhAgentTool> createCodingWorkspaceTools(
           'type': 'object',
           'properties': {
             'check_id': {'type': 'string'},
+            'workdir': {'type': 'string'},
             'attempts': {'type': 'integer', 'minimum': 1, 'maximum': 2},
             'timeout_ms': {
               'type': 'integer',
@@ -2313,25 +2321,58 @@ final class _Workspace {
     );
   }
 
-  Future<SlhToolResult> projectChecks() async {
-    final checks = _discoverProjectChecks(canonicalRoot);
-    if (checks.isEmpty) {
-      return const SlhToolResult(
-        text:
-            'No manifest-backed checks were detected. Read README/manifest and '
-            'use bash with a project-specific command explicitly; do not '
-            'assume a standard command exists.',
+  String _resolveCheckWorkdir(Map<String, Object?> input) {
+    final raw = input['workdir'];
+    if (raw == null) return canonicalRoot;
+    if (raw is! String || raw.trim().isEmpty) {
+      throw const _WorkspaceError(
+        'workdir must be a non-empty workspace-relative directory path.',
       );
     }
-    final out = StringBuffer(
-      'Detected project checks (source-backed; nothing was run):\n',
-    );
-    for (final check in checks) {
-      out.writeln(
-        '- ${check.id} [${check.kind}]: `${check.command}` (source: ${check.source})',
-      );
+    final candidate = _canonicalExisting(raw);
+    if (FileSystemEntity.typeSync(candidate, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw _WorkspaceError('workdir is not a directory: ${raw.trim()}');
     }
-    return SlhToolResult(text: out.toString().trimRight());
+    return candidate;
+  }
+
+  Future<SlhToolResult> projectChecks(Map<String, Object?> input) async {
+    try {
+      final workdir = _resolveCheckWorkdir(input);
+      final checks = _discoverProjectChecks(workdir);
+      if (checks.isEmpty) {
+        if (workdir == canonicalRoot) {
+          return const SlhToolResult(
+            text:
+                'No manifest-backed checks were detected. Read README/manifest and '
+                'use bash with a project-specific command explicitly; do not '
+                'assume a standard command exists.',
+          );
+        }
+        return SlhToolResult(
+          text:
+              'No manifest-backed checks were detected in '
+              '${_relative(workdir)}. Read README/manifest and use bash with a '
+              'project-specific command explicitly; do not assume a standard '
+              'command exists.',
+        );
+      }
+      final out = StringBuffer(
+        'Detected project checks (source-backed; nothing was run):\n',
+      );
+      if (workdir != canonicalRoot) {
+        out.writeln('workdir: ${_relative(workdir)}');
+      }
+      for (final check in checks) {
+        out.writeln(
+          '- ${check.id} [${check.kind}]: `${check.command}` (source: ${check.source})',
+        );
+      }
+      return SlhToolResult(text: out.toString().trimRight());
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
   }
 
   Future<SlhToolResult> runCheck(
@@ -2342,7 +2383,13 @@ final class _Workspace {
     if (id is! String || id.trim().isEmpty) {
       return _fail('check_id is required; call project_checks first.');
     }
-    final checks = _discoverProjectChecks(canonicalRoot);
+    final String workdir;
+    try {
+      workdir = _resolveCheckWorkdir(input);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final checks = _discoverProjectChecks(workdir);
     final matches = checks.where((check) => check.id == id);
     if (matches.isEmpty) {
       return _fail(
@@ -2360,7 +2407,7 @@ final class _Workspace {
       try {
         final outcome = await _captureBash(
           command: check.command,
-          workdir: canonicalRoot,
+          workdir: workdir,
           timeoutMs: timeoutMs,
           bashPath: bashPath,
         );
@@ -2417,7 +2464,7 @@ final class _Workspace {
           'kind': check.kind,
           'command': check.command,
           'source': check.source,
-          'cwd': canonicalRoot,
+          'cwd': workdir,
           'status': 'backgrounded',
           'passed': null,
           'exit_code': null,
@@ -2493,7 +2540,7 @@ final class _Workspace {
         'kind': check.kind,
         'command': check.command,
         'source': check.source,
-        'cwd': canonicalRoot,
+        'cwd': workdir,
         'passed': passed,
         'exit_code': last.exitCode,
         'timed_out': false,

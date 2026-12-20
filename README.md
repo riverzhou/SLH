@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）
 > 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -173,6 +173,9 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   `.slh-worktrees/<name>` + 新分支 `slh/<name>`；真实 `git worktree add/list/remove`；
   remove 无 --force、dirty 拒绝、保留 branch；不改 tracked 文件，仅必要时追加
   `.git/info/exclude`；不 merge/commit/push；见 quality §4.42）。
+  `project_checks` / `run_check` 增加可选 `workdir`（workspace 相对目录，默认根；
+  containment/symlink 校验、必须目录）：从 worktree 发现 manifest 检查并在该 cwd
+  运行，evidence `cwd` 指向 worktree；默认行为兼容；见 quality §4.43。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
   `code_workspace.v6`（`SLH_OBSERVE=1` 时 `code_workspace.v10`）。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
   另外 `working_set` 持久化长任务目标/决策/下一步/约束（设 `SLH_WORKING_SET_CONTEXT=1` 时可作为 opt-in 有界动态上下文注入，默认关；stablePrefix 不变），`restore_file` 可回滚当前会话

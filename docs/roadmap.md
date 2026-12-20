@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-15 后）：**193 个测试通过**（domain 38、contracts 2、
-adapters 109、UI 26、app 18）、格式 109 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-16 后）：**195 个测试通过**（domain 38、contracts 2、
+adapters 111、UI 26、app 18）、格式 110 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -387,6 +387,23 @@ remove 拒绝且保留；non-git/subdir/非法 name/base/重复 create/未注册
 不存在 remove 等 error；readonly 不暴露。全量 193 测试（adapters 109）、格式
 109 文件、架构 60 文件、analyze/Windows Release 通过；见 quality §4.42。仅
 workspace==git top-level、`project_checks` 尚未针对 worktree。
+
+**LH-16 补充（2026-12-20，worktree 内项目检查 project_checks/run_check workdir）**：
+`project_checks` 与 `run_check` 增加可选 `workdir`（workspace 相对目录，默认
+canonicalRoot；`_canonicalExisting` containment/symlink、必须目录；空/非 String
+或非目录/越界 error）。`project_checks` 从 workdir `_discoverProjectChecks`，
+非默认时输出 `workdir: <relative>`（默认文本兼容）；`run_check` 从 workdir
+发现 checks、`_captureBash(workdir: workdir)`，正常/background evidence 的
+`cwd` 为该目录，其余 PASS/FAIL/attempts/hints/background handoff 不变。
+两工具 schema 各增 `workdir` string+说明，源码块约 +241/+225=+466 字符（非零
+token）；无新依赖/无 prompt 资产。真实临时 git 仓库 + `worktree_create` 回归
+（2 测试）：worktree 内 pubspec 的 `project_checks(workdir)` 发现 dart-analyze；
+在 worktree 写入 Dart 错误后 `run_check(workdir)` 实际 FAIL、evidence cwd 在
+worktree，主仓文件/status 不变；默认 `run_check` 仍 PASS；两工具 reject 缺/
+文件/越界/非字符串/空白 workdir。全量 195 测试（adapters 111）、格式 110 文件、
+架构 60 文件、analyze/Windows Release 通过；见 quality §4.43。仅
+project_checks/run_check 支持 workdir，其它工具/非 Dart 检查/后台分支未单独
+实测。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

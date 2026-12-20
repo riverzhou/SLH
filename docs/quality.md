@@ -1755,6 +1755,49 @@ flutter analyze
   `project_checks`/`run_check` 仍只对 canonicalRoot，worktree 里的项目检查需后续
   支持/用 bash workdir（本批未改）；仅 Windows 11 实测。
 
+### 4.43 LH-16 Worktree 内项目检查（project_checks / run_check workdir，2026-12-20）
+- 在 LH-15 的隔离 `.slh-worktrees/<name>` 基础上，让 `project_checks` 与
+  `run_check` 接受可选 `workdir`（workspace-relative 目录；默认 canonicalRoot），
+  可从隔离 worktree 发现并执行项目检查；无新依赖/无 prompt 资产变化。
+- `_resolveCheckWorkdir`：`workdir` 缺省→canonicalRoot；非 String/空白 → error
+  `workdir must be a non-empty workspace-relative directory path.`；
+  `_canonicalExisting(raw)`（workspace containment + symlink 解析；绝对路径若在
+  根内同样可用）；必须 directory，否则 `workdir is not a directory: …`；
+  越界/不存在等既有 `_WorkspaceError` 明确返回。
+- `project_checks` 改为接收 input Map：从 workdir `_discoverProjectChecks`；
+  非默认时输出 `workdir: <relative>` 头；空结果默认文本与旧版完全兼容，非默认
+  在文本中注明该 workdir；不运行任何命令、不改 workdir 参数。
+- `run_check` 在 check_id 校验后用 workdir 发现 checks（`_discoverProjectChecks
+  (workdir)`）；`_captureBash(workdir: workdir)`（原 canonicalRoot）；正常完成
+  与 backgrounded 两条 evidence JSON 的 `cwd` 都改为该 workdir；其它 PASS/FAIL、
+  exit code、attempts、hints、output_complete、background handoff/重试语义不变；
+  无 workdir 时保持旧行为。`project_checks` / `run_check` schema 各增加 `workdir`
+  string 和说明，并更新 description；源码块约 +241/+225 = +466 字符（edit 工具面
+  每请求成本，非零 token，未精确 tokenizer 测量）。
+- 测试：新 `test/code/worktree_checks_test.dart` 2 个，真实临时 git 仓库 +
+  `worktree_create` + 真实 bash/dart analyze（不 mock）：
+  1. 建 repo（pubspec + lib/good.dart 合法）→ create worktree `probe`；
+     `project_checks(workdir: .slh-worktrees/probe)` → 含 workdir 头 + dart-analyze；
+     默认 `project_checks()` 不含 workdir 头仍发现 dart-analyze；
+     worktree 内把 lib/good.dart 改成非法 → `run_check(check_id: dart-analyze,
+     workdir: .slh-worktrees/probe, timeout_ms:60000)` → isError=true、文本
+     `check dart-analyze [analyze] — FAIL`、含 good.dart 诊断与 evidence 路径；
+     evidence JSON `passed=false`、`cwd` 等于 worktree 规范路径；主仓 lib/good.dart
+     保持原文、主仓 `git status --porcelain` 为空；默认 `run_check`（主仓）→ PASS
+     （证明 workdir 未误改主仓）。
+  2. 两工具分别 reject missing workdir、file workdir（not a directory）、
+     `../outside`（outside workspace）、`workdir: 42` 与空白字符串（non-empty
+     workspace-relative directory 错误）。
+  - 全量：**195 测试通过**（domain 38、contracts 2、adapters 111、UI 26、app 18；
+    adapters 109→111，+2）、格式 110 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    193 基线保持并 +2。
+- 限制/未验证：仅 project_checks/run_check 加 workdir；git_status/git_diff、
+  working_set、checkpoint 仍以主 workspace 为准；worktree 内 background timeout
+  handoff 的 evidence cwd 已按同一代码路径改，但本批未单独构造该分支测试；
+  非 Dart 项目检查（Node 等）未在 worktree 实测；workdir 可传根内绝对路径
+  （同 canonicalExisting 语义）；仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
