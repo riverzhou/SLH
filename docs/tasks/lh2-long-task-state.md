@@ -41,7 +41,7 @@
 | ID | 交付 | 验收（必须有真实测试/证据） | 状态 |
 | --- | --- | --- | --- |
 | LH-2.1 | `working_set` 动态上下文注入 | 有界（默认 3000 字符、可配置上限）、空状态零输出；只进 `dynamicContext`，stablePrefix 逐字节不变；provider 每次 assemble 读取最新状态；`SLH_WORKING_SET_CONTEXT=1` 显式开启，默认/关闭零读取；app bootstrap 与 CLI 接线有测试；R1/R2/R3 说明 | **已完成**（quality §4.28，156 测试） |
-| LH-2.2 | `checkpoint_delete` 显式删除 | 仅 edit 模式工具面；id 白名单正则、缺失/非法 id 明确 error；只删本工作区 checkpoint 根下该 id，目录不存在时 error；不删/不改 workspace、git 或其他路径；删除后 list 不再显示且 restore 失败；不自动 GC | 待做 |
+| LH-2.2 | `checkpoint_delete` 显式删除 | 仅 edit 模式工具面；id 白名单正则、缺失/非法 id 明确 error；只删本工作区 checkpoint 根下该 id，目录不存在时 error；不删/不改 workspace、git 或其他路径；删除后 list 不再显示且 restore 失败；不自动 GC | **已完成**（quality §4.29，158 测试） |
 | LH-2.3 | 批次收尾 | 测试、文档、quality §4.28/§4.29；format/analyze/architecture/全量测试/必要时 Windows Release；本地独立 commit；工作树干净 | 待做 |
 
 每项详细 schema、错误/预算/成本与证据在实现时写进 [quality.md](../quality.md)。

@@ -432,6 +432,30 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       ),
       run: (input) => workspace.checkpointRestore(input),
     ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'checkpoint_delete',
+        description:
+            'Delete one persisted checkpoint id created for this workspace. '
+            'Removes only that local snapshot (manifest and stored blobs); '
+            'workspace files and git history are untouched. Explicit id only; '
+            'no globs, batch or automatic deletion and no other workspace.',
+        displayName: '删除文件检查点',
+        readOnly: false,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'id': {
+              'type': 'string',
+              'description': 'Checkpoint id reported by checkpoint_list',
+            },
+          },
+          'required': ['id'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.checkpointDelete(input),
+    ),
   ];
 }
 
@@ -1711,6 +1735,37 @@ final class _Workspace {
           'Restored checkpoint $id (${manifest['label']}) — ${pending.length} file(s) overwritten:\n'
           '${pending.map((item) => '- ${item.relative}').join('\n')}\n'
           'Files not in this checkpoint were left untouched; re-read changed files before editing.',
+    );
+  }
+
+  Future<SlhToolResult> checkpointDelete(Map<String, Object?> input) async {
+    final id = input['id'];
+    if (id is! String || !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id)) {
+      return _fail(
+        'id is required and must be a checkpoint id from checkpoint_list.',
+      );
+    }
+    final manifest = _readManifest(id);
+    if (manifest == null) {
+      return _fail('Checkpoint not found or manifest is unreadable: $id');
+    }
+    final directory = Directory(p.join(_checkpointRoot().path, id));
+    final type = FileSystemEntity.typeSync(directory.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      return _fail('Checkpoint not found: $id');
+    }
+    if (type != FileSystemEntityType.directory) {
+      return _fail('Checkpoint path is not a regular directory: $id');
+    }
+    try {
+      directory.deleteSync(recursive: true);
+    } on FileSystemException catch (e) {
+      return _fail('Cannot delete checkpoint $id: ${e.message}');
+    }
+    return SlhToolResult(
+      text:
+          'Deleted checkpoint $id (${manifest['label']}). Only its persisted '
+          'snapshot was removed; workspace files and git were not changed.',
     );
   }
 

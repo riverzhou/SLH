@@ -484,4 +484,81 @@ void main() {
     });
     expect(duplicate.isError, isTrue);
   });
+
+  test('checkpoint_delete removes only the explicit snapshot and leaves workspace files untouched', () async {
+    final tools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final fileA = p.join(workspace.path, 'lib', 'a.dart');
+    final original = File(fileA).readAsStringSync();
+    final first = await _call(tools, 'checkpoint_create', {
+      'label': 'delete-me fixture',
+      'paths': ['lib/a.dart'],
+    });
+    expect(first.isError, isFalse, reason: first.text);
+    final firstId = RegExp(r'Created checkpoint (cp_[A-Za-z0-9_]+)')
+        .firstMatch(first.text)!
+        .group(1)!;
+    final second = await _call(tools, 'checkpoint_create', {
+      'label': 'keep-me fixture',
+      'paths': ['docs.md'],
+    });
+    expect(second.isError, isFalse, reason: second.text);
+    final secondId = RegExp(r'Created checkpoint (cp_[A-Za-z0-9_]+)')
+        .firstMatch(second.text)!
+        .group(1)!;
+
+    File(fileA).writeAsStringSync('// changed after snapshot\n$original');
+    final invalid = await _call(tools, 'checkpoint_delete', {
+      'id': '../../outside',
+    });
+    expect(invalid.isError, isTrue);
+    final wildcard = await _call(tools, 'checkpoint_delete', {'id': '*'});
+    expect(wildcard.isError, isTrue);
+    final missing = await _call(tools, 'checkpoint_delete', {
+      'id': 'cp_missing',
+    });
+    expect(missing.isError, isTrue);
+
+    final deleted = await _call(tools, 'checkpoint_delete', {'id': firstId});
+    expect(deleted.isError, isFalse, reason: deleted.text);
+    expect(deleted.text, contains('Deleted checkpoint $firstId'));
+    expect(deleted.text, contains('delete-me fixture'));
+    final listed = await _call(tools, 'checkpoint_list', {});
+    expect(listed.text, isNot(contains(firstId)));
+    expect(listed.text, contains(secondId));
+    final restoreGone = await _call(tools, 'checkpoint_restore', {
+      'id': firstId,
+    });
+    expect(restoreGone.isError, isTrue);
+    expect(
+      File(fileA).readAsStringSync(),
+      '// changed after snapshot\n$original',
+    );
+    expect(
+      (await _call(tools, 'checkpoint_restore', {'id': secondId})).isError,
+      isFalse,
+    );
+    final again = await _call(tools, 'checkpoint_delete', {'id': firstId});
+    expect(again.isError, isTrue);
+    final deleteSecond = await _call(tools, 'checkpoint_delete', {
+      'id': secondId,
+    });
+    expect(deleteSecond.isError, isFalse);
+    final empty = await _call(tools, 'checkpoint_list', {});
+    expect(empty.text, contains('No persisted checkpoints'));
+  });
+
+  test('checkpoint_delete is exposed only by the explicit coding tool set', () {
+    expect(
+      createReadOnlyWorkspaceTools(workspace.path)
+          .map((tool) => tool.spec.name),
+      isNot(contains('checkpoint_delete')),
+    );
+    expect(
+      createCodingWorkspaceTools(workspace.path).map((tool) => tool.spec.name),
+      contains('checkpoint_delete'),
+    );
+  });
 }

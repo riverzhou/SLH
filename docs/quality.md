@@ -912,6 +912,29 @@ flutter analyze
   自己写入的笔记，提示词会携带它）；同步读小文件；无 UI 开关（仅 env）；canonical
   路径不存在的 workspace 会退化用绝对路径（无状态可读）。未改 C4 受控输入等门。
 
+### 4.29 LH-2.2 checkpoint_delete 显式删除（2026-12-20）
+- 新工具 `checkpoint_delete`（只在显式 edit 的 `createCodingWorkspaceTools` 工具集；
+  readonly 不暴露）：参数仅 `id`（字符串，`^[A-Za-z0-9_-]+$` 白名单，不接受 glob/
+  路径/批量）；先用 `_readManifest(id)` 确认本工作区 checkpoint 存在且可读，再核对
+  `cpRoot/id` 的 `FileSystemEntity.typeSync(followLinks:false)` 是普通目录（拒
+  符号链接/文件），最后只 `deleteSync(recursive:true)` 该快照目录（manifest+blobs）。
+  不触碰 workspace 文件、不运行 git、不删除其他 checkpoint 或其他工作区；不自动
+  GC、无默认清理、无 UI 批量操作。缺失/非法/已删 id 返回明确 error；删除成功后
+  `checkpoint_list` 不再列出、`checkpoint_restore` 失败，其他 checkpoint 仍可恢复。
+- 提示资产不变（v6/v10 仍固定）；新工具语义完全在 schema/工具描述中，stable prompt
+  不新增 token；edit 模式工具表新增、readonly 不注入。沿用既有 edit consent，无新增
+  逐调用审批模型。
+- 测试：`workspace_read_only_tools_test` +2——完整流程（两个 checkpoint → 改 workspace
+  文件 → 非法 id/`../`/通配/缺失 id 拒绝 → 删除第一个、list 不显示、restore 失败、
+  第二 checkpoint 仍可恢复、workspace 文件保持删除后的内容、再次删第一个报错、删
+  第二个后 list 为空）；只读工具集不含/编码工具集含 `checkpoint_delete`。全量
+  **158 测试通过**（domain 38、contracts 2、adapters 74、UI 26、app 18），格式 95
+  文件、架构 57 文件 0 违规、`flutter analyze` 无问题、`flutter build windows`
+  Release 成功；无模型调用、0 tokens、无新依赖。
+- 限制：删除不可撤销（快照字节被删除）、无自动过期/批量 prune/容量统计/UI/撤销；
+  需模型或用户从 `checkpoint_list` 自行选 id；无法恢复已删 checkpoint；无真实模型
+  调用该新工具的端到端证据；未涉及 workspace 文件删除或 git 历史改写。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
