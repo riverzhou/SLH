@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_job.dart';
+import 'coverage_lcov.dart';
 import 'language_server_client.dart';
 import 'language_server_registry.dart';
 import 'slh_agent_tool.dart';
@@ -788,6 +789,35 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         },
       ),
       run: (input) => workspace.runCheck(input, bashPath: bashPath),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'coverage_summary',
+        description:
+            'Read-only summary of an existing LCOV line/branch coverage '
+            'report inside the workspace (generic LCOV format emitted by '
+            'many language toolchains). path is a workspace-relative report '
+            'file such as coverage/lcov.info. Parses SF/DA/BRDA records, '
+            'dedupes repeated line/branch hits, and returns total/per-file '
+            'hit/found counts, percentages and bounded uncovered line samples '
+            '(up to 12 per file). Does not run tests, invoke coverage tools, '
+            'open referenced source paths, or modify files. max_files 1..100 '
+            '(default 20); output <=12000 chars; malformed or >2 MiB reports '
+            'fail closed.',
+        displayName: '汇总覆盖率报告',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'max_files': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.coverageSummary(input),
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -4635,6 +4665,131 @@ final class _Workspace {
     return SlhToolResult(
       text: summary.toString().trimRight(),
       isError: !passed,
+    );
+  }
+
+  Future<SlhToolResult> coverageSummary(Map<String, Object?> input) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final maxFiles = _intArg(input, 'max_files', 20, 1, 100);
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    final int declaredSize;
+    try {
+      declaredSize = File(filePath).lengthSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read coverage report: ${e.message}');
+    }
+    if (declaredSize > maxLcovReportBytes) {
+      return _fail(
+        'LCOV report is too large ($declaredSize bytes; maximum '
+        '$maxLcovReportBytes).',
+      );
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read coverage report: ${e.message}');
+    }
+    if (bytes.length > maxLcovReportBytes) {
+      return _fail(
+        'LCOV report is too large (${bytes.length} bytes; maximum '
+        '$maxLcovReportBytes).',
+      );
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('LCOV report is not valid UTF-8: ${e.message}');
+    }
+    final LcovCoverageSummary report;
+    try {
+      report = parseLcovCoverage(text, workspaceRoot: canonicalRoot);
+    } on FormatException catch (e) {
+      return _fail('Invalid LCOV report: ${e.message}');
+    }
+    String percent(int hit, int found) =>
+        found == 0 ? 'n/a' : '${(hit * 100 / found).toStringAsFixed(1)}%';
+    final ordered = [...report.files]
+      ..sort((a, b) {
+        double lineRatio(LcovFileCoverage file) =>
+            file.linesFound == 0 ? 2.0 : file.linesHit / file.linesFound;
+        var order = lineRatio(a).compareTo(lineRatio(b));
+        if (order != 0) return order;
+        order = (b.linesFound - b.linesHit).compareTo(
+          a.linesFound - a.linesHit,
+        );
+        if (order != 0) return order;
+        return a.path.compareTo(b.path);
+      });
+    final shown = ordered.take(maxFiles).toList(growable: false);
+    final out = StringBuffer()
+      ..writeln(
+        'LCOV coverage summary (read-only; no tests or coverage command was '
+        'run):',
+      )
+      ..writeln('report: ${_relative(filePath)}')
+      ..writeln(
+        'report sha256: ${_hashBytes(bytes)} '
+        '(at query time; re-run after report changes)',
+      )
+      ..writeln('files: ${report.files.length}')
+      ..writeln(
+        'line coverage: ${report.linesHit}/${report.linesFound} '
+        '(${percent(report.linesHit, report.linesFound)})',
+      )
+      ..writeln(
+        'branch coverage: ${report.branchesHit}/${report.branchesFound} '
+        '(${percent(report.branchesHit, report.branchesFound)})',
+      )
+      ..writeln(
+        'files sorted worst line coverage first; showing ${shown.length} of '
+        '${ordered.length}:',
+      );
+    for (final file in shown) {
+      final line = StringBuffer(
+        '- ${_singleLineClip(file.path, 200)}: '
+        'lines ${file.linesHit}/${file.linesFound} '
+        '(${percent(file.linesHit, file.linesFound)}), '
+        'branches ${file.branchesHit}/${file.branchesFound} '
+        '(${percent(file.branchesHit, file.branchesFound)})',
+      );
+      if (file.uncoveredLines.isNotEmpty) {
+        final sample = file.uncoveredLines
+            .take(12)
+            .map((lineNumber) => '$lineNumber')
+            .join(',');
+        final more = file.uncoveredLines.length > 12
+            ? ' (+${file.uncoveredLines.length - 12} more)'
+            : '';
+        line.write('; uncovered_lines=$sample$more');
+      }
+      out.writeln(line);
+    }
+    if (ordered.length > shown.length) {
+      out.writeln(
+        'Truncated: file budget $maxFiles reached; ${ordered.length} total '
+        'files. Increase max_files if needed.',
+      );
+    }
+    out.writeln(
+      'Summary: ${shown.length} shown of ${ordered.length} coverage files '
+      '(max_files $maxFiles).',
+    );
+    return SlhToolResult(
+      text: _clipBashOutput(out.toString().trimRight(), 12000),
     );
   }
 

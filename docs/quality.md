@@ -4080,6 +4080,37 @@ flutter analyze
   具体内容；不实现补全应用、额外编辑预览/应用、富文本文档渲染或超过 max_items
   的 resolve；仅 Windows 10 本机。
 
+### 4.110 LH-84 只读 LCOV coverage_summary（2026-12-21）
+- 范围：新增通用只读 LCOV（SF/DA/BRDA）解析器与 edit 工具面
+  `coverage_summary(path,max_files)`，让模型能在许多语言工具链已产生报告后查看
+  覆盖缺口；不运行测试或 coverage runner，不生成报告，不打开/读取 SF 引用文件，
+  不写文件或改 `_observedHashes`，不新增依赖/prompt/权限。
+- parser：`maxLcovReportBytes=2MiB`，最多5000显示文件；逐行处理 UTF-8 LCOV，
+  SF 打开/合并记录；DA 行号≥1/hits≥0、BRDA 四字段/line≥1/taken=int≥0 或 `-`，
+  在 SF 前出现 DA/BRDA、空报告、无 SF、字段/类型非法均明确 fail-closed；
+  重复 DA/BRDA 取最大 hit；忽略 FN/FNDA/LF/LH/BRF/BRH 等元数据；SF 不访问，
+  workspace 内绝对路径相对化，外部/`..` 路径脱敏 `basename [outside workspace]`。
+- 工具：path canonicalize/containment；目录/缺失/越界/非 UTF-8/>2MiB 明确 error；
+  输出报告 SHA-256、文件数、总行/分支 hit/found+百分比、最差行覆盖率优先文件
+  摘要（`max_files`1..100 默认20）、每文件最多12个 uncovered 行号+`(+N more)`；
+  截断提示、总输出≤12000。readonly 集合不暴露；edit 工具面只读 `readOnly=true`。
+  R1：新 description 573 ASCII 字符（约143 token本地粗估、非 provider tokenizer）
+  与 path/max_files schema；未改其他工具或 prompt 资产。
+- 自动化证据（**296 测试**通过：domain43/contracts2/adapters199/UI29/app23；
+  格式132、架构68、`flutter analyze` 无问题、Windows Release 构建通过）：
+  新增 `coverage_summary_test.dart` 2 个测试：真实临时 LCOV 含重复 SF/DA/BRDA、
+  `-` taken、workspace 外绝对 SF 与 workspace 内绝对 SF；后者归一为
+  `lib/abs.dart`；输出 `files: 5`、`line coverage: 5/7 (71.4%)`、
+  `branch coverage: 2/4 (50.0%)`、`generated.dart [outside workspace]`、
+  `lib/a.dart ... uncovered_lines=2`、full 100%，`max_files=2` 截断并排序；
+  报告字节不变、workspace 仅含报告文件、readonly 集合不暴露/编辑工具存在；
+  另有路径缺失/不存在/目录/`../outside`、空/无 SF、DA 在 SF 前、DA 行号0、
+  BRDA taken 非法、BRDA 缺字段、非 UTF-8、>2MiB 全部拒绝。
+- 未验证/限制：未用真实 JS/Python/Ruby coverage runner 生成 LCOV 端到端验证；
+  只覆盖 LCOV 文本的 line/branch，不支持 Cobertura/XML/HTML/Go raw profile、
+  uncovered functions、diff coverage、阈值 gate 或报告合并；未证明覆盖率即测试
+  正确性；未验证其他平台。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
