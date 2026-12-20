@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（`code_symbols` / `code_definition` / `code_references` / `code_hover`）、LH-23 多语言补全与工作区符号（`code_completion` / `code_workspace_symbols`）、LH-24 多语言诊断与 Code Actions（`code_diagnostics` 非 Dart 显式文件 / `code_actions`）、LH-25 多语言格式化与受控重命名（`code_format` / `code_rename_preview` / `code_rename_apply`）、LH-26 真实多语言 server 验证与协议兼容加固（pyright/TS5/rust-analyzer；URI/capability/quiescence/进程树）、LH-27 任意语言 LSP 的 settings 与 readiness 配置（workspace/configuration、自定义 wait_for_server_status）、LH-28 工作区符号自动语言选择（manifest→server、自动 seed）、LH-29 非 Dart 诊断的目录/工作区扫描（单 server、≤20 文件）、LH-30 单 server 会话批量诊断（一次 initialize/逐文件 didOpen）、LH-31 单调用多 server 诊断分组（opt-in all_languages/共享预算）、LH-32 run_check 结构化测试失败摘要（Dart/pytest/Go/Cargo，test_summary/failed_tests）、LH-33 Node/JS 测试器结构化摘要（Node test/Jest/Vitest）、LH-34 run_check 目标测试筛选（可选 test_filter/单引号 argv）、LH-35 project_checks 更多生态（.NET/Maven/Gradle）、LH-36 dotnet test 结构化摘要（英文/中文 xUnit）、LH-37 .NET/Maven/Gradle test_filter、LH-38 Node/Jest/Vitest test_filter（脚本体识别，npm/pnpm 转发）已完成。** C2 edit/write/bash
+- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（`code_symbols` / `code_definition` / `code_references` / `code_hover`）、LH-23 多语言补全与工作区符号（`code_completion` / `code_workspace_symbols`）、LH-24 多语言诊断与 Code Actions（`code_diagnostics` 非 Dart 显式文件 / `code_actions`）、LH-25 多语言格式化与受控重命名（`code_format` / `code_rename_preview` / `code_rename_apply`）、LH-26 真实多语言 server 验证与协议兼容加固（pyright/TS5/rust-analyzer；URI/capability/quiescence/进程树）、LH-27 任意语言 LSP 的 settings 与 readiness 配置（workspace/configuration、自定义 wait_for_server_status）、LH-28 工作区符号自动语言选择（manifest→server、自动 seed）、LH-29 非 Dart 诊断的目录/工作区扫描（单 server、≤20 文件）、LH-30 单 server 会话批量诊断（一次 initialize/逐文件 didOpen）、LH-31 单调用多 server 诊断分组（opt-in all_languages/共享预算）、LH-32 run_check 结构化测试失败摘要（Dart/pytest/Go/Cargo，test_summary/failed_tests）、LH-33 Node/JS 测试器结构化摘要（Node test/Jest/Vitest）、LH-34 run_check 目标测试筛选（可选 test_filter/单引号 argv）、LH-35 project_checks 更多生态（.NET/Maven/Gradle）、LH-36 dotnet test 结构化摘要（英文/中文 xUnit）、LH-37 .NET/Maven/Gradle test_filter、LH-38 Node/Jest/Vitest test_filter（脚本体识别，npm/pnpm 转发）、LH-39 run_check 每 attempt 日志/摘要证据已完成。** C2 edit/write/bash
   有 read-before-edit/sha256/原子写；C3 `project_checks`/`run_check` 有 manifest 来源、
   exit/timeout/attempts≤2/failure hints/evidence；C4 只读 `browser_snapshot`（http(s)
   URL、headless DOM、无点击/输入）、Windows `desktop_list_windows`（窗口标题+hwnd）与
@@ -107,7 +107,7 @@
 
 ## 5. Code 系统（C1+）实施时必须遵守的边界
 
-- **C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台、C5b 真实模型验证、C5c CLI code-mode、C5d 持久化 checkpoint/restore、LH-2…LH-38 已落地；C4 输入/截图与 C5 其余项（更高级长任务、子代理等）未实现。** C1
+- **C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台、C5b 真实模型验证、C5c CLI code-mode、C5d 持久化 checkpoint/restore、LH-2…LH-39 已落地；C4 输入/截图与 C5 其余项（更高级长任务、子代理等）未实现。** C1
   只读 6 工具/指令 loader/`code_readonly.v1`，C2 edit/write/bash/`code_workspace.v1`，
   C3 `project_checks`/`run_check`/evidence/`code_workspace.v2`，C4
   `browser_snapshot`/`browser_diagnostics`/`browser_accessibility_tree`/
@@ -215,7 +215,9 @@
   executed_command/可选 test_filter；见 quality §4.61/§4.64。LH-38 从 package.json
   脚本体识别 node --test/Jest/Vitest，经 npm（`--` 转发）或 pnpm（不加 `--`）
   追加 `--test-name-pattern=`/`-t`；yarn/bun/未知脚本 error；新增
-  nodeManager/nodeScriptBody 内存元数据；见 quality §4.65。
+  nodeManager/nodeScriptBody 内存元数据；见 quality §4.65。LH-39 每个 capture
+  attempt 写独立 stdout/stderr log + attempts[i].test_summary，retry 时 human
+  输出 attempt N summary（顶层仍最终）；见 quality §4.66。
 - **project_checks 生态（LH-35）**：根 .sln/.csproj/.fsproj/.vbproj → dotnet-test
   `dotnet test`（source 排序首文件名）；根 pom.xml → maven-test `mvn -q test`；
   根 build.gradle.kts（优先）/build.gradle → gradle-test，gradlew →
@@ -327,7 +329,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-20 LH-38 后）：230 测试（domain 38/contracts 2/adapters 146/UI 26/app 18）、
+最近基线（2026-12-20 LH-39 后）：231 测试（domain 38/contracts 2/adapters 147/UI 26/app 18）、
 格式 120 文件、架构 62 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

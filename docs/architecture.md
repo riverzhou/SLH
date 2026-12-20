@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-20）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-38 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-39 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-38，2026-12-20）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-39，2026-12-20）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -564,7 +564,9 @@ slh/
   LH-37 将 `test_filter` 扩到 dotnet/maven/gradle（`--filter`/`-Dtest=`/
   `--tests`）；Maven/Gradle 本机未运行，dotnet 已真实 pass/fail 验证。LH-38 从
   package.json 脚本体识别 Node --test/Jest/Vitest，经 npm（`--`）或 pnpm
-  （直接）转发原生过滤参数；yarn/bun/未知脚本不支持。
+  （直接）转发原生过滤参数；yarn/bun/未知脚本不支持。LH-39 run_check 为每个
+  capture 保存独立 attempt 日志与可选 test_summary（带时间/路径），backgrounded
+  不伪造；顶层仍最终尝试。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

@@ -2833,6 +2833,33 @@ flutter analyze
   Jest/Vitest 过滤失败时 passed 可能 unknown（摘要无 passed 计数）；Windows 上
   npm/pnpm 实测，其它平台未测。
 
+### 4.66 LH-39 run_check 每次 attempt 的证据保留（2026-12-20）
+- 范围：runCheck loop 新增与 attempts 对齐的 `attemptCaptures`；每个正常 capture
+  attempt 写 `<base>.attempt<N>.stdout.log`/`.stderr.log` 到 evidence 目录，并在
+  `attempts[i]` 写回 `stdout_log`/`stderr_log` 及可选 `test_summary`（解析
+  capture 的 stdout+stderr）；backgrounded attempt 无 capture 不伪造日志/摘要。
+  顶层 `stdout_log`/`stderr_log`/`failure_hints`/`test_summary` 仍为最后尝试
+  （兼容）。attempts>1 时人读摘要增 `attempt N test_summary:` 与可选
+  `attempt N failed_tests:`（≤6）；顶层 `test_summary:` 仍只最后。pytest 汇总行
+  缺 passed 时推断 passed=0（已有 skipped=0 推断），使失败-only 首轮计数完整。
+  无新工具/依赖/库文件/schema；R1 固定 description 未改，仅 retry 输出多几行。
+- 测试/证据（`test_failure_parser_test.dart` 新增1测试→**231 测试**，
+  domain38/contracts2/adapters147/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；无模型调用0 tokens、无新 pub 依赖/许可）：
+  真实 pytest `test_flaky.py`（首次写 marker 后 `assert False, 'first run fails'`，
+  第二次通过），run_check attempts=2 timeout30000：最终 PASS、attempts
+  `1: exit=1, 2: exit=0`；human 输出 `attempt 1 test_summary: pytest failed=1
+  passed=0 skipped=0`、`attempt 1 failed_tests: test_flaky.py::test_flaky -
+  AssertionError: first run fails`、`attempt 2 test_summary: pytest failed=0
+  passed=1 skipped=0`、顶层 `test_summary: pytest failed=0 passed=1 skipped=0`；
+  evidence passed=true，attempts[0/1] exit_code=1/0、summary failed1 passed0 /
+  failed0 passed1、attempt1 failed_tests含 test_flaky；两个 attempt stdout_log
+  存在且路径不同，attempt1 含 `first run fails`、attempt2 含 `1 passed`；顶层
+  stdout_log 存在。既有约 fail/attempts/background/timeout/staged tests 保持。
+- 限制：重试仍最多2；background job 的当前 output 不产生 attempt summary；
+  每个 capture 的日志同时保留 attempt 文件与顶层最终日志（少量重复磁盘）；
+  仅 parser 识别的测试 runner 有结构化 summary；其它检查仅逐 attempt 日志。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

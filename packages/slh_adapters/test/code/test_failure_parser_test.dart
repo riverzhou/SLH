@@ -465,4 +465,75 @@ test('adds wrong', () => {
 
     expect(ran, greaterThan(0), reason: 'No supported test runner available.');
   }, timeout: const Timeout(Duration(seconds: 180)));
+
+  test(
+    'run_check preserves per-attempt logs and summaries across a flaky retry',
+    () async {
+      final bash = resolveBashExecutable();
+      if (bash == null || !_hasCommand(bash, 'python')) return;
+      final root = Directory.systemTemp.createTempSync('slh-flaky-summary-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'pytest.ini')).writeAsStringSync('[pytest]\n');
+      File(p.join(root.path, 'test_flaky.py')).writeAsStringSync('''
+from pathlib import Path
+
+
+def test_flaky():
+    marker = Path(__file__).with_name('seen.txt')
+    if not marker.exists():
+        marker.write_text('seen')
+        assert False, 'first run fails'
+''');
+      final result = await _tools(root.path)['run_check']!.call({
+        'check_id': 'python-pytest',
+        'attempts': 2,
+        'timeout_ms': 30000,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('check python-pytest [test] — PASS'));
+      expect(result.text, contains('attempts: 1: exit=1, 2: exit=0'));
+      expect(
+        result.text,
+        contains('attempt 1 test_summary: pytest failed=1 passed=0 skipped=0'),
+      );
+      expect(
+        result.text,
+        contains('attempt 1 failed_tests: test_flaky.py::test_flaky'),
+      );
+      expect(
+        result.text,
+        contains('attempt 2 test_summary: pytest failed=0 passed=1 skipped=0'),
+      );
+      expect(result.text, contains('test_summary: pytest failed=0 passed=1'));
+
+      final json = _evidence(result.text);
+      expect(json['passed'], isTrue);
+      final attempts = (json['attempts']! as List).cast<Map<String, Object?>>();
+      expect(attempts, hasLength(2));
+      expect(attempts[0]['exit_code'], 1);
+      expect(attempts[1]['exit_code'], 0);
+      final firstSummary = (attempts[0]['test_summary']! as Map)
+          .cast<String, Object?>();
+      expect(firstSummary['framework'], 'pytest');
+      expect(firstSummary['failed'], 1);
+      expect(firstSummary['passed'], 0);
+      expect(
+        (firstSummary['failed_tests']! as List).cast<String>(),
+        anyElement(contains('test_flaky.py::test_flaky')),
+      );
+      final secondSummary = (attempts[1]['test_summary']! as Map)
+          .cast<String, Object?>();
+      expect(secondSummary['failed'], 0);
+      expect(secondSummary['passed'], 1);
+      final firstLog = File(attempts[0]['stdout_log']! as String);
+      final secondLog = File(attempts[1]['stdout_log']! as String);
+      expect(firstLog.existsSync(), isTrue);
+      expect(secondLog.existsSync(), isTrue);
+      expect(firstLog.readAsStringSync(), contains('first run fails'));
+      expect(secondLog.readAsStringSync(), contains('1 passed'));
+      expect(firstLog.path, isNot(secondLog.path));
+      expect(File(json['stdout_log']! as String).existsSync(), isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }

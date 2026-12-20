@@ -267,7 +267,10 @@ TestFailureSummary? _parsePytest(String text) {
   }
   final failures = _uniqueClipped(failed);
   if (failures.isEmpty && failedCount == null && passed == null) return null;
-  if (parsedSummary) skipped ??= 0;
+  if (parsedSummary) {
+    passed ??= 0;
+    skipped ??= 0;
+  }
   failedCount = (failedCount ?? 0) + (errors ?? 0);
   return TestFailureSummary(
     framework: 'pytest',

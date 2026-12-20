@@ -2925,6 +2925,7 @@ final class _Workspace {
       );
     }
     final attempts = <Map<String, Object?>>[];
+    final attemptCaptures = <_BashCapture?>[];
     _BashCapture? last;
     _BashJob? background;
     for (var i = 0; i < maxAttempts; i++) {
@@ -2945,6 +2946,7 @@ final class _Workspace {
             'elapsed_ms': background.elapsedMs,
             'passed': null,
           });
+          attemptCaptures.add(null);
           break;
         }
         final capture = outcome.capture!;
@@ -2957,6 +2959,7 @@ final class _Workspace {
           'elapsed_ms': capture.elapsedMs,
           'passed': capture.exitCode == 0,
         });
+        attemptCaptures.add(capture);
         if (capture.exitCode == 0) break;
       } on _WorkspaceError catch (e) {
         return _fail(e.message);
@@ -2975,6 +2978,27 @@ final class _Workspace {
     final stdoutLog = File(p.join(evidenceDir.path, '$base.stdout.log'));
     final stderrLog = File(p.join(evidenceDir.path, '$base.stderr.log'));
     final evidence = File(p.join(evidenceDir.path, '$base.json'));
+
+    for (var index = 0; index < attemptCaptures.length; index++) {
+      final capture = attemptCaptures[index];
+      if (capture == null) continue;
+      final attemptStdout = File(
+        p.join(evidenceDir.path, '$base.attempt${index + 1}.stdout.log'),
+      )..writeAsStringSync(capture.stdoutText);
+      final attemptStderr = File(
+        p.join(evidenceDir.path, '$base.attempt${index + 1}.stderr.log'),
+      )..writeAsStringSync(capture.stderrText);
+      attempts[index]['stdout_log'] = attemptStdout.path;
+      attempts[index]['stderr_log'] = attemptStderr.path;
+      final summary = parseTestFailureSummary(
+        checkId: check.id,
+        checkKind: check.kind,
+        output: '${capture.stdoutText}\n${capture.stderrText}',
+      );
+      if (summary != null) {
+        attempts[index]['test_summary'] = summary.toJson();
+      }
+    }
 
     if (background != null) {
       final job = background;
@@ -3117,6 +3141,26 @@ final class _Workspace {
         'failure_hints: ${hints.isEmpty ? (passed ? '(none)' : '(no machine hint parsed; inspect output)') : hints.join(' | ')}',
       )
       ..writeln('evidence: ${evidence.path}');
+    if (attempts.length > 1) {
+      for (var index = 0; index < attempts.length; index++) {
+        final rawSummary = attempts[index]['test_summary'];
+        if (rawSummary is! Map) continue;
+        final attemptSummary = rawSummary.cast<String, Object?>();
+        summary.writeln(
+          'attempt ${index + 1} test_summary: ${attemptSummary['framework']} '
+          'failed=${attemptSummary['failed'] ?? 'unknown'} '
+          'passed=${attemptSummary['passed'] ?? 'unknown'} '
+          'skipped=${attemptSummary['skipped'] ?? 'unknown'}',
+        );
+        final failedTests = attemptSummary['failed_tests'];
+        if (failedTests is List && failedTests.isNotEmpty) {
+          summary.writeln(
+            'attempt ${index + 1} failed_tests: '
+            '${failedTests.take(6).join(' | ')}',
+          );
+        }
+      }
+    }
     if (testSummary != null) {
       summary.writeln(
         'test_summary: ${testSummary.framework} '
