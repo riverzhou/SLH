@@ -76,4 +76,5 @@
 - **限制/未验证**：仅 npm/pnpm 参数转发；yarn/bun 未支持；脚本体保守正则、
   动态/包装脚本→unsupported；runner filter 原生 regex/phrase 语义；Jest/Vitest
   失败时 passed 可能 unknown；Windows 实测，其他平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`79d3309` — `feat: add Node Jest and Vitest test
+  filters`；本卡收尾文档另见随后 `docs: close LH-38 ...` 提交。
