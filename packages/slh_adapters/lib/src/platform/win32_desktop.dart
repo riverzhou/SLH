@@ -384,6 +384,11 @@ Win32UiaTarget performWin32UiaAction(
       'Desktop set_value requires a value.',
     );
   }
+  if (isWin32WindowMinimized(hwnd)) {
+    throw const Win32ObservationException(
+      'Window is minimized; no desktop action was performed.',
+    );
+  }
   final session = _openWin32UiaSession(hwnd);
   try {
     final lookup = session.lookup(
@@ -411,6 +416,11 @@ Win32UiaTarget performWin32UiaAction(
     }
     final element = targetLookup.single;
     final target = lookup.matches.single;
+    if (isWin32WindowMinimized(hwnd)) {
+      throw const Win32ObservationException(
+        'Window was minimized during lookup; no desktop action was performed.',
+      );
+    }
     if (!target.enabled) {
       throw const Win32ObservationException(
         'Matched UIA element is disabled; no action was performed.',

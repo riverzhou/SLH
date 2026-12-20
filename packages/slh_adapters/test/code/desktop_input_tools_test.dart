@@ -310,6 +310,33 @@ void main() {
     expect(approvals, 0);
   }, timeout: const Timeout(Duration(seconds: 120)));
 
+  test(
+    'performWin32UiaAction refuses a minimized window at the platform boundary',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe(minimized: true);
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      expect(
+        () => win32.performWin32UiaAction(
+          hwnd,
+          name: 'Probe invoke',
+          controlType: 'Button',
+          action: 'invoke',
+        ),
+        throwsA(
+          isA<win32.Win32ObservationException>().having(
+            (error) => error.message,
+            'message',
+            contains('minimized'),
+          ),
+        ),
+      );
+      final tree = win32.readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100);
+      expect(tree.nodes.any((node) => node.name.contains('Invoked')), isFalse);
+    },
+  );
+
   test('desktop_interact refuses a window minimized after approval', () async {
     if (!Platform.isWindows) return;
     final probe = await _startInputProbe();

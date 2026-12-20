@@ -4802,6 +4802,29 @@ flutter analyze
 - 未验证/限制：未真实复现跨进程 checkpoint 覆盖/磁盘满/目录抢占/随机数学不碰撞；
   完整 CUA/工程深化待续。
 
+### 4.134 LH-108 performWin32UiaAction 平台边界最小化保护（2026-12-21）
+- 范围：生产 defense-in-depth（R1+0/无新依赖/描述/schema/prompt）；在 LH-102
+  工具层 pre/post IsIconic guard 外，把最小化拒绝下沉到 UIA 写动作平台入口，
+  缩小 lookup 期间最小化的 TOCTOU 窗口。
+- 修复：`win32_desktop.dart` `performWin32UiaAction` 在参数校验后、创建 session
+  前检查 `isWin32WindowMinimized(hwnd)`，抛
+  `Win32ObservationException('Window is minimized; no desktop action was performed.')`；
+  lookup 得到唯一 target 后、读取 enabled/pattern/调用 Invoke/SetValue 前再次
+  检查，抛 `Window was minimized during lookup; no desktop action was performed.`。
+  只读 `findWin32UiaTargets` 不变（最小化窗口仍可只读观察）；不恢复/激活/焦点。
+- 真实测试：`desktop_input_tools_test.dart` 新
+  `performWin32UiaAction refuses a minimized window at the platform boundary`：
+  minimized 探针直接调用 `win32.performWin32UiaAction(hwnd,name:'Probe invoke',
+  controlType:'Button',action:'invoke')` → 断言抛
+  `Win32ObservationException` 且 message 含 minimized；读回 UIA tree 无节点
+  name 含 Invoked（状态未变）。
+- 自动化证据（**329 测试**通过：domain45/contracts2/adapters224/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `desktop_input_tools_test.dart -r expanded` 8 tests全过；无新依赖。
+- 未验证/限制：平台 pre-session/post-lookup 双 guard 后到 pattern 调用间仍存在
+  极小竞态窗口未做真实纳秒级测试；无 offscreen 真控件/自定义 provider/第三方
+  应用/UIA 阻塞超时/其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
