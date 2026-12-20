@@ -4719,12 +4719,15 @@ final class _Workspace {
         '$maxLcovReportBytes).',
       );
     }
-    final String text;
+    final String decodedText;
     try {
-      text = utf8.decode(bytes);
+      decodedText = utf8.decode(bytes);
     } on FormatException catch (e) {
       return _fail('Coverage report is not valid UTF-8: ${e.message}');
     }
+    final text = decodedText.startsWith('\ufeff')
+        ? decodedText.substring(1)
+        : decodedText;
     String percent(int hit, int found) =>
         found == 0 ? 'n/a' : '${(hit * 100 / found).toStringAsFixed(1)}%';
     final firstNonEmpty = const LineSplitter()

@@ -599,4 +599,60 @@ if __name__ == "__main__":
       expect(bad.text, contains(entry.$2));
     }
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('coverage_summary accepts UTF-8 BOM on every supported report format', () async {
+    final root = Directory.systemTemp.createTempSync('slh-coverage-bom-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final tools = _tools(root.path);
+    final cases = <(String, String, String)>[
+      (
+        'lcov.info',
+        '\ufeffTN:unit\nSF:lib/a.dart\nDA:1,1\nend_of_record\n',
+        'LCOV coverage summary',
+      ),
+      (
+        'coverage.out',
+        '\ufeffmode: set\nlib/a.go:1.1,2.2 1 1\n',
+        'Go coverage summary',
+      ),
+      (
+        'coverage.json',
+        '\ufeff${jsonEncode(<String, Object?>{
+          'files': <String, Object?>{
+            'a.py': <String, Object?>{
+              'summary': <String, Object?>{'num_statements': 1, 'covered_lines': 1},
+              'missing_lines': <int>[],
+            },
+          },
+        })}',
+        'Python coverage.py JSON summary',
+      ),
+      (
+        'coverage-final.json',
+        '\ufeff${jsonEncode(<String, Object?>{
+          'a.js': <String, Object?>{
+            'statementMap': <String, Object?>{
+              '0': <String, Object?>{
+                'start': <String, Object?>{'line': 1},
+                'end': <String, Object?>{'line': 1},
+              },
+            },
+            's': <String, Object?>{'0': 1},
+            'branchMap': <String, Object?>{},
+            'b': <String, Object?>{},
+          },
+        })}',
+        'Istanbul coverage JSON summary',
+      ),
+    ];
+    for (final entry in cases) {
+      final file = File(p.join(root.path, entry.$1));
+      file.writeAsStringSync(entry.$2);
+      final bytesBefore = file.readAsBytesSync();
+      final result = await tools['coverage_summary']!.call({'path': entry.$1});
+      expect(result.isError, isFalse, reason: '${entry.$1}: ${result.text}');
+      expect(result.text, contains(entry.$3));
+      expect(file.readAsBytesSync(), bytesBefore);
+    }
+  });
 }

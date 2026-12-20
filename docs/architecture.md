@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-87 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-88 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -511,7 +511,7 @@ slh/
   逐调用审批及安全边界。当前 `SlhAgentTool`/`ModelEvent` 没有审批 seam，生产代码
   未实现输入；用户确认前不新增输入工具/审批事件/提示资产。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-87，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-88，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -681,6 +681,8 @@ slh/
   对 Istanbul coverage-final 逐文件严格解析 statementMap/s（区间并/差集→line
   覆盖、≤12 uncovered）与成对 branchMap/b（arm counts），≤5000文件、路径脱敏、
   不打开/不运行 JS/TS 工具，畸形 fail-closed；LCOV/Go/coverage.py 语义不变。
+- LH-88 在 `coverageSummary` 共享入口对 UTF-8 解码文本仅剥离一个前导 BOM 后再做
+  Go/JSON/LCOV 分派与解析；报告 SHA-256 仍按原始 bytes，后续校验不变。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

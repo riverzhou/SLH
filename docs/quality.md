@@ -4221,6 +4221,27 @@ flutter analyze
   Windows Release 构建也通过。根因未定位；这是一次失败后重跑通过的记录，不把它
   写成“零 flake”保证。
 
+### 4.114 LH-88 coverage_summary UTF-8 BOM 修复（2026-12-21）
+- 问题/根因：带 UTF-8 BOM（U+FEFF）的 coverage 报告中，`coverageSummary` 的
+  `firstNonEmpty` 以 BOM 开头导致 Go `mode:`/JSON `{`/`[` 分派失败；JSON
+  `jsonDecode(text)` 也不接受前导 BOM。LCOV parser 自己剥 BOM 但其它格式不完整。
+- 修复：`utf8.decode(bytes)` 结果先存入 `decodedText`；仅当
+  `decodedText.startsWith('\ufeff')` 时取 `substring(1)` 为共享 `text`；后续
+  `firstNonEmpty` 分派、Go parser、Python/Istanbul JSON parser、LCOV parser 全部
+  使用已剥一个前导 BOM 的文本。其余校验（≤2MiB、UTF-8 严格解码、路径/输出/
+  区间/字段校验）不变；报告 SHA-256 仍用原始 `bytes`。description/schema/依赖
+  不变（R1 +0）；不新增工具/文件/权限。
+- 自动化证据（**300 测试**通过：domain43/contracts2/adapters203/UI29/app23；
+  格式135、架构71、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `coverage_summary_test.dart` 新增 1 个测试
+  `coverage_summary accepts UTF-8 BOM on every supported report format`：
+  对 LCOV、Go coverprofile、coverage.py JSON、Istanbul JSON 四份临时报告各前置
+  单个 `\ufeff`，断言 `isError=false` 且对应 header 出现，报告原始 bytes 不变；
+  原 6 个 coverage 测试保持通过。
+- 未验证/限制：只支持单个 UTF-8 BOM；UTF-16/UTF-32 BOM、多个 BOM、正文中间
+  BOM 仍按非法格式拒绝；未改变真实 Go/coverage.py 生成行为（BOM 是手工前置到
+  格式文本的 fixture）；未验证其他平台；C4 受控输入仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
