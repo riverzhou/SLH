@@ -52,7 +52,7 @@
 - 全量：**333 测试**通过（domain47/contracts2/adapters225/UI34/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.138。
-- 本地提交（未 push/tag）：`<LH112_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`9e98a0d` —
   `fix: reject late approval after its surface is cleared`；随后
   `docs: close LH-112 approval surface identity batch`。
 
