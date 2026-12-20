@@ -261,6 +261,48 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'apply_edits',
+        description:
+            'Apply 1-50 exact string edits across one or more workspace files '
+            'atomically. Each edit has path, old_string, new_string and optional '
+            'replace_all (default false). Edits on the same file apply in input '
+            'order; old_string must be unique unless replace_all is true. Every '
+            'affected file must have been read with read_file and its hash must '
+            'still match. All edits are validated before any write; files are '
+            'written atomically with read-back hash verification and rollback on '
+            'failure; hashes and restore_file originals are updated for the '
+            'session. No new files are created.',
+        displayName: '批量精确编辑',
+        readOnly: false,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'edits': {
+              'type': 'array',
+              'minItems': 1,
+              'maxItems': 50,
+              'items': {
+                'type': 'object',
+                'properties': {
+                  'path': {'type': 'string'},
+                  'old_string': {'type': 'string'},
+                  'new_string': {'type': 'string'},
+                  'replace_all': {'type': 'boolean'},
+                },
+                'required': ['path', 'old_string', 'new_string'],
+                'additionalProperties': false,
+              },
+            },
+          },
+          'required': ['edits'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.applyEdits(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'bash',
         description:
             'Run one non-interactive bash command in the workspace (cwd set '
@@ -3845,6 +3887,195 @@ final class _Workspace {
       return _fail('git worktree remove timed out.');
     } on Object catch (e) {
       return _fail('git worktree remove failed: ${e.runtimeType}.');
+    }
+  }
+
+  Future<SlhToolResult> applyEdits(Map<String, Object?> input) async {
+    try {
+      final rawEdits = input['edits'];
+      if (rawEdits is! List) {
+        return _fail('edits must be a non-empty array (1-50 items).');
+      }
+      if (rawEdits.isEmpty) {
+        return _fail('edits must not be empty.');
+      }
+      if (rawEdits.length > 50) {
+        return _fail('edits may contain at most 50 items.');
+      }
+      final byFile =
+          <
+            String,
+            List<({String oldString, String newString, bool replaceAll})>
+          >{};
+      for (var i = 0; i < rawEdits.length; i++) {
+        final raw = rawEdits[i];
+        if (raw is! Map) {
+          return _fail('edits[$i] must be an object.');
+        }
+        final rawPath = raw['path'];
+        final oldString = raw['old_string'];
+        final newString = raw['new_string'];
+        if (rawPath is! String || rawPath.trim().isEmpty) {
+          return _fail('edits[$i].path is required.');
+        }
+        if (oldString is! String || oldString.isEmpty) {
+          return _fail('edits[$i].old_string must be a non-empty string.');
+        }
+        if (newString is! String) {
+          return _fail('edits[$i].new_string is required.');
+        }
+        if (oldString == newString) {
+          return _fail('edits[$i].old_string and new_string must differ.');
+        }
+        final rawReplaceAll = raw['replace_all'];
+        if (rawReplaceAll != null && rawReplaceAll is! bool) {
+          return _fail('edits[$i].replace_all must be a boolean.');
+        }
+        final String path;
+        try {
+          path = _canonicalExisting(rawPath);
+        } on _WorkspaceError catch (e) {
+          return _fail('edits[$i]: ${e.message}');
+        }
+        if (FileSystemEntity.typeSync(path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          return _fail('edits[$i] path is not a file: ${rawPath.trim()}');
+        }
+        byFile.putIfAbsent(path, () => []).add((
+          oldString: oldString,
+          newString: newString,
+          replaceAll: rawReplaceAll == true,
+        ));
+      }
+
+      final oldBytesByFile = <String, List<int>>{};
+      final newBytesByFile = <String, List<int>>{};
+      final oldHashes = <String, String>{};
+      final newHashes = <String, String>{};
+      final editCounts = <String, int>{};
+      for (final entry in byFile.entries) {
+        final path = entry.key;
+        final relative = _relative(path);
+        final observed = _observedHashes[path];
+        if (observed == null) {
+          return _fail(
+            'Read the file with read_file before applying edits: $relative',
+          );
+        }
+        final List<int> bytes;
+        try {
+          bytes = File(path).readAsBytesSync();
+        } on FileSystemException catch (e) {
+          return _fail('Cannot read $relative: ${e.message}');
+        }
+        if (bytes.length > 16 * 1024 * 1024) {
+          return _fail(
+            'File is larger than 16 MiB; narrow the edit: $relative',
+          );
+        }
+        final oldHash = _hashBytes(bytes);
+        if (oldHash != observed) {
+          return _fail(
+            'File changed since read_file; read it again before applying '
+            'edits: $relative',
+          );
+        }
+        final String originalText;
+        try {
+          originalText = utf8.decode(bytes);
+        } on FormatException catch (e) {
+          return _fail('$relative is not valid UTF-8 text: ${e.message}');
+        }
+        var text = originalText;
+        for (var j = 0; j < entry.value.length; j++) {
+          final edit = entry.value[j];
+          final occurrences = _countOccurrences(text, edit.oldString);
+          if (occurrences == 0) {
+            return _fail(
+              'old_string not found in $relative (edit ${j + 1}); nothing '
+              'was changed.',
+            );
+          }
+          if (occurrences > 1 && !edit.replaceAll) {
+            return _fail(
+              'old_string occurs $occurrences times in $relative (edit '
+              '${j + 1}); add context or set replace_all=true. Nothing was '
+              'changed.',
+            );
+          }
+          text = edit.replaceAll
+              ? text.replaceAll(edit.oldString, edit.newString)
+              : text.replaceFirst(edit.oldString, edit.newString);
+        }
+        if (text == originalText) continue;
+        final nextBytes = utf8.encode(text);
+        oldBytesByFile[path] = bytes;
+        newBytesByFile[path] = nextBytes;
+        oldHashes[path] = oldHash;
+        newHashes[path] = _hashBytes(nextBytes);
+        editCounts[path] = entry.value.length;
+      }
+      if (newBytesByFile.isEmpty) {
+        return const SlhToolResult(
+          text: 'No effective text changes; nothing was written.',
+        );
+      }
+
+      final applied = <String>[];
+      try {
+        for (final entry in newBytesByFile.entries) {
+          final path = entry.key;
+          _originals.putIfAbsent(
+            path,
+            () => List<int>.of(oldBytesByFile[path]!),
+          );
+          _atomicWrite(File(path), entry.value);
+          applied.add(path);
+          final readBack = _hashBytes(File(path).readAsBytesSync());
+          if (readBack != newHashes[path]) {
+            throw StateError('read-back hash mismatch for ${_relative(path)}');
+          }
+        }
+      } on Object catch (e) {
+        var rollbackOk = true;
+        for (final path in applied.reversed) {
+          try {
+            _atomicWrite(File(path), oldBytesByFile[path]!);
+          } on Object {
+            rollbackOk = false;
+          }
+        }
+        return _fail(
+          'apply_edits failed: ${e.runtimeType}. '
+          '${rollbackOk ? 'All previously written files were rolled back.' : 'Rollback was incomplete; inspect affected files.'} '
+          'No observation hashes were updated.',
+        );
+      }
+      for (final path in newBytesByFile.keys) {
+        _observedHashes[path] = newHashes[path]!;
+      }
+      final out = StringBuffer()
+        ..writeln(
+          'Applied ${rawEdits.length} edit(s) across '
+          '${newBytesByFile.length} file(s) atomically.',
+        );
+      for (final path in newBytesByFile.keys) {
+        out.writeln(
+          '- ${_relative(path)}: ${editCounts[path]} edit(s) · '
+          'sha256 ${oldHashes[path]} → ${newHashes[path]} · read-back verified',
+        );
+      }
+      out.writeln(
+        'Pre-edit bytes saved in this session (restore_file can revert each '
+        'file if it is still at the post-edit hash).',
+      );
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on Object catch (e) {
+      return _fail('apply_edits failed: ${e.runtimeType}.');
     }
   }
 

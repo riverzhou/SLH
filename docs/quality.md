@@ -1839,6 +1839,52 @@ flutter analyze
   path 相对 workdir（绝对路径可在 workdir 内）；默认根 path 旧语义；git 命令固定
   12s timeout；仅 Windows 11 实测。
 
+### 4.45 LH-18 原子批量精确编辑（apply_edits，2026-12-20）
+- edit 工具面新增 `apply_edits`（readOnly=false；readonly 工具面不暴露），
+  一次调用完成多文件多 hunk 精确字符串替换；无新依赖/无 prompt 资产变化。
+- 输入 `edits`：非空数组 1–50 项；每项 `path`（workspace 相对，`_canonicalExisting`
+  containment/symlink，现存普通文件）、`old_string` 非空、`new_string`、可选
+  `replace_all` bool（默认 false）；old_string==new_string error；缺字段/非对象/
+  非数组/超 50 项/坏 path/目录 error。单文件 >16 MiB error。仅 UTF-8 文本。
+- 执行/安全：
+  - 先验证全部 edits 输入；按 path canonical 分组（同文件多 hunk 保持输入顺序），
+    每个受影响文件必须 `_observedHashes[path]` 存在且等于当前字节 SHA-256，否则
+    fail-closed（未读/陈旧）且不写任何文件；
+  - 在内存文本顺序 apply：`_countOccurrences`==0 → old_string not found error；
+    >1 且 replace_all=false → occurs N times error（提示加 context/设 replace_all）；
+    replace_all=true 用 `replaceAll`；
+  - 所有文件预检全部成功后才写：`_originals.putIfAbsent` 保存第一次原字节（供
+    restore_file）；逐文件 `_atomicWrite`；每次写后 read-back SHA-256 必须一致；
+    任一写失败/校验失败则逆序用 `_atomicWrite` 回滚已写文件并如实报告（回滚不完整
+    会明确说明），且不更新 `_observedHashes`；成功后更新每个变更文件 observed hash；
+  - 无 effective change 返回 `No effective text changes; nothing was written.`
+    （不写）；输出 `Applied N edit(s) across M file(s) atomically.`、每文件
+    `- rel: K edit(s) · sha256 old → new · read-back verified`、restore_file 提示，
+    `_clipBashOutput(...,12000)` 严格≤12000；
+  - tool schema/description 约 1593 源码字符进入 edit 工具面每请求（非零 token，
+    未精确 tokenizer 测量）。
+- 测试：新 `test/code/apply_edits_test.dart` 3 个真实 workspace 文件（真实
+  read_file/apply_edits/restore_file；不 mock）：
+  1. a.dart 3 个顺序 hunk（`old`→`mid`→`new`，另 beta two→three）+ b.md
+     replace_all=true 2 处 old→new；返回 Applied 4 edit(s) across 2 file(s)、
+     每文件 edit 数、read-back verified、≤12000；内容正确；hash 已更新 → 之后
+     edit_file 无需重读成功；restore_file 两文件均回到**批量编辑前**原字节。
+  2. 只读 a、b 未读 → 整批 error“Read the file with read_file before applying
+     edits: lib/b.md”，a/b 均未改；b 读后外部改 → stale error 且 a/b 未写；b 重读
+     后 old 出现两次未 replace_all → occurs 2 times error 文件未变；old 不存在 →
+     old_string not found；同文件第二 hunk 不存在 → 第一 hunk 也不落地（no write）。
+  3. readonly 无/edit 有、readOnly=false；invalid：null/[]/42/[42]/old 空/old==new/
+     replace_all 非 bool/不存在 path/目录 path/51 项 → error；`../outside.txt`
+     越界拒绝；a.dart 保持原内容。
+  - 全量：**200 测试通过**（domain 38、contracts 2、adapters 116、UI 26、app 18；
+    adapters 113→116，+3）、格式 112 文件 0 待改、架构 60 文件 0 违规、`flutter
+    analyze` 无问题、`flutter build windows` Release 成功；无模型调用（0 tokens）；
+    197 基线保持并 +3。
+- 限制/未验证：非数据库事务（跨文件写失败回滚路径已实现，未做确定性 IO 故障
+  注入测试）；不提供 regex/行号补丁/新文件/删除/二进制；同一文件 hunk 按输入
+  顺序顺序匹配，不支持重叠语义/冲突检测以外的 patch 解析；无并发文件锁（与
+  edit_file 相同的单 isolate 同步写模型）；仅 Windows 11 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

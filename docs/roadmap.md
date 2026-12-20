@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-17 后）：**197 个测试通过**（domain 38、contracts 2、
-adapters 113、UI 26、app 18）、格式 111 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-18 后）：**200 个测试通过**（domain 38、contracts 2、
+adapters 116、UI 26、app 18）、格式 112 文件、`flutter analyze` 无问题、架构 60 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -423,6 +423,27 @@ staged:true 显示真实 staged diff；`path: nope.txt` does not exist；
 error。全量 197 测试（adapters 113）、格式 111 文件、架构 60 文件、analyze/
 Windows Release 通过；见 quality §4.44。仅只读 status/diff；commit/merge/stash/
 checkout 等写 git 未做。
+
+**LH-18 补充（2026-12-20，原子批量精确编辑 apply_edits）**：edit 工具面新增
+`apply_edits`（readOnly=false；readonly 不暴露）。输入 `edits` 非空数组 1–50
+项，每项 path（`_canonicalExisting` containment/symlink、现存普通文件）/old_string
+非空/new_string/可选 replace_all bool；old==new error。全部先校验；按 path 分组
+且同文件保持输入顺序；每个受影响文件必须 fresh `_observedHashes`==当前 SHA-256；
+在内存文本顺序 `_countOccurrences`：0→not found error，>1 且未 replace_all→
+occurs N times error，replace_all 用 replaceAll；全部预检成功才写：
+`_originals.putIfAbsent` 首次原字节、逐文件 `_atomicWrite`、read-back SHA-256、
+失败逆序回滚并如实报告（不更新 hash）、成功更新所有 `_observedHashes`；no-op
+不写；输出 `Applied N edit(s) across M file(s) atomically.`、每文件 K edit(s)·
+old→new sha·read-back verified、restore_file 提示，≤12000 字符；schema 约
+1593 源码字符（非零 token）；无新依赖/无 prompt 资产。真实 workspace 回归（3
+测试）：a.dart 顺序 3 hunk（old→mid→new 等）+ b.md replace_all 2 处，Applied 4
+edits/2 files，hash 更新后 edit_file 无需重读成功，restore_file 回到批量前原
+字节；未读部分文件整批拒绝不写、外部改动 stale 拒绝、old 出现两次未
+replace_all error、old 不存在、同文件第二 hunk 失败则第一也不落地；invalid
+edits/51 项/空/old 空/old==new/replace_all 非 bool/坏 path/目录/`../outside`
+error；readonly 不暴露。全量 200 测试（adapters 116）、格式 112 文件、架构
+60 文件、analyze/Windows Release 通过；见 quality §4.45。跨文件写失败回滚
+路径未做确定性 IO 故障注入。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 
