@@ -3650,6 +3650,26 @@ flutter analyze
   输出；不做 fork-point/--octopus/多 pair/octopus merge/ahead-behind；
   不改变文件或 refs；仅 Windows git 实测。
 
+### 4.96 LH-69 git_log author/grep 过滤（2026-12-20）
+- 范围：`git_log` schema 增可选 `author`/`grep` string；description 更新为
+  566 字符（git --author/--grep 与单行≤200/无控制字符限制）；`gitLog` 校验
+  两过滤字符串（非空 trim、≤200、无 NUL/控制字符/NL）；合法时 args 在 `--`
+  path 之前追加 `--author=<author>`/`--grep=<grep>`；path 参数改为所有过滤
+  选项之后添加；header 显示 `; author: ...`/`; grep: ...`；未设时旧行为不变；
+  只读/无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**255 测试**，
+  domain38/contracts2/adapters171/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo：
+  first commit 作者 SLH Test，改 user.name Other Author 后提交
+  `fix: needle in message`；author SLH Test → header author/仅 first；author
+  Other Author →仅 fix；grep needle → header grep/仅 fix；author Nobody →
+  `(git log: no output)`；author SLH Test + grep needle →无输出；空 author/
+  含换行 grep/201字符 author 均明确 error；旧 git_log/path/max_items 与其它
+  git 测试保持通过。
+- 限制/未验证：author/grep 按 git --author/--grep 原义（pattern）；只支持
+  单字符串，不新增 fixed-strings/大小写/日期范围/多作者 union；保持
+  workdir/path containment/max_items/输出格式；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

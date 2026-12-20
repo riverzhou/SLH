@@ -232,7 +232,10 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'Returns bounded lines: short-hash<TAB>date<TAB>author<TAB>subject '
             'with max_items 1..100 (default 20). Optional path is relative to '
             'workdir (or workspace root) and filters history to that existing '
-            'file/directory. Disables pager/external helpers; no commit/edit.',
+            'file/directory. Optional author filters via git --author; optional '
+            'grep filters the commit message via git --grep. Each is a single '
+            'non-empty string of at most 200 characters without control '
+            'characters. Disables pager/external helpers; no commit/edit.',
         displayName: '查看 Git 历史',
         maxOutputChars: 16000,
         inputSchema: {
@@ -251,6 +254,14 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
                   'workdir is omitted)',
             },
             'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+            'author': {
+              'type': 'string',
+              'description': 'Optional git --author filter (single line)',
+            },
+            'grep': {
+              'type': 'string',
+              'description': 'Optional git --grep commit message filter',
+            },
           },
           'additionalProperties': false,
         },
@@ -2935,12 +2946,44 @@ final class _Workspace {
       return _fail(e.message);
     }
     final maxItems = _intArg(input, 'max_items', 20, 1, 100);
+    String? author;
+    final rawAuthor = input['author'];
+    if (rawAuthor != null) {
+      if (rawAuthor is! String ||
+          rawAuthor.trim().isEmpty ||
+          rawAuthor.length > 200 ||
+          rawAuthor.contains('\u0000') ||
+          rawAuthor.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        return _fail(
+          'author must be a non-empty single-line string of at most 200 '
+          'characters without control characters.',
+        );
+      }
+      author = rawAuthor.trim();
+    }
+    String? grep;
+    final rawGrep = input['grep'];
+    if (rawGrep != null) {
+      if (rawGrep is! String ||
+          rawGrep.trim().isEmpty ||
+          rawGrep.length > 200 ||
+          rawGrep.contains('\u0000') ||
+          rawGrep.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f)) {
+        return _fail(
+          'grep must be a non-empty single-line string of at most 200 '
+          'characters without control characters.',
+        );
+      }
+      grep = rawGrep.trim();
+    }
     final args = <String>[
       'log',
       '--no-color',
       '--date=short',
       '--format=%h%x09%ad%x09%an%x09%s',
       '--max-count=$maxItems',
+      if (author != null) '--author=$author',
+      if (grep != null) '--grep=$grep',
     ];
     String? pathFilter;
     final raw = input['path'];
@@ -2966,17 +3009,19 @@ final class _Workspace {
           throw const _WorkspaceError('Path is outside workdir.');
         }
         pathFilter = p.relative(resolved, from: workdir).replaceAll('\\', '/');
-        args.addAll(['--', pathFilter]);
       } on _WorkspaceError catch (e) {
         return _fail(e.message);
       }
     }
+    if (pathFilter != null) args.addAll(['--', pathFilter]);
     final result = await _git(args, workdir: workdir);
     if (result.isError) return result;
     final header = StringBuffer()
       ..writeln(
         'Read-only git log (newest first; max_items $maxItems'
-        '${pathFilter == null ? '' : '; path: $pathFilter'}).',
+        '${pathFilter == null ? '' : '; path: $pathFilter'}'
+        '${author == null ? '' : '; author: $author'}'
+        '${grep == null ? '' : '; grep: $grep'}).',
       )
       ..writeln('format: short-hash<TAB>date<TAB>author<TAB>subject');
     return SlhToolResult(text: _clipBashOutput('$header${result.text}', 16000));

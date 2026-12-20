@@ -344,6 +344,75 @@ void main() {
     },
   );
 
+  test('git_log author and grep filters are bounded and validated', () async {
+    ProcessResult git(List<String> args) => Process.runSync(
+      'git',
+      args,
+      workingDirectory: workspace.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    expect(git(['init', '-q']).exitCode, 0);
+    expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+    expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'first: alpha']).exitCode, 0);
+    expect(git(['config', 'user.name', 'Other Author']).exitCode, 0);
+    File(p.join(workspace.path, 'lib', 'a.dart'))
+        .writeAsStringSync('second change\n');
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'fix: needle in message']).exitCode, 0);
+    final tools = _tools(workspace.path);
+
+    final byAuthor = await _call(tools, 'git_log', {'author': 'SLH Test'});
+    expect(byAuthor.isError, isFalse, reason: byAuthor.text);
+    expect(byAuthor.text, contains('author: SLH Test'));
+    expect(byAuthor.text, contains('first: alpha'));
+    expect(byAuthor.text, isNot(contains('fix: needle in message')));
+
+    final otherAuthor = await _call(tools, 'git_log', {
+      'author': 'Other Author',
+    });
+    expect(otherAuthor.isError, isFalse, reason: otherAuthor.text);
+    expect(otherAuthor.text, contains('author: Other Author'));
+    expect(otherAuthor.text, contains('fix: needle in message'));
+    expect(otherAuthor.text, isNot(contains('first: alpha')));
+
+    final byGrep = await _call(tools, 'git_log', {'grep': 'needle'});
+    expect(byGrep.isError, isFalse, reason: byGrep.text);
+    expect(byGrep.text, contains('grep: needle'));
+    expect(byGrep.text, contains('fix: needle in message'));
+    expect(byGrep.text, isNot(contains('first: alpha')));
+
+    final noMatch = await _call(tools, 'git_log', {'author': 'Nobody'});
+    expect(noMatch.isError, isFalse, reason: noMatch.text);
+    expect(noMatch.text, contains('author: Nobody'));
+    expect(noMatch.text, contains('(git log: no output)'));
+
+    final combined = await _call(tools, 'git_log', {
+      'author': 'SLH Test',
+      'grep': 'needle',
+    });
+    expect(combined.isError, isFalse, reason: combined.text);
+    expect(combined.text, contains('(git log: no output)'));
+
+    final emptyAuthor = await _call(tools, 'git_log', {'author': '   '});
+    expect(emptyAuthor.isError, isTrue);
+    expect(
+      emptyAuthor.text,
+      contains('author must be a non-empty single-line string'),
+    );
+    final badGrep = await _call(tools, 'git_log', {'grep': 'line1\nline2'});
+    expect(badGrep.isError, isTrue);
+    expect(
+      badGrep.text,
+      contains('grep must be a non-empty single-line string'),
+    );
+    final longAuthor = await _call(tools, 'git_log', {'author': 'a' * 201});
+    expect(longAuthor.isError, isTrue);
+    expect(longAuthor.text, contains('at most 200 characters'));
+  });
+
   test('git_branch_list returns local branches with current marker', () async {
     ProcessResult git(List<String> args) => Process.runSync(
       'git',
