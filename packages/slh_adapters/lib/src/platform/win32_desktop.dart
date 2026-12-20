@@ -151,6 +151,14 @@ bool isCurrentTopLevelWindow(int hwnd) {
   return api.getAncestor(handle, _gaRoot).address == hwnd;
 }
 
+/// True when [hwnd] is an existing Win32 window currently minimized.
+bool isWin32WindowMinimized(int hwnd) {
+  if (hwnd <= 0) return false;
+  final handle = Pointer<Void>.fromAddress(hwnd);
+  if (_win32.isWindow(handle) == 0) return false;
+  return _win32.isIconic(handle) != 0;
+}
+
 /// Reads a bounded UI Automation Control View subtree for [hwnd].
 ///
 /// The walk is iterative (depth-first, child order), emitting the root at
@@ -1040,6 +1048,11 @@ final class _Win32DesktopApi {
           Int32 Function(Pointer<Void>),
           int Function(Pointer<Void>)
         >('IsWindowVisible');
+    isIconic = user32
+        .lookupFunction<
+          Int32 Function(Pointer<Void>),
+          int Function(Pointer<Void>)
+        >('IsIconic');
     isWindow = user32
         .lookupFunction<
           Int32 Function(Pointer<Void>),
@@ -1128,6 +1141,7 @@ final class _Win32DesktopApi {
   )
   enumWindows;
   late final int Function(Pointer<Void>) isWindowVisible;
+  late final int Function(Pointer<Void>) isIconic;
   late final int Function(Pointer<Void>) isWindow;
   late final Pointer<Void> Function(Pointer<Void>, int) getAncestor;
   late final int Function(Pointer<Void>) getWindowTextLengthW;

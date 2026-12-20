@@ -2853,6 +2853,12 @@ Future<SlhToolResult> _desktopInteract(
       'desktop_list_windows for a fresh hwnd.',
     );
   }
+  if (isWin32WindowMinimized(rawHwnd)) {
+    return SlhToolResult.error(
+      'Window $rawHwnd is minimized; restore it before requesting '
+      'desktop_interact; no action was performed.',
+    );
+  }
   late final Win32WindowInfo window;
   try {
     final windows = listWin32Windows();
@@ -2959,6 +2965,11 @@ Future<SlhToolResult> _desktopInteract(
     return const SlhToolResult.error(
       'Approved window is no longer a visible top-level window; no action was '
       'performed.',
+    );
+  }
+  if (isWin32WindowMinimized(rawHwnd)) {
+    return const SlhToolResult.error(
+      'Approved window was minimized after approval; no action was performed.',
     );
   }
   try {

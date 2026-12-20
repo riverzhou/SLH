@@ -4654,6 +4654,67 @@ flutter analyze
   压缩/其他编码/跨源 query/其他平台/真实模型质量 A/B 未覆盖；完整 CUA/工程
   深化待续。
 
+### 4.128 LH-102 desktop_interact 最小化窗口显式拒绝（2026-12-21）
+- 探索证据：为补 offscreen 真控件，尝试把探针窗口最小化（ShowWindow
+  SW_MINIMIZE=6）并期待 UIA 子节点 CurrentIsOffscreen=true；真实测试却
+  Invoke 成功（isError=false），说明最小化窗口的 UIA 元素在本机仍可报告
+  offscreen=false 且可后台执行。仅靠 UIA offscreen 不能阻止对最小化窗口的
+  盲操作；撤销“最小化=offscreen”错误假设，新增显式 guard。
+- 修复（生产，R1+0/无新依赖/工具描述/schema/prompt）：
+  - `win32_desktop.dart` 窄 FFI `_Win32DesktopApi` 增加 user32 `IsIconic`
+    绑定；公开 `isWin32WindowMinimized(hwnd)`：无效/不存在 hwnd 返回 false
+    （交既有顶层/可见性校验），否则返回 IsIconic != 0。
+  - `observation_tools.dart` `_desktopInteract` 审批前在 isCurrentTopLevelWindow
+    后拒绝最小化：`Window <hwnd> is minimized; restore it before requesting
+    desktop_interact; no action was performed.`；批准后再验也拒绝
+    `Approved window was minimized after approval; no action was performed.`
+    （不恢复/激活/焦点/审批/UIA 查询/动作）。
+- 测试：fixture `win32_input_probe_window.dart` 可选第二参数 `minimized`
+  → ShowWindow 6；`_startInputProbe({bool minimized=false})` 传参。新真实测试
+  `desktop_interact refuses minimized windows before approval`：allowlist
+  包含探针进程、broker 记录 approvals；对最小化探针 invoke Probe invoke/Button
+  → isError、含 `is minimized`/`no action was performed`、approvals=0；
+  原真实 Invoke/ValuePattern、password/readOnly/disabled、拒绝/allowlist/budget
+  保持。
+- 自动化证据（**323 测试**通过：domain45/contracts2/adapters218/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `dart test test/code/desktop_input_tools_test.dart -r expanded` 6 tests全过；
+  无新依赖。
+- 未验证/限制：真实测试只覆盖审批前最小化，批准后最小化的第二 guard 仅代码
+  路径未做竞态真实测试；仍无稳定 offscreen 真控件/自定义 provider/第三方应用/
+  UIA 阻塞超时/其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
+
+### 4.129 LH-103 共享 bash 临时脚本并发碰撞修复（2026-12-21）
+- 捕获失败原文（LH-102 compact 全量 adapters，约9s）：
+  `test_failure_parser_test.dart: run_check records structured summaries from
+  real pytest, Go, Cargo and Node failures [E]`；Expected contains
+  `test_summary: node-test failed=1 passed=1 skipped=0`；Actual:
+  `check node-test [test] — FAIL`, `command: npm run test (source:
+  package.json#scripts.test)`, `attempts: 1: exit=127`, stderr:
+  `C:\Users\River\AppData\Local\Temp\slh_bash_cmd_24080_1797807998764817.sh:
+  line 1: gradle: command not found`。同一全量 `-r expanded` 重跑 218 通过，
+  compact 再失败；不再只记“transient”，追到真实并发串扰。
+- 根因/修复（生产，R1+0）：`workspace_read_only_tools.dart` `_runBash` Windows
+  临时 scriptFile 名仅 `slh_bash_cmd_${pid}_${DateTime.now().microsecondsSinceEpoch}.sh`；
+  Dart test suites 可共享 pid，Windows 时间戳分辨率/并行调用碰撞后后写命令覆盖
+  前者。增加 `import 'dart:math';`，顶层 `Random.secure()`；脚本名追加
+  `_${_bashScriptRandom.nextInt(0x100000000)}`（32位密码学随机）。保留 pid/
+  时间戳定位；不改命令构造/executable/wrapper/超时/后台/清理/权限或加锁。
+- 回归：`workspace_read_only_tools_test.dart` 新
+  `parallel bash commands use distinct temp scripts and keep their output`：
+  `Future.wait` 同时发16个 bash，命令 `printf "parallel-command-$i\n"`，
+  逐一断言输出含自身唯一值。旧命名真实复现：i=3 实际输出只含
+  `parallel-command-4`；修复后1 test通过。原真实 bash/超时/后台/run_check摘要
+  回归保持。
+- 自动化证据（最终 **324 测试**通过：domain45/contracts2/adapters219/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `workspace_read_only_tools_test.dart -n ...` 1 passed；
+  `desktop_input_tools_test.dart` 6 passed；无新依赖。
+- 未验证/限制：仅 Windows 并行脚本碰撞（2^-32随机 nonce概率极低，不宣称数学
+  绝对不撞）；不覆盖磁盘满/临时目录攻击/杀进程所有竞态；历史 quality §4.122
+  第一次未捕获日志的 transient 仍保留原观察，本次首次提供可复现根因/回归；
+  完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

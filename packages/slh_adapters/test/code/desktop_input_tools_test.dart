@@ -268,6 +268,39 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test('desktop_interact refuses minimized windows before approval', () async {
+    if (!Platform.isWindows) return;
+    final probe = await _startInputProbe(minimized: true);
+    addTearDown(() => _stopProbe(probe));
+    final hwnd = await probe.hwnd;
+    final row = win32.listWin32Windows().firstWhere(
+      (entry) => entry.hwnd == hwnd,
+    );
+    final broker = SlhInputApprovalBroker();
+    var approvals = 0;
+    broker.setHandler((request, cancel) async {
+      approvals++;
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+      browserInteract: false,
+      desktopInteract: true,
+      desktopProcessAllowlist: {row.processName.toLowerCase()},
+    ).single;
+    final result = await tool.call({
+      'hwnd': hwnd,
+      'name': 'Probe invoke',
+      'control_type': 'Button',
+      'action': 'invoke',
+    });
+    expect(result.isError, isTrue);
+    expect(result.text, contains('is minimized'));
+    expect(result.text, contains('no action was performed'));
+    expect(approvals, 0);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
   test('desktop_interact fails closed for password, read-only and disabled targets', () async {
     if (!Platform.isWindows) return;
     final probe = await _startInputProbe();
@@ -330,7 +363,7 @@ final class _Probe {
   Future<int> get hwnd => _hwndFuture;
 }
 
-Future<_Probe> _startInputProbe() async {
+Future<_Probe> _startInputProbe({bool minimized = false}) async {
   final fixture = _findFixture();
   final packageConfig = _findPackageConfig();
   final title = 'SLH UIA input probe ${DateTime.now().microsecondsSinceEpoch}';
@@ -338,6 +371,7 @@ Future<_Probe> _startInputProbe() async {
     '--packages=$packageConfig',
     fixture,
     title,
+    if (minimized) 'minimized',
   ], workingDirectory: Directory.current.path);
   process.stderr.drain<void>();
   final hwndFuture = process.stdout

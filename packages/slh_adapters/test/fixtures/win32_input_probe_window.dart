@@ -60,6 +60,7 @@ void main(List<String> arguments) {
     return;
   }
   final title = arguments.isEmpty ? 'SLH UIA input probe' : arguments.first;
+  final minimized = arguments.length > 1 && arguments[1] == 'minimized';
   final user32 = DynamicLibrary.open('user32.dll');
   final createWindowEx = user32
       .lookupFunction<_CreateWindowExWNative, _CreateWindowExWDart>(
@@ -198,7 +199,7 @@ void main(List<String> arguments) {
     return _callWindowProc(_previousProc, hwnd, msg, wParam, lParam);
   }, exceptionalReturn: 0);
   _previousProc = setWindowLongPtr(window, -4, wndProc.nativeFunction.address);
-  showWindow(window, 5);
+  showWindow(window, minimized ? 6 : 5);
   updateWindow(window);
   stdout.writeln(window.address);
   stdout.flush();

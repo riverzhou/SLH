@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
@@ -19,6 +20,7 @@ import 'test_failure_parser.dart';
 import 'trusted_project_checks.dart';
 
 const int _maxLspDiagnosticFiles = 20;
+final Random _bashScriptRandom = Random.secure();
 
 /// Bounded read-only tools for one verified workspace root.
 ///
@@ -4194,7 +4196,8 @@ final class _Workspace {
       scriptFile = File(
         p.join(
           Directory.systemTemp.path,
-          'slh_bash_cmd_${pid}_${DateTime.now().microsecondsSinceEpoch}.sh',
+          'slh_bash_cmd_${pid}_${DateTime.now().microsecondsSinceEpoch}_'
+          '${_bashScriptRandom.nextInt(0x100000000)}.sh',
         ),
       );
       scriptFile.writeAsStringSync(command);

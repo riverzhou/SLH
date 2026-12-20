@@ -1117,6 +1117,25 @@ void main() {
     },
   );
 
+  test(
+    'parallel bash commands use distinct temp scripts and keep their output',
+    () async {
+      final tools = {
+        for (final tool in createCodingWorkspaceTools(workspace.path))
+          tool.spec.name: tool,
+      };
+      final results = await Future.wait([
+        for (var i = 0; i < 16; i++)
+          _call(tools, 'bash', {'command': 'printf "parallel-command-$i\\n"'}),
+      ]);
+      for (var i = 0; i < results.length; i++) {
+        expect(results[i].isError, isFalse, reason: results[i].text);
+        expect(results[i].text, contains('parallel-command-$i'));
+      }
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('bash timeout hands off to a background job that can be inspected and awaited', () async {
     if (!Platform.isWindows) return;
     final tools = {
