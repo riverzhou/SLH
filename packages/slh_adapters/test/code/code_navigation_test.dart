@@ -430,6 +430,108 @@ func main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'code_document_highlights uses real Dart LSP with text/read/write kinds',
+    () async {
+      if (resolveDartExecutable() == null) return;
+      final root = Directory.systemTemp.createTempSync('slh-highlights-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
+        'name: slh_highlight_fixture\n'
+        'environment:\n  sdk: ">=3.14.0 <4.0.0"\n',
+      );
+      Directory(p.join(root.path, 'lib')).createSync();
+      final source = File(p.join(root.path, 'lib', 'shapes.dart'));
+      source.writeAsStringSync('''
+abstract class Shape {
+  double area();
+}
+
+class Square implements Shape {
+  @override
+  double area() => 16;
+}
+
+class Circle implements Shape {
+  @override
+  double area() => 3.14;
+}
+
+void main() {
+  final Shape shape = Square();
+  print(shape.area());
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+      final method = await tools['code_document_highlights']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 2,
+        'column': 10,
+      });
+      expect(method.isError, isFalse, reason: method.text);
+      expect(
+        method.text,
+        contains(
+          'Dart document highlights (LSP textDocument/documentHighlight',
+        ),
+      );
+      expect(method.text, contains('source sha256: $hash'));
+      expect(
+        method.text,
+        contains('- highlight[0]: kind=write range=2:10-2:14'),
+      );
+      expect(
+        method.text,
+        contains('- highlight[1]: kind=write range=7:10-7:14'),
+      );
+      expect(
+        method.text,
+        contains('- highlight[2]: kind=write range=12:10-12:14'),
+      );
+      expect(
+        method.text,
+        contains('- highlight[3]: kind=read range=17:15-17:19'),
+      );
+      expect(method.text, contains('Summary: 4 shown of 4 highlights'));
+      expect(method.text, isNot(contains(root.path)));
+
+      final variable = await tools['code_document_highlights']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 16,
+        'column': 16,
+      });
+      expect(variable.isError, isFalse, reason: variable.text);
+      expect(
+        variable.text,
+        contains('- highlight[0]: kind=write range=16:15-16:20'),
+      );
+      expect(
+        variable.text,
+        contains('- highlight[1]: kind=read range=17:9-17:14'),
+      );
+      expect(variable.text, contains('Summary: 2 shown of 2 highlights'));
+
+      final bounded = await tools['code_document_highlights']!.call({
+        'path': 'lib/shapes.dart',
+        'line': 2,
+        'column': 10,
+        'max_items': 1,
+      });
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(bounded.text, contains('Summary: 1 shown of 4 highlights'));
+      expect(bounded.text, contains('Truncated: item budget 1 reached'));
+      expect(
+        bounded.text
+            .split('\n')
+            .where((line) => line.contains('- highlight['))
+            .length,
+        1,
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('code_references uses real Dart LSP, filters declarations and respects wire bounds', () async {
     if (resolveDartExecutable() == null) return;
     final root = _fixture();
@@ -509,6 +611,10 @@ func main() {
         readonly.map((tool) => tool.spec.name),
         isNot(contains('code_call_hierarchy')),
       );
+      expect(
+        readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_document_highlights')),
+      );
       final tools = _tools(root.path);
       expect(tools.keys, contains('code_definition'));
       expect(tools.keys, contains('code_references'));
@@ -516,6 +622,7 @@ func main() {
       expect(tools.keys, contains('code_type_definition'));
       expect(tools.keys, contains('code_signature_help'));
       expect(tools.keys, contains('code_call_hierarchy'));
+      expect(tools.keys, contains('code_document_highlights'));
 
       for (final name in [
         'code_definition',
@@ -524,6 +631,7 @@ func main() {
         'code_type_definition',
         'code_signature_help',
         'code_call_hierarchy',
+        'code_document_highlights',
       ]) {
         final missing = await tools[name]!.call({
           'path': 'lib/nope.dart',

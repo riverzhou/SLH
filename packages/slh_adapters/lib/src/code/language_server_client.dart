@@ -814,6 +814,77 @@ Future<LspCallHierarchyResult?> readCallHierarchy({
   );
 }
 
+final class LspDocumentHighlight {
+  const LspDocumentHighlight({
+    required this.startLine,
+    required this.startColumn,
+    required this.endLine,
+    required this.endColumn,
+    required this.kind,
+  });
+
+  factory LspDocumentHighlight.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const LspException('documentHighlight entry is not an object.');
+    }
+    final range = _positionFields(raw['range'], 'range');
+    final kind = raw['kind'];
+    return LspDocumentHighlight(
+      startLine: range.$1,
+      startColumn: range.$2,
+      endLine: range.$3,
+      endColumn: range.$4,
+      kind: kind is int ? kind : 0,
+    );
+  }
+
+  final int startLine;
+  final int startColumn;
+  final int endLine;
+  final int endColumn;
+  final int kind;
+}
+
+/// Runs one read-only LSP `textDocument/documentHighlight` query at a zero-based
+/// line/column (UTF-16 code units). The returned ranges are file-relative.
+Future<List<LspDocumentHighlight>> readDocumentHighlights({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int line,
+  required int column,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'documentHighlightProvider',
+        'textDocument/documentHighlight',
+      );
+      final result = await connection._request(
+        'textDocument/documentHighlight',
+        {
+          'textDocument': {'uri': fileUri},
+          'position': {'line': line, 'character': column},
+        },
+      );
+      if (result == null) return const <LspDocumentHighlight>[];
+      if (result is! List) {
+        throw const LspException(
+          'Unexpected documentHighlight result (not a list).',
+        );
+      }
+      return [for (final entry in result) LspDocumentHighlight.fromJson(entry)];
+    },
+  );
+}
+
 final class LspCompletionItem {
   const LspCompletionItem({
     required this.label,

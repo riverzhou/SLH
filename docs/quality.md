@@ -3153,6 +3153,33 @@ flutter analyze
   item，不做递归/多级调用树/同时 in+out；ranges/调用关系由 LSP 返回，不能替代
   动态分析。
 
+### 4.76 LH-49 code_document_highlights 局部符号高亮（2026-12-20）
+- 范围：`language_server_client.dart` 增 `LspDocumentHighlight`
+  （start/end line+column、kind int）与 `readDocumentHighlights`：
+  `requireCapability('documentHighlightProvider','textDocument/documentHighlight')`；
+  range 复用 `_positionFields`；null→空列表；非 list/非 object/malformed
+  LspException；kind 缺省/非 int→0。只读工具面新增 `code_document_highlights`
+  （readOnly/12000；path/line/column 必填 + max_items 1..100 默认50 +
+  timeout_ms 1000..60000）；R1 tool description 552 字符；无新依赖/ADR。
+- 输出：复用路径/UTF-8/行列/server 校验；server 头、source、source SHA-256；
+  每项 `kind=text|read|write|unknown` + 1-based range；Summary/Truncated；
+  无高亮明确消息；不写文件/不改 observed hash；readonly 不暴露、edit 工具集包含。
+- 证据（`code_navigation_test.dart` 新增1测试→**239 测试**，
+  domain38/contracts2/adapters155/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；旧 definition/references/
+  implementation/typeDefinition/signature/callHierarchy/validation/超时保持通过）：
+  真实 Dart LSP fixture Shape/Square/Circle/area/shape：query area
+  line2 col10 → `Dart document highlights (LSP textDocument/documentHighlight ...`、
+  source sha256、write range2:10-2:14、7:10-7:14、12:10-12:14、read
+  17:15-17:19、`Summary: 4 shown of 4 highlights`、无绝对路径；query shape
+  line16 col16 → write16:15-16:20、read17:9-17:14、Summary2 of2；max_items=1
+  → Summary1 of4 + Truncated 且仅1条 highlight；validation 循环含新工具。
+  ignored `.local/probe_code_document_highlights.dart` 对 `.local/lh44_probe/dart`
+  复验；fixture/探针未入库。
+- 限制/未验证：仅真实测 Dart analyzer；其它内置/自定义 server/平台未验证，
+  未声明 documentHighlightProvider 按能力门 error；只单文件、kind 缺失为
+  unknown；不替代跨文件 references 或动态分析。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
