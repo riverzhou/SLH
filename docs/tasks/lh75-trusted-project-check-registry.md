@@ -64,8 +64,8 @@
 - 验证：**285 测试通过**（domain43/contracts2/adapters188/UI29/app23）；格式
   130 文件无待改、架构 67 文件 0 违规、`flutter analyze` 无问题、Windows Release
   构建通过。无新依赖；无真实其他语言 runner/模型调用。
-- 本地提交（未 push/tag）：见随后 `feat: add trusted project check registry` 与
-  收尾文档提交。
+- 本地提交（未 push/tag）：`19e4a5e` — `feat: add trusted project check registry`；
+  本卡收尾文档见随后 `docs: close LH-75 trusted project checks batch` 提交。
 
 ## 6. 未验证与后续候选
 
