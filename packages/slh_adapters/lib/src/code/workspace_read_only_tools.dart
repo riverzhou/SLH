@@ -20,7 +20,7 @@ import 'test_failure_parser.dart';
 import 'trusted_project_checks.dart';
 
 const int _maxLspDiagnosticFiles = 20;
-final Random _bashScriptRandom = Random.secure();
+final Random _bashTempRandom = Random.secure();
 
 /// Bounded read-only tools for one verified workspace root.
 ///
@@ -4001,7 +4001,8 @@ final class _Workspace {
         final spill = File(
           p.join(
             spillDir.path,
-            'bash_${DateTime.now().microsecondsSinceEpoch}.log',
+            'bash_${DateTime.now().microsecondsSinceEpoch}_'
+            '${_bashTempRandom.nextInt(0x100000000)}.log',
           ),
         );
         spill.writeAsStringSync(full);
@@ -4197,7 +4198,7 @@ final class _Workspace {
         p.join(
           Directory.systemTemp.path,
           'slh_bash_cmd_${pid}_${DateTime.now().microsecondsSinceEpoch}_'
-          '${_bashScriptRandom.nextInt(0x100000000)}.sh',
+          '${_bashTempRandom.nextInt(0x100000000)}.sh',
         ),
       );
       scriptFile.writeAsStringSync(command);

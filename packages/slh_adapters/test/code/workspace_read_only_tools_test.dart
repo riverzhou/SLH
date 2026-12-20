@@ -1136,6 +1136,42 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test('parallel large bash outputs use distinct spill files', () async {
+    final tools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final spillPaths = <String>[];
+    try {
+      final results = await Future.wait([
+        for (var i = 0; i < 12; i++)
+          _call(tools, 'bash', {
+            'command':
+                "value=\$(printf '%24010s' x | tr ' ' x); "
+                "printf 'parallel-large-$i-%s' \"\$value\"",
+          }),
+      ]);
+      for (var i = 0; i < results.length; i++) {
+        expect(results[i].isError, isFalse, reason: results[i].text);
+        expect(results[i].text, contains('output truncated'));
+        final match = RegExp(r'spill: ([^\n\]]+)').firstMatch(results[i].text);
+        expect(match, isNotNull, reason: results[i].text);
+        final path = match!.group(1)!;
+        spillPaths.add(path);
+        expect(File(path).readAsStringSync(), contains('parallel-large-$i-'));
+      }
+      expect(spillPaths.toSet().length, results.length);
+    } finally {
+      for (final path in spillPaths) {
+        try {
+          File(path).deleteSync();
+        } on FileSystemException {
+          // Best-effort test cleanup; the temp artifact is not a workspace file.
+        }
+      }
+    }
+  }, timeout: const Timeout(Duration(seconds: 180)));
+
   test('bash timeout hands off to a background job that can be inspected and awaited', () async {
     if (!Platform.isWindows) return;
     final tools = {

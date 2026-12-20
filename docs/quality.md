@@ -4740,6 +4740,27 @@ flutter analyze
   provider/第三方应用/UIA 阻塞超时/其他平台/真实模型质量 A/B；完整 CUA/工程
   深化待续。
 
+### 4.131 LH-105 并行大输出 bash spill 文件碰撞修复（2026-12-21）
+- 审计：延续 LH-103，发现大输出（`full.length > 24000`）的 spill 文件同样以
+  `slh_code_runs/bash_${DateTime.now().microsecondsSinceEpoch}.log` 时间戳命名，
+  并发大输出可能互相覆盖。
+- 修复（生产，R1+0/无新依赖/阈值/命令语义）：共享 `Random.secure()` 实例由
+  `_bashScriptRandom` 改名 `_bashTempRandom`；spill 文件名追加
+  `_${_bashTempRandom.nextInt(0x100000000)}` nonce（保留时间戳）；不改 24000
+  阈值/截断展示/spill 目录/内容/清理/返回路径/命令语义。
+- 真实回归 `workspace_read_only_tools_test.dart` 新
+  `parallel large bash outputs use distinct spill files`：
+  `Future.wait` 同时12个 bash，各生成约24010字符 `parallel-large-$i-…`；
+  逐一断言 isError=false、含 `output truncated`、可解析 `spill: <path>`（regex
+  停止于状态行 `]`）、读文件内容含自身 `parallel-large-$i-`、12路径互异；
+  finally 尽力删除本次临时 spill。旧时间戳命名真实运行失败：
+  读取 i=0 的 spill 实际为 `parallel-large-6-…`（File.readAsStringSync 断言失败），
+  修复后定向1 test通过；LH-103 并发临时脚本回归保持。
+- 自动化证据（**326 测试**通过：domain45/contracts2/adapters221/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：无新依赖。
+- 未验证/限制：仅本机 Windows 并行大输出；不覆盖临时目录攻击/磁盘满/随机碰撞
+  数学绝对不可能/跨机器；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
