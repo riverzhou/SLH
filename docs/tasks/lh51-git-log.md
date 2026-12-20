@@ -66,4 +66,5 @@
 - **限制/未验证**：path 必须当前存在，不能过滤已删除路径历史；不支持 --all/
   多分支图、自定义 revision/stat/diff/author/date 过滤；subject tab/newline 可能
   影响行格式；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`38cd1e2` — `feat: add read-only git_log tool`；
+  本卡收尾文档另见随后 `docs: close LH-51 ...` 提交。
