@@ -304,6 +304,24 @@ void main() {
         },
         'only explicit http:// or https://',
       ),
+      (
+        {
+          'url': 'http://127.0.0.1/${'a' * 2048}',
+          'actions': [
+            {'type': 'press', 'key': 'Tab'},
+          ],
+        },
+        'url must be at most 2048 characters',
+      ),
+      (
+        {
+          'url': 'http://127.0.0.1/\nspoofed',
+          'actions': [
+            {'type': 'press', 'key': 'Tab'},
+          ],
+        },
+        'url must be at most 2048 characters',
+      ),
       ({'url': url, 'actions': <Object?>[]}, 'actions must be a list of 1..8'),
       (
         {

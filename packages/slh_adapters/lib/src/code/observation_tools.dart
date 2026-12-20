@@ -2087,6 +2087,7 @@ List<SlhAgentTool> createControlledInputTools(
             'properties': {
               'url': {
                 'type': 'string',
+                'maxLength': 2048,
                 'description': 'Explicit http:// or https:// URL to open',
               },
               'actions': {
@@ -2365,7 +2366,15 @@ Future<SlhToolResult> _browserInteract(
   if (rawUrl is! String || rawUrl.trim().isEmpty) {
     return const SlhToolResult.error('url is required.');
   }
-  final uri = Uri.tryParse(rawUrl.trim());
+  final trimmedUrl = rawUrl.trim();
+  if (trimmedUrl.length > 2048 ||
+      RegExp(r'[\u0000-\u001F\u007F]').hasMatch(trimmedUrl)) {
+    return const SlhToolResult.error(
+      'browser_interact url must be at most 2048 characters without ASCII '
+      'control characters.',
+    );
+  }
+  final uri = Uri.tryParse(trimmedUrl);
   if (uri == null ||
       !(uri.scheme == 'http' || uri.scheme == 'https') ||
       uri.host.isEmpty) {
@@ -2383,7 +2392,7 @@ Future<SlhToolResult> _browserInteract(
   final timeoutMs = rawTimeout is int ? rawTimeout.clamp(1000, 30000) : 20000;
   final request = SlhInputApprovalRequest(
     toolName: 'browser_interact',
-    target: uri.toString(),
+    target: _singleLine(uri.toString()),
     actions: [
       for (final action in actions) _describeBrowserAction(action),
       'isolated temporary headless browser; one approval for this exact plan',

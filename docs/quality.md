@@ -4975,6 +4975,27 @@ flutter analyze
   provider offscreen 语义/第三方应用/其他平台/真实模型质量 A/B；完整 CUA/
   工程深化待续。
 
+### 4.142 LH-116 browser_interact URL 长度/控制字符审批边界（2026-12-21）
+- 问题：browser_interact 原只检查非空 http(s)；无长度/控制字符约束，超长或
+  嵌入换行的 URL 可作为无界/多行 `SlhInputApprovalRequest.target` 进入 CLI/UI
+  审批显示，schema 也无 maxLength。
+- 修复（`observation_tools.dart`，R1 仅 schema maxLength 约17字节/≈4 token本地
+  粗估；description 不变）：schema url 加 `maxLength:2048`；_browserInteract
+  对 trim 后 URL 拒绝 length>2048 或 `[\u0000-\u001F\u007F]` ASCII控制字符，
+  返回 `browser_interact url must be at most 2048 characters without ASCII
+  control characters.`；approval target 用 `_singleLine(uri.toString())`。
+  保留 scheme/host/动作/审批/超时/输出/依赖。
+- 测试：`browser_interact validates plan and refuses sensitive actions before
+  approval` cases 增超长 URL（`http://127.0.0.1/`+2048 个 a）与
+  `http://127.0.0.1/\nspoofed` 换行 URL，均 isError、含 `url must be at most
+  2048 characters`、approvals=0；原 cases 保持。
+- 自动化证据（**336 测试**通过：domain47/contracts2/adapters226/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向 validation test 1 passed；无新依赖/测试函数数量。
+- 未验证/限制：仅 browser_interact（未改 browser_snapshot/diagnostics 等 URL
+  界限）；未做真实 UI 超长 target 布局/其他平台/真实模型质量 A/B；完整 CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
