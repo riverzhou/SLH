@@ -3074,4 +3074,111 @@ third line
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test('code_workspace_symbols all_languages groups trusted servers with shared budgets', () async {
+    final root = Directory.systemTemp.createTempSync('slh-all-symbols-');
+    final serverDir = Directory.systemTemp.createTempSync(
+      'slh-all-symbols-server-',
+    );
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    });
+    File(p.join(root.path, 'a.fake')).writeAsStringSync('class FakeA {}\n');
+    File(p.join(root.path, 'b.other')).writeAsStringSync('class FakeB {}\n');
+    final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+    script.writeAsStringSync(_fakeServerSource);
+    final log = File(p.join(serverDir.path, 'wire.log'));
+    final tools = _tools(
+      root.path,
+      environment: {
+        ...Platform.environment,
+        'SLH_LSP_SERVERS': jsonEncode({
+          'servers': [
+            {
+              'id': 'fakea',
+              'display_name': 'FakeA',
+              'command': Platform.resolvedExecutable,
+              'args': [script.path, log.path],
+              'extensions': ['.fake'],
+              'language_id': 'fake-a',
+            },
+            {
+              'id': 'fakeb',
+              'display_name': 'FakeB',
+              'command': Platform.resolvedExecutable,
+              'args': [script.path, log.path],
+              'extensions': ['.other'],
+              'language_id': 'fake-b',
+            },
+          ],
+        }),
+      },
+    );
+
+    final all = await tools['code_workspace_symbols']!.call({
+      'query': 'Fake',
+      'all_languages': true,
+    });
+    expect(all.isError, isFalse, reason: all.text);
+    expect(
+      all.text,
+      contains(
+        'Multi-language workspace symbol search (LSP workspace/symbol, '
+        'read-only):',
+      ),
+    );
+    expect(
+      all.text,
+      contains('all_languages: 2 server group(s), one session per group'),
+    );
+    expect(all.text, contains('groups: FakeA (a.fake), FakeB (b.other)'));
+    expect(all.text, contains('--- FakeA (seed a.fake) ---'));
+    expect(all.text, contains('--- FakeB (seed b.other) ---'));
+    expect(all.text, contains('FakeA workspace symbol search'));
+    expect(all.text, contains('FakeB workspace symbol search'));
+    expect(all.text, contains('path=a.fake'));
+    expect(all.text, contains('path=b.other'));
+    expect(
+      all.text,
+      contains(
+        'Summary: 2 shown across 2 of 2 server group(s) (max_items 20).',
+      ),
+    );
+    expect(all.text.length, lessThanOrEqualTo(12000));
+
+    final limited = await tools['code_workspace_symbols']!.call({
+      'query': 'Fake',
+      'all_languages': true,
+      'max_items': 1,
+    });
+    expect(limited.isError, isFalse, reason: limited.text);
+    expect(limited.text, contains('--- FakeA (seed a.fake) ---'));
+    expect(limited.text, isNot(contains('--- FakeB (seed b.other) ---')));
+    expect(
+      limited.text,
+      contains('Truncated: item budget 1 reached; remaining results/groups'),
+    );
+    expect(
+      limited.text,
+      contains('Summary: 1 shown across 1 of 2 server group(s) (max_items 1).'),
+    );
+
+    final withPath = await tools['code_workspace_symbols']!.call({
+      'query': 'Fake',
+      'all_languages': true,
+      'path': 'a.fake',
+    });
+    expect(withPath.isError, isTrue);
+    expect(
+      withPath.text,
+      contains('all_languages cannot be combined with path'),
+    );
+    final badFlag = await tools['code_workspace_symbols']!.call({
+      'query': 'Fake',
+      'all_languages': 'yes',
+    });
+    expect(badFlag.isError, isTrue);
+    expect(badFlag.text, contains('all_languages must be a boolean'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

@@ -4242,6 +4242,38 @@ flutter analyze
   BOM 仍按非法格式拒绝；未改变真实 Go/coverage.py 生成行为（BOM 是手工前置到
   格式文本的 fixture）；未验证其他平台；C4 受控输入仍等待确认。
 
+### 4.115 LH-89 code_workspace_symbols opt-in all_languages（2026-12-21）
+- 范围/实现：`code_workspace_symbols` schema 新增 bool `all_languages`（默认
+  false）；`true` 时与 `path` 互斥，非 bool 明确 error。新增
+  `_codeWorkspaceSymbolsAllLanguages`：`_throwIfLanguageServerConfigInvalid`；
+  `_walk('.')` 扫描现有源文件，对每个有匹配文件的可信 server（通过
+  `_languageServers.serverForFile`）取首个 seed（按 server.id 去重），按
+  displayName 再 id 排序；对每组顺序调用既有 `code_workspace_symbols`
+  （`path=seed`、`max_items=剩余预算`、`timeout_ms=剩余预算`、内部
+  `_max_output_chars`），保留原 LSP barrier/workspace/symbol/能力门/路径哈希。
+  未改单-server 路由、manifest 自动选择、默认 false 行为或其它 schema 字段。
+- 预算/输出：共享总 max_items 1..100、timeout_ms 1000..60000、输出≤12000；
+  剩余 timeout <1000ms 明确超时失败；item/output 预算耗尽输出 Truncated 并停止
+  后续组；多语言 header/query/groups(displayName+seed) + 每组 `--- ... ---` +
+  既有单组结果 + Summary（总 shown/已运行组数/总组数）。单-server 仅新增内部
+  可选 `_max_output_chars` 用于分组预算（非 schema；默认12000，400..12000）。
+  不写文件、不执行项目代码、不并发启动 server、不跨调用保持进程。
+- R1/成本：description 824→1019 ASCII字符（+195，约49 token本地粗估、非
+  provider tokenizer）与 1 个 bool schema 属性；无新工具/依赖/prompt。
+- 自动化证据（**301 测试**通过：domain43/contracts2/adapters204/UI29/app23；
+  格式135、架构71、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `multi_language_lsp_test.dart` 新增 1 个测试：两个可信 fake server（FakeA
+  `.fake` + a.fake、FakeB `.other` + b.other，同一 fake LSP 脚本）；
+  `all_languages:true` 返回多语言 header、`all_languages: 2 server group(s), one
+  session per group`、groups/seed headers、FakeA/FakeB workspace searches、
+  path=a.fake/b.other、`Summary: 2 shown across 2 of 2 server group(s)
+  (max_items 20).`；`max_items:1` 只运行 FakeA、含 Truncated 与 Summary 1/1of2；
+  path 与 all_languages 同用/非 bool 参数均 error。旧单-server 测试保持。
+- 未验证/限制：仅双 fake server 验证分组/预算/参数面，未在真实 Dart+Go/Rust
+  多语言仓库验证符号完整性；每 server 仅取一个 seed，不保证覆盖所有 package；
+  server 缺 workspaceSymbolProvider/不可用仍按单组 fail-closed；不做并发/跨组
+  去重/分页/函数级查询；C4 受控输入仍等待确认。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

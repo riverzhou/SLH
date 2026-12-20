@@ -1708,8 +1708,12 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'functions, methods and other symbols with kind, name, '
             'containerName, 1-based range, workspace-relative path and '
             'SHA-256 at query time; bounded to max_items 1..100 (default 20) '
-            'and 12000 chars; timeout_ms 1000..60000. Does not edit files or '
-            'run project code; a missing server or capability is an error.',
+            'and 12000 chars; timeout_ms 1000..60000. Set all_languages=true '
+            '(path omitted) to scan workspace sources, pick one seed file '
+            'per configured server and query those server groups sequentially '
+            'with shared max_items/timeout/output budgets. Does not edit '
+            'files or run project code; a missing server or capability is an '
+            'error.',
         displayName: '工作区符号搜索',
         readOnly: true,
         maxOutputChars: 12000,
@@ -1723,6 +1727,12 @@ List<SlhAgentTool> createCodingWorkspaceTools(
                   'Optional workspace-relative source file used to select '
                   'the LSP server; omitted auto-detects manifests and falls '
                   'back to Dart',
+            },
+            'all_languages': {
+              'type': 'boolean',
+              'description':
+                  'Opt-in: query every configured server that has a matching '
+                  'workspace source file; path must be omitted',
             },
             'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 100},
             'timeout_ms': {
@@ -5602,6 +5612,111 @@ final class _Workspace {
     }
   }
 
+  Future<SlhToolResult> _codeWorkspaceSymbolsAllLanguages({
+    required String query,
+    required int maxItems,
+    required int timeoutMs,
+  }) async {
+    _throwIfLanguageServerConfigInvalid();
+    final seeds = <String, ({LanguageServerSpec server, String relative})>{};
+    for (final file in _walk('.')) {
+      final spec = _languageServers.serverForFile(file.path);
+      if (spec == null) continue;
+      final server = _languageServerForFile(file.path);
+      if (seeds.containsKey(server.id)) continue;
+      seeds[server.id] = (server: server, relative: _relative(file.path));
+    }
+    if (seeds.isEmpty) {
+      throw const _WorkspaceError(
+        'No supported language source files found for all_languages.',
+      );
+    }
+    final groups = seeds.values.toList()
+      ..sort((a, b) {
+        final byName = a.server.displayName.compareTo(b.server.displayName);
+        return byName != 0 ? byName : a.server.id.compareTo(b.server.id);
+      });
+    final stopwatch = Stopwatch()..start();
+    final out = StringBuffer()
+      ..writeln(
+        'Multi-language workspace symbol search (LSP workspace/symbol, '
+        'read-only):',
+      )
+      ..writeln('query: ${_singleLineClip(query, 300)}')
+      ..writeln(
+        'all_languages: ${groups.length} server group(s), one session per '
+        'group',
+      )
+      ..writeln(
+        'groups: ${groups.map((group) => '${group.server.displayName} '
+            '(${group.relative})').join(', ')}',
+      );
+    var totalShown = 0;
+    var groupsRun = 0;
+    for (var index = 0; index < groups.length; index++) {
+      final group = groups[index];
+      final remainingMs = timeoutMs - stopwatch.elapsedMilliseconds;
+      if (remainingMs < 1000) {
+        return _fail(
+          'Multi-language workspace symbol search timed out after '
+          '${timeoutMs}ms; the language servers were stopped.',
+        );
+      }
+      final remainingItems = maxItems - totalShown;
+      if (remainingItems <= 0) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; remaining server groups '
+          'not scanned.',
+        );
+        break;
+      }
+      final remainingChars = 12000 - out.length - 200;
+      if (remainingChars < 400) {
+        out.writeln(
+          'Truncated: output budget reached; remaining server groups not '
+          'scanned.',
+        );
+        break;
+      }
+      final groupBudget = remainingChars > 12000 ? 12000 : remainingChars;
+      out.writeln(
+        '--- ${group.server.displayName} (seed ${group.relative}) ---',
+      );
+      final result = await codeWorkspaceSymbols({
+        'query': query,
+        'path': group.relative,
+        'max_items': remainingItems,
+        'timeout_ms': remainingMs,
+        '_max_output_chars': groupBudget,
+      });
+      if (result.isError) return result;
+      final match = RegExp(
+        r'^results: (\d+) shown of (\d+) returned',
+        multiLine: true,
+      ).firstMatch(result.text);
+      final shown = match == null ? 0 : int.parse(match.group(1)!);
+      final returned = match == null ? shown : int.parse(match.group(2)!);
+      out.writeln(result.text);
+      totalShown += shown;
+      groupsRun++;
+      if (totalShown >= maxItems &&
+          (index < groups.length - 1 || returned > shown)) {
+        out.writeln(
+          'Truncated: item budget $maxItems reached; remaining results/groups '
+          'not scanned.',
+        );
+        break;
+      }
+    }
+    out.writeln(
+      'Summary: $totalShown shown across $groupsRun of ${groups.length} '
+      'server group(s) (max_items $maxItems).',
+    );
+    return SlhToolResult(
+      text: _clipBashOutput(out.toString().trimRight(), 12000),
+    );
+  }
+
   Future<SlhToolResult> codeWorkspaceSymbols(Map<String, Object?> input) async {
     LanguageServerSpec? server;
     try {
@@ -5615,6 +5730,25 @@ final class _Workspace {
           : trimmedQuery.substring(0, 300);
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+      final rawAllLanguages = input['all_languages'];
+      if (rawAllLanguages != null && rawAllLanguages is! bool) {
+        return _fail('all_languages must be a boolean.');
+      }
+      if (rawAllLanguages == true) {
+        if (input['path'] != null) {
+          return _fail('all_languages cannot be combined with path.');
+        }
+        return await _codeWorkspaceSymbolsAllLanguages(
+          query: query,
+          maxItems: maxItems,
+          timeoutMs: timeoutMs,
+        );
+      }
+      final rawMaxOutput = input['_max_output_chars'];
+      final maxOutputChars =
+          rawMaxOutput is int && rawMaxOutput >= 400 && rawMaxOutput <= 12000
+          ? rawMaxOutput
+          : 12000;
       String? seedPath;
       String? seedText;
       String? seedHash;
@@ -5752,7 +5886,7 @@ final class _Workspace {
         '(max_items $maxItems).',
       );
       return SlhToolResult(
-        text: _clipBashOutput(out.toString().trimRight(), 12000),
+        text: _clipBashOutput(out.toString().trimRight(), maxOutputChars),
       );
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
