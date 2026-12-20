@@ -74,7 +74,7 @@
 - 全量门禁：**292 测试通过**（domain43/contracts2/adapters195/UI29/app23）、
   格式 130、架构 67、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：ADR 0008 补记、README/AGENTS/roadmap/architecture/quality §4.107。
-- 本地提交（未 push/tag）：`<LH80_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`9e70681` —
   `feat: resolve LSP code actions read-only`；随后
   `docs: close LH-80 code action resolve batch`。
 
