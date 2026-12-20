@@ -67,4 +67,5 @@
 - **限制/未验证**：只支持一对 revision；`--all` 多结果按 max_items 限制/full hash
   输出；不做 fork-point/--octopus/多 pair/octopus merge/ahead-behind；
   不改变文件或 refs；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`922b340` — `feat: add read-only git merge-base
+  tool`；本卡收尾文档另见随后 `docs: close LH-68 ...` 提交。
