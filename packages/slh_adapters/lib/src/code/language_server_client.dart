@@ -1118,6 +1118,135 @@ Future<List<LspFoldingRange>> readFoldingRanges({
   );
 }
 
+final class LspInlayHint {
+  const LspInlayHint({
+    required this.line,
+    required this.column,
+    required this.label,
+    required this.kind,
+    required this.tooltip,
+    required this.paddingLeft,
+    required this.paddingRight,
+  });
+
+  factory LspInlayHint.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const LspException('inlayHint entry is not an object.');
+    }
+    final position = raw['position'];
+    if (position is! Map) {
+      throw const LspException('inlayHint position is not an object.');
+    }
+    final line = position['line'];
+    final column = position['character'];
+    if (line is! int || column is! int || line < 0 || column < 0) {
+      throw const LspException('inlayHint has invalid position.');
+    }
+    final rawLabel = raw['label'];
+    final String label;
+    if (rawLabel is String) {
+      label = rawLabel;
+    } else if (rawLabel is List) {
+      final parts = <String>[];
+      for (final part in rawLabel) {
+        if (part is! Map || part['value'] is! String) {
+          throw const LspException('inlayHint label part is invalid.');
+        }
+        parts.add(part['value'] as String);
+      }
+      label = parts.join();
+    } else {
+      throw const LspException(
+        'inlayHint label is not a string or parts list.',
+      );
+    }
+    final rawKind = raw['kind'];
+    String? kind;
+    if (rawKind != null) {
+      if (rawKind is! int) {
+        throw const LspException('inlayHint kind is not an integer.');
+      }
+      kind = switch (rawKind) {
+        1 => 'type',
+        2 => 'parameter',
+        _ => 'kind-$rawKind',
+      };
+    }
+    final rawTooltip = raw['tooltip'];
+    String? tooltip;
+    if (rawTooltip is String) {
+      tooltip = rawTooltip;
+    } else if (rawTooltip is Map && rawTooltip['value'] is String) {
+      tooltip = rawTooltip['value'] as String;
+    } else if (rawTooltip != null) {
+      throw const LspException('inlayHint tooltip is invalid.');
+    }
+    final paddingLeft = raw['paddingLeft'];
+    final paddingRight = raw['paddingRight'];
+    if ((paddingLeft != null && paddingLeft is! bool) ||
+        (paddingRight != null && paddingRight is! bool)) {
+      throw const LspException('inlayHint padding flag is not a boolean.');
+    }
+    return LspInlayHint(
+      line: line,
+      column: column,
+      label: label,
+      kind: kind,
+      tooltip: tooltip,
+      paddingLeft: paddingLeft == true,
+      paddingRight: paddingRight == true,
+    );
+  }
+
+  final int line;
+  final int column;
+  final String label;
+  final String? kind;
+  final String? tooltip;
+  final bool paddingLeft;
+  final bool paddingRight;
+}
+
+/// Runs one read-only LSP `textDocument/inlayHint` query over an inclusive
+/// zero-based line range.
+Future<List<LspInlayHint>> readInlayHints({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  required int startLine,
+  required int startColumn,
+  required int endLine,
+  required int endColumn,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      connection.requireCapability(
+        'inlayHintProvider',
+        'textDocument/inlayHint',
+      );
+      final result = await connection._request('textDocument/inlayHint', {
+        'textDocument': {'uri': fileUri},
+        'range': {
+          'start': {'line': startLine, 'character': startColumn},
+          'end': {'line': endLine, 'character': endColumn},
+        },
+      });
+      if (result == null) return const <LspInlayHint>[];
+      if (result is! List) {
+        throw const LspException('Unexpected inlayHint result (not a list).');
+      }
+      return [for (final raw in result) LspInlayHint.fromJson(raw)];
+    },
+  );
+}
+
 final class LspDocumentHighlight {
   const LspDocumentHighlight({
     required this.startLine,

@@ -769,6 +769,105 @@ func main() {
   );
 
   test(
+    'code_inlay_hints uses real gopls and honors range and item budgets',
+    () async {
+      final gopls = Process.runSync('gopls', ['version']);
+      if (gopls.exitCode != 0) return;
+      final root = Directory.systemTemp.createTempSync('slh-inlayhints-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'go.mod'))
+          .writeAsStringSync('module slh_inlayhints\n\ngo 1.23\n');
+      final source = File(p.join(root.path, 'main.go'));
+      source.writeAsStringSync('''
+package main
+
+type Point struct {
+	X int
+	Y int
+}
+
+func add(a int, b int) int {
+	return a + b
+}
+
+func main() {
+	p := Point{X: 1, Y: 2}
+	_ = p
+	result := add(1, 2)
+	println(result)
+}
+''');
+      final hash = sha256.convert(source.readAsBytesSync()).toString();
+      final tools = _tools(root.path);
+
+      final hints = await tools['code_inlay_hints']!.call({'path': 'main.go'});
+      expect(hints.isError, isFalse, reason: hints.text);
+      expect(
+        hints.text,
+        contains('Go inlay hints (LSP textDocument/inlayHint'),
+      );
+      expect(hints.text, contains('source sha256: $hash'));
+      expect(hints.text, contains('inlay hints: 4 shown of 4'));
+      expect(
+        hints.text,
+        contains('- hint[0]: line 13 col 3 kind=type label=Point'),
+      );
+      expect(
+        hints.text,
+        contains('- hint[1]: line 15 col 8 kind=type label=int'),
+      );
+      expect(
+        hints.text,
+        contains('- hint[2]: line 15 col 16 kind=parameter label=a:'),
+      );
+      expect(
+        hints.text,
+        contains('- hint[3]: line 15 col 19 kind=parameter label=b:'),
+      );
+      expect(hints.text, isNot(contains(root.path)));
+
+      final ranged = await tools['code_inlay_hints']!.call({
+        'path': 'main.go',
+        'start_line': 15,
+        'end_line': 15,
+      });
+      expect(ranged.isError, isFalse, reason: ranged.text);
+      expect(ranged.text, contains('source: main.go lines 15-15'));
+      expect(ranged.text, contains('inlay hints: 3 shown of 3'));
+      expect(ranged.text, contains('line 15 col 8 kind=type label=int'));
+      expect(ranged.text, isNot(contains('label=Point')));
+
+      final bounded = await tools['code_inlay_hints']!.call({
+        'path': 'main.go',
+        'max_items': 1,
+      });
+      expect(bounded.isError, isFalse, reason: bounded.text);
+      expect(bounded.text, contains('inlay hints: 1 shown of 4'));
+      expect(bounded.text, contains('label=Point'));
+      expect(bounded.text, isNot(contains('- hint[1]')));
+      expect(
+        bounded.text,
+        contains('Truncated: item budget 1 reached; 4 total inlay hints'),
+      );
+
+      final reversed = await tools['code_inlay_hints']!.call({
+        'path': 'main.go',
+        'start_line': 16,
+        'end_line': 15,
+      });
+      expect(reversed.isError, isTrue);
+      expect(reversed.text, contains('start_line must not exceed end_line'));
+      final outside = await tools['code_inlay_hints']!.call({
+        'path': 'main.go',
+        'end_line': 99,
+      });
+      expect(outside.isError, isTrue);
+      expect(outside.text, contains('end_line 99 is outside'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'code_document_highlights uses real Dart LSP with text/read/write kinds',
     () async {
       if (resolveDartExecutable() == null) return;
@@ -963,6 +1062,10 @@ void main() {
       );
       expect(
         readonly.map((tool) => tool.spec.name),
+        isNot(contains('code_inlay_hints')),
+      );
+      expect(
+        readonly.map((tool) => tool.spec.name),
         isNot(contains('code_document_highlights')),
       );
       final tools = _tools(root.path);
@@ -975,6 +1078,7 @@ void main() {
       expect(tools.keys, contains('code_type_hierarchy'));
       expect(tools.keys, contains('code_selection_range'));
       expect(tools.keys, contains('code_folding_range'));
+      expect(tools.keys, contains('code_inlay_hints'));
       expect(tools.keys, contains('code_document_highlights'));
 
       for (final name in [

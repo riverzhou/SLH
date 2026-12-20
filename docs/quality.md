@@ -3577,6 +3577,38 @@ flutter analyze
   release 内容；subject/date 为 git for-each-ref creatordate/subject 原义；
   仅 Windows git 实测。
 
+### 4.93 LH-66 code_inlay_hints 内联提示（2026-12-20）
+- 范围：`language_server_client.dart` 增 `LspInlayHint`（line/column/label/
+  kind/tooltip/paddingLeft/Right；label String 或 parts.value 拼接，kind
+  1=type/2=parameter/other=kind-N，tooltip String 或 MarkupContent.value，坏
+  shape LspException；textEdits 不应用）与 `readInlayHints`：capability
+  `inlayHintProvider`；请求 `textDocument/inlayHint` textDocument+range；
+  null→空 list、非 list/坏条目 error。`language_server_registry.dart` 的
+  `_BuiltinPreset` 增可选 settings 并传 LanguageServerSpec；Go 内置 gopls 设置
+  `gopls.hints` 四开关（assignVariableTypes/compositeLiteralFields/
+  parameterNames/rangeVariableTypes）。新增只读 `code_inlay_hints`（readOnly/
+  12000；path + 可选 1-based start_line/end_line 默认整文件/单次≤500行 +
+  max_items 1..200 默认50 + timeout_ms；R1 description 635 字符）；仅 edit
+  工具面暴露；对 server 返回 hints 按请求行范围过滤（gopls 实际返回范围外
+  hints）并按 line/column/kind/label 排序输出；source sha256/Summary/
+  Truncated；≤12000；不写文件/不改 hash/无新依赖。
+- 证据（`code_navigation_test.dart` 新增1测试→**252 测试**，
+  domain38/contracts2/adapters168/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实 gopls
+  Point/add fixture：手探针 `.local/probe_code_inlay_hints.dart` 显示默认
+  gopls 返回 0 hints（hints disabled），用 settings 后返回 4；测试全文件 →
+  `inlay hints: 4 shown of 4`、line13 col3 kind=type label=Point、line15 col8
+  kind=type label=int、line15 col16 kind=parameter label=a:、line15 col19
+  kind=parameter label=b:、无绝对路径；start_line15/end_line15 → source lines
+  15-15、3 shown of3、无 Point；max_items1 →1 shown of4/label Point/无 hint1 +
+  Truncated item budget1/4 total；start_line16/end_line15 →start_line must not
+  exceed end_line；end_line99 →end_line 99 is outside；validation 的 read-only
+  不含新工具/tools 含新工具；旧 LSP 测试保持通过。
+- 限制/未验证：只真实测 Go gopls；Dart/其它 server 的 inlayHint 结果/默认设置
+  未逐一验证（自定义 SLH_LSP_SERVERS 的 settings 由用户提供）；范围按整行并
+  客户端过滤（单次≤500行）；不应用 textEdits、不渲染 Markdown tooltip、
+  不处理 label part tooltip 等扩展；只 Windows 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

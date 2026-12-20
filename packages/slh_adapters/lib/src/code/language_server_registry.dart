@@ -498,6 +498,7 @@ List<LanguageServerSpec> _buildBuiltinServers(
             : null,
         waitForAnalyzerIdle: false,
         waitForServerStatus: preset.waitForServerStatus,
+        settings: preset.settings,
       ),
     );
   }
@@ -514,6 +515,7 @@ final class _BuiltinPreset {
     required this.pathEnvironmentKey,
     required this.installHint,
     this.waitForServerStatus = false,
+    this.settings,
   });
 
   final String id;
@@ -524,6 +526,7 @@ final class _BuiltinPreset {
   final String pathEnvironmentKey;
   final String installHint;
   final bool waitForServerStatus;
+  final Map<String, Object?>? settings;
 }
 
 const List<_BuiltinPreset> _builtinPresets = [
@@ -535,6 +538,16 @@ const List<_BuiltinPreset> _builtinPresets = [
     languageIds: {'.go': 'go'},
     pathEnvironmentKey: 'SLH_GOPLS_PATH',
     installHint: 'Install gopls (go install golang.org/x/tools/gopls@latest).',
+    settings: {
+      'gopls': {
+        'hints': {
+          'assignVariableTypes': true,
+          'compositeLiteralFields': true,
+          'parameterNames': true,
+          'rangeVariableTypes': true,
+        },
+      },
+    },
   ),
   _BuiltinPreset(
     id: 'clangd',

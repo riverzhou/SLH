@@ -1059,6 +1059,43 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
+        name: 'code_inlay_hints',
+        description:
+            'Read-only inlay hints via an LSP server selected by file '
+            'extension (real textDocument/inlayHint). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file. Optional 1-based start_line/end_line select an '
+            'inclusive range (default whole file; at most 500 lines). Returns '
+            'bounded hints with 1-based line/column, label text, kind '
+            '(type/parameter/other) and optional tooltip plus source SHA-256; '
+            'max_items 1..200 (default 50), timeout_ms 1000..60000. Does not '
+            'edit files, apply textEdits or run project code; a missing server '
+            'or capability is an error.',
+        displayName: '查看内联提示',
+        readOnly: true,
+        maxOutputChars: 12000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {'type': 'string'},
+            'start_line': {'type': 'integer', 'minimum': 1},
+            'end_line': {'type': 'integer', 'minimum': 1},
+            'max_items': {'type': 'integer', 'minimum': 1, 'maximum': 200},
+            'timeout_ms': {
+              'type': 'integer',
+              'minimum': 1000,
+              'maximum': 60000,
+            },
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.codeInlayHints(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
         name: 'code_document_highlights',
         description:
             'Read-only document highlights via an LSP server selected by file '
@@ -6850,6 +6887,161 @@ final class _Workspace {
     } on Object catch (e) {
       return _fail(
         '${server.displayName} folding ranges failed: ${e.runtimeType}.',
+      );
+    }
+  }
+
+  Future<SlhToolResult> codeInlayHints(Map<String, Object?> input) async {
+    final rawPath = input['path'];
+    if (rawPath is! String || rawPath.trim().isEmpty) {
+      return _fail('path is required.');
+    }
+    final maxItems = _intArg(input, 'max_items', 50, 1, 200);
+    final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
+    final String filePath;
+    try {
+      filePath = _canonicalExisting(rawPath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (FileSystemEntity.typeSync(filePath, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return _fail('Not a file: ${rawPath.trim()}');
+    }
+    final List<int> bytes;
+    try {
+      bytes = File(filePath).readAsBytesSync();
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read file: ${e.message}');
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException catch (e) {
+      return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+    final lines = const LineSplitter().convert(text);
+    if (lines.isEmpty) {
+      return _fail('File has no lines to query: ${_relative(filePath)}');
+    }
+    final rawStart = input['start_line'];
+    var startLine = 1;
+    if (rawStart != null) {
+      if (rawStart is! int || rawStart < 1) {
+        return _fail('start_line must be a positive 1-based integer.');
+      }
+      startLine = rawStart;
+    }
+    final rawEnd = input['end_line'];
+    var endLine = lines.length;
+    if (rawEnd != null) {
+      if (rawEnd is! int || rawEnd < 1) {
+        return _fail('end_line must be a positive 1-based integer.');
+      }
+      endLine = rawEnd;
+    }
+    if (startLine > lines.length) {
+      return _fail(
+        'start_line $startLine is outside ${lines.length} lines in '
+        '${_relative(filePath)}.',
+      );
+    }
+    if (endLine > lines.length) {
+      return _fail(
+        'end_line $endLine is outside ${lines.length} lines in '
+        '${_relative(filePath)}.',
+      );
+    }
+    if (startLine > endLine) {
+      return _fail('start_line must not exceed end_line.');
+    }
+    if (endLine - startLine + 1 > 500) {
+      return _fail(
+        'inlay hint range may span at most 500 lines; narrow start_line or '
+        'end_line.',
+      );
+    }
+    final LanguageServerSpec server;
+    try {
+      server = _languageServerForFile(filePath);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    final hash = _hashBytes(bytes);
+    try {
+      final hints = await readInlayHints(
+        server: server,
+        workspaceRoot: canonicalRoot,
+        filePath: filePath,
+        fileText: text,
+        startLine: startLine - 1,
+        startColumn: 0,
+        endLine: endLine - 1,
+        endColumn: lines[endLine - 1].length,
+        timeout: Duration(milliseconds: timeoutMs),
+      );
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
+      final out = StringBuffer()
+        ..writeln(
+          '$serverName inlay hints (LSP textDocument/inlayHint via '
+          '$commandName language-server; read-only):',
+        )
+        ..writeln('source: ${_relative(filePath)} lines $startLine-$endLine')
+        ..writeln('source sha256: $hash (at query time; re-run after edits)');
+      final rangeHints = hints
+          .where(
+            (hint) => hint.line >= startLine - 1 && hint.line <= endLine - 1,
+          )
+          .toList(growable: false);
+      final sortedHints = [...rangeHints]
+        ..sort((a, b) {
+          final byLine = a.line.compareTo(b.line);
+          if (byLine != 0) return byLine;
+          final byColumn = a.column.compareTo(b.column);
+          if (byColumn != 0) return byColumn;
+          final byKind = (a.kind ?? '').compareTo(b.kind ?? '');
+          if (byKind != 0) return byKind;
+          return a.label.compareTo(b.label);
+        });
+      if (sortedHints.isEmpty) {
+        out.writeln('No inlay hints found in that range.');
+      } else {
+        final shown = sortedHints.take(maxItems).toList(growable: false);
+        out.writeln(
+          'inlay hints: ${shown.length} shown of ${sortedHints.length} '
+          '(max_items $maxItems).',
+        );
+        for (var index = 0; index < shown.length; index++) {
+          final hint = shown[index];
+          final parts = <String>[
+            'line ${hint.line + 1} col ${hint.column + 1}',
+            'kind=${hint.kind ?? 'hint'}',
+            'label=${_singleLineClip(hint.label, 200)}',
+            if (hint.tooltip != null && hint.tooltip!.trim().isNotEmpty)
+              'tooltip=${_singleLineClip(hint.tooltip!, 200)}',
+          ];
+          out.writeln('- hint[$index]: ${parts.join(' ')}');
+        }
+        if (sortedHints.length > shown.length) {
+          out.writeln(
+            'Truncated: item budget $maxItems reached; ${sortedHints.length} '
+            'total inlay hints. Increase max_items if needed.',
+          );
+        }
+      }
+      return SlhToolResult(
+        text: _clipBashOutput(out.toString().trimRight(), 12000),
+      );
+    } on LspException catch (e) {
+      return _fail('${server.displayName} inlay hints failed: ${e.message}');
+    } on TimeoutException {
+      return _fail('Language server timed out and was stopped.');
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} inlay hints failed: ${e.runtimeType}.',
       );
     }
   }
