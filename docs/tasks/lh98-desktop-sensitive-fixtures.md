@@ -58,7 +58,7 @@
 - 全量：**321 测试**通过（domain45/contracts2/adapters216/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.124。
-- 本地提交（未 push/tag）：`<LH98_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`abdb7c3` —
   `test: cover desktop input sensitive and read-only targets`；随后
   `docs: close LH-98 desktop sensitive fixture batch`。
 
