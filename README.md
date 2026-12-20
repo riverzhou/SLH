@@ -321,15 +321,15 @@ apps/slh_app/                 平台壳 + composition root：
 | --- | --- | --- |
 | Stage A 文本 Harness 地基 | 完成 | 五步基础、真实 provider/UI、摘要/截断/质量门、两模型验证 |
 | Stage B 运行时基础 | 完成最小版 | profiles/prompt asset/capability 骨架；本地设置/DPAPI/设置界面/时间戳 |
-| **C0 code 规划** | **完成，待用户确认 C1** | 调研报告/路线/方法论；C1 prompt/tool/语料/任务卡 |
+| **C0 code 规划** | **完成** | 调研报告/路线/方法论；C1 prompt/tool/语料/任务卡 |
 | C1 只读代码理解 MVP | **完成（2026-12-20）** | 6 个只读工具、AGENTS/QWEN/CLAUDE loader、`code_readonly.v1`、多步 Runner 循环、设置工作区持久化；不写/不 shell |
 | C2 受控编辑 + bash + 验证 | **最小闭环完成** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill）、显式 edit consent；正式审批/测试 runner 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
 | C4 浏览器/PC 自动化 | **只读观察（DOM/窗口枚举/UIA AX/浏览器诊断/无障碍树）** | `SLH_OBSERVE=1` 下 `browser_snapshot`、`browser_diagnostics`、`browser_accessibility_tree`、`desktop_list_windows`、`desktop_accessibility_tree`（headless CDP/Windows UIA，均有界）；无输入/无截图/无控制；受控输入待确认 |
-| C5 长任务/工程深化 | **C5a 最小切片完成** | `working_set` 本地状态、`restore_file` 会话回滚、设置持久化 edit/observe 开关；worktree/checkpoint/LSP/子代理待做 |
+| C5 长任务/工程深化 | **C5a–C5d 完成（2026-12-20）** | working_set/restore_file、设置持久化 edit/observe、真实本地 Qwen、CLI code-mode、持久化 checkpoint/restore；worktree/LSP/子代理待做 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 
-每阶段范围/非目标/验收/退出条件以 roadmap 为准；**当前没有授权实现 C1+**。调研参考
+每阶段范围/非目标/验收/退出条件以 roadmap 为准；**LH-1 长程批次已完成**，下一门为受控输入 ADR/确认。调研参考
 见 [四家开源 Harness 报告](docs/references/open-source-harness-prompt-and-code-system-research.md)
 （876 行，Qwen Code / DeepSeek Harness / OpenCode / Flutter Agent Harness 固定 commit，
 机制对照 + SLH prompt 分层 + code 工具/统一 bash/测试/PC 自动化建议）。
