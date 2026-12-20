@@ -3728,6 +3728,47 @@ flutter analyze
   不改变 rev 安全校验/workdir/path containment/stat_only 语义；ignoring 策略
   按 git --ignore-all-space 原义；仅 Windows git 实测。
 
+### 4.100 LH-73 多模态截图输入与本地 Qwen 视觉实测（2026-12-21）
+- 范围：`MessageImage`（PNG/JPEG/WebP/GIF 魔数检测、不可变 bytes、≤16 MiB、
+  每消息≤4、仅 user 消息）；`Message.images` 纳入值相等；token 估计每图固定
+  1200（明确是粗估，非 provider 精确计费）；`HarnessModelGateway` 把用户图片
+  及工具图片转成 provider-neutral `ImageBlock`；`HarnessContextManager`
+  转换/压缩保留图片；OpenAI Responses `input_image` data URL、Anthropic
+  base64 image block 由 mock HTTP wire 测试锁定。新增只读 `read_image`
+  （workspace containment、≤16 MiB、不写/无 OCR），`browser_screenshot` 成功
+  结果自动附带 PNG 图像内容；CLI `--image` 可重复（单 prompt、最多4张、每张
+  ≤16 MiB，由 `cli_image_loader.dart` 读取并验证）。
+- 自动化证据（新增 domain + adapter + app 测试后 **274 测试**：domain43/
+  contracts2/adapters183/UI26/app20；格式125、架构64、analyze/Windows Release
+  通过；首轮全量曾出现既有 `test_failure_parser_test` 的 flaky-retry 测试失败，
+  隔离重跑通过，随后全量 274 全通过；无新依赖/无真实 key 入库）：覆盖 magics/
+  immutability/limits、Message 值相等/非 user 拒绝、1200 token 粗估、用户图
+  ImageBlock、工具图进入下一轮 ToolResultBlock、compaction 图片保留、OpenAI/
+  Anthropic 图片 wire 格式、read_image 成功/错误/越界、CLI loader 成功/缺失/
+  非图/超过4张/超16 MiB。
+- 真实本地 Strata `qwen4-35b-a3b-ud-iq4_xs`（OpenAI Responses 兼容端点，
+  endpoint/key 已脱敏）：15 个确定性 PIL 截图/多图用例，**严格 13/13 通过**
+  （7.57–16.47s/例，合计约137s）：三行 OCR（`SLH VISION 42`/
+  `E_AUTH_409`/`8080`）、形状颜色位置、数红色方块（5）、英文 UI 错误
+  `database is locked`+Retry、代码截图发现 `a - b` 应为 `a + b`、终端
+  `add adds two numbers` Expected5/Actual-1、柱状图 Beta27、双图 before/after
+  蓝→红且左→右、中文 UI `保存失败/数据库已锁定/重试`、JPEG/WebP/GIF 形状图、
+  空白图返回 BLANK。探索性：小字 `TINY TOKEN X9` 通过；90° 旋转图未通过
+  （384-token 预算无最终答案；放宽到1200后返回错误的 `Roshan Hashemi`，
+  24.6s）。完整精简证据：`tool/quality_reports/2026-12-21-multimodal-local-qwen.json`。
+- 真实工具循环：CLI `--workspace .local/multimodal/ws --code-mode readonly`
+  + 本地 Qwen 调用 `read_image screenshot.png`（26.7s），最终回答
+  `Save failed`/`database is locked`/蓝色 `Retry`，stderr 工具事件含
+  read_image 元数据；另一个 CLI 在本地 HTTP 页面上真实调用
+  `browser_screenshot`（39.5s），模型读出 `SLH Debug Demo`、
+  `Error: payment declined (code 402)`、`Retry payment`，证明截图像素经工具
+  结果真正进入下一轮模型请求。
+- 限制/未验证：仅实测 Windows + 本地 Strata Qwen；云端 DeepSeek/真实
+  Anthropic 视觉未付费实测（仅 mock wire）；旋转/极低对比/小字并非通用 OCR
+  保证；动画 GIF 多帧未测；桌面聊天 composer 图片选择/预览未实现（本次覆盖
+  CLI `--image` 与 code-mode 工具链）；1200 token/image 是粗估；不导出 OCR
+  文字、不改 workspace 写入边界。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

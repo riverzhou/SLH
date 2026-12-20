@@ -1,3 +1,5 @@
+import 'dart:typed_data' show Uint8List;
+
 import 'package:agentic_harness/agentic_harness.dart' as harness;
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
@@ -18,7 +20,8 @@ import 'package:slh_domain/slh_domain.dart';
 /// by construction (and requires the caller to call `maybeCompress` again with
 /// the reported usage).
 ///
-/// Only plain user/assistant text is supported in v1. Tool-role messages and
+/// User/assistant text is supported, and raster images attached to user
+/// messages are preserved as image blocks. Tool-role messages and other
 /// non-text upstream content raise [UnsupportedError] instead of being silently
 /// changed. Upstream's rolling summary, when produced, is prepended as a normal
 /// user text message and the SLH [CompressionResult.summary] stays null.
@@ -127,7 +130,16 @@ final class HarnessContextManager implements ContextManager {
     return [
       for (final message in history)
         switch (message.role) {
-          MessageRole.user => harness.AgentMessage.user(message.content),
+          MessageRole.user => harness.AgentMessage.user(
+            message.content,
+            images: [
+              for (final image in message.images)
+                harness.ImageBlock(
+                  bytes: Uint8List.fromList(image.bytes),
+                  mediaType: image.mediaType,
+                ),
+            ],
+          ),
           MessageRole.assistant => harness.AgentMessage.assistant(
             message.content,
           ),
@@ -155,11 +167,22 @@ final class HarnessContextManager implements ContextManager {
     final mapped = <Message>[];
 
     for (final message in compacted) {
-      if (message.content.any((block) => block is! harness.TextBlock)) {
-        throw UnsupportedError(
-          'Harness compaction produced non-text content for the plain-text v1 '
-          'message model.',
-        );
+      final images = <MessageImage>[];
+      for (final block in message.content) {
+        if (block is harness.ImageBlock) {
+          if (block.bytes == null || message.role != harness.Role.user) {
+            throw UnsupportedError(
+              'Harness compaction produced an image block the SLH message '
+              'model cannot represent.',
+            );
+          }
+          images.add(MessageImage.fromBytes(block.bytes!));
+        } else if (block is! harness.TextBlock) {
+          throw UnsupportedError(
+            'Harness compaction produced non-text content for the SLH message '
+            'model.',
+          );
+        }
       }
       var id = originalId[message];
       if (id == null) {
@@ -186,6 +209,7 @@ final class HarnessContextManager implements ContextManager {
                     'never convert values like name=value into a bare number, '
                     'and use the requested JSON field names exactly.'
               : message.text,
+          images: images,
         ),
       );
     }

@@ -31,5 +31,31 @@ void main() {
       );
       expect(estimator.countMessages(const []), TokenCount.zero);
     });
+
+    test('charges a fixed coarse allowance for every image', () {
+      const estimator = SlhTokenEstimator();
+      final image = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
+      final message = Message(
+        id: 'm-image',
+        role: MessageRole.user,
+        content: 'abcd',
+        images: [image, image],
+      );
+
+      expect(
+        estimator.countMessages([message]),
+        TokenCount.localEstimate(4 + 1 + 2 * 1200),
+      );
+      expect(estimator.countMessages([message]).isLocalEstimate, isTrue);
+    });
   });
 }

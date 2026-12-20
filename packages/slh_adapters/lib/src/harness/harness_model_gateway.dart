@@ -1,4 +1,5 @@
 import 'dart:convert' show jsonEncode;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:agentic_harness/agentic_harness.dart' as harness;
 import 'package:slh_contracts/slh_contracts.dart';
@@ -22,8 +23,10 @@ import '../code/slh_agent_tool.dart';
 ///
 /// It calls `Runner.run`, consumes `AgentRun.events`, exhaustively maps the
 /// sealed `RunEvent` stream, and relies on the injected `ModelClient.stream`.
-/// Only plain user/assistant messages are supported; an unsupported prompt
-/// produces a terminal [ModelFailed] without invoking the model.
+/// User messages may carry raster [MessageImage] attachments, which are
+/// forwarded as provider-neutral image blocks. Assistant and tool-role
+/// messages remain text-only; an unsupported prompt produces a terminal
+/// [ModelFailed] without invoking the model.
 final class HarnessModelGateway implements ModelGateway {
   HarnessModelGateway({
     required this.modelClient,
@@ -430,7 +433,16 @@ final class HarnessModelGateway implements ModelGateway {
 
     harness.AgentMessage convert(Message message) {
       return switch (message.role) {
-        MessageRole.user => harness.AgentMessage.user(message.content),
+        MessageRole.user => harness.AgentMessage.user(
+          message.content,
+          images: [
+            for (final image in message.images)
+              harness.ImageBlock(
+                bytes: Uint8List.fromList(image.bytes),
+                mediaType: image.mediaType,
+              ),
+          ],
+        ),
         MessageRole.assistant => harness.AgentMessage.assistant(
           message.content,
         ),
@@ -495,7 +507,14 @@ final class _SlhHarnessToolAdapter extends harness.HarnessTool {
     try {
       final result = await _tool.call(input);
       return harness.ToolOutput(
-        content: [harness.TextBlock(result.text)],
+        content: [
+          harness.TextBlock(result.text),
+          for (final image in result.images)
+            harness.ImageBlock(
+              bytes: Uint8List.fromList(image.bytes),
+              mediaType: image.mediaType,
+            ),
+        ],
         isError: result.isError,
       );
     } on Object catch (error) {

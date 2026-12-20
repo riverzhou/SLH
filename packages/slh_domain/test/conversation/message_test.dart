@@ -40,5 +40,89 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('user messages carry bounded raster images in value equality', () {
+      final image = MessageImage.fromBytes(const [
+        0xFF,
+        0xD8,
+        0xFF,
+        0xE0,
+        1,
+      ], name: 'shot.jpg');
+      final message = Message(
+        id: 'm-image',
+        role: MessageRole.user,
+        content: 'Inspect this screenshot',
+        images: [image],
+      );
+      final same = Message(
+        id: 'm-image',
+        role: MessageRole.user,
+        content: 'Inspect this screenshot',
+        images: [
+          MessageImage.fromBytes(const [
+            0xFF,
+            0xD8,
+            0xFF,
+            0xE0,
+            1,
+          ], name: 'shot.jpg'),
+        ],
+      );
+
+      expect(message.images, [image]);
+      expect(message, same);
+      expect(message.hashCode, same.hashCode);
+      expect(
+        message,
+        isNot(
+          Message(
+            id: 'm-image',
+            role: MessageRole.user,
+            content: 'Inspect this screenshot',
+            images: [
+              MessageImage.fromBytes(const [
+                0xFF,
+                0xD8,
+                0xFF,
+                0xE0,
+                2,
+              ], name: 'shot.jpg'),
+            ],
+          ),
+        ),
+      );
+      expect(message.toString(), contains('images: 1'));
+      expect(() => message.images.add(image), throwsUnsupportedError);
+    });
+
+    test('rejects images on non-user messages and more than four images', () {
+      final image = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
+      for (final role in [MessageRole.assistant, MessageRole.tool]) {
+        expect(
+          () =>
+              Message(id: 'm-image', role: role, content: 'x', images: [image]),
+          throwsArgumentError,
+        );
+      }
+      expect(
+        () => Message(
+          id: 'm-many',
+          role: MessageRole.user,
+          content: 'x',
+          images: List.filled(5, image),
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }

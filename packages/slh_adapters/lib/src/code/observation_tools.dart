@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
+import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_desktop.dart';
 import 'slh_agent_tool.dart';
@@ -55,7 +56,8 @@ List<SlhAgentTool> createObservationTools(
             'Read-only screenshot of one explicit http(s) URL via an isolated '
             'headless Chrome/Edge process. Saves only a bounded PNG artifact '
             'under the system temp screenshot directory and returns its path, '
-            'byte size, pixel dimensions and SHA-256; optional selector '
+            'byte size, pixel dimensions and SHA-256; the PNG is also attached '
+            'as image content for vision-capable models. Optional selector '
             'captures one element bounding box via CDP, or full_page=true '
             'captures the full scrollable page height within the chosen width '
             '(max 16384px; selector cannot be combined with full_page). No '
@@ -587,6 +589,9 @@ Future<SlhToolResult> _browserScreenshot(
         4000,
         'browser screenshot',
       ),
+      images: [
+        MessageImage.fromBytes(bytes, name: p.basename(screenshot.path)),
+      ],
     );
   } on ProcessException catch (e) {
     return SlhToolResult.error(
@@ -780,6 +785,9 @@ Future<SlhToolResult> _browserElementScreenshot({
         4000,
         'browser screenshot',
       ),
+      images: [
+        MessageImage.fromBytes(bytes, name: p.basename(screenshot.path)),
+      ],
     );
   } on _CdpError catch (e) {
     return SlhToolResult.error(e.message);
@@ -929,6 +937,9 @@ Future<SlhToolResult> _browserFullPageScreenshot({
         4000,
         'browser screenshot',
       ),
+      images: [
+        MessageImage.fromBytes(bytes, name: p.basename(screenshot.path)),
+      ],
     );
   } on _CdpError catch (e) {
     return SlhToolResult.error(e.message);

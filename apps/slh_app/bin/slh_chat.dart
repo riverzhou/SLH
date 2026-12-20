@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/cli_code_session.dart';
+import 'package:slh_app/src/cli_image_loader.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
@@ -31,6 +32,8 @@ Super Light Harness · 最小流式命令行
                          （未指定时先读 SLH_API_KEY，再读 provider 专用变量）
   --context-window <N>  模型最大上下文窗口，默认 1000000；只预留 --max-output-tokens
   --max-output-tokens <N> 输出预留，默认 1024
+  --image <path>        给单条 prompt 附加图片（可重复，最多 4 张）；
+                        支持 PNG/JPEG/WebP/GIF，每张≤16 MiB；仅单条 prompt 模式
   --subagents           云端模型允许调用真实 delegate_task 子代理；本地 loopback 始终关闭
   --thinking            请求模型返回思考内容（上游标准 reasoning / thinking）；默认关闭
   --reasoning-effort <level>  上游 reasoning effort（如 low、medium、xhigh；仅 openai）
@@ -70,6 +73,17 @@ Future<int> _run(List<String> arguments) async {
   if (options.help) {
     stdout.writeln(_usage);
     return 0;
+  }
+  final List<MessageImage> images;
+  try {
+    images = loadMessageImages(options.imagePaths);
+  } on FormatException catch (error) {
+    stderr.writeln(error.message);
+    return 64;
+  }
+  if (images.isNotEmpty && options.prompt == null) {
+    stderr.writeln('--image 只能与单条 prompt 一起使用（交互模式暂不支持图片）。');
+    return 64;
   }
 
   final model = options.model ?? _env('SLH_MODEL');
@@ -158,7 +172,7 @@ Future<int> _run(List<String> arguments) async {
 
   try {
     if (options.prompt != null) {
-      return await session.ask(options.prompt!) ? 0 : 1;
+      return await session.ask(options.prompt!, images: images) ? 0 : 1;
     }
     return await _interactive(session);
   } finally {
@@ -317,11 +331,12 @@ final class _ChatSession {
     _activeCancel?.cancel();
   }
 
-  Future<bool> ask(String input) async {
+  Future<bool> ask(String input, {List<MessageImage> images = const []}) async {
     final userMessage = Message(
       id: 'm-${_nextId++}',
       role: MessageRole.user,
       content: input,
+      images: images,
     );
     final AssembledPrompt prompt;
     try {
@@ -436,6 +451,7 @@ final class _Options {
     required this.apiKeyEnv,
     required this.contextWindow,
     required this.maxOutputTokens,
+    required this.imagePaths,
     required this.enableSubagents,
     required this.allowPrivateHttp,
     required this.enableThinking,
@@ -457,6 +473,7 @@ final class _Options {
   final String? apiKeyEnv;
   final int contextWindow;
   final int maxOutputTokens;
+  final List<String> imagePaths;
   final bool enableSubagents;
   final bool allowPrivateHttp;
   final bool enableThinking;
@@ -478,6 +495,7 @@ final class _Options {
     String? apiKeyEnv;
     var contextWindow = 1000000;
     var maxOutputTokens = 1024;
+    final imagePaths = <String>[];
     var enableSubagents = false;
     var allowPrivateHttp = false;
     var enableThinking = false;
@@ -585,6 +603,12 @@ final class _Options {
           contextWindow = _parsePositiveInt(name, takeValue());
         case 'max-output-tokens':
           maxOutputTokens = _parseNonNegativeInt(name, takeValue());
+        case 'image':
+          final value = takeValue().trim();
+          if (value.isEmpty) {
+            throw const FormatException('--image 路径不能为空。');
+          }
+          imagePaths.add(value);
         default:
           throw FormatException('未知选项 --$name。');
       }
@@ -603,6 +627,7 @@ final class _Options {
       apiKeyEnv: apiKeyEnv?.trim(),
       contextWindow: contextWindow,
       maxOutputTokens: maxOutputTokens,
+      imagePaths: List.unmodifiable(imagePaths),
       enableSubagents: enableSubagents,
       allowPrivateHttp: allowPrivateHttp,
       enableThinking: enableThinking,

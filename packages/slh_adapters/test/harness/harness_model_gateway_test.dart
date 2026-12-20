@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:agentic_harness/agentic_harness.dart' as harness;
 import 'package:agentic_harness/testing.dart';
+import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_adapters/src/harness/harness_model_gateway.dart';
 import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
@@ -515,7 +516,109 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('forwards user image blocks with unchanged bytes', () async {
+      final client = FakeModelClient([FakeTurn.text('seen')]);
+      final gateway = HarnessModelGateway(modelClient: client);
+      final image = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+        2,
+        3,
+      ], name: 'screen.png');
+      final prompt = makePrompt(
+        messages: [
+          Message(
+            id: 'm-image',
+            role: MessageRole.user,
+            content: 'What is shown in this screenshot?',
+            images: [image],
+          ),
+        ],
+      );
+
+      final events = await gateway.stream(prompt, null).toList();
+
+      expect(events.last, isA<ModelCompleted>());
+      final request = client.requests.single;
+      final blocks = request.messages.single.content
+          .whereType<harness.ImageBlock>()
+          .toList();
+      expect(blocks, hasLength(1));
+      expect(blocks.single.mediaType, 'image/png');
+      expect(blocks.single.bytes, orderedEquals(image.bytes));
+      expect(request.messages.single.text, contains('What is shown'));
+    });
+
+    test(
+      'forwards images returned by a code tool to the next model turn',
+      () async {
+        final image = MessageImage.fromBytes(const [
+          0xFF,
+          0xD8,
+          0xFF,
+          0xE0,
+          1,
+          2,
+          3,
+        ], name: 'tool.jpg');
+        final client = FakeModelClient([
+          FakeTurn.tools([const FakeToolCall('call-image', 'view_image', {})]),
+          FakeTurn.text('The image contains a red square.'),
+        ]);
+        final gateway = HarnessModelGateway(
+          modelClient: client,
+          codeTools: [_ImageReturningTool(image)],
+        );
+
+        final events = await gateway.stream(makePrompt(), null).toList();
+
+        expect(client.requests, hasLength(2));
+        final results = client.requests[1].messages
+            .expand(
+              (message) => message.content.whereType<harness.ToolResultBlock>(),
+            )
+            .toList();
+        expect(results, hasLength(1));
+        expect(results.single.text, contains('image metadata'));
+        final blocks = results.single.content
+            .whereType<harness.ImageBlock>()
+            .toList();
+        expect(blocks, hasLength(1));
+        expect(blocks.single.mediaType, 'image/jpeg');
+        expect(blocks.single.bytes, orderedEquals(image.bytes));
+        expect(
+          events.whereType<ModelToolCallFinished>().single.failed,
+          isFalse,
+        );
+        expect(events.last, isA<ModelCompleted>());
+      },
+    );
   });
+}
+
+final class _ImageReturningTool implements SlhAgentTool {
+  _ImageReturningTool(this.image);
+
+  final MessageImage image;
+
+  @override
+  SlhToolSpec get spec => const SlhToolSpec(
+    name: 'view_image',
+    description: 'Return one image for the model to inspect.',
+    inputSchema: {'type': 'object', 'additionalProperties': false},
+  );
+
+  @override
+  Future<SlhToolResult> call(Map<String, Object?> input) async =>
+      SlhToolResult(text: 'image metadata', images: [image]);
 }
 
 final class _ThinkingModelClient implements harness.ModelClient {

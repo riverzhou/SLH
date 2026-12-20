@@ -16,6 +16,24 @@ final _prompt = AssembledPrompt(
   promptTokens: TokenCount.localEstimate(20),
 );
 
+final _imageBytes = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2];
+
+AssembledPrompt _promptWithImage() {
+  return AssembledPrompt(
+    stablePrefix: 'You are a test assistant.',
+    messages: [
+      Message(
+        id: 'u-image',
+        role: MessageRole.user,
+        content: 'What is in the screenshot?',
+        images: [MessageImage.fromBytes(_imageBytes, name: 'screen.png')],
+      ),
+    ],
+    budget: Budget(contextWindow: 4096, maxOutputTokens: 48),
+    promptTokens: TokenCount.localEstimate(20),
+  );
+}
+
 http.StreamedResponse _sse(List<String> events, {int status = 200}) {
   return http.StreamedResponse(
     Stream.fromIterable(events.map(utf8.encode)),
@@ -258,6 +276,33 @@ void main() {
       },
     );
 
+    test('forwards user images as input_image data URLs', () async {
+      late Map<String, Object?> body;
+      final client = MockClient.streaming((incoming, bodyStream) async {
+        body = jsonDecode(
+          await utf8.decodeStream(bodyStream),
+        ) as Map<String, Object?>;
+        return _sse(_openAiTextEvents());
+      });
+      final gateway = OpenAiResponsesGateway(
+        model: 'test-responses-model',
+        apiKey: _openAiSecret,
+        httpClient: client,
+      );
+      addTearDown(gateway.close);
+
+      final events = await gateway.stream(_promptWithImage(), null).toList();
+
+      expect(events.last, isA<ModelCompleted>());
+      final input = jsonEncode(body['input']);
+      expect(input, contains('"type":"input_image"'));
+      expect(
+        input,
+        contains('data:image/png;base64,${base64Encode(_imageBytes)}'),
+      );
+      expect(input, contains('What is in the screenshot?'));
+    });
+
     test('public context manager factory uses real policy and leaves history unchanged when off', () async {
       final gateway = OpenAiResponsesGateway(
         model: 'test-model',
@@ -413,6 +458,31 @@ void main() {
       expect(failed.code, 'auth');
       expect(failed.retryable, isFalse);
       expect(failed.message, isNot(contains(_anthropicSecret)));
+    });
+
+    test('forwards user images as Anthropic base64 image blocks', () async {
+      late Map<String, Object?> body;
+      final client = MockClient.streaming((incoming, bodyStream) async {
+        body = jsonDecode(
+          await utf8.decodeStream(bodyStream),
+        ) as Map<String, Object?>;
+        return _sse(_anthropicTextEvents());
+      });
+      final gateway = AnthropicGateway(
+        model: 'claude-test-model',
+        apiKey: _anthropicSecret,
+        httpClient: client,
+      );
+      addTearDown(gateway.close);
+
+      final events = await gateway.stream(_promptWithImage(), null).toList();
+
+      expect(events.last, isA<ModelCompleted>());
+      final messages = jsonEncode(body['messages']);
+      expect(messages, contains('"type":"image"'));
+      expect(messages, contains('"media_type":"image/png"'));
+      expect(messages, contains(base64Encode(_imageBytes)));
+      expect(messages, contains('What is in the screenshot?'));
     });
 
     test('requires HTTPS and a non-empty key', () {

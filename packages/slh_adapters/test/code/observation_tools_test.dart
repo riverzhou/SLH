@@ -282,6 +282,10 @@ void main() {
         if (png.existsSync()) png.deleteSync();
       });
       expect(png.existsSync(), isTrue);
+      expect(result.images, hasLength(1));
+      expect(result.images.single.mediaType, 'image/png');
+      expect(result.images.single.bytes, orderedEquals(png.readAsBytesSync()));
+      expect(result.images.single.name, isNotEmpty);
       expect(result.text, contains('bytes: ${png.lengthSync()}'));
       expect(
         result.text,

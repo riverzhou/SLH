@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
+import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_job.dart';
 import 'language_server_client.dart';
@@ -58,6 +59,31 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
         },
       ),
       run: (input) => workspace.readFile(input),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'read_image',
+        description:
+            'Read one workspace image for visual inspection (PNG, JPEG, WebP '
+            'or GIF; max 16 MiB). Returns path, media type, byte size and '
+            'SHA-256 plus the image itself for vision-capable models; use this '
+            'to inspect program screenshots and screenshots returned by '
+            'browser_screenshot. Read-only; no OCR, no writes.',
+        displayName: '查看图片',
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'path': {
+              'type': 'string',
+              'description':
+                  'Workspace-relative or workspace-contained absolute path',
+            },
+          },
+          'required': ['path'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.readImage(input),
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -2686,6 +2712,41 @@ final class _Workspace {
       return _fail('Cannot read file: ${e.message}');
     } on FormatException catch (e) {
       return _fail('Not valid UTF-8 text: ${e.message}');
+    }
+  }
+
+  Future<SlhToolResult> readImage(Map<String, Object?> input) async {
+    try {
+      final raw = input['path'];
+      if (raw is! String) throw const _WorkspaceError('path is required.');
+      final file = File(_canonicalExisting(raw));
+      if (!file.existsSync()) throw _WorkspaceError('Not a file: $raw');
+      final length = file.lengthSync();
+      if (length > MessageImage.maxBytes) {
+        return _fail(
+          'Image is larger than ${MessageImage.maxBytes ~/ (1024 * 1024)} '
+          'MiB; resize or crop it before reading.',
+        );
+      }
+      final bytes = file.readAsBytesSync();
+      final MessageImage image;
+      try {
+        image = MessageImage.fromBytes(bytes, name: _relative(file.path));
+      } on ArgumentError {
+        return _fail(
+          'Unsupported image bytes; PNG, JPEG, WebP or GIF required.',
+        );
+      }
+      final out = StringBuffer()
+        ..writeln('${_relative(file.path)} · ${image.mediaType}')
+        ..writeln('bytes: ${bytes.length}')
+        ..writeln('sha256: ${_hashBytes(bytes)}')
+        ..writeln('(read-only; attached as model image content; no OCR text)');
+      return SlhToolResult(text: out.toString().trimRight(), images: [image]);
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    } on FileSystemException catch (e) {
+      return _fail('Cannot read image: ${e.message}');
     }
   }
 

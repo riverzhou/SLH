@@ -1,7 +1,7 @@
 # 架构
 
-> 当前阶段（2026-12-20）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-72 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
+> 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
+> LH-2…LH-73 已落地；C4 受控输入、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -91,7 +91,7 @@ abstract interface class ModelGateway {
 | `TokenCount` | 非负整数 + `localEstimate` / `providerReported` 来源；两者不相等 |
 | `Budget` | `contextWindow`、`maxOutputTokens`、`safetyMarginTokens`，剩余 `availablePromptTokens` |
 | `Usage` | prompt / completion `TokenCount`，可选且仅后端回报的 `cachedPromptTokens`（未知为 null） |
-| `Message` | `id`、`user` / `assistant` / `tool` 角色、逐字保留的 `content`；无 system 角色 |
+| `Message` | `id`、`user` / `assistant` / `tool` 角色、逐字保留的 `content`；user 可带不可变 `images`（`MessageImage`，PNG/JPEG/WebP/GIF≤16MiB、每消息≤4，其他角色拒绝）；无 system 角色 |
 | `SessionState` | 会话 `id`、不可变 `history`（旧→新）、可选 `rollingSummary` |
 | `AssembledPrompt` | 不可变 `stablePrefix` + `dynamicContext` + `messages` + `budget` + 本地 `promptTokens`；`systemPrompt` 只在动态区前拼两个换行，保证前缀字节稳定 |
 | `CompressionResult` | 不可变 `messages`、`wasCompressed`、本地 `beforeTokens` / `afterTokens`、可选 `summary` 与 `tokenDelta` |
@@ -161,8 +161,8 @@ abstract interface class ModelGateway {
 
 | SLH 实现 | 上游真实 API | 行为与 v1 边界 |
 | --- | --- | --- |
-| `HarnessModelGateway`（内部，`src/harness`） | `Runner.run` → `AgentRun.events`；`ModelClient.stream`；sealed `RunEvent`；`SubagentTool`（仅 `enableSubagents`）；`ThinkingDelta`（仅 `enableThinking`） | 默认一次纯文本回合：`maxTurns:1`、无工具、`ContextPolicy.disabled`。`enableSubagents:true` 时唯一工具是上游 `SubagentTool(name: delegate_task, background:false)`，父 `maxTurns:8`、`maxSubagentDepth:1`，子 context fresh、最多 3 回合，共享同一云端 `ModelClient`；仍不启用 handoff、后台子代理、MCP 或工具搜索。`RunCompleted` 映射为唯一终止事件；`RunError` + `RunCompleted(error)` 合并为一个 `ModelFailed`；取消 relay 到上游 token 并以 `ModelCancelled` 结束。只接受 user/assistant 文本，tool 消息、空消息或末条非 user 得到 `ModelFailed` 且不调用模型。 |
-| `HarnessContextManager`（内部，`src/harness`） | `ContextManager.compact`、`rawEstimate`、`estimate`、`noteRequest`、`noteUsage` | `maybeCompress` 是异步的，直接调用上游三阶段压缩；`ContextPolicy` 的 `enabled`、`compactAt`、`keepRecentMessages`、`summarize` 均由构造参数决定，可注入 vendor `ModelClient` 作为 summarizer。前后 token 数标为 `localEstimate`。上游摘要作为普通 user 消息留在返回的 `messages` 中，`CompressionResult.summary` 为 null；tool 消息和非文本内容直接报错而不是被丢弃。 |
+| `HarnessModelGateway`（内部，`src/harness`） | `Runner.run` → `AgentRun.events`；`ModelClient.stream`；sealed `RunEvent`；`SubagentTool`（仅 `enableSubagents`）；`ThinkingDelta`（仅 `enableThinking`） | 默认一次回合：`maxTurns:1`、无工具、`ContextPolicy.disabled`。`enableSubagents:true` 时唯一工具是上游 `SubagentTool(name: delegate_task, background:false)`，父 `maxTurns:8`、`maxSubagentDepth:1`，子 context fresh、最多 3 回合，共享同一云端 `ModelClient`；仍不启用 handoff、后台子代理、MCP 或工具搜索。`RunCompleted` 映射为唯一终止事件；`RunError` + `RunCompleted(error)` 合并为一个 `ModelFailed`；取消 relay 到上游 token 并以 `ModelCancelled` 结束。接受 user/assistant 消息；user 的 `MessageImage` 转上游 `ImageBlock`，工具结果的图片也进入下一轮 ToolResultBlock；assistant/tool 图片拒绝，tool 消息、空消息或末条非 user 得到 `ModelFailed` 且不调用模型。 |
+| `HarnessContextManager`（内部，`src/harness`） | `ContextManager.compact`、`rawEstimate`、`estimate`、`noteRequest`、`noteUsage` | `maybeCompress` 是异步的，直接调用上游三阶段压缩；`ContextPolicy` 的 `enabled`、`compactAt`、`keepRecentMessages`、`summarize` 均由构造参数决定，可注入 vendor `ModelClient` 作为 summarizer。前后 token 数标为 `localEstimate`；每图上游粗估 1200。上游摘要作为普通 user 消息留在返回的 `messages` 中，`CompressionResult.summary` 为 null；user 图片块保留，tool 消息和其它非文本内容直接报错而不是被丢弃。 |
 | `HarnessPromptAssembler`（公共入口） | 无直接 vendor 调用 | 构造时固定 system 指令，滚动摘要只进入动态区；`systemPrompt` 仅由稳定前缀 + `\n\n` + 动态区组成。本地 token 估算超过 `Budget.availablePromptTokens` 时抛 `StateError`，不超预算发请求。 |
 
 **事件语义细节**：`HarnessModelGateway` 用一个私有 `_ObservingModelClient` 包装注入
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-72，2026-12-20）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-73，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -607,6 +607,9 @@ slh/
   LH-70 `git_log` 增可选 `since`/`until` 日期过滤（交由 git 解析）。
   LH-71 `git_diff` 增可选 `ignore_whitespace`（--ignore-all-space）。
   LH-72 `git_show` 增可选 `name_only`/`ignore_whitespace`。
+  LH-73 多模态：`MessageImage`/`Message.images`、网关/ContextManager/OpenAI
+  Responses/Anthropic 图片传导、只读 `read_image`、`browser_screenshot` 自动
+  附 PNG、CLI `--image`；本地 Qwen 视觉 strict13/13 + 两个真实工具循环。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

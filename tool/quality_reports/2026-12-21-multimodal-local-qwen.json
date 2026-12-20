@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "timestampLocal": "2026-12-21",
+  "model": "qwen4-35b-a3b-ud-iq4_xs",
+  "endpoint": "<redacted-strata-endpoint>",
+  "provider": "OpenAI Responses compatible local Strata (multimodal probe)",
+  "baseCommit": "a78f7e4",
+  "scope": "LH-73 user-image input, CLI --image, read_image tool, browser_screenshot image tool result",
+  "corpus": {
+    "location": ".local/multimodal (ignored; not committed)",
+    "generator": ".local/multimodal/generate_corpus.py (PIL deterministic screenshots)",
+    "mediaTypes": [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/gif"
+    ],
+    "strictPassed": 13,
+    "strictTotal": 13,
+    "exploratoryPassed": 1,
+    "exploratoryTotal": 2,
+    "cases": [
+      {
+        "id": "ocr_png",
+        "images": [
+          "ocr.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 7.57,
+        "exit_code": 0,
+        "answer": "Here are the three lines from the screenshot:\n\n1. **SLH VISION 42**\n2. **ERROR CODE: E_AUTH_409**\n3. **port: 8080**",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "shapes_png",
+        "images": [
+          "shapes.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 8.74,
+        "exit_code": 0,
+        "answer": "This screenshot contains three shapes:\n\n1. **Blue triangle** — positioned at the **top center** of the image, pointing upward\n\n2. **Red circle** — positioned in the **bottom left** area of the image\n\n3. **Green rectangle** — positioned on the **right side**, roughly middle/lower portion of the image\n\nAll shapes are set against a light gray/white background with black borders on the left and right edges.",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "count_squares",
+        "images": [
+          "count_blocks.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 8.35,
+        "exit_code": 0,
+        "answer": "5",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "ui_error_en",
+        "images": [
+          "ui_error.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 8.86,
+        "exit_code": 0,
+        "answer": "The dialog shows **\"Save failed — database is locked\"**. The user should press the **Retry** button (the blue one) to attempt saving again.",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "code_bug_ocr",
+        "images": [
+          "code_bug.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 14.53,
+        "exit_code": 0,
+        "answer": "**Bug:** The function `add` uses subtraction (`a - b`) instead of addition. So `add(2, 3)` returns `-1`, which makes both the print output and `assert(result == 5)` wrong.\n\n**Fix:** Change line 2 to:\n\n```dart\nreturn a + b;\n```\n\nCorrected function:\n\n```dart\nint add(int a, int b) {\n  return a + b;\n}\n```\n\nNow `add(2, 3)` returns `5`, the output is `result=5`, and the assertion passes.",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "terminal_error",
+        "images": [
+          "terminal_error.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 16.47,
+        "exit_code": 0,
+        "answer": "From the terminal output:\n\n- **Failing test:** `add adds two numbers` (in `test/math_test.dart`, marked with `[E]`)\n- **Expected:** `5`\n- **Actual:** `-1`\n- **Failure reason:** \"is not equal to 5\"\n\nThe summary line `+0 -1` confirms zero tests passed and one failed.\n\n**Quick note:** Since the test expects `add(2, 3",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "chart_value",
+        "images": [
+          "chart.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 8.34,
+        "exit_code": 0,
+        "answer": "**Beta** has the highest value, with **27** weekly requests.\n\nFor comparison, here are all the categories:\n- Beta: 27 (highest)\n- Gamma: 19\n- Alpha: 12\n- Delta: 8",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "before_after_two_images",
+        "images": [
+          "before.png",
+          "after.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 14.23,
+        "exit_code": 0,
+        "answer": "**Color:** The Submit button changed from **blue** in the BEFORE screenshot to **red** in the AFTER screenshot.\n\n**Horizontal position:** The button moved from the **left side** of the container (roughly aligned under the \"Account form\" text) to the **right side** of the container, near the right edge.\n\nEverything else — the \"Account form\" heading, the white text on the button, and the light background — stayed the same.",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "ui_error_zh",
+        "images": [
+          "ui_chinese.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 8.38,
+        "exit_code": 0,
+        "answer": "界面显示的错误是：**保存失败——数据库已锁定**。\n\n用户应点击蓝色的 **\"重试\"** 按钮进行重试（如需放弃操作则点击\"取消\"）。",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "jpeg_shapes",
+        "images": [
+          "shapes.jpg"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 10.25,
+        "exit_code": 0,
+        "answer": "This screenshot contains three simple geometric shapes on a light, almost white background:\n\n1. **Blue triangle** – A wide, acute isosceles triangle positioned at the top center of the image.\n\n2. **Red circle** – A solid red circle located in the bottom-left area.\n\n3. **Green rectangle** – A green square/rectangle positioned in the middle-right portion of the image.\n\nThe shapes are all brightly colored with flat fills, arranged with spacing between them against the pale background.",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "webp_shapes",
+        "images": [
+          "shapes.webp"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 10.46,
+        "exit_code": 0,
+        "answer": "This screenshot shows three simple geometric shapes on a white background:\n\n1. **Blue triangle** – a wide, low triangle centered near the top of the image\n2. **Red circle** – located in the lower-left area\n3. **Green rectangle** – positioned on the right side, roughly middle height\n\nThe colors are bold and solid (royal blue, bright red, and medium green), with no borders or gradients on the shapes.",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "gif_shapes",
+        "images": [
+          "shapes.gif"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 9.4,
+        "exit_code": 0,
+        "answer": "This image contains three simple geometric shapes on a light gray background:\n\n1. **Blue triangle** — Located at the top center of the image\n2. **Red circle** — Positioned in the lower left area\n3. **Green rectangle** — Situated on the right side\n\nEach shape is rendered in a solid, vivid primary/secondary color (blue, red, and green), making them stand out clearly against the pale background.",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "blank_image",
+        "images": [
+          "blank.png"
+        ],
+        "passed": true,
+        "exploratory": false,
+        "elapsed_s": 11.64,
+        "exit_code": 0,
+        "answer": "BLANK",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "tiny_text_boundary",
+        "images": [
+          "tiny_text.png"
+        ],
+        "passed": true,
+        "exploratory": true,
+        "elapsed_s": 7.24,
+        "exit_code": 0,
+        "answer": "TINY TOKEN X9",
+        "missing": [],
+        "forbidden": []
+      },
+      {
+        "id": "rotated_boundary",
+        "images": [
+          "rotated.png"
+        ],
+        "passed": false,
+        "exploratory": true,
+        "elapsed_s": 15.59,
+        "exit_code": 0,
+        "answer": "",
+        "missing": [
+          "ROTATED NINETY OR rotated ninety"
+        ],
+        "forbidden": []
+      }
+    ]
+  },
+  "toolLoops": [
+    {
+      "id": "read_image_app_screenshot",
+      "passed": true,
+      "elapsed_s": 26.7,
+      "workspaceLabel": ".local/multimodal/ws",
+      "toolEvidence": "stderr contains [工具调用 · read_image], [工具 · 完成] metadata and image; stdout answer contains Save failed/database is locked/Retry",
+      "answer": "I inspected `screenshot.png` directly. Here's what it shows:\n\n**Screen:** A dark header titled **\"Order Manager\"** with a red-bordered error dialog in the center of an otherwise empty light-blue canvas.\n\n**Error message displayed:**\n- Heading (in red): **\"Save failed\"**\n- Detail text below it: **\"database is locked\"**\n\n**Retry button:** The blue **\"Retry\"** button on the left side of the dialog's button row — next to a gray **\"Cancel\"** button, which would presumably dismiss the error without re-attempting.\n\nSo if you want to retry saving, click the blue **Retry** button; **Cancel** just closes the dialog."
+    },
+    {
+      "id": "browser_screenshot_http_page",
+      "passed": true,
+      "elapsed_s": 39.5,
+      "toolEvidence": "model called browser_screenshot on local loopback page; screenshot PNG returned as image content; stdout answer contains SLH Debug Demo, payment declined (code 402), Retry payment",
+      "answer": "Screenshot taken and inspected. Here's what the page at `http://127.0.0.1:55686/` shows (640×480 viewport):\n\n- **Heading:** `SLH Debug Demo`\n- **Error text:** `Error: payment declined (code 402)` — displayed in a pink/red error panel\n- **Button label:** `Retry payment` — a green button below the error panel\n\nThe page has a dark navy background with white heading text, and the three elements stacked vertically near the top-left of the viewport."
+    }
+  ],
+  "limitations": [
+    "Only one local model/endpoint (qwen4-35b-a3b-ud-iq4_xs via Strata) was live-tested; cloud DeepSeek vision was not tested.",
+    "Strict suite is synthetic deterministic screenshots, not full real desktop-app capture coverage; 13/13 passed on this run.",
+    "Exploratory 90-degree rotated text was not recognized: first run with max_output_tokens 384 returned no final text (reasoning consumed budget); rerun with 1200 returned a hallucinated non-matching name in 24.6s. Rotated/very low-contrast images remain a model limitation.",
+    "Blank/tiny-text cases passed in this run; tiny-text readability is near the observed font-size limit and is not a general OCR guarantee.",
+    "GIF test used a static single-frame GIF; animated GIF frames were not tested. WebP/JPEG passed with static images.",
+    "Fixed 1200-token/image budget is a deliberate coarse local estimate, not provider image token accounting.",
+    "Desktop chat composer has no image picker in this slice; CLI --image and code-mode read_image/browser_screenshot image tool results are covered. Multi-user history image display in UI was not added."
+  ]
+}

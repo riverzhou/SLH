@@ -279,6 +279,50 @@ void main() {
       },
     );
 
+    test('preserves a user image that survives upstream compaction', () async {
+      final image = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+        2,
+        3,
+      ], name: 'screen.png');
+      final manager = HarnessContextManager(
+        policy: const harness.ContextPolicy(
+          compactAt: 0.01,
+          keepRecentMessages: 1,
+          summarize: false,
+        ),
+        budget: Budget(contextWindow: 2000, maxOutputTokens: 0),
+      );
+      final history = [
+        message('m-1', MessageRole.user, 'old context ${'A' * 1000}'),
+        message('m-2', MessageRole.assistant, 'old answer ${'B' * 1000}'),
+        Message(
+          id: 'm-3',
+          role: MessageRole.user,
+          content: 'What changed in this screenshot?',
+          images: [image],
+        ),
+      ];
+
+      final result = await manager.maybeCompress(history, localUsage());
+
+      expect(result.wasCompressed, isTrue);
+      expect(result.messages.map((m) => m.id), contains('m-3'));
+      final kept = result.messages.singleWhere((m) => m.id == 'm-3');
+      expect(kept.content, 'What changed in this screenshot?');
+      expect(kept.images, hasLength(1));
+      expect(kept.images.single.mediaType, 'image/png');
+      expect(kept.images.single.bytes, orderedEquals(image.bytes));
+    });
+
     test('fails closed without dropping history when a requested summary is unusable', () async {
       final manager = HarnessContextManager(
         policy: const harness.ContextPolicy(

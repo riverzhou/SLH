@@ -2,7 +2,8 @@
 
 > profileId：`local-qwen4-35b-a3b-strata`  
 > 状态：`testing`（接口、baseline 冒烟、cloud_strong transfer 四 arm×3重复
-> gate_met 通过；**用户 2026-12-20 夜间批准本地摘要默认开启**）  
+> gate_met 通过；**用户 2026-12-20 夜间批准本地摘要默认开启**；2026-12-21
+> 多模态截图 strict 13/13 + read_image/browser_screenshot 真实工具循环通过）
 > 第一阶段角色：**B（本地待验证）**  
 > 更新：2026-12-20（用户提供接口信息后）
 
@@ -116,7 +117,31 @@ STRATA_API_KEY=<由环境提供> dart run apps/slh_app/bin/slh_quality.dart \
 直接用于本地，四 arm 均通过，未另测 `local_small` 保守档。用户据此在 2026-12-20
 夜间批准本地摘要默认开启，同时保留 `SLH_SUMMARY=0` 退出开关。
 
+### 2.3 多模态图像识别实测（2026-12-21）
+
+- SLH 通过 OpenAI Responses `input_image`（PNG/JPEG/WebP/GIF 的 data URL）
+  发送用户图片与工具截图；本地 `qwen4-35b-a3b-ud-iq4_xs` 能返回视觉内容。
+- **严格 13/13 通过**（15 个确定性 PIL 截图中13个严格用例；约137s）：
+  三行 OCR（`SLH VISION 42`/`E_AUTH_409`/`8080`）、形状颜色位置、数红色
+  方块=5、英文 UI `database is locked`+`Retry`、代码截图找出 `a - b` 应为
+  `a + b`、终端 `add adds two numbers` Expected5/Actual-1、柱状图 Beta27、
+  双图 before/after 蓝→红且左→右、中文 UI `保存失败/数据库已锁定/重试`、
+  JPEG/WebP/GIF 形状图、空白图返回 BLANK。
+- 探索性：小字 `TINY TOKEN X9` 通过；**90°旋转图失败**（384-token 预算没有
+  最终文本；放宽到1200后返回错误的 `Roshan Hashemi`）。旋转/极低对比/小字
+  不是通用 OCR 保证；动画 GIF 多帧未测。
+- 真实工具循环：模型调用只读 `read_image screenshot.png` 后答出
+  `Save failed`/`database is locked`/蓝色 `Retry`（26.7s）；在本地 HTTP 页面
+  调用 `browser_screenshot` 后答出标题/`Error: payment declined (code 402)`/
+  `Retry payment`（39.5s），证明截图像素实际进入下一轮模型请求。
+- 完整脱敏报告：`tool/quality_reports/2026-12-21-multimodal-local-qwen.json`；
+  实现、自动化测试与限制见 [quality §4.100](../../quality.md)。
+
 ## 3. 尚待验证/风险
+
+- 多模态仅当前本地 Qwen + 静态/确定性截图实测；云端模型视觉、动画 GIF 多帧、
+  旋转/超低对比/极小文字和桌面聊天 composer 图片选择未验证/未实现（CLI
+  `--image`、`read_image`、`browser_screenshot` 图像结果已实现）。
 
 - **完整 transfer 已通过**（四 arm 各30/30、0硬回退、摘要/截断应用完整、gate_met）；
   早先 baseline-only smoke 10/10 仍保留为接入测试记录，其 gate 仍是

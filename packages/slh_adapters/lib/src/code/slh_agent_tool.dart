@@ -1,3 +1,5 @@
+import 'package:slh_domain/slh_domain.dart';
+
 /// Public, vendor-neutral tool contract used by the SLH code workspace.
 ///
 /// The model-facing adapter (`HarnessModelGateway`) converts these to the
@@ -22,10 +24,18 @@ final class SlhToolSpec {
 }
 
 final class SlhToolResult {
-  const SlhToolResult({required this.text, this.isError = false});
-  const SlhToolResult.error(String message) : text = message, isError = true;
+  const SlhToolResult({
+    required this.text,
+    this.images = const [],
+    this.isError = false,
+  });
+  const SlhToolResult.error(String message)
+    : text = message,
+      images = const [],
+      isError = true;
 
   final String text;
+  final List<MessageImage> images;
   final bool isError;
 }
 

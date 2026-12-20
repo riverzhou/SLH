@@ -9,6 +9,7 @@ export 'src/capabilities/capability_skeleton.dart';
 export 'src/context/compression_result.dart';
 export 'src/context/context_strategy_config.dart';
 export 'src/conversation/message.dart';
+export 'src/conversation/message_image.dart';
 export 'src/conversation/session_state.dart';
 export 'src/model/model_event.dart';
 export 'src/prompt/assembled_prompt.dart';
