@@ -80,4 +80,5 @@
   其它平台/未安装 server 未验证。
 - **回滚**：revert feature commit；显式 path 与缺失 manifest 时 Dart 默认保持。
   详见 quality §4.55。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`4246996` — `feat: auto-select language for
+  workspace symbols`；本卡收尾文档另见随后 `docs: close LH-28 ...` 提交。
