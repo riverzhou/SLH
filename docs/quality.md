@@ -3707,6 +3707,27 @@ flutter analyze
   --ignore-space-change/--ignore-blank-lines 独立开关；不改变其它 diff 参数
   语义；仅 Windows git 实测。
 
+### 4.99 LH-72 git_show name_only / ignore_whitespace（2026-12-20）
+- 范围：`git_show` schema 增可选 `name_only`/`ignore_whitespace` bool；
+  description 更新为 563 字符；`gitShow` 解析两 bool；stat_only+name_only 同时
+  true → error `stat_only and name_only cannot be combined.`；args 模式按
+  name_only `--name-only` / stat_only `--stat` / 否则 `--patch`；
+  ignore_whitespace=true 追加 `--ignore-all-space`；header mode 显示
+  name/stat/patch 与 ignore 标记；rev/path 校验保持；未设旧行为不变；只读/
+  无新依赖。
+- 证据（`workspace_read_only_tools_test.dart` 新增1测试→**258 测试**，
+  domain38/contracts2/adapters174/UI26/app18；格式120、架构62、analyze/Windows
+  Release通过；0模型调用、无新pub依赖/许可；全量首跑通过）：真实临时 repo
+  提交 baseline `final a = 1;` 后提交空白变更 `final  a  =  1;`：默认 git_show
+  HEAD →`spacing change` + `-final a = 1;`/`+final  a  =  1;`；
+  ignore_whitespace:true →header 标记/提交消息仍在、无两行 patch；
+  name_only:true →`mode: name`/消息/lib/a.dart、无 diff --git/无 patch 行；
+  stat_only+name_only →`stat_only and name_only cannot be combined` error；
+  旧 git_show/其它测试保持通过。
+- 限制/未验证：不新增 --ignore-space-change/--ignore-blank-lines 独立开关；
+  不改变 rev 安全校验/workdir/path containment/stat_only 语义；ignoring 策略
+  按 git --ignore-all-space 原义；仅 Windows git 实测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -776,6 +776,65 @@ void main() {
     },
   );
 
+  test('git_show name_only and ignore_whitespace modes work safely', () async {
+    ProcessResult git(List<String> args) => Process.runSync(
+      'git',
+      args,
+      workingDirectory: workspace.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    expect(git(['init', '-q']).exitCode, 0);
+    expect(git(['config', 'user.name', 'SLH Test']).exitCode, 0);
+    expect(git(['config', 'user.email', 'slh@example.invalid']).exitCode, 0);
+    final source = File(p.join(workspace.path, 'lib', 'a.dart'));
+    source.writeAsStringSync('final a = 1;\n');
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'baseline spacing']).exitCode, 0);
+    source.writeAsStringSync('final  a  =  1;\n');
+    expect(git(['add', 'lib/a.dart']).exitCode, 0);
+    expect(git(['commit', '-q', '-m', 'spacing change']).exitCode, 0);
+    final tools = _tools(workspace.path);
+
+    final normal = await _call(tools, 'git_show', {'rev': 'HEAD'});
+    expect(normal.isError, isFalse, reason: normal.text);
+    expect(normal.text, contains('spacing change'));
+    expect(normal.text, contains('-final a = 1;'));
+    expect(normal.text, contains('+final  a  =  1;'));
+
+    final ignored = await _call(tools, 'git_show', {
+      'rev': 'HEAD',
+      'ignore_whitespace': true,
+    });
+    expect(ignored.isError, isFalse, reason: ignored.text);
+    expect(ignored.text, contains('ignore_whitespace: true'));
+    expect(ignored.text, contains('spacing change'));
+    expect(ignored.text, isNot(contains('-final a = 1;')));
+    expect(ignored.text, isNot(contains('+final  a  =  1;')));
+
+    final names = await _call(tools, 'git_show', {
+      'rev': 'HEAD',
+      'name_only': true,
+    });
+    expect(names.isError, isFalse, reason: names.text);
+    expect(names.text, contains('mode: name'));
+    expect(names.text, contains('spacing change'));
+    expect(names.text, contains('lib/a.dart'));
+    expect(names.text, isNot(contains('diff --git')));
+    expect(names.text, isNot(contains('-final a = 1;')));
+
+    final conflict = await _call(tools, 'git_show', {
+      'rev': 'HEAD',
+      'stat_only': true,
+      'name_only': true,
+    });
+    expect(conflict.isError, isTrue);
+    expect(
+      conflict.text,
+      contains('stat_only and name_only cannot be combined'),
+    );
+  });
+
   test('git_show returns bounded commit metadata and patches safely', () async {
     ProcessResult git(List<String> args) => Process.runSync(
       'git',

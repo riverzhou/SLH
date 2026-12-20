@@ -395,7 +395,9 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'Read-only git show for one explicit revision (commit, tag, '
             'branch or HEAD~N) in the workspace or optional workspace-relative '
             'workdir such as .slh-worktrees/<name>. Returns commit metadata '
-            'plus bounded patch (or diffstat when stat_only=true; default '
+            'plus bounded patch (diffstat when stat_only=true; changed paths '
+            'only when name_only=true; stat_only and name_only cannot be '
+            'combined; ignore_whitespace=true adds --ignore-all-space; default '
             '24000 chars). Optional path is relative to workdir and filters to '
             'that existing file/directory. Rejects option-like/whitespace '
             'revisions; no checkout/edit, disables pager/external diff.',
@@ -425,6 +427,16 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
             'stat_only': {
               'type': 'boolean',
               'description': 'Show commit metadata and diffstat without patch',
+            },
+            'name_only': {
+              'type': 'boolean',
+              'description': 'Show commit metadata and changed paths only',
+            },
+            'ignore_whitespace': {
+              'type': 'boolean',
+              'description':
+                  'Ignore all whitespace when comparing lines '
+                  '(git --ignore-all-space)',
             },
           },
           'required': ['rev'],
@@ -3345,6 +3357,11 @@ final class _Workspace {
       );
     }
     final statOnly = input['stat_only'] == true;
+    final nameOnly = input['name_only'] == true;
+    if (statOnly && nameOnly) {
+      return _fail('stat_only and name_only cannot be combined.');
+    }
+    final ignoreWhitespace = input['ignore_whitespace'] == true;
     final args = <String>[
       'show',
       '--no-color',
@@ -3352,7 +3369,8 @@ final class _Workspace {
       '--no-textconv',
       '--date=short',
       '--format=fuller',
-      if (statOnly) '--stat' else '--patch',
+      if (nameOnly) '--name-only' else if (statOnly) '--stat' else '--patch',
+      if (ignoreWhitespace) '--ignore-all-space',
     ];
     String? pathFilter;
     final raw = input['path'];
@@ -3389,7 +3407,12 @@ final class _Workspace {
     final header = StringBuffer()
       ..writeln(
         'Read-only git show (rev: $rev; mode: '
-        '${statOnly ? 'stat' : 'patch'}'
+        '${nameOnly
+            ? 'name'
+            : statOnly
+            ? 'stat'
+            : 'patch'}'
+        '${ignoreWhitespace ? '; ignore_whitespace: true' : ''}'
         '${pathFilter == null ? '' : '; path: $pathFilter'}).',
       );
     return SlhToolResult(text: _clipBashOutput('$header${result.text}', 24000));
