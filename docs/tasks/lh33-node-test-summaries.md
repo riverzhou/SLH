@@ -73,4 +73,5 @@
   `● Test suite failed to run` 等非具体测试名可能进 failed_tests；Vitest 失败名
   含 path>suite>test；只取最后 attempt；解析失败不推断 pass/fail。Jest/Vitest
   真实验证依赖 ignored 临时安装（手动探针），Node 内置是自动真实测试。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`4d99679` — `feat: summarize Node Jest and Vitest
+  test failures`；本卡收尾文档另见随后 `docs: close LH-33 ...` 提交。
