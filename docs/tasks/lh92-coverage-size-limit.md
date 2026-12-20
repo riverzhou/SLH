@@ -61,7 +61,7 @@ LH-84–91 的 `coverage_summary` 支持 LCOV/Go/coverage.py/Istanbul 四格式�
   格式135、架构71、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README（当前覆盖率小节上限）、AGENTS（当前描述）、roadmap/
   architecture/quality §4.118。
-- 本地提交（未 push/tag）：`<LH92_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`9c87e01` —
   `feat: raise coverage report read limit to 8 MiB`；随后
   `docs: close LH-92 coverage limit batch`。
 
