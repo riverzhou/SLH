@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（`code_symbols` / `code_definition` / `code_references` / `code_hover`）、LH-23 多语言补全与工作区符号（`code_completion` / `code_workspace_symbols`）已完成。** C2 edit/write/bash
+- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）、LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）、LH-7 Dart 真实诊断与文件版本（code_diagnostics）、LH-8 Dart LSP 符号大纲（code_symbols）、LH-9 Dart LSP 定义/引用导航（code_definition / code_references）、LH-10 Dart LSP 补全与重命名预览（code_completion / code_rename_preview）、LH-11 受控应用 Dart LSP 重命名（code_rename_apply）、LH-12 Dart LSP 工作区符号搜索（code_workspace_symbols）、LH-13 Dart LSP 格式化（code_format）、LH-14 Dart LSP Code Actions 只读预览（code_actions）、LH-15 工作区隔离 Git Worktree（worktree_list/create/remove）、LH-16 worktree 内项目检查（project_checks/run_check workdir）、LH-17 worktree 内 Git 状态与差异（git_status/git_diff workdir）、LH-18 原子批量精确编辑（apply_edits）、LH-19 Unified Diff 补丁应用（apply_patch）、LH-20 apply_patch 兼容性增强（no-newline/CRLF/新建/删除）、LH-21 Dart LSP Hover 悬停信息（code_hover）、LH-22 多语言只读 LSP 导航（`code_symbols` / `code_definition` / `code_references` / `code_hover`）、LH-23 多语言补全与工作区符号（`code_completion` / `code_workspace_symbols`）、LH-24 多语言诊断与 Code Actions（`code_diagnostics` 非 Dart 显式文件 / `code_actions`）已完成。** C2 edit/write/bash
   有 read-before-edit/sha256/原子写；C3 `project_checks`/`run_check` 有 manifest 来源、
   exit/timeout/attempts≤2/failure hints/evidence；C4 只读 `browser_snapshot`（http(s)
   URL、headless DOM、无点击/输入）、Windows `desktop_list_windows`（窗口标题+hwnd）与
@@ -28,8 +28,8 @@
   body/header/cookie）与 `browser_accessibility_tree`（CDP role/name outline，有界
   depth/nodes/chars）；仅 edit + observe 启用（`code_workspace.v10`）；C5a 有 `working_set`、`restore_file`（当前连接会话内原始字节
   回滚/新建删除/外部改动拒绝）、设置对话框持久化 codeEdit/codeObserve；无截图/
-  输入/逐调用审批 UI、coverage、非 Dart LSP 写操作/诊断、子代理/插件；worktree 与
-  Dart/多语言只读 LSP 已落地（见下文 LH-22/LH-23）。
+  输入/逐调用审批 UI、coverage、非 Dart LSP 写操作（format/rename）、子代理/插件；worktree 与
+  Dart/多语言只读 LSP 已落地（见下文 LH-22–LH-24）。
 - 阶段顺序（唯一真源 [roadmap.md](docs/roadmap.md)）：
   A 文本 Harness → B 运行时基础 → C0 规划 → C1 只读代码理解 → **C2 受控编辑 +
   统一 bash + 项目验证 → C3 自动化测试/证据 → C4 浏览器/PC 自动化 → C5 长任务/
@@ -107,7 +107,7 @@
 
 ## 5. Code 系统（C1+）实施时必须遵守的边界
 
-- **C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台、C5b 真实模型验证、C5c CLI code-mode、C5d 持久化 checkpoint/restore、LH-2…LH-23 已落地；C4 输入/截图与 C5 其余项（多语言写操作、子代理等）未实现。** C1
+- **C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台、C5b 真实模型验证、C5c CLI code-mode、C5d 持久化 checkpoint/restore、LH-2…LH-24 已落地；C4 输入/截图与 C5 其余项（多语言写操作、子代理等）未实现。** C1
   只读 6 工具/指令 loader/`code_readonly.v1`，C2 edit/write/bash/`code_workspace.v1`，
   C3 `project_checks`/`run_check`/evidence/`code_workspace.v2`，C4
   `browser_snapshot`/`browser_diagnostics`/`browser_accessibility_tree`/
@@ -132,9 +132,12 @@
   signal；无自动 TTL/跨进程持久化后台 job。
   adapter 管 cwd/timeout/取消/进程树/exit code/输出上限/spill/后台 job/环境清洗；
   不让每个工具自己猜路径转换；不读用户 rc；不静默换 shell；命令输出保留证据。
-- **代码诊断**：edit 工具面提供只读 `code_diagnostics`（真实 Dart analyzer
-  `--format machine`；paths/min_severity/max_items/timeout_ms；报告文件 SHA-256；
-  不写文件、不改 `_observedHashes`；只支持 Dart/Flutter）；见 quality §4.34。
+- **代码诊断**：edit 工具面只读 `code_diagnostics`；Dart 文件/目录或无 paths 仍用
+  真实 Dart analyzer `--format machine`（quality §4.34）；LH-24 起非 Dart 需显式
+  1–20 个 workspace 文件、同一可信 LSP server，等待 didOpen 后首个
+  `textDocument/publishDiagnostics`，解析 severity/code/source/message/range，
+  min_severity/max_items/timeout 总预算、SHA-256、截断/统计；拒绝目录/混合 server；
+  不写文件、不改 `_observedHashes`；见 quality §4.51。
 - **符号大纲**：edit 工具面只读 `code_symbols`（真实 Dart language server LSP
   `textDocument/documentSymbol`，单 `.dart` 文件；name/kind/range/selection/detail/
   container + sha256；`max_items`/`timeout_ms` 与 ≤12000 字符；不改
@@ -168,11 +171,12 @@
   `dry_run` 预览无需 read/不写/不改 hash；apply 需 read_file+hash、写入前复核、
   `_atomicWrite`、read-back、`_originals` 供 restore_file、更新 observed hash；
   先等 analyzerStatus idle）；见 quality §4.40。
-- **Code Actions 预览**：edit 工具面只读 `code_actions`（真实 Dart language
-  server LSP `textDocument/codeAction`；记录 publishDiagnostics 并等 analysis
-  idle；path+1-based line/column、可选 end_line/end_column/max_items/timeout_ms；
+- **Code Actions 预览**：edit 工具面只读 `code_actions`；LH-24 起按 path 扩展名选
+  可信 LSP server（Dart 等 analyzerStatus idle；非 Dart 等首个
+  publishDiagnostics 后传 context）；真实 LSP `textDocument/codeAction`；
+  path+1-based line/column、可选 end_line/end_column/max_items/timeout_ms；
   输出候选 title/kind/preferred/edits/files/command、Summary/截断 ≤12000 字符；
-  **不应用 edit/command**、不写文件、不改 `_observedHashes`）；见 quality §4.41。
+  **不应用 edit/command**、不写文件、不改 `_observedHashes`；见 quality §4.41/§4.51。
 - **Git worktree 隔离**：edit 工具面 `worktree_list`（只读）/`worktree_create` /
   `worktree_remove`；workspace 必须为 git top-level；name slug；固定
   `.slh-worktrees/<name>` + 新分支 `slh/<name>`；remove 无 --force（dirty 拒绝）
@@ -210,7 +214,9 @@
   timeout+清理，initialize capability 门；Dart 才等 `$/analyzerStatus`；
   `code_symbols/definition/references/hover` 已多语言（Dart/Go/C/C++ 实测）；
   LH-23 再把 `code_completion` 与 `code_workspace_symbols`（可选 seed）纳入；
-  其余 LSP 工具仍 Dart-only；见 ADR 0008、quality §4.49/§4.50。
+  LH-24 再把 `code_actions` 与 `code_diagnostics`（非 Dart 显式文件）纳入；
+  其余 `code_format` / `code_rename_*` 仍 Dart-only；见 ADR 0008、quality
+  §4.49–§4.51。
 - 从 README/manifest/现有 CI 发现真实验证命令，不猜、不删失败测试/弱化断言/伪造
   绿色；测试失败/超时/取消/未跑都如实上报并给 artifact/原文路径。
 - 先观察后动作自动化：浏览器/PC CUA 先只读/截图/AX 有界；后续输入仅授权 app/
@@ -277,7 +283,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-20 LH-23 后）：214 测试（domain 38/contracts 2/adapters 130/UI 26/app 18）、
+最近基线（2026-12-20 LH-24 后）：215 测试（domain 38/contracts 2/adapters 131/UI 26/app 18）、
 格式 116 文件、架构 61 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

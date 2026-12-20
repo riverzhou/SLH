@@ -935,6 +935,8 @@ Future<List<LspCodeAction>> readCodeActions({
       );
       if (server.waitForAnalyzerIdle) {
         await connection.waitForAnalysisIdle();
+      } else {
+        await connection.waitForInitialDiagnostics(fileUri);
       }
       final diagnostics = connection.diagnosticsFor(fileUri);
       final context = <Map<String, Object?>>[];
@@ -981,6 +983,105 @@ Future<List<LspCodeAction>> readCodeActions({
       return [for (final raw in result) LspCodeAction.fromJson(raw)];
     },
   );
+}
+
+final class LspDiagnostic {
+  const LspDiagnostic({
+    required this.severity,
+    required this.code,
+    required this.source,
+    required this.message,
+    required this.startLine,
+    required this.startColumn,
+    required this.endLine,
+    required this.endColumn,
+  });
+
+  factory LspDiagnostic.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const LspException('diagnostic entry is not an object.');
+    }
+    final message = raw['message'];
+    if (message is! String) {
+      throw const LspException('diagnostic is missing message.');
+    }
+    final range = _positionFields(raw['range'], 'diagnostic.range');
+    final rawSeverity = raw['severity'];
+    final severity = rawSeverity is int && rawSeverity >= 1 && rawSeverity <= 4
+        ? rawSeverity
+        : 2;
+    final rawCode = raw['code'];
+    final rawSource = raw['source'];
+    return LspDiagnostic(
+      severity: severity,
+      code: rawCode == null ? '' : '$rawCode',
+      source: rawSource is String ? rawSource : '',
+      message: message,
+      startLine: range.$1,
+      startColumn: range.$2,
+      endLine: range.$3,
+      endColumn: range.$4,
+    );
+  }
+
+  /// LSP DiagnosticSeverity: 1 error, 2 warning, 3 information, 4 hint.
+  final int severity;
+  final String code;
+  final String source;
+  final String message;
+  final int startLine;
+  final int startColumn;
+  final int endLine;
+  final int endColumn;
+
+  int get severityRank => switch (severity) {
+    1 => 3,
+    2 => 2,
+    3 => 1,
+    _ => 0,
+  };
+
+  String get severityLabel => switch (severity) {
+    1 => 'ERROR',
+    2 => 'WARNING',
+    3 => 'INFO',
+    _ => 'HINT',
+  };
+}
+
+Future<List<LspDiagnostic>> readDiagnostics({
+  required LanguageServerSpec server,
+  required String workspaceRoot,
+  required String filePath,
+  required String fileText,
+  Duration timeout = const Duration(seconds: 20),
+}) {
+  return _withLanguageServerDocumentConnection(
+    server: server,
+    workspaceRoot: workspaceRoot,
+    filePath: filePath,
+    fileText: fileText,
+    timeout: timeout,
+    action: (connection, fileUri) async {
+      if (server.waitForAnalyzerIdle) {
+        await connection.waitForAnalysisIdle();
+        return _parseDiagnostics(connection.diagnosticsFor(fileUri));
+      }
+      return connection.waitForInitialDiagnostics(fileUri);
+    },
+  );
+}
+
+List<LspDiagnostic> _parseDiagnostics(List<Object?> rawDiagnostics) {
+  final out = <LspDiagnostic>[];
+  for (final raw in rawDiagnostics) {
+    try {
+      out.add(LspDiagnostic.fromJson(raw));
+    } on LspException {
+      // Keep usable diagnostics even if one server entry is malformed.
+    }
+  }
+  return out;
 }
 
 final class LspHover {
@@ -1143,6 +1244,18 @@ final class _LspConnection {
 
   List<Object?> diagnosticsFor(String uri) =>
       _publishedDiagnostics[uri] ?? const <Object?>[];
+
+  Future<List<LspDiagnostic>> waitForInitialDiagnostics(String fileUri) async {
+    while (!_publishedDiagnostics.containsKey(fileUri)) {
+      final message = await _readMessage();
+      final method = message['method'];
+      final id = message['id'];
+      if (method is String && id != null) {
+        await _answerServerRequest(method, id, message['params']);
+      }
+    }
+    return _parseDiagnostics(diagnosticsFor(fileUri));
+  }
 
   void _recordDiagnostics(Map<String, Object?> message) {
     if (message['method'] != 'textDocument/publishDiagnostics') return;

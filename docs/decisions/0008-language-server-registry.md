@@ -90,3 +90,19 @@ LH-7…LH-21 的真实代码智能全部绑定 Dart：工具输入校验 `.dart`
   省略 path 仍默认 Dart。它是只读观测，不授予编辑权限。
 - `code_actions` / `code_format` / `code_rename_preview` / `code_rename_apply` /
   `code_diagnostics` 仍 Dart-only；LSP 写操作/通知等待另立任务卡与测试。
+
+## 补记（LH-24，2026-12-20）
+
+共享 LSP 连接增加有界等待目标 URI 的首个
+`textDocument/publishDiagnostics`（空列表也视为完成；沿用总 deadline、timeout、
+kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可信注册表/能力门
+约束下：
+
+- `code_diagnostics` 对 Dart 文件/目录或无 paths 仍保持原 Dart analyzer 语义；
+  非 Dart 只接受显式 1–20 个 workspace 文件且须选择同一可信 LSP server；目录、
+  多语言混合 server 明确拒绝；输出/过滤/截断/总 timeout 与只读边界不变。
+- `code_actions` 按扩展名多语言化；Dart 仍等 analyzerStatus idle，非 Dart 先等首个
+  publishDiagnostics 构造 context，再发真实 `textDocument/codeAction`；仍只预览，
+  不应用 edit/command。
+- `code_format` / `code_rename_preview` / `code_rename_apply` 仍 Dart-only；
+  写操作/更多 notification 同步、pull diagnostics、后台索引另立任务卡。

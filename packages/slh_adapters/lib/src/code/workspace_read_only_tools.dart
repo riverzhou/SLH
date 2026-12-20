@@ -471,14 +471,18 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_diagnostics',
         description:
-            'Read-only Dart/Flutter static diagnostics from the real Dart '
-            'analyzer (`dart analyze --format machine`). Optional paths limit '
-            'analysis to workspace-relative files or directories (max 20; '
-            'default workspace root). Returns severity, code, '
-            'file:line:column, message and the SHA-256 of each shown file at '
-            'analysis time; output is bounded and diagnostics are not fixes. '
-            'Does not edit files or execute project code. Requires Dart/Flutter '
-            'SDK on PATH or SLH_DART_PATH.',
+            'Read-only static diagnostics. For Dart files/directories (or no '
+            'paths, the workspace root) runs the real Dart analyzer (`dart '
+            'analyze --format machine`). For other languages pass 1..20 '
+            'explicit workspace files that select one trusted LSP server '
+            '(built-ins: Go, C/C++, Rust, Python, TypeScript/JavaScript; '
+            'SLH_LSP_SERVERS can add others); the server opens the file and '
+            'its first real publishDiagnostics result is filtered by '
+            'min_severity (error/warning/info), max_items 1..100 and '
+            'timeout_ms 1000..120000. Returns severity, code, '
+            'file:line:column, message and SHA-256; output is bounded to '
+            '20000 chars and diagnostics are not fixes. Does not edit files or '
+            'run project code. Missing Dart/SDK/server is an error.',
         displayName: '代码诊断',
         readOnly: true,
         maxOutputChars: 20000,
@@ -753,15 +757,17 @@ List<SlhAgentTool> createCodingWorkspaceTools(
       spec: const SlhToolSpec(
         name: 'code_actions',
         description:
-            'Read-only Dart code action preview from the official Dart '
-            'language server (LSP textDocument/codeAction). path is a '
-            'workspace-relative .dart file; line and column are 1-based '
-            '(UTF-16 code units). Optional end_line/end_column specify a '
-            '1-based selection range; otherwise the diagnostic at the cursor '
-            '(if any) is used. Returns candidate title/kind/isPreferred/'
-            'disabled/edit count + target files/command, bounded by max_items '
-            '1..100 (default 20) and 12000 chars. Does not apply edits or '
-            'commands; requires Dart/Flutter SDK or SLH_DART_PATH.',
+            'Read-only code action preview via an LSP server selected by file '
+            'extension (real textDocument/codeAction). Built-ins: Dart, Go, '
+            'C/C++, Rust, Python, TypeScript/JavaScript; trusted '
+            'SLH_LSP_SERVERS can add others. path is a workspace-relative '
+            'source file; line and column are 1-based (UTF-16 code units). '
+            'Optional end_line/end_column specify a 1-based selection range; '
+            'otherwise the diagnostic at the cursor (if any) is used. Returns '
+            'candidate title/kind/isPreferred/disabled/edit count + target '
+            'files/command, bounded by max_items 1..100 (default 20) and '
+            '12000 chars. Does not apply edits or commands; a missing server '
+            'or capability is an error.',
         displayName: '代码操作预览',
         readOnly: true,
         maxOutputChars: 12000,
@@ -3640,8 +3646,9 @@ final class _Workspace {
   }
 
   Future<SlhToolResult> codeActions(Map<String, Object?> input) async {
+    LanguageServerSpec? server;
     try {
-      final src = _readDartPositionInput(input);
+      final src = _readPositionInput(input);
       int? rawEndLine;
       int? rawEndColumn;
       final endLineValue = input['end_line'];
@@ -3681,7 +3688,7 @@ final class _Workspace {
       }
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
-      final server = _dartLanguageServer();
+      server = _languageServerForFile(src.filePath);
       final actions = await readCodeActions(
         server: server,
         workspaceRoot: canonicalRoot,
@@ -3725,10 +3732,15 @@ final class _Workspace {
         return null;
       }
 
+      final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+      final commandName = server.isBuiltinDart
+          ? 'dart'
+          : p.basenameWithoutExtension(server.executable ?? server.command);
       final out = StringBuffer()
         ..writeln(
-          'Dart code actions (LSP textDocument/codeAction via dart '
-          'language-server; read-only preview; no edits or commands applied):',
+          '$serverName code actions (LSP textDocument/codeAction via '
+          '$commandName language-server; read-only preview; no edits or '
+          'commands applied):',
         )
         ..writeln(
           'source: ${_relative(src.filePath)} line ${src.line} '
@@ -3794,11 +3806,14 @@ final class _Workspace {
     } on _WorkspaceError catch (e) {
       return _fail(e.message);
     } on LspException catch (e) {
-      return _fail('Dart code actions failed: ${e.message}');
+      return _fail(
+        '${server?.displayName ?? 'Language server'} code actions failed: '
+        '${e.message}',
+      );
     } on TimeoutException {
-      return _fail('Dart language server timed out and was stopped.');
+      return _fail('Language server timed out and was stopped.');
     } on Object catch (e) {
-      return _fail('Dart code actions failed: ${e.runtimeType}.');
+      return _fail('code_actions failed: ${e.runtimeType}.');
     }
   }
 
@@ -4916,6 +4931,63 @@ final class _Workspace {
     final minSeverity = rawSeverity.toUpperCase();
     final maxItems = _intArg(input, 'max_items', 50, 1, 100);
     final timeoutMs = _intArg(input, 'timeout_ms', 60000, 1000, 120000);
+    List<({String filePath, String relative})>? lspFiles;
+    LanguageServerSpec? lspServer;
+    try {
+      if (rawPathList.isNotEmpty) {
+        final resolvedTargets =
+            <({String filePath, String relative, FileSystemEntityType type})>[];
+        var dartCompatible = true;
+        for (final raw in rawPathList) {
+          final resolved = _canonicalExisting(raw);
+          final type = FileSystemEntity.typeSync(resolved, followLinks: false);
+          final relative = _relative(resolved);
+          resolvedTargets.add((
+            filePath: resolved,
+            relative: relative,
+            type: type,
+          ));
+          final isDartFile =
+              type == FileSystemEntityType.file &&
+              p.extension(resolved).toLowerCase() == '.dart';
+          if (!isDartFile && type != FileSystemEntityType.directory) {
+            dartCompatible = false;
+          }
+        }
+        if (!dartCompatible) {
+          final files = <({String filePath, String relative})>[];
+          for (final target in resolvedTargets) {
+            if (target.type != FileSystemEntityType.file) {
+              return _fail(
+                'non-Dart code_diagnostics requires explicit source files, '
+                'not directories.',
+              );
+            }
+            final server = _languageServerForFile(target.filePath);
+            if (lspServer != null && lspServer.id != server.id) {
+              return _fail(
+                'code_diagnostics paths must select one language server per '
+                'call (got ${lspServer.id} and ${server.id}); split the call.',
+              );
+            }
+            lspServer = server;
+            files.add((filePath: target.filePath, relative: target.relative));
+          }
+          lspFiles = files;
+        }
+      }
+    } on _WorkspaceError catch (e) {
+      return _fail(e.message);
+    }
+    if (lspFiles != null && lspServer != null) {
+      return _codeDiagnosticsLsp(
+        files: lspFiles,
+        server: lspServer,
+        minSeverity: minSeverity,
+        maxItems: maxItems,
+        timeoutMs: timeoutMs,
+      );
+    }
     final executable = resolveDartExecutable(override: _dartPathOverride);
     if (executable == null) {
       return _fail(
@@ -5094,6 +5166,130 @@ final class _Workspace {
     } finally {
       process?.kill();
     }
+  }
+
+  Future<SlhToolResult> _codeDiagnosticsLsp({
+    required List<({String filePath, String relative})> files,
+    required LanguageServerSpec server,
+    required String minSeverity,
+    required int maxItems,
+    required int timeoutMs,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    final minRank = _severityRank(minSeverity);
+    final serverName = server.isBuiltinDart ? 'Dart' : server.displayName;
+    final commandName = server.isBuiltinDart
+        ? 'dart'
+        : p.basenameWithoutExtension(server.executable ?? server.command);
+    final matched =
+        <({String relative, String hash, LspDiagnostic diagnostic})>[];
+    var skippedBelow = 0;
+    try {
+      for (final file in files) {
+        final remaining = timeoutMs - stopwatch.elapsedMilliseconds;
+        if (remaining <= 0) {
+          return _fail(
+            '${server.displayName} diagnostics timed out after ${timeoutMs}ms; '
+            'the language server was stopped.',
+          );
+        }
+        final List<int> bytes;
+        try {
+          bytes = File(file.filePath).readAsBytesSync();
+        } on FileSystemException catch (e) {
+          return _fail('Cannot read file: ${e.message}');
+        }
+        final String text;
+        try {
+          text = utf8.decode(bytes);
+        } on FormatException catch (e) {
+          return _fail('Not valid UTF-8 text: ${e.message}');
+        }
+        final hash = _hashBytes(bytes);
+        final diagnostics = await readDiagnostics(
+          server: server,
+          workspaceRoot: canonicalRoot,
+          filePath: file.filePath,
+          fileText: text,
+          timeout: Duration(milliseconds: remaining),
+        );
+        for (final diagnostic in diagnostics) {
+          if (diagnostic.severityRank < minRank) {
+            skippedBelow++;
+            continue;
+          }
+          matched.add((
+            relative: file.relative,
+            hash: hash,
+            diagnostic: diagnostic,
+          ));
+        }
+      }
+    } on LspException catch (e) {
+      return _fail('${server.displayName} diagnostics failed: ${e.message}');
+    } on TimeoutException {
+      return _fail(
+        '${server.displayName} language server timed out and was stopped.',
+      );
+    } on Object catch (e) {
+      return _fail(
+        '${server.displayName} diagnostics failed: ${e.runtimeType}.',
+      );
+    }
+    final shown = matched.take(maxItems).toList(growable: false);
+    final hasMore = matched.length > shown.length;
+    final versions = <String, String>{};
+    for (final item in shown) {
+      versions.putIfAbsent(item.relative, () => item.hash);
+    }
+    final out = StringBuffer()
+      ..writeln(
+        '$serverName language server diagnostics (read-only; LSP '
+        'textDocument/publishDiagnostics; severity >= $minSeverity):',
+      )
+      ..writeln('paths: ${files.map((file) => file.relative).join(', ')}')
+      ..writeln('server: $serverName ($commandName)');
+    if (shown.isEmpty) {
+      out.writeln('No diagnostics matched.');
+    } else {
+      for (final item in shown) {
+        final diagnostic = item.diagnostic;
+        final code = diagnostic.code.isNotEmpty
+            ? _singleLineClip(diagnostic.code, 80)
+            : diagnostic.source.isNotEmpty
+            ? _singleLineClip(diagnostic.source, 80)
+            : 'LSP';
+        out.writeln(
+          '${diagnostic.severityLabel} ${item.relative}:'
+          '${diagnostic.startLine + 1}:${diagnostic.startColumn + 1} '
+          '[$code] ${_singleLineClip(diagnostic.message, 500)}',
+        );
+      }
+    }
+    out.writeln(
+      'Summary: ${shown.length} shown of ${matched.length} matched '
+      '($skippedBelow below severity threshold).',
+    );
+    if (hasMore) {
+      out.writeln(
+        'Truncated: item budget $maxItems reached; increase max_items if needed.',
+      );
+    }
+    if (versions.isNotEmpty) {
+      out.writeln(
+        'File versions (sha256 at analysis time; re-run after edits to refresh):',
+      );
+      for (final entry in versions.entries) {
+        out.writeln('- ${entry.key} sha256:${entry.value}');
+      }
+    }
+    out.writeln(
+      '[LSP diagnostics: $commandName · ${stopwatch.elapsedMilliseconds}ms; '
+      'first publish after didOpen]',
+    );
+    return SlhToolResult(
+      text: _clipBashOutput(out.toString().trimRight(), 20000),
+    );
   }
 
   Future<SlhToolResult> restoreFile(Map<String, Object?> input) async {

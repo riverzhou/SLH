@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-20）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-23 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
+> LH-2…LH-24 已落地；C4 受控输入/截图、C6 插件与部分工程深化仍待确认。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -507,7 +507,7 @@ slh/
 - 持久化、安全存储、GitHub Actions 打包和压缩质量回归套件在五步主计划中的落点，
   待用户确认。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22/23，2026-12-20）
+## 8. 代码工具与多语言 LSP 现状（LH-22/23/24，2026-12-20）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -521,12 +521,15 @@ slh/
   添加任意语言 server（ADR 0008）。工作区文件/模型输入不能提供 command/args/env。
 - LH-22 把只读 `code_symbols`、`code_definition`、`code_references`、
   `code_hover` 多语言化；LH-23 继续把只读 `code_completion` 与
-  `code_workspace_symbols`（可选 `path` seed，省略默认 Dart）多语言化。Dart 仍用
-  `$/analyzerStatus` readiness；其他 server 用 capability 门与 timeout/cleanup，
-  workspace symbol 在非 Dart 可先发有界 documentSymbol barrier，不等待 Dart 私有
-  通知。`code_rename_preview` / `code_rename_apply` / `code_format` /
-  `code_actions` / `code_diagnostics` 仍按 Dart server/analyzer 的既有边界工作；
-  不要把 LH-23 误读为“所有语言的所有工具已完成”。
+  `code_workspace_symbols`（可选 `path` seed，省略默认 Dart）多语言化；LH-24
+  再把只读 `code_diagnostics`（非 Dart 显式文件、单 server）与 `code_actions`
+  纳入。共享连接会等待 didOpen 后目标 URI 的首个 `publishDiagnostics`（空列表
+  也算完成），解析为 `LspDiagnostic`；非 Dart `code_actions` 用该诊断 context。
+  Dart 仍用 `$/analyzerStatus` readiness；其他 server 用 capability 门与
+  timeout/cleanup，workspace symbol 在非 Dart 可先发有界 documentSymbol barrier，
+  不等待 Dart 私有通知。`code_rename_preview` / `code_rename_apply` /
+  `code_format` 仍按 Dart server 的既有边界工作；不要把 LH-24 误读为“所有语言的
+  所有工具已完成”。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

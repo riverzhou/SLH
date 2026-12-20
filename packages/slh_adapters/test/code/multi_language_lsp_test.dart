@@ -52,6 +52,14 @@ func main() {
 \tfmt.Println(w.Greet("hi "))
 }
 ''');
+  Directory(p.join(root.path, 'broken')).createSync();
+  File(p.join(root.path, 'broken', 'bad.go')).writeAsStringSync('''
+package broken
+
+func bad() {
+\tmissingName()
+}
+''');
   return root;
 }
 
@@ -85,6 +93,19 @@ int useCounter() {
     return c.add(1, 2);
 }
 ''');
+  File(p.join(root.path, 'bad.c')).writeAsStringSync('''
+#include <stdio.h>
+
+int add(int a, int b) {
+    return a + b
+}
+
+int useBad(void) {
+    int value = ad(1, 2);
+    printf("%d\\n", value);
+    return 0;
+}
+''');
   return root;
 }
 
@@ -94,6 +115,7 @@ import 'dart:convert';
 import 'dart:io';
 
 final List<int> _buffer = [];
+Future<void> _handleQueue = Future<void>.value();
 late final File _log;
 String _languageId = 'unknown';
 Object? _initializationOptions;
@@ -131,6 +153,7 @@ Future<void> _handle(Map<String, Object?> message) async {
             'referencesProvider': true,
             'hoverProvider': !_omitHover,
             'completionProvider': <String, Object?>{},
+            'codeActionProvider': true,
             'workspaceSymbolProvider': true,
           },
           'serverInfo': {'name': 'slh-fake-lsp', 'version': '1'},
@@ -153,6 +176,39 @@ Future<void> _handle(Map<String, Object?> message) async {
       mode: FileMode.append,
       flush: true,
     );
+    final options = _initializationOptions;
+    if (!(options is Map && options['omit_diagnostics'] == true)) {
+      await _send({
+        'jsonrpc': '2.0',
+        'method': 'textDocument/publishDiagnostics',
+        'params': {
+          'uri': _fileUri,
+          'version': 1,
+          'diagnostics': [
+            {
+              'range': {
+                'start': {'line': 1, 'character': 6},
+                'end': {'line': 1, 'character': 11},
+              },
+              'severity': 2,
+              'code': 'FAKE_WARN',
+              'source': 'fake-lsp',
+              'message': 'fake warning value',
+            },
+            {
+              'range': {
+                'start': {'line': 2, 'character': 0},
+                'end': {'line': 2, 'character': 1},
+              },
+              'severity': 1,
+              'code': 'FAKE_ERROR',
+              'source': 'fake-lsp',
+              'message': 'fake error',
+            },
+          ],
+        },
+      });
+    }
     return;
   }
   if (method == 'textDocument/documentSymbol' && id != null) {
@@ -215,6 +271,42 @@ Future<void> _handle(Map<String, Object?> message) async {
           },
         ],
       },
+    });
+    return;
+  }
+  if (method == 'textDocument/codeAction' && id != null) {
+    await _send({
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': [
+        {
+          'title': 'Fix fake warning',
+          'kind': 'quickfix',
+          'isPreferred': true,
+          'edit': {
+            'changes': {
+              _fileUri: [
+                {
+                  'range': {
+                    'start': {'line': 1, 'character': 6},
+                    'end': {'line': 1, 'character': 11},
+                  },
+                  'newText': '2',
+                },
+              ],
+            },
+          },
+        },
+        {
+          'title': 'Fake command',
+          'kind': 'refactor',
+          'command': {
+            'title': 'Fake command',
+            'command': 'fake.apply',
+            'arguments': [],
+          },
+        },
+      ],
     });
     return;
   }
@@ -291,7 +383,9 @@ void _consume() {
     _buffer.removeRange(0, total);
     final decoded = jsonDecode(body);
     if (decoded is Map) {
-      unawaited(_handle(decoded.cast<String, Object?>()));
+      _handleQueue = _handleQueue.then(
+        (_) => _handle(decoded.cast<String, Object?>()),
+      );
     }
   }
 }
@@ -318,7 +412,7 @@ Future<void> main(List<String> args) async {
 ''';
 
 void main() {
-  test('Go built-in uses real gopls for symbols, navigation, completion and workspace symbols', () async {
+  test('Go built-in uses real gopls for navigation, symbols, completion, diagnostics and actions', () async {
     if (!_commandAvailable('gopls')) return;
     final root = _goFixture();
     addTearDown(() => root.deleteSync(recursive: true));
@@ -407,6 +501,42 @@ void main() {
     expect(workspaceSymbols.text, contains('Widget.Greet'));
     expect(workspaceSymbols.text, contains('path=main.go'));
 
+    final diagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['broken/bad.go'],
+    });
+    expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+    expect(
+      diagnostics.text,
+      contains('Go language server diagnostics (read-only; LSP'),
+    );
+    expect(
+      diagnostics.text,
+      contains(
+        'ERROR broken/bad.go:4:2 [UndeclaredName] undefined: missingName',
+      ),
+    );
+    expect(
+      diagnostics.text,
+      contains(
+        '- broken/bad.go sha256:'
+        '${_hash(File(p.join(root.path, 'broken', 'bad.go')))}',
+      ),
+    );
+
+    final actions = await tools['code_actions']!.call({
+      'path': 'main.go',
+      'line': 15,
+      'column': 13,
+    });
+    expect(actions.isError, isFalse, reason: actions.text);
+    expect(
+      actions.text,
+      contains('Go code actions (LSP textDocument/codeAction via gopls'),
+    );
+    expect(actions.text, contains('source sha256: $hash'));
+    expect(actions.text, contains('Inline call to Println'));
+    expect(actions.text, contains('Preview only; nothing was applied.'));
+
     expect(source.readAsStringSync(), original);
     expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
     final unreadEdit = await tools['edit_file']!.call({
@@ -417,7 +547,7 @@ void main() {
     expect(unreadEdit.isError, isTrue);
   }, timeout: const Timeout(Duration(seconds: 120)));
 
-  test('C and C++ built-ins use real clangd for symbols, hover, navigation, completion and workspace symbols', () async {
+  test('C and C++ built-ins use real clangd for hover, navigation, completion, diagnostics and actions', () async {
     if (!_commandAvailable('clangd')) return;
     final root = _cFixture();
     addTearDown(() => root.deleteSync(recursive: true));
@@ -481,6 +611,47 @@ void main() {
     );
     expect(workspaceSymbols.text, contains('Function add'));
     expect(workspaceSymbols.text, contains('seed: main.c'));
+
+    final badDiagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['bad.c'],
+    });
+    expect(badDiagnostics.isError, isFalse, reason: badDiagnostics.text);
+    expect(
+      badDiagnostics.text,
+      contains('C/C++ language server diagnostics (read-only; LSP'),
+    );
+    expect(
+      badDiagnostics.text,
+      contains(
+        'ERROR bad.c:5:1 [expected_semi_after_stmt] '
+        "Expected ';' after return statement",
+      ),
+    );
+    expect(
+      badDiagnostics.text,
+      contains(
+        'ERROR bad.c:8:17 [-Wimplicit-function-declaration] '
+        "Call to undeclared function 'ad'",
+      ),
+    );
+    expect(
+      badDiagnostics.text,
+      contains('- bad.c sha256:${_hash(File(p.join(root.path, 'bad.c')))}'),
+    );
+
+    final badActions = await tools['code_actions']!.call({
+      'path': 'bad.c',
+      'line': 5,
+      'column': 2,
+    });
+    expect(badActions.isError, isFalse, reason: badActions.text);
+    expect(
+      badActions.text,
+      contains('C/C++ code actions (LSP textDocument/codeAction via clangd'),
+    );
+    expect(badActions.text, contains("Apply fix: insert ';'"));
+    expect(badActions.text, contains('command=clangd.applyFix'));
+    expect(badActions.text, contains('nothing was applied'));
 
     final cppSymbols = await tools['code_symbols']!.call({
       'path': 'counter.cpp',
@@ -609,11 +780,67 @@ class FakeThing {
       expect(workspaceSymbols.text, contains('Class FakeThing'));
       expect(workspaceSymbols.text, contains('path=lib/example.fake'));
 
+      final diagnostics = await tools['code_diagnostics']!.call({
+        'paths': ['lib/example.fake'],
+      });
+      expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+      expect(
+        diagnostics.text,
+        contains('FakeLang language server diagnostics (read-only; LSP'),
+      );
+      expect(
+        diagnostics.text,
+        contains('WARNING lib/example.fake:2:7 [FAKE_WARN] fake warning value'),
+      );
+      expect(
+        diagnostics.text,
+        contains('ERROR lib/example.fake:3:1 [FAKE_ERROR] fake error'),
+      );
+      expect(diagnostics.text, contains('sha256:$hash'));
+
+      final errorsOnly = await tools['code_diagnostics']!.call({
+        'paths': ['lib/example.fake'],
+        'min_severity': 'error',
+      });
+      expect(errorsOnly.isError, isFalse, reason: errorsOnly.text);
+      expect(errorsOnly.text, contains('[FAKE_ERROR]'));
+      expect(errorsOnly.text, isNot(contains('[FAKE_WARN]')));
+      expect(errorsOnly.text, contains('1 below severity threshold'));
+
+      final boundedDiagnostics = await tools['code_diagnostics']!.call({
+        'paths': ['lib/example.fake'],
+        'max_items': 1,
+      });
+      expect(boundedDiagnostics.isError, isFalse);
+      expect(
+        boundedDiagnostics.text,
+        contains('Summary: 1 shown of 2 matched'),
+      );
+      expect(boundedDiagnostics.text, contains('Truncated: item budget 1'));
+
+      final actions = await tools['code_actions']!.call({
+        'path': 'lib/example.fake',
+        'line': 2,
+        'column': 7,
+      });
+      expect(actions.isError, isFalse, reason: actions.text);
+      expect(actions.text, contains('FakeLang code actions'));
+      expect(
+        actions.text,
+        contains('- [quickfix] Fix fake warning preferred=true edits=1'),
+      );
+      expect(actions.text, contains('files=lib/example.fake'));
+      expect(
+        actions.text,
+        contains('- [refactor] Fake command command=fake.apply'),
+      );
+      expect(actions.text, contains('Preview only; nothing was applied.'));
+
       final records = log
           .readAsLinesSync()
           .map((line) => jsonDecode(line) as Map<String, Object?>)
           .toList();
-      expect(records, hasLength(6));
+      expect(records, hasLength(10));
       for (final record in records) {
         expect(record['languageId'], 'fake-lang');
         expect(record['initializationOptions'], {'marker': 'custom-ok'});
@@ -668,6 +895,46 @@ class FakeThing {
       contains('does not advertise hoverProvider; cannot run'),
     );
     expect(File(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+  });
+
+  test('waiting for LSP diagnostics is bounded by timeout', () async {
+    final root = Directory.systemTemp.createTempSync('slh-multilang-diag-');
+    final serverDir = Directory.systemTemp.createTempSync('slh-fake-lsp-diag-');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    });
+    final source = File(p.join(root.path, 'example.nodiag'));
+    source.writeAsStringSync('class FakeThing {}\n');
+    final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+    script.writeAsStringSync(_fakeServerSource);
+    final env = <String, String>{
+      ...Platform.environment,
+      'SLH_LSP_SERVERS': jsonEncode({
+        'servers': [
+          {
+            'id': 'fake',
+            'display_name': 'FakeLang',
+            'command': Platform.resolvedExecutable,
+            'args': [script.path, p.join(serverDir.path, 'wire.log')],
+            'extensions': ['.nodiag'],
+            'language_id': 'fake-lang',
+            'initialization_options': {'omit_diagnostics': true},
+          },
+        ],
+      }),
+    };
+    final tools = _tools(root.path, environment: env);
+    final stopwatch = Stopwatch()..start();
+    final diagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['example.nodiag'],
+      'timeout_ms': 1000,
+    });
+    stopwatch.stop();
+    expect(diagnostics.isError, isTrue);
+    expect(diagnostics.text, contains('timed out after'));
+    expect(diagnostics.text, contains('FakeLang diagnostics failed'));
+    expect(stopwatch.elapsedMilliseconds, lessThan(6000));
   });
 
   test('SLH_LSP_SERVERS rejects malformed or unsafe definitions', () async {

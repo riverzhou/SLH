@@ -2159,6 +2159,66 @@ flutter analyze
   configuration；非 Dart 写操作/actions/format/rename/diagnostics 未做；其他平台
   未测。
 
+### 4.51 LH-24 多语言诊断与 Code Actions（2026-12-20）
+- 范围：在可信多语言 LSP 层增加真实 diagnostics 等待/解析，并把
+  `code_diagnostics`（非 Dart 显式文件）与 `code_actions` 纳入多语言；Dart
+  既有 analyzer/ LSP 行为与所有旧工具语义保持；无新依赖/工具/prompt 资产/常驻
+  server；`code_format` / `code_rename_preview` / `code_rename_apply` 仍 Dart-only。
+  任务卡 `docs/tasks/lh24-multilang-diagnostics-code-actions.md`。
+- 共用 client：
+  - `LspDiagnostic` 解析 LSP Diagnostic 的 severity（1 error/2 warning/3 info/4
+    hint；缺失/非法→warning）、code/source/message 与 0-based range；
+    `severityRank` 与既有 Dart 等级一致（ERROR3/WARNING2/INFO1/HINT0）；
+    malformed 单项跳过但不损坏其余结果。
+  - `_LspConnection.waitForInitialDiagnostics(uri)` 读取 didOpen 后该 URI 的首个
+    `textDocument/publishDiagnostics`（空 diagnostics 也视为完成），同时回答
+    server request；超时沿用连接总 deadline → kill；不固定 sleep、不无限等。
+    `readDiagnostics` 通过 document connection 使用它；`readCodeActions` 对非 Dart
+    server 先等首 diagnostics 再构造 context（clangd quickfix 必须）。
+- `code_diagnostics`：输入仍 paths/min_severity/max_items/timeout_ms（paths ≤20，
+  max_items 1–100，timeout 1000–120000）。解析/校验 paths 后，若目标为 Dart
+  文件/目录或省略 paths，继续原 Dart analyzer 流程（旧输出/exit/失败/超时不动）。
+  非 Dart 要求 1–20 个显式 workspace 文件且选择同一个可信 LSP server；目录、
+  不同 server 混合返回明确 error。按 server 分文件顺序等待首 diagnostics，
+  severity 过滤/统计 below threshold，总 timeout 预算跨文件累计；只显示前
+  max_items 条并截断；真实 `ERROR/WARNING/INFO <rel>:<1-based line>:<1-based col>
+  [code|source|LSP] message`、每个 shown 文件 SHA-256、Summary 与 ≤20000 字符。
+  不写文件/不改 `_observedHashes`/不建 `.dart_tool`；不授予编辑权限。
+- `code_actions`：handler 用 `_readPositionInput`+`_languageServerForFile`；
+  Dart 保留 analyzerStatus idle，非 Dart 等首个 publishDiagnostics 后把 cursor 内
+  的诊断/显式范围诊断作为 context；真实 `textDocument/codeAction`，输出 server
+  标签/标题/kind/preferred/disabled/edits/files/command/Summary/≤12000；只预览，
+  不应用 edit/command、不写文件。
+- 真实行为（Windows 11、Dart 3.14.0、gopls v0.23.0、clangd 21.1.8）：
+  - Go 临时模块 `broken/bad.go`（独立 package）：`code_diagnostics(paths=
+    ['broken/bad.go'])` 得 `ERROR broken/bad.go:4:2 [UndeclaredName] undefined:
+    missingName` + 源文件 SHA-256；`code_actions(main.go 15:13)` 得真实 gopls
+    actions（含 `Inline call to Println`、6 项 summary、preview only）。
+  - C `bad.c`：diagnostics 得 `ERROR bad.c:5:1 [expected_semi_after_stmt]` 与
+    `ERROR bad.c:8:17 [-Wimplicit-function-declaration]` + SHA-256；在 5:2
+    code_actions 得 clangd `Command` quickfix `Apply fix: insert ';'`
+    （在无 context 探针中返回空，证明首 diagnostics 等待/传入 context 生效）。
+  - fake LSP：didOpen 后发 warning+error 两条 publish；diagnostics 验证两条/
+    min_severity=error 过滤 1 条 below/ max_items=1 截断；code_actions 验证
+    quickfix edit preview（files=lib/example.fake、preferred=true）与 command 候选；
+    fake 请求队列串行避免并发 stdout 写冲突；新增“从不 publish diagnostics”的
+    fake timeout 测试（timeout_ms=1000，<6s 结束，错误含 timed out after）。
+- 测试/回归：`test/code/multi_language_lsp_test.dart` 增 1 个 timeout 测试（6→7）
+  并在 Go/C++/fake 用例中扩展 diagnostics/actions；全量 215 测试（domain 38、
+  contracts 2、adapters 131、UI 26、app 18；adapters 130→131，+1）；既有 Dart
+  `code_diagnostics`/`code_actions` 回归保持。无测试删除/弱化。
+- 成本/R1：只改 `code_diagnostics` description 460→709（+249）、`code_actions`
+  536→644（+108；合计 +357 源码字符），不新增常驻 prompt/工具/资产。收益：模型
+  知道非 Dart 诊断可用显式文件+可信 LSP，并知道 actions 可在多语言文件上安全预览；
+  回滚为 revert feature commit，Dart 旧路径保持。
+- 验证：全量 **215 测试通过**、格式 116 文件 0 待改、架构 61 文件 0 违规、
+  `flutter analyze` 无问题、`flutter build windows` Release 成功；无模型调用
+  （0 tokens）、无新依赖/许可变化；本地提交，未 push/tag。
+- 限制/未验证：非 Dart diagnostics 仅显式文件、单 server；不支持目录/全仓/
+  pull diagnostics/didChangeConfiguration；只取 didOpen 后首个 publish，可能不是
+  所有异步后续分析；Rust/Python/TypeScript 仅 preset/配置路径，无真实 server
+  运行证据；gopls/clangd 其他平台未测；format/rename 仍 Dart-only。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
