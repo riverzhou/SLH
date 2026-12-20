@@ -938,7 +938,7 @@ flutter analyze
   调用该新工具的端到端证据；未涉及 workspace 文件删除或 git 历史改写。
 
 ### 4.30 LH-3 bash/run_check 超时进程树终止与有界收尾（2026-12-20）
-> 历史记录：其中 PowerShell helper 已被 LH-4（§4.31，Dart FFI Win32 Job Object）取代并移除。
+> 历史记录：其中 PowerShell helper 已被 LH-4（§4.31，Dart FFI Win32 Job Object）取代并移除；其“超时直接终止”策略又被 LH-6（§4.33，超时转后台 handoff）取代。
 - 问题实测（修复前）：`timeoutMs=1000` 的 `sleep 8; echo late-after-child`
   8059ms 才返回，并读到 `late-after-child`。根因是 bash 本身被 kill 后，子进程
   仍持有 stdout/stderr 管道，旧的 `.join()` 等到子进程自然结束；超时语义被拖长
@@ -1002,6 +1002,7 @@ flutter analyze
 
 ### 4.31 LH-4 移除 bash/run_check 的 PowerShell helper：Dart FFI Win32 Job Object（2026-12-20）
 > 后续：LH-5（§4.32）已把剩余桌面观察工具与测试的 PowerShell 调用也清除；本节的共享依赖/预算不在该节范围。
+> LH-6（§4.33）又改为超时先转后台、由 agent 决定 wait/kill，不再自动 TerminateJobObject（Job Object 机制保留，显式 bash_job kill 使用它）。
 - 用户决定：LH-3 的 PowerShell Job Object helper 虽让超时回归通过，但用户明确反对
   工具路径使用 PowerShell，选择「方案 A」：允许 adapters 在窄范围用 Dart FFI 直接
   调 Win32 Job Object 并移除 helper。ADR 见
@@ -1113,6 +1114,80 @@ flutter analyze
   tearDown 关闭）；macOS/Linux 仍为 unavailable。桌面观察的 schema/参数/输出
   格式保持兼容，`desktop_list_windows` 排序从原来 Get-Process 顺序改为 pid/title
   稳定排序，可能多列同进程的多个可见顶层窗口（凡有标题）。未做 C4 受控输入等。
+
+### 4.33 LH-6 超时不再盲杀：先转后台 + `bash_job` 查看/等待/显式终止（2026-12-20）
+- 用户反馈：超时主流做法是先转后台，让前台 agent 看情况再决定继续等还是杀，
+  不应到点不问直接 kill。LH-6 将 `bash` / `run_check` 的超时分支从“到时终止”
+  改为“handoff 到内存后台 job”；正常前台命令、exit code、cwd、spill 语义不变。
+- 状态机：`_BashJob` 保存 `Process`、Windows `Win32Job`、stdout/stderr 持续收集、
+  开始/完成时间、`timeoutReached`、`killRequested`、`outputComplete`、exit code；
+  `complete()` 只执行一次。`_runBash` 在 `process.exitCode.timeout(timeoutMs)`
+  抛出时**不调用 terminate/close**：`job.beginBackground()` 启动完成监视器，
+  将 job 放入 `_Workspace._bashJobs`（id `bash_1` 递增）并返回 backgrounded；
+  `bash` 返回 `TIMEOUT after Nms — command is NOT killed; it continues in the
+  background.`（`isError=false`），含 state、elapsed、已捕获输出和
+  `bash_job status/wait/kill` 的具体下一步提示。job 退出后监视器才关闭 job handle
+  （清理遗留后代）、等两管道关闭≤3s、记录 exit code 与最终输出。
+- 新工具 `bash_job`（仅 `createCodingWorkspaceTools` edit 工具面；readonly 不暴露）：
+  - `list`：本 workspace session 的 job（`[running|completed|killed]`、elapsed、
+    exit、命令摘要）；空时明确 “No background bash jobs”。
+  - `status`：Background bash job id、state、command 摘要、timeout reached 说明、
+    elapsed、exit code（未知写 `(not exited yet)`）、有界输出（stdout/stderr 各
+    ≤5000 字符，头尾保留并注省略数）；running 时提示 wait/kill。
+  - `wait`：`wait_ms` 100–30000（默认 5000），等 `job.complete()` 有界超时；
+    超时只返回当前 running 状态，不 kill；完成返回 completed/exit code/输出。
+  - `kill`：唯一主动终止入口；Windows `Win32Job.terminate(1)`（失败回退
+    `process.kill(sigkill)`），等 exit≤2s，再 forceKill 等≤1s；完成后 state
+    `killed`、exit code/终止后的输出如实显示；已结束 job 提示 not killed 原因。
+  - 未知 id、缺 job_id、非法 action 都是 `SlhToolResult.error`；`bash_job` 只
+    能看/等/杀本 workspace 工具实例的 job。
+- 资源边界：最多 8 个 active background job；达到时新 bash 开始前给出明确
+  `_WorkspaceError`（先用 list/wait/kill）。总记录最多保留 16 个，超出时清理最旧
+  的 completed；active 不清理。超时是创建后台 job 的唯一入口，无自动 TTL/自动
+  kill；job 在进程退出时因 Job Object 句柄关闭被 OS 清理；只在内存，工具实例/
+  进程重启后不恢复。job 的完整输出缓冲与前台一样累积在内存（查询输出有界，
+  每个 stream 只显示 5000 字符）；输出量很大的后台 job 可能占用较多内存。
+- `run_check` 超时同样 handoff：attempt 记 `state: 'backgrounded'`、`job_id`、
+  `timed_out: true`、`passed: null`、`elapsed_ms`；不自动重试（避免两个同 check
+  并发）。返回 `check … — RUNNING IN BACKGROUND (NOT PASS/FAIL)`（`isError=false`
+  + 下一步 bash_job 指令）。证据 JSON：`status: 'backgrounded'`、`passed: null`、
+  `exit_code: null`、`timed_out: true`、`background_job_id`、`elapsed_ms`、
+  `attempts`、`failure_hints: []`、stdout/stderr log（handoff 时的部分快照）；
+  该证据是 provisional snapshot，job 后续完成后不会自动改写，用 `bash_job` 看
+  最终状态/输出。正常完成 check 的证据移除已不适用的 `tree_terminated`，保留
+  `output_complete`；正常 PASS/FAIL、attempts≤2、hints、logs 回归通过。
+- 成本/R1：无新依赖、无新权限、未改 prompt 资产。工具描述/输入 schema 有改动：
+  `bash` description 指明超时 handoff；新增 `bash_job` 定义。按源码块计约
+  +1427 字符（bash 块 868→1131 字符，新增 bash_job 块约 1164 字符），这是
+  edit/observe 工具面的每请求 schema 成本，**不是零 token**；未用精确 tokenizer
+  测量（不能冒充精确数）。
+- 测试（adapters 77→79，+2：原 1 个直接 kill 超时测试改为 3 个 handoff 测试）：
+  - `bash timeout hands off to a background job that can be inspected and awaited`：
+    真实 `sleep 2; echo ...; marker`，`timeoutMs=1000` 返回 `isError=false`、
+    `bash_1: running`、无输出快照；`bash_job status` running；`wait_ms=200` 后仍
+    running（且不杀）；`wait_ms=6000` 后 `completed`、exit 0、出现
+    `after-timeout`/`late-after-child`、marker 文件写入；list 显示 completed。
+  - `bash timeout can be explicitly killed with bash_job kill, dropping late output`：
+    `sleep 3; printf late > marker; echo late-after-child` 超时→running；显式
+    `kill` 后 `job tree terminated`、state `killed`、无 stdout；3.5s 后 marker
+    仍不存在；再 status 仍 killed 且无 late 输出。
+  - `bash_job is edit-only and reports unknown jobs and invalid input`：readonly
+    无该工具；edit 有；unknown id/bad action/no id 都是 error；list 空态。
+  - `run_check timeout hands a hanging Node check to background and can be killed`：
+    真实 npm/node `hang.js`，`timeout_ms=2000` 返回 `RUNNING IN BACKGROUND`、
+    `NOT PASS/FAIL`、`hang-start`、job id；证据 `status=backgrounded`、
+    `passed=null`、`exit_code=null`、`timed_out=true`、`background_job_id`、
+    attempts 长度 1 state backgrounded；`bash_job status` running；`bash_job kill`
+    → `job tree terminated` + `killed`。
+  - 全量：**163 测试通过**（domain 38、contracts 2、adapters 79、UI 26、app 18）、
+    格式 99 文件 0 待改、架构 59 文件 0 违规、`flutter analyze` 无问题、
+    `flutter build windows` Release 成功；无模型调用（0 tokens）。
+- 限制：仅 Windows 11 实测；超时后 job 需要 agent 主动查看/等待/显式 kill，未处理
+  的后台 job 会继续运行到进程退出（无自动 TTL，这是刻意的“不偷偷杀”）；后台输出
+  无 ring buffer/spill 上限（仅查询展示有界）；不跨重启/连接持久化；不新增
+  `bash` 非超时约束或审批；`bash_job` 的 schema 成本见上。历史 §4.30/§4.31 的
+  “超时直接 TerminateJobObject” 是 LH-3/4 的旧策略，已被本节取代（Job Object
+  机制仍保留，显式 `bash_job kill` 使用它）。
 
 ## 5. 安全与持久化检查（后续步骤）
 

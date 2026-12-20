@@ -34,8 +34,16 @@ void main() {
         .writeAsStringSync('# Lib\nCheck lib rules\n');
   });
 
-  tearDown(() {
-    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  tearDown(() async {
+    for (var attempt = 0; attempt < 10; attempt++) {
+      try {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+        return;
+      } on FileSystemException {
+        // Windows can release a child process cwd handle just after exit.
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   });
 
   test('read/list/glob/grep are bounded, numbered and read-only', () async {
@@ -267,29 +275,128 @@ void main() {
     },
   );
 
-  test('bash timeout kills the Windows child tree, stays bounded and drops late output', () async {
+  test('bash timeout hands off to a background job that can be inspected and awaited', () async {
     if (!Platform.isWindows) return;
     final tools = {
       for (final tool in createCodingWorkspaceTools(workspace.path))
         tool.spec.name: tool,
     };
     final marker = p.join(workspace.path, 'late-marker.txt');
-    final stopwatch = Stopwatch()..start();
     final result = await _call(tools, 'bash', {
-      'command':
-          'sleep 3; printf late > late-marker.txt; echo late-after-child',
+      'command': 'sleep 2; printf after-timeout; echo late-after-child; printf done > late-marker.txt',
       'timeoutMs': 1000,
     });
-    stopwatch.stop();
-    expect(result.isError, isTrue);
-    expect(result.text, contains('TIMED OUT after 1000ms'));
-    expect(result.text, contains('process tree terminated'));
-    expect(result.text, isNot(contains('late-after-child')));
-    expect(result.text, contains('exit code:'));
-    expect(stopwatch.elapsedMilliseconds, lessThan(6000));
-    await Future<void>.delayed(const Duration(milliseconds: 2500));
+    expect(result.isError, isFalse);
+    expect(result.text, contains('TIMEOUT after 1000ms'));
+    expect(result.text, contains('NOT killed'));
+    final match = RegExp(r'Background bash job (bash_\d+): running')
+        .firstMatch(result.text);
+    expect(match, isNotNull, reason: result.text);
+    final jobId = match!.group(1)!;
+    expect(result.text, contains('bash_job'));
+    expect(result.text, contains('(no output captured yet)'));
+    expect(File(marker).existsSync(), isFalse);
+
+    final status = await _call(tools, 'bash_job', {
+      'action': 'status',
+      'job_id': jobId,
+    });
+    expect(status.isError, isFalse);
+    expect(status.text, contains('Background bash job $jobId: running'));
+    expect(status.text, contains('timeout: 1000ms reached'));
+
+    final stillRunning = await _call(tools, 'bash_job', {
+      'action': 'wait',
+      'job_id': jobId,
+      'wait_ms': 200,
+    });
+    expect(stillRunning.isError, isFalse);
+    expect(stillRunning.text, contains('Background bash job $jobId: running'));
+
+    final waited = await _call(tools, 'bash_job', {
+      'action': 'wait',
+      'job_id': jobId,
+      'wait_ms': 6000,
+    });
+    expect(waited.isError, isFalse);
+    expect(waited.text, contains('Background bash job $jobId: completed'));
+    expect(waited.text, contains('exit code: 0'));
+    expect(waited.text, contains('after-timeout'));
+    expect(waited.text, contains('late-after-child'));
+    expect(File(marker).existsSync(), isTrue);
+
+    final listed = await _call(tools, 'bash_job', {'action': 'list'});
+    expect(listed.isError, isFalse);
+    expect(listed.text, contains(jobId));
+    expect(listed.text, contains('[completed]'));
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('bash timeout can be explicitly killed with bash_job kill, dropping late output', () async {
+    if (!Platform.isWindows) return;
+    final tools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    final marker = p.join(workspace.path, 'kill-marker.txt');
+    final result = await _call(tools, 'bash', {
+      'command':
+          'sleep 3; printf late > kill-marker.txt; echo late-after-child',
+      'timeoutMs': 1000,
+    });
+    expect(result.isError, isFalse);
+    final match = RegExp(r'Background bash job (bash_\d+): running')
+        .firstMatch(result.text);
+    expect(match, isNotNull, reason: result.text);
+    final jobId = match!.group(1)!;
+
+    final kill = await _call(tools, 'bash_job', {
+      'action': 'kill',
+      'job_id': jobId,
+    });
+    expect(kill.isError, isFalse);
+    expect(kill.text, contains('job tree terminated'));
+    expect(kill.text, contains('Background bash job $jobId: killed'));
+    expect(kill.text, contains('(no output captured yet)'));
+    expect(kill.text, isNot(contains('--- stdout ---')));
+
+    await Future<void>.delayed(const Duration(milliseconds: 3500));
+    expect(File(marker).existsSync(), isFalse);
+    final after = await _call(tools, 'bash_job', {
+      'action': 'status',
+      'job_id': jobId,
+    });
+    expect(after.isError, isFalse);
+    expect(after.text, contains('Background bash job $jobId: killed'));
+    expect(after.text, contains('(no output captured yet)'));
+    expect(after.text, isNot(contains('--- stdout ---')));
     expect(File(marker).existsSync(), isFalse);
   }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test(
+    'bash_job is edit-only and reports unknown jobs and invalid input',
+    () async {
+      final readOnly = _tools(workspace.path);
+      expect(readOnly.keys, isNot(contains('bash_job')));
+      final editTools = {
+        for (final tool in createCodingWorkspaceTools(workspace.path))
+          tool.spec.name: tool,
+      };
+      expect(editTools.keys, contains('bash_job'));
+      final unknown = await _call(editTools, 'bash_job', {
+        'action': 'status',
+        'job_id': 'bash_999',
+      });
+      expect(unknown.isError, isTrue);
+      expect(unknown.text, contains('Unknown background bash job'));
+      final badAction = await _call(editTools, 'bash_job', {'action': 'nope'});
+      expect(badAction.isError, isTrue);
+      final noId = await _call(editTools, 'bash_job', {'action': 'status'});
+      expect(noId.isError, isTrue);
+      final list = await _call(editTools, 'bash_job', {'action': 'list'});
+      expect(list.isError, isFalse);
+      expect(list.text, contains('No background bash jobs'));
+    },
+  );
 
   test('restore_file reverts first edit, deletes new file and refuses stale external changes', () async {
     final tools = {

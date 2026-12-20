@@ -102,7 +102,7 @@ void main() {
     expect(unknown.text, contains('Unknown check_id'));
   });
 
-  test('run_check times out a hanging Node check with bounded tree termination fields', () async {
+  test('run_check timeout hands a hanging Node check to background and can be killed', () async {
     if (!Platform.isWindows) return;
     final bash = resolveBashExecutable();
     if (bash == null) return;
@@ -124,31 +124,50 @@ void main() {
       "console.log('hang-start'); setInterval(function () {}, 1000);\n",
     );
     final tools = _tools(root.path);
-    final stopwatch = Stopwatch()..start();
     final result = await tools['run_check']!.call({
       'check_id': 'node-test',
       'timeout_ms': 2000,
     });
-    stopwatch.stop();
-    expect(result.isError, isTrue);
-    expect(result.text, contains('check node-test [test] — FAIL'));
-    expect(result.text, contains('TIMED OUT after 2000ms'));
-    expect(result.text, contains('process tree terminated'));
-    expect(result.text, contains('timed_out'));
+    expect(result.isError, isFalse);
+    expect(result.text, contains('RUNNING IN BACKGROUND'));
+    expect(result.text, contains('NOT PASS/FAIL'));
+    expect(result.text, contains('command NOT killed; no automatic retry'));
     expect(result.text, contains('hang-start'));
-    expect(stopwatch.elapsedMilliseconds, lessThan(10000));
-    final evidence = File(
-      RegExp(r'evidence: (.+)').firstMatch(result.text)!.group(1)!.trim(),
-    );
+    final jobMatch = RegExp(r'background job (bash_\d+)')
+        .firstMatch(result.text);
+    expect(jobMatch, isNotNull, reason: result.text);
+    final jobId = jobMatch!.group(1)!;
+    final evidenceMatch = RegExp(r'evidence: (\S+\.json)')
+        .firstMatch(result.text);
+    expect(evidenceMatch, isNotNull, reason: result.text);
+    final evidence = File(evidenceMatch!.group(1)!);
     final json =
         jsonDecode(evidence.readAsStringSync()) as Map<String, Object?>;
+    expect(json['status'], 'backgrounded');
+    expect(json['passed'], isNull);
     expect(json['timed_out'], isTrue);
-    expect(json['tree_terminated'], isTrue);
-    expect(json['output_complete'], isTrue);
+    expect(json['background_job_id'], jobId);
+    expect(json['exit_code'], isNull);
     final attempts = (json['attempts'] as List).cast<Map<String, Object?>>();
     expect(attempts, hasLength(1));
+    expect(attempts.first['state'], 'backgrounded');
+    expect(attempts.first['job_id'], jobId);
     expect(attempts.first['timed_out'], isTrue);
-    expect(attempts.first['tree_terminated'], isTrue);
-    expect(attempts.first['output_complete'], isTrue);
+    expect(attempts.first['passed'], isNull);
+
+    final status = await tools['bash_job']!.call({
+      'action': 'status',
+      'job_id': jobId,
+    });
+    expect(status.isError, isFalse);
+    expect(status.text, contains('Background bash job $jobId: running'));
+
+    final kill = await tools['bash_job']!.call({
+      'action': 'kill',
+      'job_id': jobId,
+    });
+    expect(kill.isError, isFalse);
+    expect(kill.text, contains('job tree terminated'));
+    expect(kill.text, contains('Background bash job $jobId: killed'));
   }, timeout: const Timeout(Duration(seconds: 60)));
 }

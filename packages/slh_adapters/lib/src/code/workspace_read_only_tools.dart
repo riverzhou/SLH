@@ -244,7 +244,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         description:
             'Run one non-interactive bash command in the workspace (cwd set '
             'explicitly, no rc files). Returns stdout/stderr and exit code; '
-            'Windows requires MSYS2/Git for Windows. Foreground only; no TTY.',
+            'Windows requires MSYS2/Git for Windows. No TTY. If timeoutMs is '
+            'reached the command is NOT killed: it continues as a background '
+            'job and the result includes its job id. Inspect it with bash_job '
+            'status, wait with bash_job wait, or explicitly stop it with '
+            'bash_job kill.',
         displayName: '运行 bash',
         readOnly: false,
         maxOutputChars: 30000,
@@ -267,6 +271,39 @@ List<SlhAgentTool> createCodingWorkspaceTools(
         },
       ),
       run: (input) => workspace.bash(input, bashPath: bashPath),
+    ),
+    _CallbackTool(
+      spec: const SlhToolSpec(
+        name: 'bash_job',
+        description:
+            'Inspect or control a bash command that hit its timeout and was '
+            'moved to the background instead of killed. action=list lists '
+            'this workspace session\'s jobs; status shows state, elapsed, '
+            'exit code and bounded captured output; wait waits up to wait_ms '
+            '(100..30000) for completion and returns the current status; '
+            'kill explicitly terminates the job tree. Unknown ids are errors.',
+        displayName: '管理后台 bash',
+        readOnly: false,
+        maxOutputChars: 14000,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'action': {
+              'type': 'string',
+              'enum': ['list', 'status', 'wait', 'kill'],
+            },
+            'job_id': {
+              'type': 'string',
+              'description':
+                  'Required for status, wait and kill (e.g. bash_1).',
+            },
+            'wait_ms': {'type': 'integer', 'minimum': 100, 'maximum': 30000},
+          },
+          'required': ['action'],
+          'additionalProperties': false,
+        },
+      ),
+      run: (input) => workspace.bashJob(input),
     ),
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -607,7 +644,6 @@ final class _BashCapture {
     required this.stdoutText,
     required this.stderrText,
     required this.elapsedMs,
-    required this.treeTerminated,
     required this.outputComplete,
   });
   final int exitCode;
@@ -616,14 +652,193 @@ final class _BashCapture {
   final String stderrText;
   final int elapsedMs;
 
-  /// True when a Windows timeout killed the job-owning helper and both the
-  /// helper exit and stdout/stderr close were observed. False on other
-  /// platforms and whenever cleanup cannot be confirmed.
-  final bool treeTerminated;
-
   /// False when stdout/stderr did not close within the post-exit grace period;
   /// captured output is then partial (e.g. a surviving descendant holds pipes).
   final bool outputComplete;
+}
+
+final class _BashRunOutcome {
+  const _BashRunOutcome.completed(_BashCapture this.capture) : job = null;
+  const _BashRunOutcome.backgrounded(_BashJob this.job) : capture = null;
+
+  final _BashCapture? capture;
+  final _BashJob? job;
+}
+
+final class _BashJob {
+  _BashJob({
+    required this.id,
+    required this.command,
+    required this.workdir,
+    required this.startedAt,
+    required this.timeoutMs,
+    required this.process,
+    required this.windowsJob,
+    required this.scriptFile,
+  });
+
+  final String id;
+  final String command;
+  final String workdir;
+  final DateTime startedAt;
+  final int timeoutMs;
+  final Process process;
+  final Win32Job? windowsJob;
+  final File? scriptFile;
+
+  final StringBuffer stdoutBuffer = StringBuffer();
+  final StringBuffer stderrBuffer = StringBuffer();
+  final Completer<void> _stdoutDone = Completer<void>();
+  final Completer<void> _stderrDone = Completer<void>();
+  StreamSubscription<String>? _stdoutSub;
+  StreamSubscription<String>? _stderrSub;
+
+  bool timeoutReached = false;
+  bool killRequested = false;
+  bool finalized = false;
+  bool outputComplete = false;
+  bool closed = false;
+  int? exitCode;
+  DateTime? finishedAt;
+  _BashCapture? capture;
+  Future<_BashCapture>? _completion;
+  String? completionError;
+
+  int get elapsedMs =>
+      (finishedAt ?? DateTime.now()).difference(startedAt).inMilliseconds;
+
+  String get state {
+    if (!finalized) return 'running';
+    return killRequested ? 'killed' : 'completed';
+  }
+
+  void attachStreams() {
+    void finish(Completer<void> done) {
+      if (!done.isCompleted) done.complete();
+    }
+
+    _stdoutSub = process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .listen(
+          stdoutBuffer.write,
+          onDone: () => finish(_stdoutDone),
+          onError: (Object _, StackTrace _) => finish(_stdoutDone),
+        );
+    _stderrSub = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .listen(
+          stderrBuffer.write,
+          onDone: () => finish(_stderrDone),
+          onError: (Object _, StackTrace _) => finish(_stderrDone),
+        );
+  }
+
+  Future<_BashCapture> complete() => _completion ??= _complete();
+
+  Future<_BashCapture> _complete() async {
+    var code = -1;
+    try {
+      code = await process.exitCode;
+    } on Object {
+      code = -1;
+    }
+    exitCode = code;
+    finishedAt = DateTime.now();
+    _closeWindowsJob();
+    var complete = false;
+    try {
+      await Future.wait([_stdoutDone.future, _stderrDone.future])
+          .timeout(const Duration(seconds: 3));
+      complete = true;
+    } on TimeoutException {
+      complete = false;
+    }
+    outputComplete = complete;
+    await _stdoutSub?.cancel();
+    await _stderrSub?.cancel();
+    _deleteTempFileIfExists(scriptFile);
+    finalized = true;
+    final result = _BashCapture(
+      exitCode: code,
+      timedOut: timeoutReached,
+      stdoutText: stdoutBuffer.toString(),
+      stderrText: stderrBuffer.toString(),
+      elapsedMs: elapsedMs,
+      outputComplete: complete,
+    );
+    capture = result;
+    return result;
+  }
+
+  void _closeWindowsJob() {
+    if (closed) return;
+    closed = true;
+    windowsJob?.close();
+  }
+
+  /// Called when the foreground wait budget expires: keep the process and its
+  /// Job Object alive, and let [complete] record the eventual exit/output.
+  void beginBackground() {
+    timeoutReached = true;
+    unawaited(
+      complete().then<void>(
+        (_) {},
+        onError: (Object error, StackTrace _) {
+          completionError = '$error';
+        },
+      ),
+    );
+  }
+
+  bool requestKill() {
+    killRequested = true;
+    if (finalized) return false;
+    if (Platform.isWindows) {
+      final terminated = windowsJob?.terminate(1) ?? false;
+      if (!terminated) process.kill(ProcessSignal.sigkill);
+      return true;
+    }
+    process.kill(ProcessSignal.sigkill);
+    return true;
+  }
+
+  void forceKill() {
+    process.kill(ProcessSignal.sigkill);
+  }
+}
+
+void _deleteTempFileIfExists(File? file) {
+  if (file == null) return;
+  try {
+    if (file.existsSync()) file.deleteSync();
+  } on Object {
+    // Best-effort cleanup of a temp helper file.
+  }
+}
+
+String _bashCombinedOutput(String stdoutText, String stderrText) {
+  final raw = StringBuffer();
+  if (stdoutText.isNotEmpty) raw.write(stdoutText);
+  if (stderrText.isNotEmpty) {
+    if (raw.isNotEmpty && !raw.toString().endsWith('\n')) raw.write('\n');
+    raw.writeln('[stderr]');
+    raw.write(stderrText);
+  }
+  return raw.toString();
+}
+
+String _bashCommandSummary(String command) {
+  final oneLine = command.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return oneLine.length <= 240 ? oneLine : '${oneLine.substring(0, 240)}…';
+}
+
+String _clipBashOutput(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  final edges = maxChars ~/ 2;
+  final omitted = text.length - edges * 2;
+  return '${text.substring(0, edges)}\n'
+      '… ($omitted chars omitted; showing start and end of captured output) …\n'
+      '${text.substring(text.length - edges)}';
 }
 
 final class _Workspace {
@@ -644,6 +859,10 @@ final class _Workspace {
 
   /// First-edit originals for session-scoped safe undo. Null means new file.
   final Map<String, List<int>?> _originals = {};
+  final Map<String, _BashJob> _bashJobs = {};
+  int _nextBashJobId = 1;
+  static const int _maxRetainedBashJobs = 16;
+  static const int _maxActiveBashJobs = 8;
   static const ignoredDirectories = {
     '.git',
     '.dart_tool',
@@ -1131,25 +1350,27 @@ final class _Workspace {
     }
     final timeoutMs = _intArg(input, 'timeoutMs', 60000, 1000, 300000);
     try {
-      final capture = await _runBash(
+      final outcome = await _runBash(
         executable: executable,
         command: command,
         workdir: workdir,
         timeoutMs: timeoutMs,
       );
+      if (outcome.job != null) {
+        final job = outcome.job!;
+        return SlhToolResult(
+          text:
+              'TIMEOUT after ${timeoutMs}ms — command is NOT killed; '
+              'it continues in the background.\n'
+              '${_formatBashJobStatus(job)}',
+        );
+      }
+      final capture = outcome.capture!;
       final stdoutText = capture.stdoutText;
       final stderrText = capture.stderrText;
       final exitCode = capture.exitCode;
-      final timedOut = capture.timedOut;
       final elapsed = capture.elapsedMs;
-      final raw = StringBuffer();
-      if (stdoutText.isNotEmpty) raw.write(stdoutText);
-      if (stderrText.isNotEmpty) {
-        if (raw.isNotEmpty && !raw.toString().endsWith('\n')) raw.write('\n');
-        raw.writeln('[stderr]');
-        raw.write(stderrText);
-      }
-      final full = raw.toString();
+      final full = _bashCombinedOutput(stdoutText, stderrText);
       var shown = full;
       String? spillPath;
       if (full.length > 24000) {
@@ -1167,18 +1388,15 @@ final class _Workspace {
         shown =
             '${full.substring(0, 12000)}\n… output truncated (${full.length} chars; full output saved to $spillPath) …\n${full.substring(full.length - 8000)}';
       }
-      final status = timedOut
-          ? 'TIMED OUT after ${timeoutMs}ms · ${capture.treeTerminated ? 'process tree terminated' : 'process tree termination not confirmed'}'
-          : 'exit code: $exitCode';
       final outputNote = capture.outputComplete
           ? ''
           : ' · output streams did not close within 3s (partial output shown)';
       return SlhToolResult(
         text:
             '$shown${shown.endsWith('\n') || shown.isEmpty ? '' : '\n'}'
-            '[$status$outputNote · ${elapsed}ms${spillPath == null ? '' : ' · spill: $spillPath'}]\n'
+            '[exit code: $exitCode$outputNote · ${elapsed}ms${spillPath == null ? '' : ' · spill: $spillPath'}]\n'
             '[exit code: $exitCode]',
-        isError: timedOut || exitCode != 0,
+        isError: exitCode != 0,
       );
     } on _WorkspaceError catch (e) {
       return _fail(
@@ -1189,25 +1407,170 @@ final class _Workspace {
     }
   }
 
-  void _deleteTempFile(File? file) {
-    if (file == null) return;
-    try {
-      if (file.existsSync()) file.deleteSync();
-    } on Object {
-      // Best-effort cleanup of a temp helper file.
+  Future<SlhToolResult> bashJob(Map<String, Object?> input) async {
+    final action = input['action'];
+    if (action is! String) {
+      return _fail('action is required: list, status, wait, or kill.');
+    }
+    if (action == 'list') {
+      _pruneBashJobs();
+      if (_bashJobs.isEmpty) {
+        return const SlhToolResult(
+          text: 'No background bash jobs in this workspace session.',
+        );
+      }
+      final jobs = _bashJobs.values.toList()
+        ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+      final out = StringBuffer(
+        'Background bash jobs in this workspace session (${jobs.length}):\n',
+      );
+      for (final job in jobs) {
+        out.writeln(
+          '- ${job.id} [${job.state}] ${job.elapsedMs}ms · '
+          'exit=${job.exitCode ?? '?'} · ${_bashCommandSummary(job.command)}',
+        );
+      }
+      out.writeln(
+        'Session-only records; not persisted. Use action=status|wait|kill '
+        'with a job_id.',
+      );
+      return SlhToolResult(text: out.toString().trimRight());
+    }
+    if (action != 'status' && action != 'wait' && action != 'kill') {
+      return _fail('action must be list, status, wait, or kill.');
+    }
+    final rawId = input['job_id'];
+    if (rawId is! String || rawId.trim().isEmpty) {
+      return _fail('job_id is required for action "$action".');
+    }
+    final jobId = rawId.trim();
+    final job = _bashJobs[jobId];
+    if (job == null) {
+      return _fail(
+        'Unknown background bash job id "$jobId". '
+        'Call bash_job action=list for current session jobs.',
+      );
+    }
+    if (action == 'wait') {
+      final waitMs = _intArg(input, 'wait_ms', 5000, 100, 30000);
+      if (!job.finalized) {
+        try {
+          await job.complete().timeout(Duration(milliseconds: waitMs));
+        } on TimeoutException {
+          // Still running after the bounded wait; return the current state.
+        }
+      }
+      return SlhToolResult(text: _formatBashJobStatus(job));
+    }
+    if (action == 'kill') {
+      if (job.finalized) {
+        return SlhToolResult(
+          text: _formatBashJobStatus(
+            job,
+            prefix: 'Job ${job.id} already finished; no process was killed.',
+          ),
+        );
+      }
+      job.requestKill();
+      try {
+        await job.complete().timeout(const Duration(seconds: 2));
+      } on TimeoutException {
+        job.forceKill();
+        try {
+          await job.complete().timeout(const Duration(seconds: 1));
+        } on TimeoutException {
+          // Report the still-running state honestly below.
+        }
+      }
+      final prefix = job.finalized
+          ? 'Kill requested for ${job.id}: job tree terminated.'
+          : 'Kill requested for ${job.id}: exit not confirmed within 3s.';
+      return SlhToolResult(text: _formatBashJobStatus(job, prefix: prefix));
+    }
+    return SlhToolResult(text: _formatBashJobStatus(job));
+  }
+
+  String _formatBashJobStatus(_BashJob job, {String? prefix}) {
+    final out = StringBuffer();
+    if (prefix != null) out.writeln(prefix);
+    out
+      ..writeln('Background bash job ${job.id}: ${job.state}')
+      ..writeln('command: ${_bashCommandSummary(job.command)}')
+      ..writeln(
+        'timeout: ${job.timeoutMs}ms reached; moved to background (not killed)',
+      )
+      ..writeln('elapsed: ${job.elapsedMs}ms')
+      ..writeln('exit code: ${job.exitCode ?? '(not exited yet)'}');
+    if (job.completionError != null) {
+      out.writeln('completion error: ${job.completionError}');
+    }
+    if (!job.finalized) {
+      out.writeln(
+        'next: bash_job {"action":"wait","job_id":"${job.id}","wait_ms":5000} '
+        '(bounded) or {"action":"kill","job_id":"${job.id}"}',
+      );
+    } else if (!job.outputComplete) {
+      out.writeln(
+        'note: output streams did not close within 3s after exit; '
+        'captured output is partial.',
+      );
+    }
+    final stdoutText = job.stdoutBuffer.toString();
+    final stderrText = job.stderrBuffer.toString();
+    if (stdoutText.isEmpty && stderrText.isEmpty) {
+      out.writeln('(no output captured yet)');
+    } else {
+      out.writeln(
+        'output (stdout ${stdoutText.length} chars, stderr '
+        '${stderrText.length} chars; at most 5000 each shown):',
+      );
+      if (stdoutText.isNotEmpty) {
+        out
+          ..writeln('--- stdout ---')
+          ..writeln(_clipBashOutput(stdoutText, 5000));
+      }
+      if (stderrText.isNotEmpty) {
+        out
+          ..writeln('--- stderr ---')
+          ..writeln(_clipBashOutput(stderrText, 5000));
+      }
+    }
+    return out.toString().trimRight();
+  }
+
+  void _pruneBashJobs() {
+    if (_bashJobs.length <= _maxRetainedBashJobs) return;
+    final completed = _bashJobs.values.where((job) => job.finalized).toList()
+      ..sort((a, b) => a.finishedAt!.compareTo(b.finishedAt!));
+    while (_bashJobs.length > _maxRetainedBashJobs && completed.isNotEmpty) {
+      final victim = completed.removeAt(0);
+      _bashJobs.remove(victim.id);
     }
   }
 
-  Future<_BashCapture> _runBash({
+  void _checkBashJobCapacity() {
+    _pruneBashJobs();
+    final active = _bashJobs.values.where((job) => !job.finalized).length;
+    if (active >= _maxActiveBashJobs) {
+      throw const _WorkspaceError(
+        'Too many active background bash jobs ($_maxActiveBashJobs). '
+        'Use bash_job action=list, then wait or kill one before starting '
+        'another command.',
+      );
+    }
+  }
+
+  Future<_BashRunOutcome> _runBash({
     required String executable,
     required String command,
     required String workdir,
     required int timeoutMs,
   }) async {
+    _checkBashJobCapacity();
     final started = DateTime.now();
     final windows = Platform.isWindows;
     File? scriptFile;
-    Win32Job? job;
+    Win32Job? winJob;
     if (windows) {
       scriptFile = File(
         p.join(
@@ -1217,9 +1580,9 @@ final class _Workspace {
       );
       scriptFile.writeAsStringSync(command);
       try {
-        job = Win32Job.createKillOnClose();
+        winJob = Win32Job.createKillOnClose();
       } on Win32JobException catch (e) {
-        _deleteTempFile(scriptFile);
+        _deleteTempFileIfExists(scriptFile);
         throw _WorkspaceError('bash job object failed: ${e.message}');
       }
     }
@@ -1253,47 +1616,28 @@ final class _Workspace {
         );
       }
     } on ProcessException catch (e) {
-      _deleteTempFile(scriptFile);
-      job?.close();
+      _deleteTempFileIfExists(scriptFile);
+      winJob?.close();
       throw _WorkspaceError('bash failed to start: ${e.message}');
     }
-    var jobClosed = false;
-    void closeJob() {
-      if (jobClosed) return;
-      jobClosed = true;
-      job?.close();
-    }
 
-    final stdoutBuffer = StringBuffer();
-    final stderrBuffer = StringBuffer();
-    final stdoutDone = Completer<void>();
-    final stderrDone = Completer<void>();
-    void finish(Completer<void> done) {
-      if (!done.isCompleted) done.complete();
-    }
-
-    final stdoutSub = process.stdout
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .listen(
-          stdoutBuffer.write,
-          onDone: () => finish(stdoutDone),
-          onError: (Object _, StackTrace _) => finish(stdoutDone),
-        );
-    final stderrSub = process.stderr
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .listen(
-          stderrBuffer.write,
-          onDone: () => finish(stderrDone),
-          onError: (Object _, StackTrace _) => finish(stderrDone),
-        );
+    final job = _BashJob(
+      id: 'bash_${_nextBashJobId++}',
+      command: command,
+      workdir: workdir,
+      startedAt: started,
+      timeoutMs: timeoutMs,
+      process: process,
+      windowsJob: winJob,
+      scriptFile: scriptFile,
+    );
+    job.attachStreams();
     try {
       if (windows) {
         // The gate bash is blocked on stdin read and has spawned no children.
-        // Assign it to the job before releasing the gate.
         try {
-          job!.assignProcess(process.pid);
+          job.windowsJob!.assignProcess(process.pid);
         } on Win32JobException catch (e) {
-          process.kill(ProcessSignal.sigkill);
           throw _WorkspaceError(
             'bash job object assignment failed: ${e.message}',
           );
@@ -1302,70 +1646,31 @@ final class _Workspace {
           process.stdin.writeln('go');
           await process.stdin.close();
         } on Object {
-          // If the gate process already exited, exitCode/output below describe
-          // the result instead of inventing success.
+          // If the gate already exited, exitCode/output below describe it.
         }
       }
-      var timedOut = false;
-      var exitCode = -1;
-      var exitObserved = false;
       try {
-        exitCode = await process.exitCode.timeout(
-          Duration(milliseconds: timeoutMs),
-        );
-        exitObserved = true;
+        await process.exitCode.timeout(Duration(milliseconds: timeoutMs));
       } on TimeoutException {
-        timedOut = true;
-        if (windows) {
-          final terminated = job!.terminate(1);
-          if (!terminated) process.kill(ProcessSignal.sigkill);
-        } else {
-          process.kill(ProcessSignal.sigterm);
-        }
-        try {
-          exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
-          exitObserved = true;
-        } on TimeoutException {
-          process.kill(ProcessSignal.sigkill);
-          try {
-            exitCode = await process.exitCode.timeout(
-              const Duration(seconds: 2),
-            );
-            exitObserved = true;
-          } on TimeoutException {
-            exitCode = -1;
-          }
-        }
+        // Do not kill on timeout: keep the process and its capture alive and
+        // let the foreground agent inspect, wait, or explicitly kill it.
+        job.beginBackground();
+        _bashJobs[job.id] = job;
+        _pruneBashJobs();
+        return _BashRunOutcome.backgrounded(job);
       }
-      // KILL_ON_JOB_CLOSE terminates leftover descendants (even those that
-      // escaped the Windows parent chain) before they can hold pipes open.
-      closeJob();
-      var outputComplete = false;
-      try {
-        await Future.wait([stdoutDone.future, stderrDone.future])
-            .timeout(const Duration(seconds: 3));
-        outputComplete = true;
-      } on TimeoutException {
-        outputComplete = false;
-      }
-      return _BashCapture(
-        exitCode: exitCode,
-        timedOut: timedOut,
-        stdoutText: stdoutBuffer.toString(),
-        stderrText: stderrBuffer.toString(),
-        elapsedMs: DateTime.now().difference(started).inMilliseconds,
-        treeTerminated: windows && timedOut && exitObserved && outputComplete,
-        outputComplete: outputComplete,
+      final capture = await job.complete();
+      return _BashRunOutcome.completed(capture);
+    } on Object {
+      job.requestKill();
+      unawaited(
+        job.complete().then<void>((_) {}, onError: (Object _, StackTrace _) {}),
       );
-    } finally {
-      closeJob();
-      await stdoutSub.cancel();
-      await stderrSub.cancel();
-      _deleteTempFile(scriptFile);
+      rethrow;
     }
   }
 
-  Future<_BashCapture> _captureBash({
+  Future<_BashRunOutcome> _captureBash({
     required String command,
     required String workdir,
     required int timeoutMs,
@@ -1427,31 +1732,121 @@ final class _Workspace {
     final timeoutMs = _intArg(input, 'timeout_ms', 300000, 1000, 600000);
     final attempts = <Map<String, Object?>>[];
     _BashCapture? last;
+    _BashJob? background;
     for (var i = 0; i < maxAttempts; i++) {
       try {
-        final capture = await _captureBash(
+        final outcome = await _captureBash(
           command: check.command,
           workdir: canonicalRoot,
           timeoutMs: timeoutMs,
           bashPath: bashPath,
         );
+        if (outcome.job != null) {
+          background = outcome.job!;
+          attempts.add({
+            'attempt': i + 1,
+            'state': 'backgrounded',
+            'job_id': background.id,
+            'timed_out': true,
+            'elapsed_ms': background.elapsedMs,
+            'passed': null,
+          });
+          break;
+        }
+        final capture = outcome.capture!;
         last = capture;
         attempts.add({
           'attempt': i + 1,
           'exit_code': capture.exitCode,
-          'timed_out': capture.timedOut,
-          'tree_terminated': capture.treeTerminated,
+          'timed_out': false,
           'output_complete': capture.outputComplete,
           'elapsed_ms': capture.elapsedMs,
-          'passed': !capture.timedOut && capture.exitCode == 0,
+          'passed': capture.exitCode == 0,
         });
-        if (!capture.timedOut && capture.exitCode == 0) break;
+        if (capture.exitCode == 0) break;
       } on _WorkspaceError catch (e) {
         return _fail(e.message);
       }
     }
+
+    final evidenceDir = Directory(
+      p.join(Directory.systemTemp.path, 'slh_code_evidence'),
+    )..createSync(recursive: true);
+    final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
+      RegExp(r'[^0-9A-Za-z]'),
+      '',
+    );
+    final base =
+        'check_${check.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')}_$stamp';
+    final stdoutLog = File(p.join(evidenceDir.path, '$base.stdout.log'));
+    final stderrLog = File(p.join(evidenceDir.path, '$base.stderr.log'));
+    final evidence = File(p.join(evidenceDir.path, '$base.json'));
+
+    if (background != null) {
+      final job = background;
+      final stdoutNow = job.stdoutBuffer.toString();
+      final stderrNow = job.stderrBuffer.toString();
+      stdoutLog.writeAsStringSync(stdoutNow);
+      stderrLog.writeAsStringSync(stderrNow);
+      evidence.writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert({
+          'check_id': check.id,
+          'kind': check.kind,
+          'command': check.command,
+          'source': check.source,
+          'cwd': canonicalRoot,
+          'status': 'backgrounded',
+          'passed': null,
+          'exit_code': null,
+          'timed_out': true,
+          'background_job_id': job.id,
+          'elapsed_ms': job.elapsedMs,
+          'attempts': attempts,
+          'failure_hints': <String>[],
+          'stdout_log': stdoutLog.path,
+          'stderr_log': stderrLog.path,
+          'timestamp_utc': DateTime.now().toUtc().toIso8601String(),
+        }),
+      );
+      final summary = StringBuffer()
+        ..writeln(
+          'check ${check.id} [${check.kind}] — RUNNING IN BACKGROUND '
+          '(NOT PASS/FAIL)',
+        )
+        ..writeln('command: ${check.command} (source: ${check.source})')
+        ..writeln(
+          'attempts: ${attempts.map((a) => '${a['attempt']}: background job ${a['job_id']} (timeout ${timeoutMs}ms)').join(', ')}',
+        )
+        ..writeln(
+          'timeout: ${timeoutMs}ms reached; command NOT killed; no automatic retry',
+        )
+        ..writeln(
+          'next: bash_job {"action":"status","job_id":"${job.id}"} | '
+          '{"action":"wait","job_id":"${job.id}","wait_ms":5000} | '
+          '{"action":"kill","job_id":"${job.id}"}',
+        )
+        ..writeln('failure_hints: (none yet; check is still running)')
+        ..writeln(
+          'evidence: ${evidence.path} (backgrounded snapshot; use bash_job for current output)',
+        );
+      if (stdoutNow.trim().isNotEmpty) {
+        summary
+          ..writeln('--- stdout ---')
+          ..writeln(_clipBashOutput(stdoutNow.trimRight(), 10000));
+      }
+      if (stderrNow.trim().isNotEmpty) {
+        summary
+          ..writeln('--- stderr ---')
+          ..writeln(_clipBashOutput(stderrNow.trimRight(), 10000));
+      }
+      return SlhToolResult(
+        text: summary.toString().trimRight(),
+        isError: false,
+      );
+    }
+
     if (last == null) return _fail('No attempt was executed.');
-    final passed = !last.timedOut && last.exitCode == 0;
+    final passed = last.exitCode == 0;
     final combined = '${last.stdoutText}\n${last.stderrText}';
     final hints = <String>[];
     for (final line in combined.split(RegExp(r'\r?\n'))) {
@@ -1467,20 +1862,8 @@ final class _Workspace {
         if (hints.length >= 6) break;
       }
     }
-    final evidenceDir = Directory(
-      p.join(Directory.systemTemp.path, 'slh_code_evidence'),
-    )..createSync(recursive: true);
-    final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
-      RegExp(r'[^0-9A-Za-z]'),
-      '',
-    );
-    final base =
-        'check_${check.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')}_$stamp';
-    final stdoutLog = File(p.join(evidenceDir.path, '$base.stdout.log'));
-    final stderrLog = File(p.join(evidenceDir.path, '$base.stderr.log'));
     stdoutLog.writeAsStringSync(last.stdoutText);
     stderrLog.writeAsStringSync(last.stderrText);
-    final evidence = File(p.join(evidenceDir.path, '$base.json'));
     evidence.writeAsStringSync(
       const JsonEncoder.withIndent('  ').convert({
         'check_id': check.id,
@@ -1490,8 +1873,7 @@ final class _Workspace {
         'cwd': canonicalRoot,
         'passed': passed,
         'exit_code': last.exitCode,
-        'timed_out': last.timedOut,
-        'tree_terminated': last.treeTerminated,
+        'timed_out': false,
         'output_complete': last.outputComplete,
         'elapsed_ms': last.elapsedMs,
         'attempts': attempts,
@@ -1507,9 +1889,6 @@ final class _Workspace {
           '${value.substring(value.length - 4000)}';
     }
 
-    final termination = last.timedOut
-        ? ' · ${last.treeTerminated ? 'process tree terminated' : 'process tree termination not confirmed'}'
-        : '';
     final outputNote = last.outputComplete
         ? ''
         : ' · output streams did not close within 3s (partial output shown)';
@@ -1519,10 +1898,10 @@ final class _Workspace {
       )
       ..writeln('command: ${check.command} (source: ${check.source})')
       ..writeln(
-        'attempts: ${attempts.map((a) => '${a['attempt']}: exit=${a['exit_code']}${a['timed_out'] == true ? ' timed_out' : ''}').join(', ')}',
+        'attempts: ${attempts.map((a) => '${a['attempt']}: exit=${a['exit_code']}').join(', ')}',
       )
       ..writeln(
-        'last: ${last.timedOut ? 'TIMED OUT after ${timeoutMs}ms' : 'exit code ${last.exitCode}'}$termination · ${last.elapsedMs}ms$outputNote',
+        'last: exit code ${last.exitCode} · ${last.elapsedMs}ms$outputNote',
       )
       ..writeln(
         'failure_hints: ${hints.isEmpty ? (passed ? '(none)' : '(no machine hint parsed; inspect output)') : hints.join(' | ')}',

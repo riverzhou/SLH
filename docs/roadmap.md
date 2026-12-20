@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）与 LH-5 清空剩余 PowerShell 调用（Dart FFI 窗口/UIA）、LH-6 超时转后台 handoff（bash_job）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-5 后）：**161 个测试通过**（domain 38、contracts 2、
-adapters 77、UI 26、app 18）、格式 99 文件、`flutter analyze` 无问题、架构 59 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-6 后）：**163 个测试通过**（domain 38、contracts 2、
+adapters 79、UI 26、app 18）、格式 99 文件、`flutter analyze` 无问题、架构 59 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -131,8 +131,8 @@ Windows 仅 MSYS2/Git for Windows bash.exe，可 `SLH_BASH_PATH` 覆盖；缺失
 合并标记；exit code；24000 字符显示上限+临时 spill；非交互无 TTY）。`HarnessModelGateway`
 仅对传入 codeTools 显式 allow；`SLH_CODE_MODE=edit` 是用户显式编辑/bash 同意开关并选择
 `code_workspace.v1` prompt；默认仍只读，避免静默扩大权限。Edit/bash 仅前台、无逐调用
-UI 审批、无后台 job（这些属于后续审批/工程深化，不冒充完成）；Windows 超时进程树收尾
-见下文 LH-4 补充（Dart FFI Job Object）；工作区写仍只能通过受控 edit/write/bash 的显式模式。
+UI 审批、无显式后台启动/TTL（这些属于后续审批/工程深化，不冒充完成）；Windows 超时
+先转后台 job 再决定 wait/kill，见下文 LH-6 补充；工作区写仍只能通过受控 edit/write/bash 的显式模式。
 
 **目标**：首个端到端“代码任务可交付”闭环：改得准、跑得动、结果真实。
 
@@ -196,6 +196,19 @@ Release、HRESULT 错误带 0x 码）。observation 测试的 WinForms PowerShel
 仓库审计无可执行 PowerShell 调用（只有“不回退 cmd/PowerShell/WSL”说明与
 fixture 注释）。无 prompt/schema 变更→零新增 token；全量 161 测试（adapters 77）、
 格式 99 文件、架构 59 文件、analyze/Windows Release 通过；见 quality §4.32。
+
+**LH-6 补充（2026-12-20，超时转后台 handoff）**：用户指出不应到点直接杀。`bash`
+超时不再 kill：`_runBash` 保留仍运行的进程/Job Object/输出流并注册为内存后台 job
+（`bash_1` 等），返回 job id 与下一步提示；`bash_job`（仅 edit 工具面）
+`list/status/wait/kill` 让前台 agent 看状态/耗时/部分输出，`wait_ms` 100–30000
+只等待不杀，`kill` 才用 `TerminateJobObject`（回退 direct kill）并确认退出。
+最多 8 个 active job、保留 16 条记录；无自动 TTL、不持久化，进程退出由 Job
+Object 句柄关闭清理；后台输出持续收集（查询每个 stream 限 5000 字符）。
+`run_check` 超时同样转后台：文本 `RUNNING IN BACKGROUND (NOT PASS/FAIL)`，不重试；
+证据 `status:'backgrounded'`、`passed:null`、`exit_code:null`、`timed_out:true`、
+`background_job_id`、partial logs。工具 schema/描述增加约 1.4k 源码字符（非零
+token）；无 prompt 资产/依赖/权限变化。全量 163 测试（adapters 79）、格式 99
+文件、架构 59 文件、analyze/Windows Release 通过；见 quality §4.33。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 
