@@ -93,7 +93,7 @@ JaCoCo 转换、.NET coverlet 等）。在无 XML 依赖、无 DTD/实体解析�
 - 全量门禁：**302 测试通过**（domain43/contracts2/adapters205/UI29/app23）、
   格式 136、架构 72、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.119。
-- 本地提交（未 push/tag）：`<LH93_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`95a5194` —
   `feat: support Cobertura XML in coverage summary`；随后
   `docs: close LH-93 Cobertura XML batch`。
 
