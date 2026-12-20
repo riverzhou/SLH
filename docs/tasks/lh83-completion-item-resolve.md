@@ -74,7 +74,7 @@ LSP `CompletionItem` 可延迟提供 documentation/detail/additionalTextEdits，
 - 全量门禁：**294 测试通过**（domain43/contracts2/adapters197/UI29/app23）、
   格式 130、架构 67、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：ADR 0008 补记、README/AGENTS/roadmap/architecture/quality §4.109。
-- 本地提交（未 push/tag）：`<LH83_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`78364a4` —
   `feat: resolve completion item details read-only`；随后
   `docs: close LH-83 completion resolve batch`。
 
