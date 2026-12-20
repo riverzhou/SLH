@@ -63,4 +63,5 @@
 - **限制/未验证**：Rust/其它自定义 server/其它平台仍未逐一验证；pyright
   typeDefinition 测试位置为空；server 版本/位置可能改变具体输出，断言只测稳定
   语义片段；无模型质量推断。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`094b297` — `test: verify newer LSP tools across
+  servers`；本卡收尾文档另见随后 `docs: close LH-50 ...` 提交。
