@@ -69,4 +69,5 @@
 - **限制/未验证**：只本地 refs/tags，不 fetch/远端 tag/签名验证/语义版本排序/
   release 内容；subject/date 为 git for-each-ref creatordate/subject 原义；
   仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`f771772` — `feat: add read-only git tag list
+  tool`；本卡收尾文档另见随后 `docs: close LH-65 ...` 提交。
