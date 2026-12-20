@@ -69,4 +69,5 @@
 - **限制/未验证**：只列已有 remote-tracking refs，不访问网络/fetch/checkout/改 ref；
   symbolic remote HEAD 被跳过；不展示 ahead/behind/提交图；detached 仅显示短
   hash；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`4cb2013` — `feat: enhance git branch list with
+  remotes and detached HEAD`；本卡收尾文档另见随后 `docs: close LH-64 ...` 提交。
