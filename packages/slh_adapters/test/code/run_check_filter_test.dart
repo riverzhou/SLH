@@ -291,4 +291,133 @@ mod tests {
 
     expect(checked, greaterThan(0));
   }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test(
+    'run_check test_filter narrows Node built-in tests with npm and pnpm',
+    () async {
+      final bash = resolveBashExecutable();
+      if (bash == null ||
+          !_hasCommand(bash, 'node') ||
+          !_hasCommand(bash, 'npm')) {
+        return;
+      }
+      final root = Directory.systemTemp.createTempSync('slh-filter-node-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      String nodeTestSource() => r'''
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+test('adds numbers', () => {
+  assert.equal(1 + 1, 2);
+});
+
+test('adds wrong', () => {
+  assert.equal(1 + 1, 3);
+});
+''';
+
+      Future<void> writeNodeProject(String name, {required bool pnpm}) async {
+        final dir = Directory(p.join(root.path, name))..createSync();
+        File(p.join(dir.path, 'package.json')).writeAsStringSync(
+          jsonEncode({
+            'scripts': {'test': 'node --test'},
+          }),
+        );
+        if (pnpm) {
+          File(p.join(dir.path, 'pnpm-lock.yaml'))
+              .writeAsStringSync('lockfileVersion: 9\n');
+        }
+        File(p.join(dir.path, 'math.test.js'))
+            .writeAsStringSync(nodeTestSource());
+      }
+
+      await writeNodeProject('npm', pnpm: false);
+      final npmTools = _tools(p.join(root.path, 'npm'));
+      final npmPass = await npmTools['run_check']!.call({
+        'check_id': 'node-test',
+        'test_filter': 'adds numbers',
+        'timeout_ms': 30000,
+      });
+      expect(npmPass.isError, isFalse, reason: npmPass.text);
+      expect(
+        npmPass.text,
+        contains("command: npm run test -- --test-name-pattern='adds numbers'"),
+      );
+      expect(
+        npmPass.text,
+        contains('test_summary: node-test failed=0 passed=1 skipped=0'),
+      );
+      final npmPassJson = _evidence(npmPass.text);
+      expect(npmPassJson['command'], 'npm run test');
+      expect(
+        npmPassJson['executed_command'],
+        "npm run test -- --test-name-pattern='adds numbers'",
+      );
+      expect(npmPassJson['test_filter'], 'adds numbers');
+
+      final npmFail = await npmTools['run_check']!.call({
+        'check_id': 'node-test',
+        'test_filter': 'adds wrong',
+        'timeout_ms': 30000,
+      });
+      expect(npmFail.isError, isTrue, reason: npmFail.text);
+      expect(npmFail.text, contains('failed_tests: adds wrong'));
+      expect(
+        npmFail.text,
+        contains('test_summary: node-test failed=1 passed=0 skipped=0'),
+      );
+      final npmFailJson = _evidence(npmFail.text);
+      expect(npmFailJson['test_filter'], 'adds wrong');
+      expect(npmFailJson['passed'], isFalse);
+
+      final unsupportedDir = Directory(p.join(root.path, 'unsupported'))
+        ..createSync();
+      File(p.join(unsupportedDir.path, 'package.json')).writeAsStringSync(
+        jsonEncode({
+          'scripts': {'test': 'echo not-a-runner'},
+        }),
+      );
+      final unsupported = await _tools(unsupportedDir.path)['run_check']!.call({
+        'check_id': 'node-test',
+        'test_filter': 'anything',
+      });
+      expect(unsupported.isError, isTrue);
+      expect(unsupported.text, contains('node-test is not supported'));
+
+      if (_hasCommand(bash, 'pnpm')) {
+        await writeNodeProject('pnpm', pnpm: true);
+        final pnpmTools = _tools(p.join(root.path, 'pnpm'));
+        final pnpmPass = await pnpmTools['run_check']!.call({
+          'check_id': 'node-test',
+          'test_filter': 'adds numbers',
+          'timeout_ms': 30000,
+        });
+        expect(pnpmPass.isError, isFalse, reason: pnpmPass.text);
+        expect(
+          pnpmPass.text,
+          contains("command: pnpm run test --test-name-pattern='adds numbers'"),
+        );
+        expect(
+          pnpmPass.text,
+          contains('test_summary: node-test failed=0 passed=1 skipped=0'),
+        );
+        final pnpmPassJson = _evidence(pnpmPass.text);
+        expect(
+          pnpmPassJson['executed_command'],
+          "pnpm run test --test-name-pattern='adds numbers'",
+        );
+        expect(pnpmPassJson['test_filter'], 'adds numbers');
+
+        final pnpmFail = await pnpmTools['run_check']!.call({
+          'check_id': 'node-test',
+          'test_filter': 'adds wrong',
+          'timeout_ms': 30000,
+        });
+        expect(pnpmFail.isError, isTrue, reason: pnpmFail.text);
+        expect(pnpmFail.text, contains('failed_tests: adds wrong'));
+        expect(_evidence(pnpmFail.text)['test_filter'], 'adds wrong');
+      }
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }

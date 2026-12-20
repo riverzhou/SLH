@@ -451,11 +451,14 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'and run the check in (for example .slh-worktrees/<name>); default '
             'is the workspace root. Optional test_filter narrows built-in '
             'dart-test/python-pytest/go-test/rust-test/dotnet-test/'
-            'maven-test/gradle-test checks with native runner filters '
+            'maven-test/gradle-test checks and recognized node-* test scripts '
+            '(Node --test, Jest or Vitest through npm/pnpm) with native '
+            'runner filters '
             '(dart/flutter -n/--plain-name, pytest -k, go -run, cargo filter, '
-            'dotnet --filter, maven -Dtest, gradle --tests); the value is '
-            'shell-quoted as one argument and other checks error. Requires '
-            'explicit edit mode.',
+            'dotnet --filter, maven -Dtest, gradle --tests, node '
+            '--test-name-pattern, jest/vitest -t); the value is shell-quoted '
+            'as one argument and other checks error. Requires explicit edit '
+            'mode.',
         displayName: '运行项目检查',
         readOnly: false,
         maxOutputChars: 30000,
@@ -1139,11 +1142,15 @@ final class _ProjectCheckSpec {
     required this.kind,
     required this.command,
     required this.source,
+    this.nodeManager,
+    this.nodeScriptBody,
   });
   final String id;
   final String kind;
   final String command;
   final String source;
+  final String? nodeManager;
+  final String? nodeScriptBody;
 }
 
 List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
@@ -1192,12 +1199,15 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
               .hasMatch(name)) {
             continue;
           }
+          final scriptBody = entry.value as String;
           checks.add(
             _ProjectCheckSpec(
               id: 'node-${name.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')}',
               kind: name,
               command: '$manager run $name',
               source: 'package.json#scripts.$name',
+              nodeManager: manager,
+              nodeScriptBody: scriptBody,
             ),
           );
         }
@@ -1307,9 +1317,39 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
 
 String _bashSingleQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";
 
+String? _nodeTestRunner(String scriptBody) {
+  final body = scriptBody.trim();
+  if (body.isEmpty) return null;
+  if (RegExp(r'(^|[\s;&|])node\s+--test(?:\s|$)').hasMatch(body)) {
+    return 'node-test';
+  }
+  final match = RegExp(
+    r'(^|[\s;&|/])(jest|vitest)(?:/bin/jest\.js|/vitest\.mjs|\.js|\.mjs|\.cmd)?(?=$|[\s;&|])',
+    caseSensitive: false,
+  ).firstMatch(body);
+  return match?.group(2)?.toLowerCase();
+}
+
 String? _commandWithTestFilter(_ProjectCheckSpec check, String filter) {
-  if (check.kind != 'test') return null;
+  final nodeTestCheck =
+      check.id.startsWith('node-') && check.kind.contains('test');
+  if (check.kind != 'test' && !nodeTestCheck) return null;
   final quoted = _bashSingleQuote(filter);
+  if (nodeTestCheck) {
+    final scriptBody = check.nodeScriptBody;
+    final manager = check.nodeManager;
+    if (scriptBody == null || (manager != 'npm' && manager != 'pnpm')) {
+      return null;
+    }
+    final runner = _nodeTestRunner(scriptBody);
+    if (runner == null) return null;
+    final args = runner == 'node-test'
+        ? '--test-name-pattern=$quoted'
+        : '-t $quoted';
+    return manager == 'npm'
+        ? '${check.command} -- $args'
+        : '${check.command} $args';
+  }
   return switch (check.id) {
     'dart-test' =>
       check.command.startsWith('flutter test')
@@ -2880,7 +2920,8 @@ final class _Workspace {
       return _fail(
         'test_filter is only supported for built-in dart-test, '
         'python-pytest, go-test, rust-test, dotnet-test, maven-test and '
-        'gradle-test checks; ${check.id} is not supported.',
+        'gradle-test checks, and recognized Node test scripts (node --test, '
+        'Jest or Vitest via npm/pnpm); ${check.id} is not supported.',
       );
     }
     final attempts = <Map<String, Object?>>[];

@@ -2797,6 +2797,42 @@ flutter analyze
   Surefire/Gradle `--tests`/多模块/wrapper 过滤；Node/Jest/Vitest 仍不支持
   test_filter；dotnet filter 语义由 dotnet test 自身解释；其它平台未测。
 
+### 4.65 LH-38 Node / Jest / Vitest 的 test_filter（2026-12-20）
+- 范围：`_ProjectCheckSpec` 为 package.json Node 检查增加可选内存
+  `nodeManager`/`nodeScriptBody`；`_nodeTestRunner` 只识别 `node --test`（token）
+  与 Jest/Vitest（命令或路径 token，含 jest/bin/jest.js、vitest.mjs）；
+  `_commandWithTestFilter` 对 `node-*` 且 kind 含 test 的检查用各 runner 原生
+  参数：Node 内置 `--test-name-pattern=<quoted>`；Jest/Vitest `-t <quoted>`。
+  **仅 npm/pnpm**：实测 npm 必须用 `--` 分隔转发，pnpm 传 `--` 会当字面参数导致
+  Jest 失败，故 npm→`run ... -- <args>`，pnpm→`run ... <args>`。yarn/bun、未知
+  runner/脚本返回 unsupported；不改原有 7 个内置 filter/校验/evidence。R1 仅
+  run_check description 700→824 字符（+124）+错误文案；无新工具/schema/依赖/ADR。
+- 自动测试（`run_check_filter_test.dart` 新增 1 测试→**230 测试**，
+  domain38/contracts2/adapters146/UI26/app18；格式120、架构62、analyze/Windows
+  Release 通过；无模型调用0 tokens、无新 pub 依赖/许可）：
+  - Node 内置 `node --test` fixture 经真实 npm run_check：filter `adds numbers`
+    PASS、`command: npm run test -- --test-name-pattern='adds numbers'`、evidence
+    executed_command/test_filter 对应、`test_summary: node-test failed=0 passed=1
+    skipped=0`；`adds wrong` FAIL、failed_tests adds wrong、summary failed1 passed0。
+  - 加 `pnpm-lock.yaml` 后（本机有 pnpm）真实 pnpm：PASS，command
+    `pnpm run test --test-name-pattern='adds numbers'`（无 `--`），executed_command
+    一致；adds wrong FAIL/failed_tests。
+  - echo 非测试 runner 脚本 + test_filter → unsupported error（不执行/不猜）。
+- 手动（ignored `.local/lh33_tools` 的 Jest 30.5.2 / Vitest 5.1.2 临时工具，
+  `.local/probe_filter_node_runners.dart`）真实 run_check：
+  - probe_jest（发现 manager=pnpm）filter adds numbers PASS、command
+    `pnpm run test -t 'adds numbers'`、summary jest failed0 passed1 skipped1；
+    adds wrong FAIL、summary failed1 passed unknown skipped1、failed_tests adds wrong。
+  - probe_vitest（manager=npm）filter adds numbers PASS、command
+    `npm run test -- -t 'adds numbers'`、summary vitest failed0 passed1 skipped1；
+    adds wrong FAIL、summary failed1 passed unknown skipped1、failed_tests
+    `math.test.js > math > adds wrong`。
+  - `.local` 工具/fixture/探针未入库；不声称 CI 自动安装测试。
+- 限制/未验证：yarn/bun 未支持；脚本体识别是保守正则（动态/嵌套/包装脚本→
+  unsupported error）；`-t`/`--test-name-pattern` 由 runner 原生 regex/phrase 解释；
+  Jest/Vitest 过滤失败时 passed 可能 unknown（摘要无 passed 计数）；Windows 上
+  npm/pnpm 实测，其它平台未测。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
