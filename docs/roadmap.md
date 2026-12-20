@@ -1,7 +1,7 @@
 # SLH 开发路线图与确认门
 
 > 更新时间：2026-12-20  
-> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete 与 LH-3 bash 超时进程树收尾已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
+> 当前阶段：**C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 代码任务端到端验证、C5c 纯 Dart CLI code-mode、C5d 持久化 checkpoint/restore、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾与 LH-4 去 PowerShell（Dart FFI Job Object）已完成；C4 输入/截图与 LSP/子代理待继续**（用户已总体批准本次编程助手长程目标）。  
 > 本页是阶段顺序、范围与验收门的**唯一路线真源**。架构细节见
 > [target-architecture.md](target-architecture.md)，工程宪法见
 > [design-principles.md](design-principles.md)，工作方法见 [methodology.md](methodology.md)，
@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-20 LH-3 后）：**160 个测试通过**（domain 38、contracts 2、
-adapters 76、UI 26、app 18）、格式 95 文件、`flutter analyze` 无问题、架构 57 文件 0 违规、
+最近一次全量验证（2026-12-20 LH-4 后）：**161 个测试通过**（domain 38、contracts 2、
+adapters 77、UI 26、app 18）、格式 97 文件、`flutter analyze` 无问题、架构 58 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -132,7 +132,7 @@ Windows 仅 MSYS2/Git for Windows bash.exe，可 `SLH_BASH_PATH` 覆盖；缺失
 仅对传入 codeTools 显式 allow；`SLH_CODE_MODE=edit` 是用户显式编辑/bash 同意开关并选择
 `code_workspace.v1` prompt；默认仍只读，避免静默扩大权限。Edit/bash 仅前台、无逐调用
 UI 审批、无后台 job（这些属于后续审批/工程深化，不冒充完成）；Windows 超时进程树收尾
-见下文 LH-3 补充；工作区写仍只能通过受控 edit/write/bash 的显式模式。
+见下文 LH-4 补充（Dart FFI Job Object）；工作区写仍只能通过受控 edit/write/bash 的显式模式。
 
 **目标**：首个端到端“代码任务可交付”闭环：改得准、跑得动、结果真实。
 
@@ -159,7 +159,7 @@ UI 审批、无后台 job（这些属于后续审批/工程深化，不冒充完
 路径逃逸拒绝、bash 成功/失败 exit code/cwd/stderr/spill、Windows 缺 bash 提示、
 只读 disabled/显式 edit prompt 选择、workspace 持久恢复均测试通过；`flutter analyze`/
 架构 55/Windows Release 构建通过；总测试 132（quality §4.18）。正式逐调用审批/进程树
-kill/后台 job/多平台 bash 实测仍未做（Windows 进程树收尾见下文 LH-3 补充），下一阶段继续验证；不把这些未验证能力写成已支持。
+kill/后台 job/多平台 bash 实测仍未做（Windows 进程树收尾见下文 LH-4 补充），下一阶段继续验证；不把这些未验证能力写成已支持。
 
 **LH-3 补充（2026-12-20，bash 超时进程树收尾）**：`bash`/`run_check` 共用 `_runBash`；
 Windows 经一次性 PowerShell Job Object helper（KILL_ON_JOB_CLOSE，自身入 job 后
@@ -169,6 +169,20 @@ Windows 经一次性 PowerShell Job Object helper（KILL_ON_JOB_CLOSE，自身�
 evidence/attempts 新增 `tree_terminated`/`output_complete`。正常退出也清掉后台遗留
 后代（前台语义）。无 prompt/tool schema 改动→零新增 token；无新依赖。真实 sleep
 超时探针 8.0s→约 1.2s 且无晚到输出；Node/npm hang 超时测试通过；见 quality §4.30。
+（其中 PowerShell helper 是 LH-3 的临时实现；LH-4 已按用户选择改为 Dart FFI Job Object，见下。）
+
+**LH-4 补充（2026-12-20，移除 bash/run_check 的 PowerShell helper）**：按用户选择的
+方案 A（ADR 0007），adapters 新增唯一 FFI 文件
+`packages/slh_adapters/lib/src/platform/win32_job.dart`，用 `dart:ffi`/`package:ffi`
+直接调 Win32 Job Object（KILL_ON_JOB_CLOSE、Assign、Terminate、Close）；adapters
+增加 `ffi: ^2.2.0` 直接依赖（同版本已在 lock/notices，无新包）。Windows bash 先以
+stdin gate 启动（不产生子进程），Dart 将 bash assign 到 job 后写一行放行并 exec
+脚本；超时 `TerminateJobObject`，根退出/异常 close job handle 清理所有后代；无
+PowerShell helper/EncodedCommand/ready 文件，`run_check` 复用同 runner。checker 新
+规则：adapters 只有 `lib/src/platform/` 可导入 dart:ffi/package:ffi，`package:win32`
+在 adapters 禁止。prompt/tool schema/预算不变→零新增 token；echo 开销
+185–210ms→76–125ms、超时探针 1202ms→1042ms；全量 161 测试（adapters 77）、格式
+97 文件、架构 58 文件、analyze/Windows Release 通过；见 quality §4.31。
 
 ### C3. 自动化测试与证据系统 ✅ 最小闭环已完成（2026-12-20）
 

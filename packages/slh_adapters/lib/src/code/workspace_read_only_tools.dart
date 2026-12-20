@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 
+import '../platform/win32_job.dart';
 import 'slh_agent_tool.dart';
 
 /// Bounded read-only tools for one verified workspace root.
@@ -589,101 +590,15 @@ List<_ProjectCheckSpec> _discoverProjectChecks(String root) {
   return checks;
 }
 
-/// PowerShell job wrapper used only on Windows for the unified bash runner.
-///
-/// The helper creates a Job Object with KILL_ON_JOB_CLOSE, assigns itself to
-/// it (children inherit the job), writes the readiness marker, then runs bash
-/// and exits with its code. Killing the helper on timeout closes the job handle
-/// and terminates the whole process tree; a normal helper exit also cleans up
-/// stragglers that would otherwise keep the stdout/stderr pipes open.
-const _bashJobWrapperScript = r"""
-$ProgressPreference = 'SilentlyContinue'
-$ErrorActionPreference = 'Stop'
-$src = @'
-using System;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-public static class SlhBashJob {
-  [StructLayout(LayoutKind.Sequential)]
-  public struct JOBOBJECT_BASIC_LIMIT_INFORMATION {
-    public long PerProcessUserTimeLimit;
-    public long PerJobUserTimeLimit;
-    public uint LimitFlags;
-    public UIntPtr MinimumWorkingSetSize;
-    public UIntPtr MaximumWorkingSetSize;
-    public uint ActiveProcessLimit;
-    public UIntPtr Affinity;
-    public uint PriorityClass;
-    public uint SchedulingClass;
-  }
-  [StructLayout(LayoutKind.Sequential)]
-  public struct IO_COUNTERS {
-    public ulong ReadOperationCount;
-    public ulong WriteOperationCount;
-    public ulong OtherOperationCount;
-    public ulong ReadTransferCount;
-    public ulong WriteTransferCount;
-    public ulong OtherTransferCount;
-  }
-  [StructLayout(LayoutKind.Sequential)]
-  public struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
-    public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
-    public IO_COUNTERS IoInfo;
-    public UIntPtr ProcessMemoryLimit;
-    public UIntPtr JobMemoryLimit;
-    public UIntPtr PeakProcessMemoryUsed;
-    public UIntPtr PeakJobMemoryUsed;
-  }
-  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string lpName);
-  [DllImport("kernel32.dll", SetLastError = true)]
-  public static extern bool SetInformationJobObject(IntPtr hJob, int infoClass, IntPtr info, uint infoLength);
-  [DllImport("kernel32.dll", SetLastError = true)]
-  public static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
-  [DllImport("kernel32.dll")]
-  public static extern IntPtr GetCurrentProcess();
-  public static IntPtr CreateKillOnCloseJob() {
-    IntPtr job = CreateJobObject(IntPtr.Zero, null);
-    if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-    info.BasicLimitInformation.LimitFlags = 0x2000;
-    int size = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
-    IntPtr ptr = Marshal.AllocHGlobal(size);
-    try {
-      Marshal.StructureToPtr(info, ptr, false);
-      if (!SetInformationJobObject(job, 9, ptr, (uint)size)) {
-        throw new Win32Exception(Marshal.GetLastWin32Error());
-      }
-    } finally { Marshal.FreeHGlobal(ptr); }
-    return job;
-  }
-}
-'@
-Add-Type -TypeDefinition $src
-$job = [SlhBashJob]::CreateKillOnCloseJob()
-if (-not [SlhBashJob]::AssignProcessToJobObject($job, [SlhBashJob]::GetCurrentProcess())) {
-  throw "AssignProcessToJobObject failed"
-}
-$exe = $env:SLH_BASH_JOB_EXE
-$cwd = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($env:SLH_BASH_JOB_CWD_B64))
-$script = $env:SLH_BASH_JOB_SCRIPT
-$ready = $env:SLH_BASH_JOB_READY
-Remove-Item Env:SLH_BASH_JOB_EXE,Env:SLH_BASH_JOB_CWD_B64,Env:SLH_BASH_JOB_SCRIPT,Env:SLH_BASH_JOB_READY -ErrorAction SilentlyContinue
-Set-Location -LiteralPath $cwd
-[System.IO.File]::WriteAllText($ready, 'ready')
-& $exe --noprofile --norc $script
-exit $LASTEXITCODE
-""";
-
-String _powershellEncoded(String script) {
-  final bytes = <int>[];
-  for (final unit in script.codeUnits) {
-    bytes
-      ..add(unit & 0xff)
-      ..add((unit >> 8) & 0xff);
-  }
-  return base64Encode(bytes);
-}
+/// Gate script for the Windows bash runner. It blocks on one stdin line so
+/// Dart can assign the bash process to a Job Object before any user command or
+/// child process exists, then replaces itself with the real script in bash.
+const _bashJobWaitWrapper =
+    r'IFS= read -r _slh_go || exit 125; '
+    r'_slh_exe=$SLH_BASH_JOB_EXE; '
+    r'_slh_script=$SLH_BASH_JOB_SCRIPT; '
+    r'unset SLH_BASH_JOB_EXE SLH_BASH_JOB_SCRIPT; '
+    r'exec "$_slh_exe" --noprofile --norc "$_slh_script"';
 
 final class _BashCapture {
   const _BashCapture({
@@ -1274,43 +1189,12 @@ final class _Workspace {
     }
   }
 
-  Future<void> _waitForBashJobReady(
-    File readyFile,
-    Process process,
-    StringBuffer stderrBuffer,
-  ) async {
-    var exited = false;
-    int? exitCode;
-    unawaited(
-      process.exitCode.then((code) {
-        exited = true;
-        exitCode = code;
-      }),
-    );
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
-    while (DateTime.now().isBefore(deadline)) {
-      if (readyFile.existsSync()) return;
-      if (exited) {
-        final detail = stderrBuffer.toString().trim();
-        final shown = detail.length <= 500 ? detail : detail.substring(0, 500);
-        throw _WorkspaceError(
-          'bash job helper exited before ready (exit $exitCode).'
-          '${shown.isEmpty ? '' : ' $shown'}',
-        );
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    throw const _WorkspaceError(
-      'bash job helper did not become ready within 10s.',
-    );
-  }
-
-  void _deleteReadyFile(File? file) {
+  void _deleteTempFile(File? file) {
     if (file == null) return;
     try {
       if (file.existsSync()) file.deleteSync();
     } on Object {
-      // Best-effort cleanup of the temp readiness marker.
+      // Best-effort cleanup of a temp helper file.
     }
   }
 
@@ -1322,30 +1206,29 @@ final class _Workspace {
   }) async {
     final started = DateTime.now();
     final windows = Platform.isWindows;
-    File? readyFile;
     File? scriptFile;
+    Win32Job? job;
     if (windows) {
-      final stamp = DateTime.now().microsecondsSinceEpoch;
-      readyFile = File(
-        p.join(Directory.systemTemp.path, 'slh_bash_ready_${pid}_$stamp.flag'),
-      );
       scriptFile = File(
-        p.join(Directory.systemTemp.path, 'slh_bash_cmd_${pid}_$stamp.sh'),
+        p.join(
+          Directory.systemTemp.path,
+          'slh_bash_cmd_${pid}_${DateTime.now().microsecondsSinceEpoch}.sh',
+        ),
       );
       scriptFile.writeAsStringSync(command);
-      _deleteReadyFile(readyFile);
+      try {
+        job = Win32Job.createKillOnClose();
+      } on Win32JobException catch (e) {
+        _deleteTempFile(scriptFile);
+        throw _WorkspaceError('bash job object failed: ${e.message}');
+      }
     }
     final Process process;
     try {
       if (windows) {
         process = await Process.start(
-          'powershell.exe',
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-EncodedCommand',
-            _powershellEncoded(_bashJobWrapperScript),
-          ],
+          executable,
+          ['--noprofile', '--norc', '-c', _bashJobWaitWrapper],
           workingDirectory: workdir,
           environment: {
             'NO_COLOR': '1',
@@ -1353,9 +1236,7 @@ final class _Workspace {
             'PAGER': 'cat',
             'GIT_PAGER': 'cat',
             'SLH_BASH_JOB_EXE': executable,
-            'SLH_BASH_JOB_CWD_B64': base64Encode(utf8.encode(workdir)),
             'SLH_BASH_JOB_SCRIPT': scriptFile!.path,
-            'SLH_BASH_JOB_READY': readyFile!.path,
           },
         );
       } else {
@@ -1372,10 +1253,17 @@ final class _Workspace {
         );
       }
     } on ProcessException catch (e) {
-      _deleteReadyFile(readyFile);
-      _deleteReadyFile(scriptFile);
+      _deleteTempFile(scriptFile);
+      job?.close();
       throw _WorkspaceError('bash failed to start: ${e.message}');
     }
+    var jobClosed = false;
+    void closeJob() {
+      if (jobClosed) return;
+      jobClosed = true;
+      job?.close();
+    }
+
     final stdoutBuffer = StringBuffer();
     final stderrBuffer = StringBuffer();
     final stdoutDone = Completer<void>();
@@ -1400,14 +1288,22 @@ final class _Workspace {
         );
     try {
       if (windows) {
+        // The gate bash is blocked on stdin read and has spawned no children.
+        // Assign it to the job before releasing the gate.
         try {
-          await _waitForBashJobReady(readyFile!, process, stderrBuffer);
-        } on Object {
+          job!.assignProcess(process.pid);
+        } on Win32JobException catch (e) {
           process.kill(ProcessSignal.sigkill);
-          rethrow;
-        } finally {
-          _deleteReadyFile(readyFile);
-          readyFile = null;
+          throw _WorkspaceError(
+            'bash job object assignment failed: ${e.message}',
+          );
+        }
+        try {
+          process.stdin.writeln('go');
+          await process.stdin.close();
+        } on Object {
+          // If the gate process already exited, exitCode/output below describe
+          // the result instead of inventing success.
         }
       }
       var timedOut = false;
@@ -1420,17 +1316,30 @@ final class _Workspace {
         exitObserved = true;
       } on TimeoutException {
         timedOut = true;
-        // On Windows the helper owns a KILL_ON_JOB_CLOSE job object containing
-        // the bash tree. Killing the helper closes the job handle, so the OS
-        // terminates every descendant (including native cmd.exe/node.exe).
-        process.kill(ProcessSignal.sigkill);
+        if (windows) {
+          final terminated = job!.terminate(1);
+          if (!terminated) process.kill(ProcessSignal.sigkill);
+        } else {
+          process.kill(ProcessSignal.sigterm);
+        }
         try {
           exitCode = await process.exitCode.timeout(const Duration(seconds: 2));
           exitObserved = true;
         } on TimeoutException {
-          exitCode = -1;
+          process.kill(ProcessSignal.sigkill);
+          try {
+            exitCode = await process.exitCode.timeout(
+              const Duration(seconds: 2),
+            );
+            exitObserved = true;
+          } on TimeoutException {
+            exitCode = -1;
+          }
         }
       }
+      // KILL_ON_JOB_CLOSE terminates leftover descendants (even those that
+      // escaped the Windows parent chain) before they can hold pipes open.
+      closeJob();
       var outputComplete = false;
       try {
         await Future.wait([stdoutDone.future, stderrDone.future])
@@ -1449,10 +1358,10 @@ final class _Workspace {
         outputComplete: outputComplete,
       );
     } finally {
+      closeJob();
       await stdoutSub.cancel();
       await stderrSub.cancel();
-      _deleteReadyFile(readyFile);
-      _deleteReadyFile(scriptFile);
+      _deleteTempFile(scriptFile);
     }
   }
 

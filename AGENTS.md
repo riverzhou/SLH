@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾已完成。** C2 edit/write/bash
+- **当前：C1/C2/C3、C4 只读观察（含 Windows UIA AX 树、浏览器错误诊断、无障碍树）、C5a 工作台最小切片、C5b 真实本地 Qwen 端到端编码验证、C5c 纯 Dart CLI code-mode 集成、C5d 持久化 checkpoint/restore、C5 LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）已完成。** C2 edit/write/bash
   有 read-before-edit/sha256/原子写；C3 `project_checks`/`run_check` 有 manifest 来源、
   exit/timeout/attempts≤2/failure hints/evidence；C4 只读 `browser_snapshot`（http(s)
   URL、headless DOM、无点击/输入）、Windows `desktop_list_windows`（窗口标题+hwnd）与
@@ -64,13 +64,17 @@
 - `slh_adapters` 纯 Dart；`agentic_harness` 只能由
   `packages/slh_adapters/lib/src/harness/**` 导入在内部，绝不暴露 vendor 类型到
   公共 API/domain/UI/app/tests；不修改/不 fork vendor 源码。
+- 唯一 FFI 窄例外（ADR 0007）：仅 `packages/slh_adapters/lib/src/platform/**` 可导入
+  `dart:ffi`/`package:ffi`（当前仅 `win32_job.dart` 的 Win32 Job Object 绑定）；
+  `package:win32` 仍只 app DPAPI 使用；不导出 Win32 类型到公开 API。
 - `slh_ui` 只依赖 Flutter、material_ui、flutter_riverpod、contracts/domain 及经
   checker 允许的 `highlight_fork 1.1.0`、`flutter_markdown_plus 1.1.0`、
   `markdown 7.4.0`。不创建 HTTP/不直接读 secret/不直接文件 IO；设置通过
   `AppSettingsBackend`、连接通过 `ChatConnection`/provider 注入。
 - `apps/slh_app` 是 composition root：真实构建 gateway/connection、读取环境与
-  `settings.json`、DPAPI vault、加载 profile/prompt asset；只允许它导入
+  `settings.json`、DPAPI vault、加载 profile/prompt asset；app 可用
   `ffi`/`win32`（`secret_vault.dart` 的 Windows DPAPI 适配）。不把业务规则塞 app。
+  （另有 ADR 0007 的 adapters platform 窄 FFI 例外，见上。）
 - 仅 OpenAI Responses 与 Anthropic Messages 两协议；本地 Strata 通过 OpenAI
   Responses 兼容端点；不要加第三 provider。只有 ADR 0004 的云端前台有界
   `delegate_task` 是既有子代理例外；本地/loopback/private LAN 强制关闭。
@@ -119,8 +123,9 @@
 - 文件编辑 read-before-edit + hash/陈旧检测 + exact/最小 patch；路径 canonicalize，
   防 symlink/越界；默认最小权限，审批/deny/红act 在运行时强制，模型不能绕路。
 - **统一 bash**：三 PC 同工具语义；Windows MSYS2/Git Bash 前置检测、明确错误。
-  Windows 超时用 PowerShell Job Object helper 终止整棵进程树（LH-3，quality §4.30）；
-  POSIX 仍直接 signal（未验证树终止）；无后台 job。
+  Windows 超时用 Dart FFI 直接调 Win32 Job Object（`lib/src/platform/win32_job.dart`，
+  ADR 0007/quality §4.31）终止整棵进程树；无 PowerShell helper；POSIX 仍直接 signal
+  （未验证树终止）；无后台 job。
   adapter 管 cwd/timeout/取消/进程树/exit code/输出上限/spill/后台 job/环境清洗；
   不让每个工具自己猜路径转换；不读用户 rc；不静默换 shell；命令输出保留证据。
 - 从 README/manifest/现有 CI 发现真实验证命令，不猜、不删失败测试/弱化断言/伪造
@@ -189,8 +194,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-20 LH-3 后）：160 测试（domain 38/contracts 2/adapters 76/UI 26/app 18）、
-格式 95 文件、架构 57 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-20 LH-4 后）：161 测试（domain 38/contracts 2/adapters 77/UI 26/app 18）、
+格式 97 文件、架构 58 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

@@ -117,6 +117,7 @@ abstract interface class ModelGateway {
 | `packages/slh_ui/lib/**` | 自身、`slh_contracts`、`slh_domain`、`flutter`、`material_ui`、`flutter_riverpod`、`highlight_fork`、`flutter_markdown_plus`、`markdown` | adapters、`slh_app`、drift、`agentic_harness`；`dart:io`、`dart:ffi` |
 | `packages/slh_adapters/lib/src/harness/**` | 自身包的 contracts/domain、纯 Dart 第三方包、`agentic_harness` | Flutter/UI 包、`slh_ui`、`slh_app` |
 | `packages/slh_adapters/lib/**` 的其他位置 | 同上，但**不含** `agentic_harness` | Flutter/UI 包、`agentic_harness` |
+| `packages/slh_adapters/lib/src/platform/**` | 同上 + `dart:ffi`/`package:ffi`（仅 Win32 Job Object 窄绑定，ADR 0007） | Flutter/UI 包、`agentic_harness`、`package:win32`、将 Win32 类型暴露到公开 API |
 | `apps/slh_app/lib/**` | `slh_ui`、`slh_contracts`、`slh_domain`、`slh_adapters`（以及后续获准的 storage）、Flutter/Riverpod/material_ui | `agentic_harness` 或任何推理厂商 SDK |
 
 补充约束：
@@ -127,12 +128,17 @@ abstract interface class ModelGateway {
   出现在 `src/harness/` 内部签名中。
 - 不修改 pub cache 中或未来固定版本中的 `agentic_harness` 源码。需要补丁时走 fork，
   且仍被限制在 adapter 的 harness 子目录。
+- FFI 窄例外（ADR 0007）：只有 `packages/slh_adapters/lib/src/platform/**` 可导入
+  `dart:ffi` / `package:ffi` 调 Win32 Job Object（当前 `win32_job.dart`），不导出
+  公共 API；`package:win32` 仍只 app DPAPI 使用。其余适配器/UI 仍禁用 FFI。
 
 ### 3.2 自动检查
 
 `tool/check_architecture.dart` 扫描所有工作区包的 `lib/**/*.dart`，检查相对导入是否
 越出本包、SDK 与第三方包是否在白名单内，以及 `agentic_harness` 是否只出现在
 `packages/slh_adapters/lib/src/harness/` 下。
+并检查 ADR 0007 的窄规则：`slh_adapters` 仅 `lib/src/platform/` 内可导入
+`dart:ffi`/`package:ffi`，`package:win32` 在 adapters 中禁止。
 
 它检查的是生产代码的导入语句，不代替：
 

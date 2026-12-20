@@ -536,7 +536,9 @@ flutter analyze
   `UnavailableSecretVault`，不落盘也不假装成功，UI 显示不可用并提示环境变量。未采用
   `shared_preferences`/`flutter_secure_storage` 插件，因为本机未启用 Windows
   Developer Mode（插件 symlink 被拒）；移除插件后 Windows Release 构建继续通过。
-  新增 app 直接依赖 `ffi ^2.2.0`/`win32 ^6.4.0` 并只允许 app 导入（架构检查 allowlist）。
+  新增 app 直接依赖 `ffi ^2.2.0`/`win32 ^6.4.0` 并只允许 app 导入（架构检查 allowlist；
+  2026-12-20 ADR 0007 后另允许 adapters 的 `lib/src/platform/win32_job.dart` 用
+  dart:ffi/package:ffi 调 Win32 Job Object；`win32` 包仍仅 app）。
 - 运行时设置桥：`AppSettingsBackend`（app composition root 实现
   `PersistentAppSettingsBackend`）持有文件/保险箱/实时连接；`AppSettingsController`
   是 UI 唯一状态入口。UI 设置对话框（设置按钮 `app-settings-button`）支持 profile
@@ -936,6 +938,7 @@ flutter analyze
   调用该新工具的端到端证据；未涉及 workspace 文件删除或 git 历史改写。
 
 ### 4.30 LH-3 bash/run_check 超时进程树终止与有界收尾（2026-12-20）
+> 历史记录：其中 PowerShell helper 已被 LH-4（§4.31，Dart FFI Win32 Job Object）取代并移除。
 - 问题实测（修复前）：`timeoutMs=1000` 的 `sleep 8; echo late-after-child`
   8059ms 才返回，并读到 `late-after-child`。根因是 bash 本身被 kill 后，子进程
   仍持有 stdout/stderr 管道，旧的 `.join()` 等到子进程自然结束；超时语义被拖长
@@ -995,6 +998,59 @@ flutter analyze
   外部 CancelToken 路径（bash 工具只有 timeout）；没有后台 job/审批层改动；命令
   正常退出时会终止其后台遗留后代（只支持前台），不再保留旧的潜在孤儿泄漏；Node
   超时测试在缺少 npm/node 时跳过（本机实际执行并通过）。
+
+
+### 4.31 LH-4 移除 bash/run_check 的 PowerShell helper：Dart FFI Win32 Job Object（2026-12-20）
+- 用户决定：LH-3 的 PowerShell Job Object helper 虽让超时回归通过，但用户明确反对
+  工具路径使用 PowerShell，选择「方案 A」：允许 adapters 在窄范围用 Dart FFI 直接
+  调 Win32 Job Object 并移除 helper。ADR 见
+  [0007](decisions/0007-win32-job-objects-in-adapters.md)。
+- 新增 `packages/slh_adapters/lib/src/platform/win32_job.dart`（adapters 中唯一导入
+  `dart:ffi`/`package:ffi` 的文件，不导出到公共入口）：
+  - `Win32Job.createKillOnClose()`：`CreateJobObjectW` + `SetInformationJobObject`
+    （ExtendedLimitInformation=9，`LimitFlags=0x2000` KILL_ON_JOB_CLOSE）；
+    64 位结构布局在创建时校验 `sizeOf<...>() == 144`，不支持时明确
+    `Win32JobException`；失败用 `GetLastError()` 带错误码。
+  - `assignProcess(pid)`：`OpenProcess(PROCESS_SET_QUOTA|PROCESS_TERMINATE)` +
+    `AssignProcessToJobObject` + 关闭临时进程 handle；`terminate()` 调
+    `TerminateJobObject`；`close()` 关闭 job handle（触发 KILL_ON_JOB_CLOSE）。
+  - `packages/slh_adapters/pubspec.yaml` 增加 `ffi: ^2.2.0` 直接依赖：同版本已由
+    app 使用且在 `pubspec.lock`/`docs/third-party-notices.md`（BSD-3-Clause），
+    **无新包/无新许可证/无 lock 版本变化**。
+- 启动握手（消除 assign 竞态）：Windows 上 `Process.start(bash, ['--noprofile',
+  '--norc','-c', <gate>])`；gate 只用 bash 内建 `IFS= read -r _slh_go` 阻塞在 stdin
+  且尚未产生子进程 → Dart `assignProcess(process.pid)` → 写 `go\n` 并关闭 stdin →
+  gate `exec "$SLH_BASH_JOB_EXE" --noprofile --norc "$SLH_BASH_JOB_SCRIPT"`
+  （命令文本先写入临时 `.sh`，避免字符串引号/新行参数问题）。自此 bash 及所有后代
+  都继承 job。超时 `TerminateJobObject(1)`（失败回退直接 kill）；根 bash 退出
+  （正常或超时）后立即 `closeJob()` 触发 KILL_ON_JOB_CLOSE 清理遗留后代，再等待
+  stdout/stderr 关闭 ≤3s；等待退出 ≤2s。ready 文件协议、`_bashJobWrapperScript`、
+  `-EncodedCommand` 调用、`_powershellEncoded` 及 Windows 上的 PowerShell 依赖
+  全部删除；`bash`/`run_check` 不再启动 PowerShell。非 Windows 仍直接 bash -
+  signal 行为不变；`tree_terminated` 仅在 Windows+超时+退出已观察+输出已关闭为
+  true；`run_check` 的 attempts/evidence 字段与文本注解保持 LH-3 语义。
+- 架构窄例外：`tool/check_architecture.dart` 新规则——`slh_adapters` 只有
+  `lib/src/platform/` 可导入 `dart:ffi`/`package:ffi`；`package:win32` 在
+  adapters 始终违规；其它层不受影响（domain/UI 仍禁 FFI）。临时放
+  `lib/src/code/zz_ffi_probe.dart`（dart:ffi）与 platform 内
+  `zz_win32_probe.dart`（package:win32）实测 checker exit 1 报 2 违规，删除后
+  `Architecture check passed: scanned 58 Dart files, 0 violations`。
+  `docs/architecture.md`、`AGENTS.md`、README、ADR 0007 同步此唯一例外与回滚。
+- 测试：新增 `test/platform/win32_job_test.dart`（Windows；createKillOnClose 成功、
+  invalid PID assign 抛 `Win32JobException`、terminate 返回 true、close 后 assign
+  抛 already closed）；既有真实 `sleep 3` bash 超时测试与 Node/npm 挂起 run_check
+  超时测试在 FFI runner 下全过（无晚到输出、无残留、无临时 cmd 文件）；全量
+  **161 测试通过**（domain 38、contracts 2、adapters 77、UI 26、app 18），格式
+  97 文件 0 待改、架构 58 文件 0 违规、`flutter analyze` 无问题、`flutter build
+  windows` Release 成功；无模型调用（0 tokens）。
+- 成本实测（Windows 本机探针，非基准）：echo 三次 125/76/103ms（LH-3 为
+  185–210ms）；`timeoutMs=1000` 的 `sleep 8` 探针 elapsed 1042ms（LH-3 1202ms、
+  修复前 8059ms）且无 late 输出。R1/R2：未改 prompt/工具 schema/预算 → 零新增
+  常驻 token；唯一依赖变更 `ffi ^2.2.0` 在 adapters 直接声明。
+- 限制：仅 64 位 Windows + Git Bash 实测（结构布局硬校验 144，其它布局明确失败）；
+  POSIX 仍是直接 signal 无树保证；桌面观察工具（`desktop_list_windows` 等）里的
+  PowerShell 查询未改（用户本次要求的是 bash/run_check 路径）；没有外部 CancelToken
+  路径；无后台 job；命令正常退出也会清掉 job 内后台遗留后代（前台语义）。
 
 
 ## 5. 安全与持久化检查（后续步骤）

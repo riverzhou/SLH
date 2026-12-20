@@ -85,6 +85,31 @@ void main(List<String> arguments) {
           continue;
         }
 
+        if (layer.name == 'slh_adapters' &&
+            (reference.uri == 'dart:ffi' ||
+                reference.uri.startsWith('package:ffi/') ||
+                reference.uri.startsWith('package:win32/'))) {
+          final isWin32Package = reference.uri.startsWith('package:win32/');
+          final allowed =
+              !isWin32Package &&
+              _isInside(
+                filePath,
+                '${root.path}/packages/slh_adapters/lib/src/platform',
+              );
+          if (!allowed) {
+            violations.add(
+              _Violation(
+                file: relativePath,
+                line: reference.line,
+                uri: reference.uri,
+                reason:
+                    'slh_adapters may import dart:ffi/package:ffi only under '
+                    'lib/src/platform/ (ADR 0007); package:win32 is app-only.',
+              ),
+            );
+          }
+        }
+
         if (reference.uri.startsWith('dart:')) {
           if (layer.forbiddenSdkLibraries.contains(reference.uri)) {
             violations.add(

@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）、LH-2.2 checkpoint_delete、LH-3 bash 超时进程树收尾、LH-4 去 PowerShell（Dart FFI Job Object）
 > 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -133,7 +133,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
 
 - **C1/C2/C3 + C4 只读观察 + C5a 工作台最小切片已实现**：只读 6 工具 + `edit_file`/`write_file`（read-before-edit、
   sha256 陈旧检测、原子替换、路径 containment）+ `bash`（Windows MSYS2/Git for
-  Windows 前置、缺则指引、cwd/timeout/exit code/stderr/spill、无 TTY；Windows 超时经 PowerShell Job Object helper 终止进程树并有界收尾）+ `project_checks`
+  Windows 前置、缺则指引、cwd/timeout/exit code/stderr/spill、无 TTY；Windows 超时经 Dart FFI Win32 Job Object 终止进程树并有界收尾，无 PowerShell helper）+ `project_checks`
   （manifest 命令发现：Dart/Flutter、Node scripts、pytest、Cargo、Go）+ `run_check`
   （exit code/timeout/attempts≤2/失败 hints/JSON+stdout/stderr 本机 evidence）。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
@@ -308,12 +308,14 @@ apps/slh_app/                 平台壳 + composition root：
 ```
 
 - UI 不读 secret/不直接 IO/不创建 HTTP；请求只通过 contracts；app 负责真实实现注入。
-- vendor 类型只在 `packages/slh_adapters/lib/src/harness/`；`ffi`/`win32` 只允许 app
-  的 DPAPI vault adapter；新依赖须经架构检查/文档/许可证记录。
+- vendor 类型只在 `packages/slh_adapters/lib/src/harness/`；FFI 仅 app 的 DPAPI vault
+  adapter 与 ADR 0007 的 `slh_adapters/lib/src/platform/` 窄例外（Win32 Job Object）；
+  新依赖须经架构检查/文档/许可证记录。
 - 纯 domain 已有 capability manifest（默认关闭）、分层 switch resolver、
   `CapabilityBudgetLedger`；无生产 capability 启用。
 - 更详细导入规则、ADR、持久化决策见 [architecture.md](docs/architecture.md)、
-  [ADR 0006](docs/decisions/0006-local-persistence-and-secret-vault.md)。
+  [ADR 0006](docs/decisions/0006-local-persistence-and-secret-vault.md)、
+  [ADR 0007](docs/decisions/0007-win32-job-objects-in-adapters.md)。
 
 ## Roadmap 速览（唯一真源：[docs/roadmap.md](docs/roadmap.md)）
 
@@ -385,7 +387,7 @@ tool/                架构检查、质量 runner/reports、语料等
 | [docs/references/open-source-harness-prompt-and-code-system-research.md](docs/references/open-source-harness-prompt-and-code-system-research.md) | 设计 / 评审 | 四家开源 Harness 提示词与代码系统调研（固定 commit、机制对照、SLH 设计、bash/自动化路线） |
 | [docs/tasks/pluggable-capabilities.md](docs/tasks/pluggable-capabilities.md) | 维护者 / 评审 | MCP/ACP/多 agent/后台/长期 memory/轨迹候选：默认关闭/预算/安全/排期 |
 | [docs/tasks/model-capability-profiles.md](docs/tasks/model-capability-profiles.md) | 维护者 / 评审 | 两模型能力档案/分档提示/A-B 任务分析 |
-| [ADR 0001](docs/decisions/0001-agentic-harness-distribution.md) ~ [ADR 0006](docs/decisions/0006-local-persistence-and-secret-vault.md) | 维护者 | vendor 分发、异步压缩、provider 范围、云端 subagent、私有 LAN opt-in、本地设置/DPAPI |
+| [ADR 0001](docs/decisions/0001-agentic-harness-distribution.md) ~ [ADR 0007](docs/decisions/0007-win32-job-objects-in-adapters.md) | 维护者 | vendor 分发、异步压缩、provider 范围、云端 subagent、私有 LAN opt-in、本地设置/DPAPI、adapters 窄 FFI/Job Object |
 | [docs/third-party-notices.md](docs/third-party-notices.md) | 维护者 | agentic_harness/highlight_fork/flutter_markdown_plus/markdown/ffi/win32 与随包字体的许可全文 |
 | [docs/roadmap.md](docs/roadmap.md) | 所有人 | Stage C0–C6、阶段门、下一步 |
 
