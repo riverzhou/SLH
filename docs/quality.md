@@ -4825,6 +4825,25 @@ flutter analyze
   极小竞态窗口未做真实纳秒级测试；无 offscreen 真控件/自定义 provider/第三方
   应用/UIA 阻塞超时/其他平台/真实模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.135 LH-109 desktop_interact 批准后窗口标题变化真实测试（2026-12-21）
+- 范围：仅测试/文档，不改生产/schema/prompt/R1/依赖；补齐批准后重验的窗口
+  title/identity guard 真实证据（与 LH-104 最小化竞态并列）。
+- `desktop_input_tools_test.dart`：新增测试 helper `_setWindowText(hwnd,text)`
+  （package:ffi `toNativeUtf16` + user32 `SetWindowTextW`，finally calloc.free）；
+  仅操作临时探针窗口。
+- 新测试 `desktop_interact refuses a window whose title changes after approval`：
+  正常启动可见探针、allowlist 包含探针进程；broker handler 在返回 approved 前
+  `approvals++` 并 `_setWindowText(hwnd,'Changed title after approval')`；调用
+  desktop_interact invoke Probe invoke/Button → isError=true、输出含
+  `changed identity after approval` 与 `no action was performed`、approvals=1；
+  读回 UIA tree 无节点 name 含 Invoked（状态未变）。
+- 自动化证据（**330 测试**通过：domain45/contracts2/adapters225/UI33/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  `desktop_input_tools_test.dart -r expanded` 9 tests全过；无新依赖。
+- 未验证/限制：仅标题变化真实竞态；进程替换/关闭 hwnd 未新增真实竞态；仍无
+  offscreen 真控件/自定义 provider/第三方应用/UIA 阻塞超时/其他平台/真实模型
+  质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

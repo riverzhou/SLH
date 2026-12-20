@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_adapters/src/platform/win32_desktop.dart' as win32;
 import 'package:slh_domain/slh_domain.dart';
@@ -13,6 +14,18 @@ int _showWindow(int hwnd, int command) {
     Int32 Function(Pointer<Void>, Int32),
     int Function(Pointer<Void>, int)
   >('ShowWindow')(Pointer<Void>.fromAddress(hwnd), command);
+}
+
+void _setWindowText(int hwnd, String text) {
+  final buffer = text.toNativeUtf16();
+  try {
+    _user32.lookupFunction<
+      Int32 Function(Pointer<Void>, Pointer<Uint16>),
+      int Function(Pointer<Void>, Pointer<Uint16>)
+    >('SetWindowTextW')(Pointer<Void>.fromAddress(hwnd), buffer.cast<Uint16>());
+  } finally {
+    calloc.free(buffer);
+  }
 }
 
 void main() {
@@ -372,6 +385,45 @@ void main() {
     final tree = win32.readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100);
     expect(tree.nodes.any((node) => node.name.contains('Invoked')), isFalse);
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'desktop_interact refuses a window whose title changes after approval',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      var approvals = 0;
+      broker.setHandler((request, cancel) async {
+        approvals++;
+        _setWindowText(hwnd, 'Changed title after approval');
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).single;
+      final result = await tool.call({
+        'hwnd': hwnd,
+        'name': 'Probe invoke',
+        'control_type': 'Button',
+        'action': 'invoke',
+      });
+      expect(result.isError, isTrue);
+      expect(result.text, contains('changed identity after approval'));
+      expect(result.text, contains('no action was performed'));
+      expect(approvals, 1);
+      final tree = win32.readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100);
+      expect(tree.nodes.any((node) => node.name.contains('Invoked')), isFalse);
+    },
+  );
 
   test('desktop_interact fails closed for password, read-only and disabled targets', () async {
     if (!Platform.isWindows) return;
