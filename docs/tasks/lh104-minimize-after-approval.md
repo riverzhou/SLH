@@ -48,7 +48,7 @@
 - 全量：**325 测试**通过（domain45/contracts2/adapters220/UI33/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.130。
-- 本地提交（未 push/tag）：`<LH104_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`56374ab` —
   `test: cover minimize-after-approval desktop input race`；随后
   `docs: close LH-104 minimize race batch`。
 
