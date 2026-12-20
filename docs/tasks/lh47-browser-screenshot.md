@@ -66,4 +66,5 @@
 - **限制/未验证**：无视觉回归/像素 diff；不点击/输入/多页；成功 artifact 留在
   OS temp 需清理且可能包含敏感页面视觉内容（显式 URL+观察模式）；仅 Windows
   Chrome/Edge 实测，其它平台未验证；页内容 untrusted。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`a30ad4e` — `feat: add read-only browser
+  screenshot observation`；本卡收尾文档另见随后 `docs: close LH-47 ...` 提交。
