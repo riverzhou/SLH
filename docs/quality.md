@@ -3953,6 +3953,41 @@ flutter analyze
   {filter}`），SLH 不猜测参数。未实现自定义结构化摘要/coverage、双占位符、
   无 filter 的回退模板或其他语言自动发现；仅 Windows 10 本机。
 
+### 4.106 LH-79 可信 LSP server 的 manifest_files 自动选择（2026-12-21）
+- 问题/范围：自定义 `SLH_LSP_SERVERS` server 此前只能通过显式文件路径按扩展名
+  选中；省略 path 的 `code_workspace_symbols` 与目录/no paths 的
+  `code_diagnostics` 只看内置固定 manifest（pubspec/go.mod/Cargo/Python/TS/
+  C/C++），对任意新增语言会回退 Dart 或无法自动选择。本步给可信 server 定义
+  增加可选 `manifest_files`，不新增语言分支或命令来源。
+- 配置：`LanguageServerSpec.manifestFiles` 默认 const []；`SLH_LSP_SERVERS`
+  server allowlist 加入 `manifest_files`，若提供必须为 1–16 个字符串数组；每项
+  trim 非空≤240、无控制字符、拒绝绝对路径/盘符/空段/`.`/`..`（`\` 归一）；
+  跨全部自定义 server 以 lower-case 去重；坏类型/空数组/非法路径/重复
+  fail-closed。现有 server 无此字段时行为不变，总 64KiB 与未知字段规则不变。
+- 选择：`LanguageServerRegistry.servers` 暴露不可变优先级表；`_detectManifestServer`
+  先 fail-closed 校验配置，再按 registry 顺序检查自定义 server 的 marker 文件
+  是否存在（只 `File.existsSync`，不读取内容）；存在但 executable 不可用时返回
+  明确错误；找到后返回该 server、marker 名与首个扩展供既有 seed 逻辑。没有
+  marker 命中时继续原 pubspec→Go→Rust→Python→TS→C/C++ 固定顺序；自定义
+  marker 优先与自定义扩展名覆盖一致。
+- 复用/安全：`code_workspace_symbols` 省略 path 与 `code_diagnostics`
+  （目录/no paths）使用该选择进行既有 seed/有界扫描，显式 path/文件不变。
+  不新增/修改工具 description、schema、prompt 资产或依赖（R1 +0）；不改变默认
+  LSP 选择、写工具、权限、输出预算/哈希；marker 不提供命令，仅可信环境配置可设。
+- 自动化证据（**291 测试**通过：domain43/contracts2/adapters194/UI29/app23；
+  格式130、架构67、`flutter analyze` 无问题、Windows Release 构建通过）：
+  `multi_language_lsp_test.dart` 增加 5 个非法 `manifest_files` 断言（非数组、
+  空数组、`../Gemfile`、盘符绝对路径、跨 server `Gemfile`/`gemfile` 重复）与原
+  有错误用例一起 fail-closed；新增 fake LSP 自动选择测试：工作区含 `Gemfile`
+  与 `lib/example.fake`，可信 server `manifest_files:["Gemfile"]`；
+  `code_workspace_symbols` 无 path 返回 FakeLang、`selection: auto: Gemfile`、
+  `seed: lib/example.fake` 与 `FakeThing`；`code_diagnostics` 无 paths 自动扫描
+  返回 FakeLang 的 FAKE_WARN/FAKE_ERROR、`paths: lib/example.fake` 与
+  `server: FakeLang`；源文件字节不变、无 `.dart_tool`。
+- 未验证/限制：未在真实 Ruby/Java/Elixir 等 server 上使用 manifest_files 自动
+  选择（fake 覆盖协议/自动路径）；未测试嵌套目录 marker 的真实 server 场景，
+  虽路径校验/存在性检查支持相对路径；未增加 UI 配置/自动安装/常驻服务。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

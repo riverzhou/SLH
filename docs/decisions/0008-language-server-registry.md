@@ -262,3 +262,24 @@ kill/清理，不固定 sleep），并解析为 `LspDiagnostic`。在同一可�
   和畸形 create；真实 gopls/Dart 既有 rename/actions 测试保持通过，未观察到它们
   返回 resource ops。未来若要实际应用结构性操作，需独立 ADR/任务卡和真实 server
   证据。
+
+## 补记（LH-79，2026-12-21）
+
+扩展可信 server 定义的可选 `manifest_files`，让任意语言自动选择接入既有只读
+代码智能，不改变命令来源或权限：
+
+- `SLH_LSP_SERVERS` server 条目可带可选 `manifest_files`（1–16 项，工作区相对
+  文件路径，≤240 字符、无控制字符、拒绝绝对/盘符/空段/`.`/`..`，`\` 归一）；
+  自定义 server 间大小写不敏感去重，畸形/重复 fail-closed。配置总大小/其他字段
+  限制不变；marker 只做存在性检查，不读取内容。
+- `_detectManifestServer` 在固定内置 marker 之前按可信 registry 顺序检查自定义
+  `manifest_files`；存在 marker 时选择该 server（不可用则该自动选择明确失败），
+  否则保持原有 pubspec/go.mod/Cargo/Python/TS/C/C++ 固定优先级。自定义 marker
+  优先与自定义扩展名覆盖一致。
+- 复用既有选择器的 `code_workspace_symbols`（省略 path）与 `code_diagnostics`
+  （目录/no paths 自动扫描）因此支持任意语言自动路由与 seed/扫描；显式 path/
+  文件仍按既有扩展名规则。不新增工具/prompt/schema/依赖/写能力；工具 description
+  未变（R1 +0）。
+- 验证：scripted fake LSP + `Gemfile` 证明自动 workspace symbol（selection
+  auto: Gemfile、seed lib/example.fake）与自动诊断（FAKE_WARN/ERROR）；5 组非法
+  manifest_files 配置断言。未在真实 Ruby/Java/Elixir server 上验证此路径。

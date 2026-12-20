@@ -2698,6 +2698,23 @@ final class _Workspace {
 
   ({LanguageServerSpec server, String marker, String extension})?
   _detectManifestServer() {
+    _throwIfLanguageServerConfigInvalid();
+    for (final server in _languageServers.servers) {
+      if (server.manifestFiles.isEmpty) continue;
+      for (final manifest in server.manifestFiles) {
+        if (!File(p.join(canonicalRoot, manifest)).existsSync()) continue;
+        if (server.executable == null) {
+          throw _WorkspaceError(
+            server.unavailableReason ?? 'Language server is unavailable.',
+          );
+        }
+        return (
+          server: server,
+          marker: manifest,
+          extension: server.extensions.first,
+        );
+      }
+    }
     if (File(p.join(canonicalRoot, 'pubspec.yaml')).existsSync()) {
       return (
         server: _dartLanguageServer(),

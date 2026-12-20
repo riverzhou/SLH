@@ -22,6 +22,7 @@ final class LanguageServerSpec {
     this.waitForAnalyzerIdle = false,
     this.waitForServerStatus = false,
     this.isBuiltinDart = false,
+    this.manifestFiles = const <String>[],
   });
 
   final String id;
@@ -46,6 +47,10 @@ final class LanguageServerSpec {
   final bool waitForServerStatus;
   final bool isBuiltinDart;
 
+  /// Trusted workspace-relative manifest marker files for automatic server
+  /// selection (for example `Gemfile`); custom servers only.
+  final List<String> manifestFiles;
+
   List<String> get extensions => languageIds.keys.toList(growable: false);
 
   bool get isAvailable => executable != null;
@@ -69,6 +74,7 @@ const maxLanguageServersConfigChars = 64 * 1024;
 const int _maxConfiguredServers = 32;
 const int _maxExtensionsPerServer = 32;
 const int _maxServerArgs = 64;
+const int _maxManifestFilesPerServer = 16;
 
 final class LanguageServerRegistry {
   LanguageServerRegistry._({
@@ -106,6 +112,9 @@ final class LanguageServerRegistry {
     }
     return null;
   }
+
+  /// All configured and built-in servers in selection precedence order.
+  List<LanguageServerSpec> get servers => _servers;
 
   /// Custom servers precede built-ins, so a user config can replace a preset.
   LanguageServerSpec? serverForFile(String filePath) {
@@ -185,6 +194,7 @@ final class LanguageServerRegistry {
   final servers = <LanguageServerSpec>[];
   final ids = <String>{};
   final extensions = <String>{};
+  final manifestFilesSeen = <String>{};
   for (var index = 0; index < rawServers.length; index++) {
     final where = 'servers[$index]';
     final rawServer = rawServers[index];
@@ -207,6 +217,7 @@ final class LanguageServerRegistry {
       'settings',
       'wait_for_analyzer_idle',
       'wait_for_server_status',
+      'manifest_files',
     };
     final unknown = server.keys.where((k) => !allowedFields.contains(k));
     if (unknown.isNotEmpty) {
@@ -313,6 +324,46 @@ final class LanguageServerRegistry {
       }
       extensions.add(extension);
       normalizedExtensions.add(extension);
+    }
+    final rawManifestFiles = server['manifest_files'];
+    final normalizedManifestFiles = <String>[];
+    if (rawManifestFiles != null) {
+      if (rawManifestFiles is! List ||
+          rawManifestFiles.isEmpty ||
+          rawManifestFiles.length > _maxManifestFilesPerServer) {
+        return (
+          servers: const <LanguageServerSpec>[],
+          error:
+              '$where.manifest_files must be a non-empty array of at most '
+              '$_maxManifestFilesPerServer workspace-relative file paths.',
+        );
+      }
+      for (final rawManifest in rawManifestFiles) {
+        if (rawManifest is! String) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error: '$where.manifest_files entries must be strings.',
+          );
+        }
+        final manifest = _normalizeManifestFile(rawManifest);
+        if (manifest == null) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error:
+                '$where.manifest_files entry "$rawManifest" must be a '
+                'workspace-relative file path without ., .. or empty '
+                'segments (<=240 chars).',
+          );
+        }
+        if (!manifestFilesSeen.add(manifest.toLowerCase())) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error:
+                'Duplicate custom language server manifest marker: $manifest.',
+          );
+        }
+        normalizedManifestFiles.add(manifest);
+      }
     }
     final rawLanguageId = server['language_id'];
     final rawLanguageIds = server['language_ids'];
@@ -435,10 +486,29 @@ final class LanguageServerRegistry {
         settings: settings,
         waitForAnalyzerIdle: rawWaitForAnalyzerIdle == true,
         waitForServerStatus: rawWaitForServerStatus == true,
+        manifestFiles: List<String>.unmodifiable(normalizedManifestFiles),
       ),
     );
   }
   return (servers: servers, error: null);
+}
+
+String? _normalizeManifestFile(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty || value.length > 240) return null;
+  if (RegExp(r'[\u0000-\u001F\u007F]').hasMatch(value)) return null;
+  final normalized = value.replaceAll('\\', '/');
+  if (normalized.startsWith('/') ||
+      RegExp(r'^[A-Za-z]:').hasMatch(normalized)) {
+    return null;
+  }
+  final segments = normalized.split('/');
+  if (segments.any(
+    (segment) => segment.isEmpty || segment == '.' || segment == '..',
+  )) {
+    return null;
+  }
+  return segments.join('/');
 }
 
 String? _resolveConfiguredExecutable(String command, Map<String, String> env) {

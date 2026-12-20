@@ -1700,6 +1700,83 @@ class FakeThing {
       }),
       'wait_for_server_status must be a boolean',
     );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+            'manifest_files': 'Gemfile',
+          },
+        ],
+      }),
+      'manifest_files must be a non-empty array',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+            'manifest_files': <String>[],
+          },
+        ],
+      }),
+      'manifest_files must be a non-empty array',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+            'manifest_files': ['../Gemfile'],
+          },
+        ],
+      }),
+      'must be a workspace-relative file path',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+            'manifest_files': ['C:/Gemfile'],
+          },
+        ],
+      }),
+      'must be a workspace-relative file path',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'extensions': ['.fake'],
+            'language_id': 'fake',
+            'manifest_files': ['Gemfile'],
+          },
+          {
+            'id': 'b',
+            'command': 'tool-b',
+            'extensions': ['.fake2'],
+            'language_id': 'fake',
+            'manifest_files': ['gemfile'],
+          },
+        ],
+      }),
+      'Duplicate custom language server manifest marker: gemfile',
+    );
   });
 
   test(
@@ -2485,4 +2562,73 @@ class FakeThing {
     expect(actions.text, contains('Preview only; nothing was applied.'));
     expect(source.readAsStringSync(), original);
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'SLH_LSP_SERVERS manifest_files enables auto language selection',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-lsp-manifest-');
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-lsp-manifest-server-',
+      );
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      });
+      File(p.join(root.path, 'Gemfile')).writeAsStringSync('source "x"\n');
+      Directory(p.join(root.path, 'lib')).createSync();
+      final source = File(p.join(root.path, 'lib', 'example.fake'));
+      source.writeAsStringSync('''
+class FakeThing {
+  int value = 1;
+}
+''');
+      final original = source.readAsStringSync();
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'));
+      script.writeAsStringSync(_fakeServerSource);
+      final log = File(p.join(serverDir.path, 'wire.log'));
+      final tools = _tools(
+        root.path,
+        environment: {
+          ...Platform.environment,
+          'SLH_LSP_SERVERS': jsonEncode({
+            'servers': [
+              {
+                'id': 'fake',
+                'display_name': 'FakeLang',
+                'command': Platform.resolvedExecutable,
+                'args': [script.path, log.path],
+                'extensions': ['.fake'],
+                'language_id': 'fake-lang',
+                'manifest_files': ['Gemfile'],
+              },
+            ],
+          }),
+        },
+      );
+
+      final symbols = await tools['code_workspace_symbols']!.call({
+        'query': 'Fake',
+      });
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(symbols.text, contains('FakeLang workspace symbol search'));
+      expect(symbols.text, contains('selection: auto: Gemfile'));
+      expect(symbols.text, contains('seed: lib/example.fake'));
+      expect(symbols.text, contains('FakeThing'));
+
+      final diagnostics = await tools['code_diagnostics']!.call({});
+      expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+      expect(
+        diagnostics.text,
+        contains('FakeLang language server diagnostics'),
+      );
+      expect(diagnostics.text, contains('FAKE_WARN'));
+      expect(diagnostics.text, contains('FAKE_ERROR'));
+      expect(diagnostics.text, contains('lib/example.fake'));
+      expect(diagnostics.text, contains('paths: lib/example.fake'));
+      expect(diagnostics.text, contains('server: FakeLang'));
+      expect(Directory(p.join(root.path, '.dart_tool')).existsSync(), isFalse);
+      expect(source.readAsStringSync(), original);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }
