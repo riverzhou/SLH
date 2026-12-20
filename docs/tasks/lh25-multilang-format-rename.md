@@ -91,4 +91,5 @@
   格式化/自动保存/后台常驻；其他平台未测；跨文件写失败回滚沿用既有实现，未新增
   确定性 IO 故障注入。
 - **回滚**：revert feature commit；Dart 原行为/输出保持。详细见 quality §4.52。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`a581fb4` — `feat: add multi-language format and
+  controlled rename`；本卡收尾文档另见随后 `docs: close LH-25 ...` 提交。
