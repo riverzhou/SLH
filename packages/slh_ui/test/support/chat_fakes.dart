@@ -132,9 +132,10 @@ final class ControllableGateway implements ModelGateway {
 
 /// Requests one controlled-input approval through the injected broker.
 final class ApprovalGateway implements ModelGateway {
-  ApprovalGateway(this.broker);
+  ApprovalGateway(this.broker, {this.forwardCancel = true});
 
   final SlhInputApprovalBroker broker;
+  final bool forwardCancel;
   final List<SlhInputApprovalDecision> decisions = [];
   final List<AssembledPrompt> prompts = [];
 
@@ -153,7 +154,7 @@ final class ApprovalGateway implements ModelGateway {
         target: 'http://127.0.0.1/test',
         actions: const ['click selector="#go"', 'one approval for this plan'],
       ),
-      cancel: cancel,
+      cancel: forwardCancel ? cancel : null,
     );
     decisions.add(decision);
     yield const ModelToolCallStarted(

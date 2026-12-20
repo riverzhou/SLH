@@ -577,6 +577,29 @@ void main() {
       expect(broker.hasHandler, isFalse);
     },
   );
+
+  test(
+    'starting a new session denies a pending approval that has no cancel token',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gateway = ApprovalGateway(broker, forwardCancel: false);
+      final container = _container(
+        testConnection(gateway, inputApprovalBroker: broker),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+      final turn = notifier.send('click the button');
+      await _waitForPendingApproval(container);
+      notifier.startNewSession();
+      await turn;
+      final state = container.read(chatControllerProvider);
+      expect(gateway.decisions.single.approved, isFalse);
+      expect(gateway.decisions.single.reason, 'new_session');
+      expect(state.pendingInputApproval, isNull);
+      expect(state.entries, isEmpty);
+      expect(state.isStreaming, isFalse);
+      expect(broker.hasHandler, isFalse);
+    },
+  );
 }
 
 Future<void> _waitForPendingApproval(ProviderContainer container) async {

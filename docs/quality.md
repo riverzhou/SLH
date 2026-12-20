@@ -4910,6 +4910,28 @@ flutter analyze
 - 未验证/限制：仅 domain 单测；未做真实 UI pending 时程序性 clearHandler/替换
   handler 的端到端；完整 CUA/工程深化待续。
 
+### 4.139 LH-113 新会话 pending approval 无 cancel-token 回归（2026-12-21）
+- 发现：LH-111 UI 测试使用 ApprovalGateway 默认把 gateway cancel token 传给
+  broker.request；ChatController approvalHandler 注册 requestCancel listener，
+  startNewSession 的 activeCancel.cancel() 可能经 onCancel settle，旧代码可能
+  也通过；真实工具 broker.request 不传 cancel token 才是 pending 挂起路径。
+- 仅测试/文档改动：
+  - `packages/slh_ui/test/support/chat_fakes.dart` ApprovalGateway 构造增加
+    `{bool forwardCancel = true}`，stream 中 cancel=`forwardCancel ? cancel : null`；
+    原测试默认行为保持。
+  - `chat_controller_test.dart` 新测试
+    `starting a new session denies a pending approval that has no cancel token`：
+    ApprovalGateway(broker, forwardCancel:false)、send→等待 pending→
+    startNewSession→await turn 完成；decision approved=false、reason=`new_session`、
+    pendingInputApproval null、entries empty、isStreaming false、hasHandler false。
+- 真实证据：临时移除 LH-111 生产 startNewSession settle 后，新测试在外部15s
+  timeout 下输出 `did not complete [E]`/exit124；恢复生产修复后
+  `chat_controller_test.dart` 15 tests全过。原 cancel-forwarding 测试仍保留。
+- 自动化证据（**334 测试**通过：domain47/contracts2/adapters225/UI35/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：无新依赖。
+- 未验证/限制：仅 UI fake gateway 两种 cancel 转发路径；未真实 Native UI/CLI
+  端到端；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
