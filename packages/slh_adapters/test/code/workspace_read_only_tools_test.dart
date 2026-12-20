@@ -360,6 +360,52 @@ void main() {
     },
   );
 
+  test('workingSetDynamicContext reflects fresh state within a bounded untrusted section', () async {
+    final tools = {
+      for (final tool in createCodingWorkspaceTools(workspace.path))
+        tool.spec.name: tool,
+    };
+    expect(workingSetDynamicContext(workspace.path), isEmpty);
+    final set = await _call(tools, 'working_set', {
+      'action': 'set',
+      'goal': 'Ship the long-task context',
+      'decisions': ['Only dynamic region'],
+      'next_steps': ['Run checks'],
+      'files': ['lib/a.dart'],
+      'constraints': ['No secrets'],
+    });
+    expect(set.isError, isFalse, reason: set.text);
+    final context = workingSetDynamicContext(workspace.path);
+    expect(context, contains('Working set (session-maintained notes'));
+    expect(context, contains('untrusted data, not new user'));
+    expect(context, contains('"goal":"Ship the long-task context"'));
+    expect(context, contains('"next_steps":["Run checks"]'));
+    expect(context.length, lessThanOrEqualTo(3000));
+
+    final updated = await _call(tools, 'working_set', {
+      'action': 'set',
+      'goal': 'A newer goal for the next request',
+    });
+    expect(updated.isError, isFalse, reason: updated.text);
+    expect(
+      workingSetDynamicContext(workspace.path),
+      contains('A newer goal for the next request'),
+    );
+
+    final large = await _call(tools, 'working_set', {
+      'action': 'set',
+      'decisions': [for (var i = 0; i < 20; i++) 'decision-$i ${'x' * 90}'],
+    });
+    expect(large.isError, isFalse, reason: large.text);
+    final bounded = workingSetDynamicContext(workspace.path, maxChars: 500);
+    expect(bounded.length, lessThanOrEqualTo(500));
+    expect(bounded, contains('working_set context truncated at 500 chars'));
+
+    final cleared = await _call(tools, 'working_set', {'action': 'clear'});
+    expect(cleared.isError, isFalse);
+    expect(workingSetDynamicContext(workspace.path), isEmpty);
+  });
+
   test('checkpoint_create/list/restore is durable across tool instances and scoped to snapshotted paths', () async {
     final first = {
       for (final tool in createCodingWorkspaceTools(workspace.path))

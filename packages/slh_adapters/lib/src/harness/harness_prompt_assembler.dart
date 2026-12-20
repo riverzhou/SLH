@@ -6,13 +6,20 @@ import 'slh_token_estimator.dart';
 /// SLH-owned prompt layering used alongside the harness adapter.
 ///
 /// The instructions passed at construction are the byte-stable prefix. Only
-/// the rolling summary is placed in the dynamic region. Conversation history
-/// is kept separate from system text and never mutates the prefix.
+/// the rolling summary and an optional caller-provided dynamic context are
+/// placed in the dynamic region. Conversation history is kept separate from
+/// system text and never mutates the prefix.
 final class HarnessPromptAssembler implements PromptAssembler {
-  HarnessPromptAssembler({required String stableInstructions})
-    : stableInstructions = _validateInstructions(stableInstructions);
+  /// [dynamicContextProvider], when provided, is invoked on every [assemble]
+  /// so it can reflect fresh local state. Its non-empty result goes only in
+  /// [AssembledPrompt.dynamicContext], never in the byte-stable prefix.
+  HarnessPromptAssembler({
+    required String stableInstructions,
+    this.dynamicContextProvider,
+  }) : stableInstructions = _validateInstructions(stableInstructions);
 
   final String stableInstructions;
+  final String Function()? dynamicContextProvider;
 
   static const _estimator = SlhTokenEstimator();
   static const _summaryHeading = 'Conversation summary:\n';
@@ -20,7 +27,12 @@ final class HarnessPromptAssembler implements PromptAssembler {
   @override
   AssembledPrompt assemble(SessionState session, Budget budget) {
     final summary = session.rollingSummary;
-    final dynamicContext = summary == null ? '' : '$_summaryHeading$summary';
+    final summaryContext = summary == null ? '' : '$_summaryHeading$summary';
+    final extraContext = dynamicContextProvider?.call().trim() ?? '';
+    final dynamicContext = [
+      if (summaryContext.isNotEmpty) summaryContext,
+      if (extraContext.isNotEmpty) extraContext,
+    ].join('\n\n');
     final systemPrompt = dynamicContext.isEmpty
         ? stableInstructions
         : '$stableInstructions\n\n$dynamicContext';

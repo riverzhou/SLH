@@ -123,6 +123,13 @@ ChatConnection? chatConnectionFromEnvironment(
       workspaceInstructions == null || workspaceInstructions.text.isEmpty
       ? baseSystemPrompt
       : '$baseSystemPrompt\n\n${workspaceInstructions.text}';
+  String Function()? workingSetContextProvider;
+  if (workspacePath != null &&
+      (codeEditEnabled || codeReadOnlyEnabled) &&
+      _flag(value('SLH_WORKING_SET_CONTEXT'), fallback: false)) {
+    final root = workspacePath;
+    workingSetContextProvider = () => workingSetDynamicContext(root);
+  }
   final contextWindow = _parseInt(
     value('SLH_CONTEXT_WINDOW'),
     // The tested cloud model exposes a 1,000,000-token window (the same
@@ -281,7 +288,10 @@ ChatConnection? chatConnectionFromEnvironment(
   final gatewayToClose = gateway;
   return ChatConnection(
     gateway: gateway,
-    promptAssembler: HarnessPromptAssembler(stableInstructions: systemPrompt),
+    promptAssembler: HarnessPromptAssembler(
+      stableInstructions: systemPrompt,
+      dynamicContextProvider: workingSetContextProvider,
+    ),
     budget: budget,
     providerLabel: providerLabel,
     modelName: model,

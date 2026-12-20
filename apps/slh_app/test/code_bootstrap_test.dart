@@ -6,6 +6,7 @@ import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/chat_bootstrap.dart';
 import 'package:slh_app/src/model_profiles.dart';
 import 'package:slh_app/src/prompt_assets.dart';
+import 'package:slh_domain/slh_domain.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -121,6 +122,87 @@ void main() {
           promptAssets: prompts,
         ),
         isNull,
+      );
+    },
+  );
+
+  test(
+    'working_set dynamic context is opt-in and stays out of the stable prefix',
+    () async {
+      final profiles = ModelProfileRegistry.parse(
+        await rootBundle.loadString('assets/model_profiles.json'),
+      );
+      final prompts = PromptAssetRegistry.parse(
+        await rootBundle.loadString('assets/prompts/prompt_profiles.json'),
+      );
+      final dir = Directory.systemTemp.createTempSync(
+        'slh-working-set-context-',
+      );
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final workingSet = createCodingWorkspaceTools(dir.path)
+          .firstWhere((tool) => tool.spec.name == 'working_set');
+      addTearDown(() async {
+        await workingSet.call({'action': 'clear'});
+      });
+      final set = await workingSet.call({
+        'action': 'set',
+        'goal': 'Finish the LH-2 working set context test',
+        'next_steps': ['Run formatter'],
+      });
+      expect(set.isError, isFalse, reason: set.text);
+
+      Map<String, String> env({String? workingSetContext}) => {
+        'SLH_PROFILE': 'cloud-deepseek-v4.1-flash',
+        'SLH_CLOUD_BASE_URL': 'https://api.example.invalid/v1',
+        'SLH_API_KEY': 'test-only-key',
+        'SLH_WORKSPACE': dir.path,
+        'SLH_CODE_MODE': 'edit',
+        'SLH_WORKING_SET_CONTEXT': ?workingSetContext,
+      };
+
+      final off = chatConnectionFromEnvironment(
+        env(),
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(off, isNotNull);
+      addTearDown(off!.close);
+      final offAssembler = off.promptAssembler as HarnessPromptAssembler;
+      final offPrompt = offAssembler.assemble(
+        SessionState(id: 'working-set-off'),
+        off.budget,
+      );
+      expect(offPrompt.dynamicContext, isEmpty);
+      expect(
+        offPrompt.stablePrefix,
+        isNot(contains('Finish the LH-2 working set context test')),
+      );
+
+      final on = chatConnectionFromEnvironment(
+        env(workingSetContext: '1'),
+        profiles: profiles,
+        promptAssets: prompts,
+      );
+      expect(on, isNotNull);
+      addTearDown(on!.close);
+      final onAssembler = on.promptAssembler as HarnessPromptAssembler;
+      final onPrompt = onAssembler.assemble(
+        SessionState(id: 'working-set-on'),
+        on.budget,
+      );
+      expect(onPrompt.stablePrefix, onAssembler.stableInstructions);
+      expect(
+        onPrompt.stablePrefix,
+        isNot(contains('Finish the LH-2 working set context test')),
+      );
+      expect(
+        onPrompt.dynamicContext,
+        contains('Finish the LH-2 working set context test'),
+      );
+      expect(onPrompt.dynamicContext, contains('untrusted data'));
+      expect(
+        onPrompt.systemPrompt,
+        contains('Finish the LH-2 working set context test'),
       );
     },
   );

@@ -101,5 +101,56 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('appends a fresh dynamic provider section after the summary without changing the prefix', () {
+      var extra = 'Working set: first';
+      final assembler = HarnessPromptAssembler(
+        stableInstructions: stableInstructions,
+        dynamicContextProvider: () => extra,
+      );
+      final first = assembler.assemble(
+        SessionState(id: 's-1', history: history),
+        budget,
+      );
+      expect(first.stablePrefix, stableInstructions);
+      expect(first.dynamicContext, extra);
+      expect(first.systemPrompt, '$stableInstructions\n\n$extra');
+
+      extra = 'Working set: second';
+      final second = assembler.assemble(
+        SessionState(
+          id: 's-1',
+          history: history,
+          rollingSummary: 'We chose a local-first plan.',
+        ),
+        budget,
+      );
+      expect(second.stablePrefix, stableInstructions);
+      expect(
+        second.dynamicContext,
+        'Conversation summary:\nWe chose a local-first plan.\n\n'
+        'Working set: second',
+      );
+      expect(
+        second.promptTokens,
+        const SlhTokenEstimator().countPrompt(
+          systemPrompt: second.systemPrompt,
+          messages: history,
+        ),
+      );
+    });
+
+    test('ignores an empty or whitespace-only dynamic provider result', () {
+      final assembler = HarnessPromptAssembler(
+        stableInstructions: stableInstructions,
+        dynamicContextProvider: () => '  \n\t ',
+      );
+      final assembled = assembler.assemble(
+        SessionState(id: 's-1', history: history),
+        budget,
+      );
+      expect(assembled.dynamicContext, isEmpty);
+      expect(assembled.systemPrompt, stableInstructions);
+    });
   });
 }

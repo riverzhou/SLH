@@ -15,12 +15,14 @@ final class CliCodeSession {
     required this.promptProfileId,
     required this.systemPrompt,
     required this.codeTools,
+    this.workingSetContextProvider,
   });
 
   final String workspaceRoot;
   final String promptProfileId;
   final String systemPrompt;
   final List<SlhAgentTool> codeTools;
+  final String Function()? workingSetContextProvider;
 }
 
 /// Returns null for ordinary chat (no workspace/code flags).
@@ -30,6 +32,7 @@ CliCodeSession? buildCliCodeSession({
   required String? workspace,
   String? codeMode,
   bool observe = false,
+  bool workingSetContext = false,
   String? bashPath,
   String? browserPath,
   String? systemOverride,
@@ -86,11 +89,15 @@ CliCodeSession? buildCliCodeSession({
         ...createObservationTools(workspacePath, browserPath: browserPath),
     ];
   }
+  final String Function()? workingSetContextProvider = workingSetContext
+      ? () => workingSetDynamicContext(workspacePath)
+      : null;
   return CliCodeSession(
     workspaceRoot: workspacePath,
     promptProfileId: promptId,
     systemPrompt: systemPrompt,
     codeTools: tools,
+    workingSetContextProvider: workingSetContextProvider,
   );
 }
 

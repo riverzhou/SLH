@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/cli_code_session.dart';
 
 void main() {
@@ -138,5 +139,44 @@ void main() {
       ),
       throwsFormatException,
     );
+  });
+
+  test('CLI working set context is opt-in, fresh and never part of the system prompt', () async {
+    final workingSet = createCodingWorkspaceTools(workspace.path)
+        .firstWhere((tool) => tool.spec.name == 'working_set');
+    addTearDown(() async {
+      await workingSet.call({'action': 'clear'});
+    });
+    final set = await workingSet.call({
+      'action': 'set',
+      'goal': 'CLI working set goal',
+      'next_steps': ['Run a real check'],
+    });
+    expect(set.isError, isFalse, reason: set.text);
+
+    final off = buildCliCodeSession(
+      workspace: workspace.path,
+      codeMode: 'edit',
+      promptAssetPath: promptAssets,
+    );
+    expect(off, isNotNull);
+    expect(off!.workingSetContextProvider, isNull);
+
+    final on = buildCliCodeSession(
+      workspace: workspace.path,
+      codeMode: 'edit',
+      workingSetContext: true,
+      promptAssetPath: promptAssets,
+    );
+    expect(on, isNotNull);
+    final provider = on!.workingSetContextProvider;
+    expect(provider, isNotNull);
+    expect(provider!(), contains('CLI working set goal'));
+    expect(provider(), contains('untrusted data'));
+    expect(on.systemPrompt, isNot(contains('CLI working set goal')));
+
+    final cleared = await workingSet.call({'action': 'clear'});
+    expect(cleared.isError, isFalse);
+    expect(provider(), isEmpty);
   });
 }

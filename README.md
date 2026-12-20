@@ -4,7 +4,7 @@
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
 
-> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint
+> **当前阶段：C1/C2/C3、C4 只读观察（DOM/窗口枚举/UIA AX 树/浏览器错误诊断/无障碍树）、C5a 工作台、C5b 真实 Qwen、C5c CLI code-mode、C5d 持久化 checkpoint、LH-2.1 working_set 动态上下文（opt-in）
 > 已完成；C4 输入/截图与 C5 其余项待继续。** 用户已批准本次编程助手长程目标。原始文本 Harness 五步、
 > Stage B 运行时基础、两模型验证、持久化/密钥/UI 已落地；详见 [路线图](docs/roadmap.md)。
 >
@@ -138,7 +138,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   （exit code/timeout/attempts≤2/失败 hints/JSON+stdout/stderr 本机 evidence）。
   默认设工作区仍是只读；设置 `SLH_CODE_MODE=edit` 显式同意编辑/bash/检查执行并切
   `code_workspace.v6`（`SLH_OBSERVE=1` 时 `code_workspace.v10`）。真实 Runner 多步循环/临时 Dart analyze PASS/FAIL 证据已测试；
-  另外 `working_set` 持久化长任务目标/决策/下一步/约束，`restore_file` 可回滚当前会话
+  另外 `working_set` 持久化长任务目标/决策/下一步/约束（设 `SLH_WORKING_SET_CONTEXT=1` 时可作为 opt-in 有界动态上下文注入，默认关；stablePrefix 不变），`restore_file` 可回滚当前会话
   首次 edit/write（新文件删除、外部改动拒绝）；`checkpoint_create`/`checkpoint_list`/
   `checkpoint_restore` 可持久快照显式文件并在新会话恢复（不触碰 git、不删快照外文件）；设置对话框现在持久化 codeEdit/codeObserve
   开关（不再只靠环境变量）。`SLH_OBSERVE=1` 额外暴露只读 `browser_snapshot`（headless
@@ -326,7 +326,7 @@ apps/slh_app/                 平台壳 + composition root：
 | C2 受控编辑 + bash + 验证 | **最小闭环完成** | edit_file/write_file（read-before-edit/hash/原子写）、统一 bash（MSYS2/Git Bash preflight、cwd/exit/timeout/spill）、显式 edit consent；正式审批/测试 runner 待后续 |
 | C3 自动化测试与证据 | **最小闭环完成** | `project_checks` manifest 发现、`run_check` 结构化结果/有限 retry/failure hints/JSON+logs evidence、`code_workspace.v2`；用例级解析/coverage 待后续 |
 | C4 浏览器/PC 自动化 | **只读观察（DOM/窗口枚举/UIA AX/浏览器诊断/无障碍树）** | `SLH_OBSERVE=1` 下 `browser_snapshot`、`browser_diagnostics`、`browser_accessibility_tree`、`desktop_list_windows`、`desktop_accessibility_tree`（headless CDP/Windows UIA，均有界）；无输入/无截图/无控制；受控输入待确认 |
-| C5 长任务/工程深化 | **C5a–C5d 完成（2026-12-20）** | working_set/restore_file、设置持久化 edit/observe、真实本地 Qwen、CLI code-mode、持久化 checkpoint/restore；worktree/LSP/子代理待做 |
+| C5 长任务/工程深化 | **C5a–C5d + LH-2.1 完成（2026-12-20）** | working_set/restore_file、opt-in working_set 动态上下文、设置持久化 edit/observe、真实本地 Qwen、CLI code-mode、持久化 checkpoint/restore；worktree/LSP/子代理待做 |
 | C6 可选插件 | 未开始/候选 | MCP/ACP/后台/长期记忆/轨迹等逐个确认；默认关闭；无假 UI |
 
 每阶段范围/非目标/验收/退出条件以 roadmap 为准；**LH-1 长程批次已完成**，下一门为受控输入 ADR/确认。调研参考

@@ -49,7 +49,7 @@ Super Light Harness · 最小流式命令行
   SLH_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY
   后两个是 provider 专用备选。loopback 上的 Strata 兼容端点可无 key。
   SLH_WORKSPACE / SLH_CODE_MODE / SLH_OBSERVE / SLH_BASH_PATH / SLH_BROWSER_PATH
-  SLH_PROMPT_ASSETS
+  SLH_PROMPT_ASSETS / SLH_WORKING_SET_CONTEXT=1（working_set 动态上下文，默认关闭）
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -99,6 +99,8 @@ Future<int> _run(List<String> arguments) async {
       codeMode: options.codeMode ?? _env('SLH_CODE_MODE'),
       observe:
           options.observe || (workspace != null && _envFlag('SLH_OBSERVE')),
+      workingSetContext:
+          workspace != null && _envFlag('SLH_WORKING_SET_CONTEXT'),
       bashPath: options.bashPath ?? _env('SLH_BASH_PATH'),
       browserPath: options.browserPath ?? _env('SLH_BROWSER_PATH'),
       systemOverride: options.systemPrompt,
@@ -132,6 +134,7 @@ Future<int> _run(List<String> arguments) async {
       contextWindow: options.contextWindow,
       maxOutputTokens: options.maxOutputTokens,
     ),
+    dynamicContextProvider: codeSession?.workingSetContextProvider,
     outSink: stdout,
     errSink: stderr,
   );
@@ -291,9 +294,13 @@ final class _ChatSession {
     required this.budget,
     required IOSink outSink,
     required IOSink errSink,
+    String Function()? dynamicContextProvider,
   }) : _out = outSink,
        _err = errSink,
-       _assembler = HarnessPromptAssembler(stableInstructions: systemPrompt);
+       _assembler = HarnessPromptAssembler(
+         stableInstructions: systemPrompt,
+         dynamicContextProvider: dynamicContextProvider,
+       );
 
   final ModelGateway gateway;
   final Budget budget;
