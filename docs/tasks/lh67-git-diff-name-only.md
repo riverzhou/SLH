@@ -55,4 +55,5 @@
   git 工具测试保持通过。
 - **限制/未验证**：输出路径由 git 默认 quoting/重命名语义决定；不额外包含未跟踪
   文件、不做 name-status/自定义排序；与 stat_only 互斥；仅 Windows git 实测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`f02363f` — `feat: add name-only option to git
+  diff`；本卡收尾文档另见随后 `docs: close LH-67 ...` 提交。
