@@ -65,4 +65,5 @@
 - **未验证/限制**：只支持实测的 en/zh xUnit 风格；MSTest/NUnit 其它格式/语言未
   验证；test_summary 不含 error message/stack trace（在原始日志/generic hints）；
   多 project/target 只取最后汇总行；dotnet-test 不支持 test_filter；其它平台未测。
-- **本地提交（未 push/tag）**：收尾提交记录 feature hash。
+- **本地提交（未 push/tag）**：`01ea125` — `feat: summarize dotnet test failures
+  in English and Chinese`；本卡收尾文档另见随后 `docs: close LH-36 ...` 提交。
