@@ -8773,7 +8773,8 @@ flutter analyze
   并明确真实C6安装/启用/执行/隔离/审批宿主仍未实现。
 - 仅 docs；roadmap保持CRLF最小基线标签LH-268；无生产/测试/依赖改动；沿用
   LH-268全量524/format203/arch105，不重跑全量门。详见
-  [lh269 文档同步卡](tasks/lh269-status-docs-c6-trace-sync.md)。
+  [lh269 文档同步卡](tasks/lh269-status-docs-c6-trace-sync.md)；本地提交
+  （未 push/tag）：`52b0ea5` — `docs: sync recent C6 and trace status summaries`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
