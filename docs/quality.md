@@ -7686,6 +7686,21 @@ flutter analyze
 - 回滚：删除 svelte preset/测试/文档即回 LH-213；无依赖/schema/存储迁移。本地
   提交（未 push/tag）：`7fab35f` — `feat: add Svelte language server preset`；
   详见 [lh214 任务卡](tasks/lh214-svelte-lsp-preset.md#4-验证与提交)。
+### 4.306 LH-215 Vue/GraphQL LSP 候选调查（2026-12-21，未接入）
++- Vue：temp `@vue/language-server@3.4.4`（MIT，`--ignore-scripts`）自动带
++  typescript6.0.3；README `--stdio`；临时可信 `.vue`→vue custom 配置，简单 SFC
++  `code_symbols` error=true 报 `Vue symbol outline failed: Vue language server
++  timed out after 30000ms; the server was stopped.`；同 SFC 的 diagnostics 与
++  坏 `<script>const broken=;` diagnostics 均30s timeout。无真实成功证据，未接入。
++- GraphQL：temp `graphql-language-service-cli@5.0.0`（MIT），`graphql-lsp server
++  --method stream` 可启动；custom `.graphql`→graphql；SDL `type Query...` symbol
++  isError=false 但 `No document symbols returned.`、diagnostics
++  `No diagnostics matched.`；合法 query 与非法 `query Broken { user( {` 均
++  0 symbols、0诊断（最后 server约1.2s）。没有有用符号/诊断信号，未接入。
++- 未写 built-in preset/测试/依赖/pubspec；临时安装和探针进程已清理无残留。
++  本轮无代码/测试改动，不重跑全量代码门；最近完整基线仍 LH-214 的474测试
++  （domain87/contracts2/adapters289/UI38/app58）、format180/arch92、Windows
++  Release成功。详见 [lh215 调查记录](tasks/lh215-vue-graphql-lsp-investigation.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
