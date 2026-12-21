@@ -8505,6 +8505,20 @@ flutter analyze
   回滚：移除catalog/测试/文档/ADR注记即回 LH-252。本地提交（未 push/tag）：
   `8ef5af2` — `feat: add read-only capability manifest catalog audit`；详见
   [lh253 任务卡](tasks/lh253-capability-manifest-catalog.md#4-验证与提交)。
+### 4.344 LH-254 manifest catalog 重复 id 拒绝（2026-12-21）
+- C6只读目录边界：catalog 在 decode 后以 seenIds 拒绝不同文件相同 manifest.id
+  （即使路径/内容不同），整调用 fail-closed，输出不含部分目录/raw；
+  canonical/≤64KiB/strict decoder/duplicate file 等既有检查顺序保留；单文件
+  audit无变化；无新依赖/权限/存储/prompt。
+- 扩展现有 catalog test（计数不变：仍509/adapters304/UI44/app70、format191/
+  arch99）：alpha-copy同id不同路径→isError含duplicate manifest id/无raw
+  sentinel；定向该文件5/5通过，format/analyze无问题。限制：仅调用内重复id，
+  不建立跨调用注册表；仍只读声明形状，不安装/启用/执行。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture99
+  文件0违规、`flutter analyze` 无问题、format191 文件0改；domain89、contracts2、
+  adapters304、UI44、app70，总计 **509** 测试；Windows Release 构建成功（26.6s）。
+- 回滚：移除seenIds/新增断言/本记录即回 LH-253。本地提交见
+  [lh254 任务卡](tasks/lh254-catalog-duplicate-id.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -3147,6 +3147,7 @@ final class _Workspace {
     }
     try {
       final seenFiles = <String>{};
+      final seenIds = <String>{};
       final entries =
           <({String relativePath, String hash, CapabilityManifest manifest})>[];
       for (final rawPath in requested) {
@@ -3169,6 +3170,11 @@ final class _Workspace {
         } on FormatException catch (error) {
           return _fail(
             'Capability manifest rejected: ${_relative(file.path)}: ${error.message}',
+          );
+        }
+        if (!seenIds.add(manifest.id)) {
+          return _fail(
+            'Capability manifest catalog contains a duplicate manifest id.',
           );
         }
         entries.add((

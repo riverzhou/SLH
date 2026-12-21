@@ -244,6 +244,14 @@ void main() {
       expect(tooMany.isError, isTrue);
       final wrongType = await catalog.call({'paths': 'alpha.json'});
       expect(wrongType.isError, isTrue);
+      File(p.join(root.path, 'alpha-copy.json'))
+          .writeAsStringSync(jsonEncode({...base, 'id': 'catalog.alpha'}));
+      final duplicateId = await catalog.call({
+        'paths': ['alpha.json', 'alpha-copy.json'],
+      });
+      expect(duplicateId.isError, isTrue);
+      expect(duplicateId.text, contains('duplicate manifest id'));
+      expect(duplicateId.text, isNot(contains('RAW_PROMPT_SENTINEL')));
     },
   );
 }
