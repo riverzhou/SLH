@@ -28,7 +28,8 @@
   违规、`flutter analyze` 无问题、format201 文件0改；domain89、contracts2、
   adapters307、UI48、app73，总计 **519** 测试；Windows Release 构建成功（6.3s）。
   未弱化断言。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`0770273` —
+  `test: cover capability declaration settings entry wiring`；随后 docs 收尾提交。
 
 ## 3. 提交
 

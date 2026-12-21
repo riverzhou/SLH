@@ -8698,7 +8698,8 @@ flutter analyze
   重跑1/1通过、随后默认完整全量门重跑单次通过：architecture104 文件0违规、
   `flutter analyze` 无问题、format201 文件0改；domain89、contracts2、adapters307、
   UI48、app73，总计 **519** 测试；Windows Release 构建成功（6.3s）。未弱化
-  断言。回滚：移除新增test/本记录即回LH-264。本地提交见
+  断言。回滚：移除新增test/本记录即回LH-264。本地提交（未 push/tag）：`0770273` —
+  `test: cover capability declaration settings entry wiring`；详见
   [lh265 任务卡](tasks/lh265-capability-settings-entry-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
