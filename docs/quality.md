@@ -5476,6 +5476,28 @@ flutter analyze
 - 纯文档刷新，不新增授权/代码/依赖；当前完整门基线仍为 351 tests
   （domain49/contracts2/adapters238/UI37/app25，见 §4.163）。
 
+### 4.166 LH-133 host-only 工具截图不进入后续出站提示历史的回归测试（2026-12-21）
+- 仅新增 UI controller 测试（生产/R1/schema/prompt/依赖不变）：
+  `chat_controller_test.dart` 新
+  `keeps host-only tool images out of later outgoing prompt history`。
+- 设置：PNG MessageImage tool-shot.png；ScriptedGateway 两轮，首轮
+  ModelToolCallStarted(browser_interact) + ModelToolCallFinished(output,
+  images:[image]) + delta + ModelCompleted，第二轮 delta 'Second answer.' +
+  ModelCompleted；testConnection(..., assembler: FakePromptAssembler(),
+  visionEnabled:true)。
+- 断言：
+  - 首轮后 assistant entry.toolCalls.single.images==[image]；第一出站 prompt
+    所有 messages.images empty（图像未被当 user 图像重发）；
+  - 第二次 send 后 gateway.prompts==2；最后 prompt messages==3
+    (user/assistant/user)，每 message.images empty、isTool false；
+    assembler.histories.last 所有 images empty；
+  - 历史 assistant entry 的 toolCalls.single.images 仍 [image]（UI host-only保留）。
+- 定向 passed；新增1 UI test：UI37→38，总测试351→**352**；format145、架构75不变。
+- 自动化证据（**352 测试**通过：domain49/contracts2/adapters238/UI38/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：仅 UI controller fake gateway 历史断言；未验证 vendor gateway 实际
+  HTTP 网络包/真实模型视觉闭环/其他平台；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -79,6 +79,71 @@ void main() {
   );
 
   test(
+    'keeps host-only tool images out of later outgoing prompt history',
+    () async {
+      final image = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+        2,
+        3,
+      ], name: 'tool-shot.png');
+      final gateway = ScriptedGateway([
+        [
+          const ModelToolCallStarted(
+            toolCallId: 'call-shot',
+            name: 'browser_interact',
+            label: '受控浏览器输入',
+            detail: '{"screenshot":true}',
+          ),
+          ModelToolCallFinished(
+            toolCallId: 'call-shot',
+            failed: false,
+            output: 'screenshot returned',
+            images: [image],
+          ),
+          ModelTextDelta('I received the tool image.'),
+          ModelCompleted(finishReason: FinishReason.stop),
+        ],
+        [
+          ModelTextDelta('Second answer.'),
+          ModelCompleted(finishReason: FinishReason.stop),
+        ],
+      ]);
+      final assembler = FakePromptAssembler();
+      final container = _container(
+        testConnection(gateway, assembler: assembler, visionEnabled: true),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+
+      await notifier.send('show the tool screenshot');
+      var state = container.read(chatControllerProvider);
+      expect(state.entries.last.toolCalls.single.images, [image]);
+      expect(gateway.prompts.single.messages.expand((m) => m.images), isEmpty);
+
+      await notifier.send('follow up without resending it');
+      state = container.read(chatControllerProvider);
+      expect(gateway.prompts, hasLength(2));
+      expect(gateway.prompts.last.messages, hasLength(3));
+      for (final message in gateway.prompts.last.messages) {
+        expect(message.images, isEmpty);
+        expect(message.isTool, isFalse);
+      }
+      expect(assembler.histories.last.expand((m) => m.images), isEmpty);
+      final assistant = state.entries.singleWhere(
+        (entry) => entry.toolCalls.isNotEmpty,
+      );
+      expect(assistant.toolCalls.single.images, [image]);
+    },
+  );
+
+  test(
     'streams, commits a completed turn, and reuses it in the next prompt',
     () async {
       final gateway = ScriptedGateway([
