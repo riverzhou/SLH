@@ -59,6 +59,14 @@
   sentinel、systemPrompt以stable前缀+空行开始；仍是组装层验证，非真实交互终端
   模型HTTP请求。
 
+### 已批准能力进入 loopback 请求回归（LH-283，2026-12-22，仅 test）
+
+- 扩app test：helper批准context→compose workingSet→真实HarnessPromptAssembler
+  →真实OpenAiResponsesGateway→本机loopback HttpServer；捕获请求instructions
+  以STABLE_PREFIX_SENTINEL开头且包含WS_CONTEXT/RAW_PROMPT_SENTINEL/
+  session-approved local declaration；SSE解析ModelTextDelta capability-ok。
+  仅测试内fake终端y，无外网/无真实交互终端子进程/无工具执行。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的

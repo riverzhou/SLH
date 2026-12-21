@@ -247,4 +247,122 @@ void main() {
       expect(noTerminal.stderr as String, contains('需要交互终端批准'));
     },
   );
+
+  test(
+    'approved capability context reaches real loopback Responses request',
+    () async {
+      final parent = Directory.systemTemp.createTempSync('slh-cap-loopback-');
+      final workspace = Directory('${parent.path}${Platform.pathSeparator}work')
+        ..createSync();
+      final storeRoot = Directory(
+        '${parent.path}${Platform.pathSeparator}store',
+      );
+      addTearDown(() => parent.deleteSync(recursive: true));
+      File('${workspace.path}${Platform.pathSeparator}manifest.json')
+          .writeAsStringSync(_manifest());
+      CapabilityManifestInstallStore(storeRoot).installFromWorkspace(
+        workspaceRoot: workspace.path,
+        relativePath: 'manifest.json',
+      );
+      final context = await activateCliCapabilityPromptContext(
+        storePath: storeRoot.path,
+        ids: ['cli.capability.alpha'],
+        hasInteractiveApproval: true,
+        readLine: () => 'yes',
+        write: (_) {},
+      );
+      expect(context, isNotNull);
+      final combined = composeCliDynamicContextProviders(
+        workingSet: () => 'WS_CONTEXT_SENTINEL',
+        capability: context,
+      )!;
+      final assembler = HarnessPromptAssembler(
+        stableInstructions: 'STABLE_PREFIX_SENTINEL',
+        dynamicContextProvider: combined,
+      );
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final bodies = <Map<String, Object?>>[];
+      final events = <Map<String, Object?>>[
+        {
+          'type': 'response.created',
+          'response': {'id': 'resp_capability_loopback'},
+        },
+        {
+          'type': 'response.output_item.added',
+          'output_index': 0,
+          'item': {
+            'type': 'message',
+            'role': 'assistant',
+            'content': <Object?>[],
+          },
+        },
+        {
+          'type': 'response.output_text.delta',
+          'output_index': 0,
+          'delta': 'capability-ok',
+        },
+        {
+          'type': 'response.output_item.done',
+          'output_index': 0,
+          'item': {
+            'type': 'message',
+            'role': 'assistant',
+            'content': [
+              {'type': 'output_text', 'text': 'capability-ok'},
+            ],
+          },
+        },
+        {
+          'type': 'response.completed',
+          'response': {'id': 'resp_capability_loopback', 'status': 'completed'},
+        },
+      ];
+      final sse = [
+        for (final event in events)
+          'event: ${event['type']}\ndata: ${jsonEncode(event)}\n\n',
+      ].join();
+      server.listen((request) async {
+        final body = await utf8.decoder.bind(request).join();
+        bodies.add((jsonDecode(body) as Map).cast<String, Object?>());
+        request.response.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'text/event-stream',
+        );
+        request.response.write(sse);
+        await request.response.close();
+      });
+      final gateway = OpenAiResponsesGateway(
+        model: 'loopback-capability-model',
+        baseUrl: 'http://127.0.0.1:${server.port}/v1',
+      );
+      addTearDown(gateway.close);
+      final prompt = assembler.assemble(
+        SessionState(
+          id: 'cap-test',
+          history: [
+            Message(
+              id: 'm-1',
+              role: MessageRole.user,
+              content: 'hello capability',
+            ),
+          ],
+        ),
+        Budget(contextWindow: 4096, maxOutputTokens: 512),
+      );
+      final received = await gateway.stream(prompt, null).toList();
+      expect(
+        received.whereType<ModelTextDelta>().map((event) => event.text).join(),
+        'capability-ok',
+      );
+      expect(bodies, hasLength(1));
+      final instructions = bodies.single['instructions'] as String;
+      expect(instructions, startsWith('STABLE_PREFIX_SENTINEL'));
+      expect(instructions, contains('WS_CONTEXT_SENTINEL'));
+      expect(instructions, contains('RAW_PROMPT_SENTINEL'));
+      expect(instructions, contains('session-approved local declaration'));
+      expect(jsonEncode(bodies.single['input']), contains('hello capability'));
+      expect(jsonEncode(bodies.single), isNot(contains('enabled=true')));
+    },
+  );
 }

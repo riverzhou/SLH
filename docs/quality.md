@@ -8967,6 +8967,21 @@ flutter analyze
   本地提交（未 push/tag）：`746fb49` —
   `test: verify approved capability context in assembled prompt`；详见
   [lh282 任务卡](tasks/lh282-assembled-capability-context-test.md#3-提交)。
+### 4.373 LH-283 已批准能力动态上下文进入真实 loopback 请求回归（2026-12-22，仅 test）
+- 扩app `cli_capability_activation_test.dart` +1（app77→**78**、总532→**533**）：
+  helper以fake readLine yes批准真实store manifest→compose WS_CONTEXT→真实
+  HarnessPromptAssembler(stable STABLE_PREFIX_SENTINEL)→真实
+  OpenAiResponsesGateway(baseUrl本机loopback)→HttpServer捕获1请求，SSE返回
+  capability-ok；断言instructions startsWith stable sentinel且含WS_CONTEXT/
+  RAW_PROMPT_SENTINEL/session-approved local declaration，input含hello
+  capability，无enabled=true。
+- 仅test，无生产/依赖/存储/权限变化；无真实交互终端/外网/工具执行；format207/
+  arch107不变。限制：测试内fake readLine+真实gateway loopback，不是终端子进程
+  完整模型E2E；全量（默认env，未设SLH_* gates/server路径；单次完整通过）：
+  architecture107文件0违规、`flutter analyze`无问题、format207文件0改；domain95、
+  contracts2、adapters310、UI48、app78，总计 **533** 测试；Windows Release构建
+  成功（7.8s）。回滚：移除新增test/本记录即回LH-282。本地提交见
+  [lh283 任务卡](tasks/lh283-capability-loopback-request-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
