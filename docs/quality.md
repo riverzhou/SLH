@@ -7968,7 +7968,9 @@ flutter analyze
   路径；单次完整通过）：architecture94 文件0违规、`flutter analyze` 无问题、
   format182 文件0改；domain87、contracts2、adapters300、UI38、app59，总计
   **486** 测试；Windows Release 构建成功（6.1s）。
-- 回滚：移除 fixture/test/文档即回 LH-224；无依赖/schema/存储迁移。本地提交见
+- 回滚：移除 fixture/test/文档即回 LH-224；无依赖/schema/存储迁移。本地提交
+  （未 push/tag）：`952985b` —
+  `test: validate coverage summary with a real JaCoCo report`；详见
   [lh225 任务卡](tasks/lh225-real-jacoco-report-validation.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
