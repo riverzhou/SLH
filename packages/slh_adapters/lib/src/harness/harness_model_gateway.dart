@@ -521,9 +521,17 @@ List<MessageImage> _toolResultImages(Object? structured) {
     final bytes = item['bytes'];
     final name = item['name'];
     if (mediaType is! String || bytes is! List) continue;
+    final List<int> imageBytes;
+    if (bytes is Uint8List) {
+      imageBytes = bytes;
+    } else if (bytes is List<int>) {
+      imageBytes = bytes;
+    } else {
+      continue;
+    }
     try {
       final image = MessageImage.fromBytes(
-        List<int>.from(bytes),
+        imageBytes,
         name: name is String ? name : null,
       );
       if (image.mediaType != mediaType) continue;

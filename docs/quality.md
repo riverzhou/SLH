@@ -5498,6 +5498,23 @@ flutter analyze
 - 未验证/限制：仅 UI controller fake gateway 历史断言；未验证 vendor gateway 实际
   HTTP 网络包/真实模型视觉闭环/其他平台；完整 CUA/工程深化待续。
 
+### 4.167 LH-134 gateway 解析 host-only 工具图像避免重复整图复制（2026-12-21）
+- 优化（`harness_model_gateway.dart`，R1+0/无 schema/接口/依赖/行为变化）：
+  LH-132 `_toolResultImages` 先 `List<int>.from(bytes)` 再
+  `MessageImage.fromBytes`（内部又 `Uint8List.fromList(bytes).asUnmodifiableView()`），
+  每张 tool image/每次事件转换多一次高至16MiB缓冲区复制。改为明确分支：
+  `bytes is Uint8List` 或 `bytes is List<int>` 直接作为 typed `imageBytes`
+  传 `MessageImage.fromBytes`；其它 List 类型 continue 忽略（等效 best-effort）；
+  MessageImage 内部规范化/PNG-JPEG-WebP-GIF/≤16MiB/name≤255 校验不变。
+  每图解析从2次全量复制降为1次；未改 UI/host-only/不重发模型/不写盘/vendor。
+- 测试：既有 `harness_model_gateway_test.dart` 19 tests（含 generic image 与
+  LH-128 真实 browser screenshot）定向 compact `00:01 +19: All tests passed!`；
+  无新增测试函数，总测试保持 **352**。
+- 自动化证据（**352 测试**通过：domain49/contracts2/adapters238/UI38/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：未做 microbenchmark/内存峰值测量，不声称具体 MiB/延迟收益；
+  未改真实模型视觉闭环/其他平台；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
