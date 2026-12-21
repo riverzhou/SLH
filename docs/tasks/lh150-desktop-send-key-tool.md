@@ -55,7 +55,7 @@
 - 全量：**365 测试**通过（domain49/contracts2/adapters251/UI38/app25）、
   format149、架构78文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.186。
-- 本地提交（未 push/tag）：`<LH150_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`48ca553` —
   `feat: add approved Windows raw key message tool`；随后
   `docs: close LH-150 desktop send key batch`。
 
