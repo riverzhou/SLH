@@ -93,6 +93,16 @@ Future<int> _run(List<String> arguments) async {
     stdout.writeln(_usage);
     return 0;
   }
+  final Budget budget;
+  try {
+    budget = cliBudget(
+      contextWindow: options.contextWindow,
+      maxOutputTokens: options.maxOutputTokens,
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('预算配置错误: ${error.message}');
+    return 64;
+  }
   final List<MessageImage> images;
   try {
     images = loadMessageImages(options.imagePaths);
@@ -203,10 +213,6 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
-  final budget = Budget(
-    contextWindow: options.contextWindow,
-    maxOutputTokens: options.maxOutputTokens,
-  );
   final systemPrompt =
       codeSession?.systemPrompt ?? options.systemPrompt ?? _defaultSystemPrompt;
   ContextManager? contextManager;

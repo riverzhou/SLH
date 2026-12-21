@@ -47,6 +47,21 @@ final Usage _zeroUsage = Usage(
   completionTokens: TokenCount.zero,
 );
 
+/// Builds the CLI request budget and reports domain invariant failures as
+/// bounded configuration errors rather than uncaught ArgumentErrors.
+Budget cliBudget({required int contextWindow, required int maxOutputTokens}) {
+  try {
+    return Budget(
+      contextWindow: contextWindow,
+      maxOutputTokens: maxOutputTokens,
+    );
+  } on ArgumentError catch (error) {
+    throw FormatException(
+      error.message?.toString() ?? 'Invalid CLI token budget.',
+    );
+  }
+}
+
 /// Parses the explicit CLI summary opt-in and its bounded policy overrides.
 ///
 /// Returns null when `SLH_SUMMARY` is absent/falsey (the default). Enabling it

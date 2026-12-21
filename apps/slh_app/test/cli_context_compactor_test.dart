@@ -120,6 +120,38 @@ void main() {
   });
 
   test(
+    'CLI budget rejects no-prompt-room combinations with FormatException',
+    () {
+      for (final maxOutput in [100, 101]) {
+        expect(
+          () => cliBudget(contextWindow: 100, maxOutputTokens: maxOutput),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              contains('leave no prompt budget'),
+            ),
+          ),
+        );
+      }
+      expect(
+        () => cliBudget(contextWindow: 0, maxOutputTokens: 0),
+        throwsFormatException,
+      );
+
+      final budget = cliBudget(contextWindow: 1000, maxOutputTokens: 200);
+      expect(budget.availablePromptTokens, 800);
+      expect(
+        cliBudget(
+          contextWindow: 1000,
+          maxOutputTokens: 0,
+        ).availablePromptTokens,
+        1000,
+      );
+    },
+  );
+
+  test(
     'unchanged compression keeps original history and starts at zero usage',
     () async {
       final history = [

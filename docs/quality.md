@@ -7296,6 +7296,35 @@ flutter analyze
   `packages/slh_adapters/dart_test.yaml` 即回到默认并发；无数据/schema 迁移。
   本地提交（未 push/tag）：`5a397ab` — `test: stabilize adapter suite concurrency`；
   详见 [lh203 任务卡](tasks/lh203-stabilize-adapter-test-concurrency.md#4-验证与提交)。
+### 4.295 LH-204 CLI 预算校验提前与受控退出（2026-12-21）
+- 复现（修复前）：真实 `slh_chat.dart --provider openai --model test-model
+  --base-url http://127.0.0.1:1/v1 --context-window 100 --max-output-tokens 100`
+  输出 `Unhandled exception: Invalid argument(s): Output reservation and safety
+  margin leave no prompt budget.` 与堆栈，退出255；当时 `Budget` 在 gateway 创建后
+  构造，未捕获且可能遗留未结算资源。
+- 生产：`cli_context_compactor.dart` 新 `cliBudget` 构造 `Budget` 并把其
+  ArgumentError 转为携带边界消息的 FormatException；`slh_chat.dart` 在 `--help`
+  后立即校验预算，失败输出 `预算配置错误: …` 并退出64，成功后才做图片读取、
+  code session、trace/summary/tool配置与 gateway；删除 gateway 后未捕获的
+  `Budget(...)`，summary manager/会话共用同一 budget。合法预算语义/默认值不变，
+  无新依赖/prompt/tool/存储。
+- 测试：`cli_context_compactor_test.dart` 5→6：新增 `(100,100)`/`(100,101)`
+  均抛 FormatException 且消息含 `leave no prompt budget`；contextWindow0 拒绝；
+  合法 `(1000,200)` prompt 余量800，`(1000,0)` prompt 余量1000。app49→50，
+  总458→**459**；format178/arch91 不变。
+- 真实 CLI 探针（修复后）：同时设置 `SLH_TRACE_CAPTURE=1` 与新
+  `SLH_TRACE_EXPORT_PATH`，同样非法预算+不可达端口运行；退出64，stderr 仅
+  `预算配置错误: Output reservation and safety margin leave no prompt budget.`，
+  stdout 空、无 `Unhandled exception`、无 trace 文件生成；证明在 gateway/trace
+  创建前失败，配置错误不回显 secret。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture
+  91 文件0违规、`flutter analyze` 无问题、format178 文件0改；domain87、
+  contracts2、adapters282（包级配置下 `dart test` 默认命令 02:26 通过，无超时
+  失败）、UI38、app50，总计 **459**；Windows Release 成功。
+- 限制：只覆盖 CLI `Budget` 不变量这一确证路径，其他未来配置错误仍需真实探针；
+  仅 Windows 实测；不声称所有 CLI 组合都有同样 UX。回滚：移除 `cliBudget`/提前
+  校验并恢复原 `Budget` 构造与测试/文档即回 LH-203；无 schema/存储/权限迁移。
+  本地提交见 [lh204 任务卡](tasks/lh204-cli-budget-validation.md#4-限制回滚与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
