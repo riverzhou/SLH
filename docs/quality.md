@@ -6718,6 +6718,17 @@ flutter analyze
   contracts2/adapters`00:57 +261`/UI`00:05 +38`/app`00:02 +25`）、format151、
   架构80文件0违规、flutter analyze/Windows Release成功；日志未入库。不宣称所有语言
   完备；未验证ShellCheck错误诊断/其它版本平台/模型。
+### 4.251 LH-181 默认环境复验与偶发UIA失败重试（2026-12-21）
+- unset六个可选server env后format151/架构80/analyze通过；domain49/contracts2。
+- adapters首次`00:19 +126 -1`：desktop_interact refuses a window minimized after approval
+  实际 `IUIAutomation.get_ControlViewWalker failed (HRESULT 0x80004005)` 而非预期
+  minimized-after-approval；属历史已知UIA瞬时资源/访问异常，非YAML/Bash改动或
+  assertion弱化。日志`/tmp/slh_adapters_lh181_default.log`。
+- 立即重跑完整adapters：`01:07 +261: All tests passed!`（retry log），随后UI
+  `00:06 +38`、app`00:02 +25`、Windows Release成功。保留首败不称永久稳定。
+- 当前默认环境374→375计数通过/format151/arch80；外部Bash测试无env时skip/不注入；
+  目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
