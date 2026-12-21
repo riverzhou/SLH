@@ -7043,6 +7043,12 @@ flutter analyze
 - 全量（temp真实servers env）：domain+82/contracts+2/adapters`00:54 +280`/
   UI`00:04 +38`/app`00:02 +29`、format169/arch87 0违规/analyze/Windows Release
   成功；日志未入库。限制：超限后只前缀metadata、无rotation/完整恢复证据；目标active。
+### 4.286 LH-196 默认环境完整复验（2026-12-21）
+- unset七个server env与trace/manifest gates后：format169/架构87/analyze通过；
+  domain`+82`、contracts`+2`、adapters`00:56 +280`、UI`00:04 +38`、app`00:02 +29`、
+  Windows Release成功；日志未入库。
+- 与§4.285挂载temp真实servers全门互补；默认trace不启用不写文件；total431/
+  format169/arch87。仍无rotation/UI回放/CLI/跨平台性能证据；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
