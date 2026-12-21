@@ -8835,7 +8835,8 @@ flutter analyze
   未设SLH_* gates/server路径；单次完整通过）：architecture106文件0违规、
   `flutter analyze`无问题、format205文件0改；domain95、contracts2、adapters309、
   UI48、app74，总计 **528** 测试；Windows Release构建成功（47.6s）。回滚：
-  移除service/导出/test/文档即回LH-272。本地提交见
+  移除service/导出/test/文档即回LH-272。本地提交（未 push/tag）：`5f32850` —
+  `feat: activate verified installed declarations through approval gate`；详见
   [lh273 任务卡](tasks/lh273-installed-activation-service.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
