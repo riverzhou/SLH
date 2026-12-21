@@ -6478,6 +6478,15 @@ flutter analyze
   format151/arch80/Release（§4.225）。纯文档，无生产/测试/依赖变化；不宣称
   整体CUA完成或永久稳定。
 
+### 4.227 LH-172 后重复 adapters 稳定性验证（2026-12-21）
+- HEAD `e84f838`（生产等同`9eea25d`；无生产变化），LH-172横向滚动扩展后的额外
+  默认并行完整adapters：`00:50 +258: All tests passed!`；日志
+  `/tmp/slh_adapters_lh172_stability.log`未入库。
+- 连同LH-172全量首轮`01:03 +258`、UI38/app25/Windows Release，当前代码连续两次
+  完整通过；基线372 tests/format151/arch80。
+- 限制：历史机器高负载偶发timeout仍见§4.198等；不假称永久稳定/跨平台/真实第三方
+  或真实模型已验收；Windows-first CUA/工程深化待续，目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
