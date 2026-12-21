@@ -29,4 +29,5 @@
 
 ## 3. 验证与提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`2abb2ce` —
+  `docs: record final HEAD full-gate snapshot`；无生产/测试改动。
