@@ -2436,7 +2436,8 @@ List<SlhAgentTool> createControlledInputTools(
               'explicit per-call user approval. Explicit visible non-minimized '
               'top-level hwnd from desktop_list_windows must be in the '
               'composition-root process allowlist. key is exactly Enter, Tab '
-              'or Escape plus Backspace/Delete/Left/Right/Up/Down/Home/End/Space; '
+              'or Escape plus Backspace/Delete/Left/Right/Up/Down/Home/End/Space/'
+              'PageUp/PageDown/Insert; '
               'sends '
               'WM_KEYDOWN then WM_KEYUP to that window only. '
               'No text, modifiers, cursor movement, global hook, focus or '
@@ -2469,6 +2470,9 @@ List<SlhAgentTool> createControlledInputTools(
                   'Home',
                   'End',
                   'Space',
+                  'PageUp',
+                  'PageDown',
+                  'Insert',
                 ],
               },
             },
@@ -4019,6 +4023,9 @@ Future<SlhToolResult> _desktopSendKey(
         'Home',
         'End',
         'Space',
+        'PageUp',
+        'PageDown',
+        'Insert',
       ].contains(key)) {
     return const SlhToolResult.error('key is not an allowed single key.');
   }

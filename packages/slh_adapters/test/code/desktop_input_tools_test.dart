@@ -1100,7 +1100,16 @@ void main() {
         desktopProcessAllowlist: {row.processName.toLowerCase()},
       ).singleWhere((tool) => tool.spec.name == 'desktop_send_key');
       var count = 0;
-      for (final key in ['Backspace', 'Delete', 'Down', 'Home', 'Space']) {
+      for (final key in [
+        'Backspace',
+        'Delete',
+        'Down',
+        'Home',
+        'Space',
+        'PageUp',
+        'PageDown',
+        'Insert',
+      ]) {
         count++;
         final result = await keyTool.call({'hwnd': hwnd, 'key': key});
         expect(result.isError, isFalse, reason: result.text);
@@ -1118,8 +1127,8 @@ void main() {
         }
         expect(names, contains(expectedStatus));
       }
-      expect(requests, hasLength(5));
-      expect(requests.last.actions.join('\n'), contains('press key Space'));
+      expect(requests, hasLength(8));
+      expect(requests.last.actions.join('\n'), contains('press key Insert'));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

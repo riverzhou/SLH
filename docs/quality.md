@@ -6487,6 +6487,18 @@ flutter analyze
 - 限制：历史机器高负载偶发timeout仍见§4.198等；不假称永久稳定/跨平台/真实第三方
   或真实模型已验收；Windows-first CUA/工程深化待续，目标active。
 
+### 4.228 LH-173 desktop_send_key 增加 PageUp/PageDown/Insert（2026-12-21）
+- 生产：win32_desktop_key mapping新增PageUp0x21/PageDown0x22/Insert0x2D；
+  observation_tools description/enum/校验同步；沿用审批/allowlist/重验/无modifiers；
+  无新文件/依赖/存储/网络/接口；format151/arch80不变。
+- 测试：fixture WM_KEYDOWN名称映射新增三键；既有真实editing/navigation keys test
+  扩为8键（原5保持），真实状态PageUp6/PageDown7/Insert8，requests8 last actions
+  含press key Insert；定向passed；无新增test函数总测试仍372/format151/arch80。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅自建Win32 fixture；未验证真实app/焦点控件/分页/插入模式/IME/组合键/
+  全局/其它平台/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
