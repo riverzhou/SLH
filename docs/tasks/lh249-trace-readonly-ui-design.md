@@ -40,4 +40,5 @@
 
 ## 4. 验证与提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`367b9c3` —
+  `docs: design the read-only trace UI safety slice`；无生产/测试改动。
