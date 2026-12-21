@@ -8208,6 +8208,12 @@ flutter analyze
   bashls+shellcheck 以复跑真实Bash test时 GitHub TLS被重置/超时（curl exit35/28，
   重试失败）；未声称 post-guard真实E2E，临时目录已清理。LH-233 pre-guard真实
   Bash运行仍留证；guard逻辑的present→null已由单测覆盖，后续网络恢复可补真实复跑。
+- 补证 LH-235（2026-12-21）：GitHub恢复后重新临时 npm bashls 5.8.1 + 官方
+  shellcheck 0.12.0，PATH前置shellcheck目录及SLH_BASH_LANGUAGE_SERVER_PATH/
+  SHELLCHECK_PATH指向临时工具，真实原 Bash built-in test 2s 1/1通过
+  （符号/合法0诊断/坏脚本SC1073/SC1010/SC1050/SC1072且guard未误伤）；临时目录
+  已再次清理，无代码/测试/依赖/基线变化，不重跑全量门。详见
+  [lh235 补证卡](tasks/lh235-bash-guard-real-validation.md)。
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
   文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
   adapters302、UI38、app67，总计 **498** 测试；Windows Release 构建成功（54.4s）。

@@ -556,7 +556,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   LH-231 `slh_chat --list-profiles --json` 固定 schema `slh.cli.model_profiles.v1` 按 id 输出公开字段；单独 --json/坏资产退64；见 §4.322。
   LH-232 LuaLS 3.19.4 调查：真实 symbols 9/9 可用，但合法无诊断文件 diagnostics 两次30s timeout（坏文件真实 ERROR）；不接入内置 preset；见 §4.323。
   LH-233 既有 Bash/Shell preset 真实验证：bash-language-server 5.8.1 + shellcheck 0.12.0 坏脚本返回 SC1073/SC1010/SC1050/SC1072、合法0诊断；installHint 补 shellcheck 依赖并加强原测试；不新增 preset；见 §4.324。
-  LH-234 Bash/Shell diagnostics 在可信 PATH 缺 shellcheck 时 fail-closed 可操作错误，不再 false-clean；依赖存在不阻断；见 §4.325。
+  LH-234 Bash/Shell diagnostics 在可信 PATH 缺 shellcheck 时 fail-closed 可操作错误，不再 false-clean；依赖存在不阻断；见 §4.325；LH-235 网络恢复后已补跑真实 Bash E2E 通过（2s，无代码变更）。
   **C6只读manifest审计用法**：先显式确认本地声明可信边界，再以
   `SLH_CODE_MODE=edit SLH_OBSERVE=1 SLH_CAPABILITY_MANIFEST_READ=1`（或对应
   edit+observe opt-in）启用 `capability_manifest_audit(path)`；路径必须在当前

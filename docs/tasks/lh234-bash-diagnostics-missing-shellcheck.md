@@ -46,6 +46,9 @@
   （curl exit35/28，重试仍失败），因此不在本轮声称 post-guard 真实 External
   E2E；已清理临时下载目录。逻辑上 PATH 有 shellcheck 时 reason=null 的单测已
   覆盖，最终仍需后续网络恢复时补一次真实复跑证据。
+- 后续补证：LH-235 网络恢复后重新临时获取 bashls+shellcheck 并运行原真实
+  Bash test → 2s 1/1通过；guard 未阻断真实依赖路径。详见
+  `lh235-bash-guard-real-validation.md`。
 
 ## 3. 成本、限制、回滚
 
