@@ -1,4 +1,4 @@
-# C4 受控输入验收状态与未决边界（截至 LH-170，2026-12-21）
+# C4 受控输入验收状态与未决边界（截至 LH-171，2026-12-21）
 
 此文档是 ADR 0010 与 roadmap C4 的**现状索引**，不是新增授权或完成声明。
 逐轮实现/证据细节见对应 LH 任务卡与 quality §4.121 起；全局基线以 README/
@@ -55,8 +55,10 @@ AGENTS/roadmap/quality 实际验证段为准。
 - LH-169：desktop_send_key新增Space vk32，真实WM_KEYDOWN/WM_CHAR空格状态证据；
   LH-170：browser_interact press新增Space（CDP key ' ' /code Space/vk32），真实
   onkeydown StaticText Space；仍审批/同源/敏感拒绝。
+- LH-171：browser_interact press新增PageUp/PageDown vk33/34，真实自建页
+  Space,PageDown onkeydown证据；仍审批/同源/敏感拒绝/有界键集合。
 - 最新基线更新：**372 tests**（domain49/contracts2/adapters258/UI38/app25）、
-  format151、架构80、analyze/Windows Release成功（LH-170，quality §4.221）。
+  format151、架构80、analyze/Windows Release成功（LH-171，quality §4.223）。
 
 ## 2. ADR 0010 验收门对照（截至本轮）
 
@@ -102,9 +104,9 @@ AGENTS/roadmap/quality 实际验证段为准。
 
 - C4 的已确认 A/B 受控输入切片在 Windows 上有真实实现、逐调用审批、边界测试
   与回归证据；仍不是“完整 CUA”完成，也不是跨平台发布完成。
-- 截至 LH-170，Windows-first 已新增 UIA 多动作、desktop_screenshot 与受控
+- 截至 LH-171，Windows-first 已新增 UIA 多动作、desktop_screenshot 与受控
   desktop_send_key/desktop_click/desktop_type_text/desktop_drag/desktop_scroll（仍为有界消息输入，
-  不保证app行为或完整真实输入）；当前完整门见 quality §4.221。
+  不保证app行为或完整真实输入）；当前完整门见 quality §4.223。
 - **round 73 的阻塞已由用户 round 76 明确确认解除**：macOS/Linux 验收暂缓，
   Windows-first；其他方向全部确认推进（详见 §3）。后续按已授权范围继续选择
   Windows 最高优先级小步，先设计/ADR/边界测试/文档/本地提交；跨平台仍未验收。
