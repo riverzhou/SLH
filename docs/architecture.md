@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、截图与受控输入、
-> C5 长任务工作台与 LH-2…LH-175 已落地；C4 只读观察、LH-95 受控浏览器输入与 LH-96 Windows UIA 输入（逐调用审批）已落地；完整 CUA、C6 插件/部分工程深化待继续。完整阶段/
+> C5 长任务工作台与 LH-2…LH-176 已落地；C4 只读观察、LH-95 受控浏览器输入与 LH-96 Windows UIA 输入（逐调用审批）已落地；完整 CUA、C6 插件/部分工程深化待继续。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -511,7 +511,7 @@ slh/
   `browser_interact`（隔离 headless，逐调用审批，拒绝零动作）；LH-96 新增 Windows UIA
   `desktop_interact`（显式 hwnd + 进程 allowlist + Invoke/SetValue，逐调用审批）。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-175，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-176，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -826,9 +826,10 @@ slh/
 - LH-160～168：仅测试稳定性与证据（probe teardown任务树清理、project_checks/
   workspace后台job/真实LSP temp清理重试）；不改变生产能力。LH-166 browser fill
   空字符串经公开有界fill清除可编辑字段；无新依赖。
-- LH-163～175：browser_interact 增 double_click、right_click、hover、press 导航/
-  Space/PageUp/PageDown 键、scroll_down/up/left/right、fill空清除；app仍只
-  gated browser_interact；真实headless自建页事件/scrollTop/scrollLeft证据；无新文件/依赖。
+- LH-163～176：browser_interact 增 double_click、right_click、hover、drag(selector,
+  to_selector)、press 导航/Space/PageUp/PageDown 键、scroll_down/up/left/right、
+  fill空清除；app仍只gated browser_interact；真实headless自建页事件/scrollTop/
+  scrollLeft/dragged证据；无新文件/依赖。
 - LH-150～174 的所有desktop raw工具在既有desktopInteract+有效allowlist gate中
   由app组合；可选参数与描述增长数值见对应quality/tasks。完整第三方应用/平台/
   模型质量证据仍未完成，不把切片当完整CUA。

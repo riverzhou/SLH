@@ -6592,6 +6592,11 @@ flutter analyze
 - 限制：仅本机headless Chrome/Edge loopback自建div mouse事件；未验证其它浏览器/平台/
   真实第三方/HTML5 DnD/iframe/触屏/连续轨迹/右键拖拽/真实模型A/B；Windows-first CUA待续。
 
+### 4.239 架构与C4状态索引同步到LH-176（2026-12-21，文档）
+- C4 status/architecture更新LH-176 browser drag两selectors/无滚动坐标读取/真实
+  dragged1证据，当前372 tests/format151/arch80/Release（§4.238）。纯文档，无生产/
+  测试/依赖变化；不宣称整体CUA完成。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
