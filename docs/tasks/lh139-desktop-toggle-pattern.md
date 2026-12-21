@@ -67,7 +67,7 @@
 - 文档：README/AGENTS/roadmap/architecture/quality §4.175；
   c4-controlled-input-acceptance-status 记录用户确认：macOS/Linux暂缓、
   Windows-first/其他方向confirmed。
-- 本地提交（未 push/tag）：`<LH139_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`da41548` —
   `feat: add Windows UIA toggle action to desktop_interact`；随后
   `docs: close LH-139 desktop toggle pattern batch`。
 
