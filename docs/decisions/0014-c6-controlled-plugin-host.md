@@ -94,3 +94,11 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   rename新版本并read-back sha256核对，成功后删除备份，失败恢复旧target/清理
   temp；拒绝未安装/降级且不改旧记录。只处理禁用声明副本，无启用/执行/注入/
   自动更新/签名校验/并发锁/崩溃恢复；尚未接app/UI/CLI/模型工具。
+
+## 声明管理 CLI（LH-261，2026-12-22）
+
+- 新增 `bin/slh_capabilities.dart` → `runCapabilityManifestCli`：显式
+  `--store <directory>` 下执行 `list/install/upgrade/uninstall`，管理禁用声明
+  副本（复用 install/uninstall/upgrade store 校验）；--help/--version，退出码
+  0/64/65/66；仅元数据输出无 raw，无模型/工具/网络/secret读取/执行。无默认
+  store 路径，操作者直接运行 CLI；尚未接 app UI/模型工具或真实启用审批/隔离。

@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-22 LH-258 后）：**512 个测试通过**（domain 89、contracts 2、
-adapters 307、UI 44、app 70）、格式 193 文件、`flutter analyze` 无问题、架构 100 文件 0 违规、
+最近一次全量验证（2026-12-22 LH-261 后）：**514 个测试通过**（domain 89、contracts 2、
+adapters 307、UI 44、app 72）、格式 196 文件、`flutter analyze` 无问题、架构 101 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -2398,6 +2398,15 @@ listInstalled仅读匹配文件名元数据/校验id哈希/decoder，损坏或�
 network/新依赖；全部条目默认禁用声明副本，无卸载接口。新2 adapters tests，
 adapters305→307、总510→512；format193/arch100，Release32.3s。详见
 docs/tasks/lh258-persistent-manifest-install-store.md 与 quality §4.348。
+
+**LH-261 补充（2026-12-22，声明安装 store 的受控 CLI 入口）**：
+新 bin `slh_capabilities.dart` + app `capability_manifest_cli.dart`：显式
+`--store <dir>` 执行 list/install/upgrade/uninstall；复用声明安装 store；
+输出仅元数据且 enabled=false executed=false，退出码0/64/65/66，--help/--version；
+无默认store路径/联网/密钥读取/模型工具/执行/注入；仍为禁用声明副本。新app tests
++2（app70→72、总512→514）；format193→196、arch100→101，Release5.7s。限制：
+仅声明管理CLI，无UI/交互审批/真实启用/隔离；无真实TTY走查。详见
+docs/tasks/lh261-capability-manifest-cli.md 与 quality §4.351。
 
 ### C6. 可选能力宿主与插件
 
