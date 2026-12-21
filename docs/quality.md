@@ -9058,7 +9058,8 @@ flutter analyze
   gates/server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`
   无问题、format207文件0改；domain95、contracts2、adapters310、UI48、app79，
   总计 **534** 测试；Windows Release构建成功（4.3s）。回滚：移除
-  新增断言/本记录即回LH-288。本地提交见
+  新增断言/本记录即回LH-288。本地提交（未 push/tag）：`8971903` —
+  `test: cover capability revocation in next assembled prompt`；详见
   [lh289 任务卡](tasks/lh289-capability-revoke-assembly-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
