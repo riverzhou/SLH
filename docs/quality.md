@@ -6676,6 +6676,17 @@ flutter analyze
   Release（§4.244/4.245）。记录docs/tasks/lh179-fsharp-preset-investigation.md；
   temp外部工具不影响仓库，可人工清。目标active。
 
+### 4.247 YAML yaml-language-server preset试验：因可用性契约回归而暂缓（2026-12-21）
+- 尝试新增yaml preset；temp真实server symbols/YAML outline/Array items与零诊断通过。
+  但挂载env下完整adapters出现多个旧test期望pubspec.yaml“未配置server”却现可用
+  （code_hover/code_symbols/format/completion_code_navigation等，另有并发随机UIA
+  Get_ControlViewWalker失败）。不掩盖/弱化断言。
+- 用户要求本轮后暂停；所有YAML registry/test/docs实验改动已git restore，删除临时
+  taskcard。工作树回到已绿色HEAD2baed9b（生产测试等同bdd05f9），无新YAML内置。
+- 外部yaml-language-server2.0.0仅temp，不是repo依赖；最近绿色仍LH-178 374 tests/
+  format151/arch80/Release。调查记录docs/tasks/lh180-yaml-preset-deferred.md。
+  后续恢复先系统审计旧availability夹具再接入，不把试验称已交付。目标暂停。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
