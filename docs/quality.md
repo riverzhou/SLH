@@ -7657,6 +7657,34 @@ flutter analyze
 - 回滚：删除 prisma preset/对应测试/文档即回 LH-212；无依赖/schema/存储迁移。
   本地提交（未 push/tag）：`f642f62` — `feat: add Prisma language server preset`；
   详见 [lh213 任务卡](tasks/lh213-prisma-lsp-preset.md#4-验证与提交)。
+### 4.305 LH-214 Svelte 内置 LSP 预设（2026-12-21）
+- 生产：built-in presets 增 `svelte`（id svelte/display Svelte/command
+  svelteserver/args ['--stdio']、languageIds {'.svelte':'svelte'}、path env
+  SLH_SVELTE_LANGUAGE_SERVER_PATH、npm 安装提示）。复用标准只读 LSP/capability/
+  timeout/输出边界；无新依赖/pubspec/工具/协议/prompt/权限/存储；server 缺失
+  明确 unavailable，不自动安装/构建。
+- 真实证据：temp npm `--ignore-scripts` 安装 `svelte-language-server@0.19.2`
+  （MIT，不入依赖）；`svelteserver --stdio` probe：`code_symbols` success 含
+  `Svelte symbol outline (LSP documentSymbol via svelteserver`、
+  `Variable count`/`Function increment`/`Field button` 与 file sha256（源 hash
+  未变）；合法 legacy 组件真实 diagnostics isError=false 含2条警告
+  `event_directive_deprecated`、`legacy_mode_deprecated` 和
+  `server: Svelte (svelteserver)`；坏组件真实 isError=false 含
+  `js_parse_error`、`Expression expected.` 两条 ERROR。带 env 定向测试4s passed。
+- 测试：`multi_language_preset_servers_test.dart` 增1条件真实 Svelte 测试
+  （server PATH/env 可用才运行）；adapters288→289，总473→**474**；format180/
+  arch92 不变。
+- 全量（默认 env，未设 SLH_* gates/server 路径）：architecture92 文件0违规、
+  `flutter analyze` 无问题、format180 文件0改；domain87、contracts2、UI38、
+  app58、Windows Release 成功（28.9s）。adapters 首次默认运行出现无关真实 UIA
+  用例 `desktop_interact performs real approved UIA expand and collapse without
+  value` 的 Expand 后5s轮询未读到 `Dropdown open`；隔离复跑通过（1s），随后
+  默认完整复跑 **02:57 +289 passed**。未改该测试/生产或掩盖失败，总计 **474**。
+- 限制：真实验证仅 Windows Node v24.21.0 + Svelte LS0.19.2 简单组件；legacy
+  写法在该版本产生两条真实 deprecation 警告，不宣称零诊断；未验证 Svelte5
+  runes/TypeScript/preprocess/完整构建/svelte.config/跨平台；不自动安装。
+- 回滚：删除 svelte preset/测试/文档即回 LH-213；无依赖/schema/存储迁移。本地
+  提交见 [lh214 任务卡](tasks/lh214-svelte-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

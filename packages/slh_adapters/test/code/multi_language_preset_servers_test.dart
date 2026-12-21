@@ -1085,4 +1085,64 @@ model User {
     expect(bad.text, contains('This line is invalid.'));
     expect(bad.text, contains('server: Prisma (prisma-language-server)'));
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('Svelte built-in uses real svelteserver for symbols and diagnostics', () async {
+    if (!_presetAvailable('svelteserver', 'SLH_SVELTE_LANGUAGE_SERVER_PATH')) {
+      return;
+    }
+    final root = _fixture({
+      'App.svelte': r'''
+<script>
+  let count = 0;
+  function increment() {
+    count += 1;
+  }
+</script>
+<button on:click={increment}>Count: {count}</button>
+''',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final source = File(p.join(root.path, 'App.svelte'));
+    final hash = _hash(source);
+
+    final symbols = await tools['code_symbols']!.call({
+      'path': 'App.svelte',
+      'timeout_ms': 30000,
+    });
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(
+      symbols.text,
+      contains(
+        'Svelte symbol outline (LSP documentSymbol via '
+        'svelteserver',
+      ),
+    );
+    expect(symbols.text, contains('Variable count'));
+    expect(symbols.text, contains('Function increment'));
+    expect(symbols.text, contains('Field button'));
+    expect(symbols.text, contains('file sha256: $hash'));
+    expect(_hash(source), hash);
+
+    final diagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['App.svelte'],
+      'timeout_ms': 30000,
+    });
+    expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+    expect(diagnostics.text, contains('event_directive_deprecated'));
+    expect(diagnostics.text, contains('legacy_mode_deprecated'));
+    expect(diagnostics.text, contains('server: Svelte (svelteserver)'));
+
+    source.writeAsStringSync(
+      '<script>\n  let broken = ;\n</script>\n{#if count}\n  <p>missing</p>\n',
+    );
+    final bad = await tools['code_diagnostics']!.call({
+      'paths': ['App.svelte'],
+      'timeout_ms': 30000,
+    });
+    expect(bad.isError, isFalse, reason: bad.text);
+    expect(bad.text, contains('js_parse_error'));
+    expect(bad.text, contains('Expression expected.'));
+    expect(bad.text, contains('server: Svelte (svelteserver)'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

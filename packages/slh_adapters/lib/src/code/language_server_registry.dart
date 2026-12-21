@@ -850,6 +850,17 @@ const List<_BuiltinPreset> _builtinPresets = [
         'Install @prisma/language-server '
         '(npm i -g @prisma/language-server).',
   ),
+  _BuiltinPreset(
+    id: 'svelte',
+    displayName: 'Svelte',
+    command: 'svelteserver',
+    args: ['--stdio'],
+    languageIds: {'.svelte': 'svelte'},
+    pathEnvironmentKey: 'SLH_SVELTE_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install svelte-language-server '
+        '(npm i -g svelte-language-server).',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {
