@@ -8215,7 +8215,9 @@ flutter analyze
   不在PATH但bashls另配找到时保守拒绝；若要换路径需放PATH；shellcheck本身
   运行问题仍可能报错；仅Windows实测。
 - 回滚：移除新字段/计算/诊断前guard/test/文档即回 LH-233；无依赖/schema/存储
-  迁移。本地提交见 [lh234 任务卡](tasks/lh234-bash-diagnostics-missing-shellcheck.md#4-验证与提交)。
+  迁移。本地提交（未 push/tag）：`ce9f6cf` —
+  `fix: fail Bash diagnostics closed when shellcheck is missing`；详见
+  [lh234 任务卡](tasks/lh234-bash-diagnostics-missing-shellcheck.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
