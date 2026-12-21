@@ -7324,7 +7324,8 @@ flutter analyze
 - 限制：只覆盖 CLI `Budget` 不变量这一确证路径，其他未来配置错误仍需真实探针；
   仅 Windows 实测；不声称所有 CLI 组合都有同样 UX。回滚：移除 `cliBudget`/提前
   校验并恢复原 `Budget` 构造与测试/文档即回 LH-203；无 schema/存储/权限迁移。
-  本地提交见 [lh204 任务卡](tasks/lh204-cli-budget-validation.md#4-限制回滚与提交)。
+  本地提交（未 push/tag）：`d6e6bc6` — `fix: validate CLI token budget before setup`；
+  详见 [lh204 任务卡](tasks/lh204-cli-budget-validation.md#4-限制回滚与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

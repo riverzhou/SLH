@@ -54,4 +54,5 @@
   无 trace 文件。全量（默认 env）：architecture91 文件0违规、`flutter analyze`
   无问题、format178 文件0改；domain87、contracts2、adapters282（默认 `dart test`
   02:26 通过）、UI38、app50；总计 **459** 测试；Windows Release 成功。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`d6e6bc6` —
+  `fix: validate CLI token budget before setup`；随后 docs 收尾提交。
