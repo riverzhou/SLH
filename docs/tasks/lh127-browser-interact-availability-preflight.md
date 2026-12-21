@@ -41,7 +41,7 @@
 - 全量：**347 测试**通过（domain47/contracts2/adapters237/UI36/app25）、
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.154。
-- 本地提交（未 push/tag）：`<LH127_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`a4845f2` —
   `fix: check browser availability before approval`；随后
   `docs: close LH-127 browser availability preflight batch`。
 
