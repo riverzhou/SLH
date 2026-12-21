@@ -27,6 +27,7 @@
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture99
   文件0违规、`flutter analyze` 无问题、format191 文件0改；domain89、contracts2、
   adapters304、UI44、app70，总计 **509** 测试；Windows Release 成功（26.6s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`d6a16f7` —
+  `fix: reject duplicate manifest ids in capability catalog`；随后 docs 收尾提交。
 
 ## 3. 验证与提交

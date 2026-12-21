@@ -8517,7 +8517,8 @@ flutter analyze
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture99
   文件0违规、`flutter analyze` 无问题、format191 文件0改；domain89、contracts2、
   adapters304、UI44、app70，总计 **509** 测试；Windows Release 构建成功（26.6s）。
-- 回滚：移除seenIds/新增断言/本记录即回 LH-253。本地提交见
+- 回滚：移除seenIds/新增断言/本记录即回 LH-253。本地提交（未 push/tag）：
+  `d6a16f7` — `fix: reject duplicate manifest ids in capability catalog`；详见
   [lh254 任务卡](tasks/lh254-catalog-duplicate-id.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
