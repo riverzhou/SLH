@@ -36,7 +36,7 @@
 - 全量：**371 测试**通过（domain49/contracts2/adapters257/UI38/app25）、
   format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.205/本卡。
-- 本地提交（未push/tag）：`<LH160_FEAT_HASH>` —
+- 本地提交（未push/tag）：`bd06b70` —
   `test: harden Windows probe teardown process tree cleanup`；随后
   `docs: close LH-160 probe teardown hardening batch`。
 
