@@ -99,6 +99,7 @@ void main() {
     expect(result.text, contains('saved <redacted>'));
     expect(result.text, isNot(contains('Ada Lovelace')));
     expect(result.text, contains('no screenshot was taken'));
+    expect(result.images, isEmpty);
     expect(requestsSeen, hasLength(1));
     expect(requestsSeen.single.toolName, 'browser_interact');
     expect(requestsSeen.single.target, url);
