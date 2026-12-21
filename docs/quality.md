@@ -8249,7 +8249,8 @@ flutter analyze
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
   文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
   adapters302、UI38、app67，总计 **498** 测试；Windows Release 构建成功（4.8s）。
-- 回滚：移除新增 all_languages 断言/本卡即回 LH-236。本地提交见
+- 回滚：移除新增 all_languages 断言/本卡即回 LH-236。本地提交（未 push/tag）：
+  `d2a611b` — `test: cover Bash guard through all-languages diagnostics`；详见
   [lh237 任务卡](tasks/lh237-bash-guard-all-languages.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
