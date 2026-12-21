@@ -6764,6 +6764,14 @@ flutter analyze
   新parser/tool/gate或插件安装，不把Proposed设计当交付。基线LH-183 376 tests/
   format151/arch80/Release；目标active。
 
+### 4.256 LH-183 PHP 真实语法错误诊断补强（2026-12-21）
+- 真实PHP preset test新增Broken.php(`function broken( {`)；在同一真实server
+  session调用code_diagnostics断言ERROR Broken.php:2:18 [P1001] Unexpected '{'.
+  Expected ')'、分析时sha256、fixture未改；定向passed(1s)。此前的undefined variable
+  探针未产生匹配诊断，未以它作证；使用真实parse error证据。
+- 测试增强，无生产变化；总计数376/adapters262/format151/arch80；不弱化原valid
+  symbols/No diagnostics matched断言；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

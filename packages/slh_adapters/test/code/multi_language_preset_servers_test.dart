@@ -591,6 +591,9 @@ class Counter {
     }
 }
 ''',
+        'Broken.php': r'''<?php
+function broken( {
+''',
       });
       addTearDown(() => _deleteWithRetry(root));
       final tools = _tools(root.path);
@@ -615,6 +618,19 @@ class Counter {
       expect(diagnostics.text, contains('No diagnostics matched.'));
       expect(diagnostics.text, contains('server: PHP (intelephense)'));
       expect(source.readAsStringSync(), contains('class Counter'));
+      final broken = File(p.join(root.path, 'Broken.php'));
+      final brokenHash = _hash(broken);
+      final errors = await tools['code_diagnostics']!.call({
+        'paths': ['Broken.php'],
+        'timeout_ms': 30000,
+      });
+      expect(errors.isError, isFalse, reason: errors.text);
+      expect(
+        errors.text,
+        contains("ERROR Broken.php:2:18 [P1001] Unexpected '{'. Expected ')'."),
+      );
+      expect(errors.text, contains('- Broken.php sha256:$brokenHash'));
+      expect(broken.readAsStringSync(), contains('function broken( {'));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
