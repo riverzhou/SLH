@@ -1,4 +1,4 @@
-# C4 受控输入验收状态与未决边界（截至 LH-139，2026-12-21）
+# C4 受控输入验收状态与未决边界（截至 LH-152，2026-12-21）
 
 此文档是 ADR 0010 与 roadmap C4 的**现状索引**，不是新增授权或完成声明。
 逐轮实现/证据细节见对应 LH 任务卡与 quality §4.121 起；全局基线以 README/
@@ -11,6 +11,24 @@ AGENTS/roadmap/quality 实际验证段为准。
 | 逐调用审批 seam | ADR 0010；domain `SlhInputApprovalBroker`、UI inline panel、CLI 交互 prompt | LH-95…114：无 surface/拒绝/取消/异常/dispose/重叠 fail-closed；pending dispose/cancel 后迟到批准拒绝；handler clear/replace 后旧批准拒绝；UI new session 清理/无 cancel-token/旧 stream 所有权/过期 completer 清理；真实 CLI prompt 单测 | 系统级沙箱/恶意本地脚本；非交互 prompt 暴露；进程电断；真实 OS 原生 UI 全链路端到端 |
 | browser_interact（切片 A） | `edit`+`observe`+`SLH_BROWSER_INTERACT=1`；每调用一次审批；v11 prompt | LH-95…136：隔离 headless；click/fill/press（Enter/Tab/Escape，≤8 actions，文本≤2000）；密码/支付/上传下载/敏感字段拒绝；跨域停止；超时/清理；成功 fill 原文在 URL/title/AX 输出脱敏；option `screenshot:true` 仅无 fill click/press 计划，审批后 PNG≤16MiB/≤16384px、附 MessageImage、失败/超时清 artifact；无浏览器 preflight 零审批；LH-128 fake model 下一轮 ToolResultBlock 含 ImageBlock；LH-132 host-only structured→事件→UI 展开工具结果真实 Image.memory 预览（widget test）；selector/域请求边界；LH-135/136 四条浏览器截图路径统一 PNG完整≥33-byte signature/IHDR length13/正尺寸≤16384（helper确定性边界测试+真实正常截图回归） | 不连接用户 profile/浏览器；仅 http(s)；无原始坐标键鼠；无登录态持久；未做真实模型视觉闭环；未手工点验真实 Windows GUI/DPI/长列表；Linux/macOS 行为未在平台质量门验证；无密码/支付/验证码/上传下载/剪贴板/任意 JS |
 | desktop_interact（切片 B） | Windows only；`SLH_DESKTOP_INTERACT=1`+`SLH_DESKTOP_ALLOWLIST`；每调用一次审批 | LH-96…130：显式 top-level hwnd + allowlist + 精确唯一 UIA selector（tab等ASCII控制字符pre-approval拒绝）；Invoke/ValuePattern.SetValue；密码/只读/禁用/offscreen/歧义/预算截断/非 Windows fail-closed；最小化审批前/批准后/平台边界保护；批准后标题/位置/进程变化重验（最小化/标题有真实探针测试）；真实 Win32 长标题有界审批；真实 UIA offscreen scrollbar 按钮拒绝；屏幕风格探针敏感控件真实测试 | 仅 Windows；只有 Invoke/SetValue，无 Toggle/Selection/Scroll/Expand 等更多 pattern；无原始键鼠坐标；未操作真实第三方应用全链路；无桌面截图；其他平台未实现 |
+
+
+### 1.1 LH-139～LH-152 状态增量（Windows-first）
+
+- LH-139/140/142/143：desktop_interact 扩展 toggle、select、expand/collapse、
+  add_to_selection/remove_from_selection；真实 Win32 checkbox/radio/multiselect
+  ListBox/ComboBox probe证据（expand后重复代理限制/未证实collapse转换已如实记录）。
+- LH-144/145/146/147/149：只读 desktop_screenshot（PrintWindow/BitBlt→PNG temp
+  artifact+MessageImage），真实probe多色像素解码/最小化/stale hwnd拒绝/负x有符号RECT/
+  四并发唯一名；未验证真实第三方/硬件加速/受保护/高DPI/多屏视觉质量。
+- LH-150/151/152：desktopInteract gate 开启时 app 增加 desktop_send_key
+  （Enter/Tab/Escape PostMessage单键）、desktop_click（client坐标绑定范围一次左键
+  PostMessage）、desktop_type_text（1..200可打印文本WM_CHAR、审批与输出脱敏）；
+  逐调用审批/allowlist/窗口重验/拒绝零消息；真实WndProc probe证据；不支持文本
+  任意组合/剪贴板/IME/全局钩子/真实光标/右键中键/拖动/任意坐标/其它平台。
+- LH-148：Win32 ListBox代理不暴露ScrollPattern，scroll调查未实现并已回滚，不宣称支持。
+- 最新基线：367 tests/domain49/contracts2/adapters253/UI38/app25；format151/arch80；
+  Windows Release成功（LH-152，见quality §4.188）。
 
 ## 2. ADR 0010 验收门对照（截至本轮）
 
@@ -56,8 +74,9 @@ AGENTS/roadmap/quality 实际验证段为准。
 
 - C4 的已确认 A/B 受控输入切片在 Windows 上有真实实现、逐调用审批、边界测试
   与回归证据；仍不是“完整 CUA”完成，也不是跨平台发布完成。
-- 截至 LH-139，Windows-first 已新增 desktop_interact TogglePattern.Toggle（真实
-  Win32 checkbox两次切换/无value/逐调用审批）；当前完整门见 quality。
+- 截至 LH-152，Windows-first 已新增 UIA 多动作、desktop_screenshot 与受控
+  desktop_send_key/desktop_click/desktop_type_text（仍为有界消息输入，不保证app行为
+  或完整真实输入）；当前完整门见 quality §4.188。
 - **round 73 的阻塞已由用户 round 76 明确确认解除**：macOS/Linux 验收暂缓，
   Windows-first；其他方向全部确认推进（详见 §3）。后续按已授权范围继续选择
   Windows 最高优先级小步，先设计/ADR/边界测试/文档/本地提交；跨平台仍未验收。

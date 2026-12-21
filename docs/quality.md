@@ -5996,6 +5996,12 @@ flutter analyze
   不保证目标应用行为；文本在内存消息队列/审批与输出脱敏但目标窗口自身可能保留；
   Windows-first CUA/工程深化待续。
 
+### 4.189 C4 验收索引同步到 LH-152（2026-12-21，文档）
+- 刷新 c4-controlled-input-acceptance-status 标题到 LH-152，新增 §1.1 LH-139～152
+  Windows-first 增量：UIA多动作真实探针/限制、desktop_screenshot像素与并发边界、
+  desktop_send_key/click/type_text有界消息+审批/脱敏/探针、LH-148 scroll未实现回滚；
+  结论更新当前367 tests/format151/arch80。纯文档，无生产/测试/依赖变化。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
