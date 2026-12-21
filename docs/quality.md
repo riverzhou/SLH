@@ -6858,6 +6858,18 @@ flutter analyze
   escape/坏记录不臆补。R1默认0；存储权限/清理/写入失败隔离/真实端到端证据未决。
 - 纯设计文档，无生产/测试/依赖变化；基线LH-187 394 tests/format155/arch81；
   不把Proposed当trace/replay交付，目标active。
+### 4.267 LH-188 ADR0013 纯domain元数据 TraceRecord 模型（2026-12-21）
+- 生产：trace_record.dart+domain export，traceSchemaVersion slh.trace.v1、6 kinds、
+  2 token sources、不可变TraceRecord factories；元数据仅identifier/time/duration/
+  counts/tool name/success，kind-specific排除无关字段；token/source/压缩local
+  estimate/长度/上下界/UTC校验；无raw prompt/reasoning/tool args/results/error字段；
+  无IO/capture/sink/replay/UI/prompt/tool/依赖；format155→157,架构81→82。
+- 测试：新5 domain tests valid kinds/usage sources/tools/compression/local source/
+  invalid bounds拒绝全部passed；domain62→67,total394→399。
+- 全量（temp真实servers env，manifest/trace gates未设）：domain+67/contracts+2/
+  adapters`01:07 +266`/UI`00:04 +38`/app`00:02 +26`、format157/架构82文件0违规/
+  analyze/Windows Release成功；日志未入库。限制：无JSONL/sink/捕获/replay/清理；
+  ADR0013仍Proposed、不把模型当trace/replay交付；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -44,6 +44,16 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
 - 在此之前只保留 Proposed 设计，不实现 trace sink、replay UI、历史持久化或
   模型/工具重演；不把旧证据/日志称可回放 trace。
 
+## 已实现的最小纯 domain 记录模型（2026-12-21，LH-188）
+
+- 新增 `trace_record.dart`：`traceSchemaVersion`、六种`TraceEventKind`、两种
+  `TraceTokenSource`、不可变`TraceRecord` factories；仅元数据字段（identifier/
+  timing/counts/tool name/success），kind-specific禁止无关字段、非法/超界值拒绝，
+  compression只能localEstimate，记录不含raw prompt/reasoning/tool args/results/
+  error文本字段；5个domain单测通过。
+- 仍无捕获/JSON/文件/sink/cleanup/replay/UI；ADR仍Proposed，不把纯记录模型称已
+  交付trace/replay。
+
 ## 结论
 
 定义 C5 诊断回放的最小隐私边界：先本地、opt-in、仅元数据、只读呈现；任何有
