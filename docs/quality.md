@@ -5883,6 +5883,19 @@ flutter analyze
   架构77基线不变；本轮未重跑全量。后续需另找支持控件/设计后再实现，不宣称已支持scroll。
 - 完整记录：docs/tasks/lh148-scroll-pattern-probe-investigation.md。
 
+### 4.185 LH-149 desktop_screenshot 四并发 artifact 唯一性回归（2026-12-21）
+- 仅测试/文档（生产/R1/schema/依赖不变）：`desktop_input_tools_test.dart` 新真实
+  Windows test `concurrent desktop screenshots retain four distinct temp artifacts`：
+  真实Win32 probe上 `Future.wait` 4次 desktop_screenshot(hwnd)；每次success，
+  解析artifact path并tearDown删；各文件存在/前8字节PNG signature；路径集合
+  length==4且均含window_/.png；定向passed。新增1 test：adapters249→**250**，
+  总测试363→**364**；format148、架构77不变。
+- 自动化证据（**364 测试**通过：domain49/contracts2/adapters250/UI38/app25；
+  format148、架构77文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 同时保留LH-148 ScrollPattern调查：未实现、已回滚；最终树无scroll动作。
+- 未验证/限制：仅单机并发4次自建probe；未跨进程/长时间压力/真实第三方/高DPI/
+  多屏/其它平台/真实模型A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -709,6 +709,54 @@ void main() {
   );
 
   test(
+    'concurrent desktop screenshots retain four distinct temp artifacts',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final screenshot = createObservationTools(workspace.path)
+          .singleWhere((tool) => tool.spec.name == 'desktop_screenshot');
+      final results = await Future.wait([
+        for (var i = 0; i < 4; i++) screenshot.call({'hwnd': hwnd}),
+      ]);
+      final paths = <String>{};
+      for (final result in results) {
+        expect(result.isError, isFalse, reason: result.text);
+        final pathMatch = RegExp(
+          r'^screenshot: (.+)$',
+          multiLine: true,
+        ).firstMatch(result.text);
+        expect(pathMatch, isNotNull, reason: result.text);
+        final artifact = File(pathMatch!.group(1)!.trim());
+        addTearDown(() {
+          if (artifact.existsSync()) artifact.deleteSync();
+        });
+        expect(artifact.existsSync(), isTrue);
+        expect(artifact.readAsBytesSync().take(8).toList(), [
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+          0x0D,
+          0x0A,
+          0x1A,
+          0x0A,
+        ]);
+        paths.add(artifact.path);
+      }
+      expect(paths, hasLength(4));
+      expect(
+        paths.every(
+          (path) => path.contains('window_') && path.endsWith('.png'),
+        ),
+        isTrue,
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'desktop_screenshot handles a window positioned at negative coordinates',
     () async {
       if (!Platform.isWindows) return;
