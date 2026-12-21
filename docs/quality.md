@@ -8820,6 +8820,23 @@ flutter analyze
   readInstalledManifest方法/断言/文档即回LH-271。本地提交（未 push/tag）：`8c0bdb6` —
   `feat: read validated installed capability manifest content`；详见
   [lh272 任务卡](tasks/lh272-read-installed-manifest.md#4-提交)。
+### 4.363 LH-273 已安装声明→审批激活租约服务（2026-12-22）
+- adapters 新 `InstalledCapabilityActivationService({store,gate})`/导出slh_adapters：
+  `activateInstalled(id,{scope,cancel})` 只调用 store.readInstalledManifest
+  取得校验manifest再交 `CapabilityActivationGate.activate`；缺失id/未允许scope
+  返回null且不调用审批；tamper/格式错误传播FormatException且审批调用0；
+  session/task租约由既有gate决定。仍无执行/注入/IO写/存储格式/权限/UI/CLI/app
+  wiring/模型工具/新依赖。
+- 新adapters test +2（adapters307→**309**、总526→**528**）：真实安装store→
+  未知id null、session-only manifest task scope null且calls0、session批准
+  request target id@v2/actions含read:fixture/in-memory session lease/源字节不变；
+  tampered记录throws FormatException且calls0。定向2/2通过；format/analyze无
+  问题。限制：仅库服务，无真实host执行/注入/过期/UI wiring；全量（默认env，
+  未设SLH_* gates/server路径；单次完整通过）：architecture106文件0违规、
+  `flutter analyze`无问题、format205文件0改；domain95、contracts2、adapters309、
+  UI48、app74，总计 **528** 测试；Windows Release构建成功（47.6s）。回滚：
+  移除service/导出/test/文档即回LH-272。本地提交见
+  [lh273 任务卡](tasks/lh273-installed-activation-service.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

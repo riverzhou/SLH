@@ -150,3 +150,11 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   非目录/非普通文件（含链接）/超64KiB/严格decode失败/记录名与manifest.id不符
   →FormatException；成功后返回重新校验的 `CapabilityManifest?` 供受信host。
   仅声明读取API，不启用/注入/执行/写文件；无真实host wiring。
+
+## 已安装声明→审批激活服务（LH-273，2026-12-22）
+
+- adapters 新 `InstalledCapabilityActivationService({store,gate})` 与
+  `activateInstalled(id,{scope,cancel})`：仅用store `readInstalledManifest`
+  的重新校验manifest交给 `CapabilityActivationGate`；缺失/未允许scope直接
+  null且不调用审批；tamper/格式错误在审批前传播FormatException；获批返回
+  in-memory session/task lease。仍无真实执行/注入/持久化/宿主/UI wiring。
