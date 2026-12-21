@@ -103,7 +103,8 @@ void main() {
       ({'hwnd': 0, 'action': 'invoke', 'name': 'x'}, 'positive integer'),
       (
         {'hwnd': 1, 'action': 'click', 'name': 'x'},
-        'action must be "invoke", "set_value", "toggle" or "select"',
+        'action must be "invoke", "set_value", "toggle", "select", "expand" or '
+            '"collapse"',
       ),
       ({'hwnd': 1, 'action': 'invoke'}, 'Provide at least one exact selector'),
       (
@@ -121,6 +122,14 @@ void main() {
       (
         {'hwnd': 1, 'action': 'select', 'name': 'x', 'value': 'nope'},
         'select does not accept a value',
+      ),
+      (
+        {'hwnd': 1, 'action': 'expand', 'name': 'x', 'value': 'nope'},
+        'expand does not accept a value',
+      ),
+      (
+        {'hwnd': 1, 'action': 'collapse', 'name': 'x', 'value': 'nope'},
+        'collapse does not accept a value',
       ),
       (
         {'hwnd': 1, 'action': 'set_value', 'name': 'x', 'value': 'a\u0000b'},
@@ -367,6 +376,78 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test('desktop_interact performs real approved UIA expand and collapse without value', () async {
+    if (!Platform.isWindows) return;
+    final probe = await _startInputProbe();
+    addTearDown(() => _stopProbe(probe));
+    final hwnd = await probe.hwnd;
+    final row = win32.listWin32Windows().firstWhere(
+      (entry) => entry.hwnd == hwnd,
+    );
+    final broker = SlhInputApprovalBroker();
+    final requests = <SlhInputApprovalRequest>[];
+    broker.setHandler((request, cancel) async {
+      requests.add(request);
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+      browserInteract: false,
+      desktopInteract: true,
+      desktopProcessAllowlist: {row.processName.toLowerCase()},
+    ).single;
+
+    for (final action in ['expand', 'collapse']) {
+      final invalid = await tool.call({
+        'hwnd': hwnd,
+        'automation_id': '112',
+        'class_name': 'ComboBox',
+        'action': action,
+        'value': 'forbidden',
+      });
+      expect(invalid.isError, isTrue);
+      expect(invalid.text, contains('$action does not accept a value'));
+    }
+    expect(requests, isEmpty);
+
+    for (final entry in [('collapse', null), ('expand', 'Dropdown open')]) {
+      final result = await tool.call({
+        'hwnd': hwnd,
+        'automation_id': '112',
+        'class_name': 'ComboBox',
+        'action': entry.$1,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('action: ${entry.$1}'));
+      expect(result.text, contains('UIA returned success'));
+      expect(result.text, isNot(contains('value=')));
+      final expectedName = entry.$2;
+      if (expectedName != null) {
+        var names = <String>[];
+        for (var attempt = 0; attempt < 100; attempt++) {
+          names = win32
+              .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+              .nodes
+              .map((node) => node.name)
+              .toList();
+          if (names.contains(expectedName)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(names, contains(expectedName));
+      }
+    }
+    expect(requests, hasLength(2));
+    final firstActions = requests.first.actions.join('\n');
+    expect(firstActions, contains('collapse'));
+    expect(firstActions, contains('automation_id="112"'));
+    expect(firstActions, isNot(contains('value=')));
+    final secondActions = requests.last.actions.join('\n');
+    expect(secondActions, contains('expand'));
+    expect(secondActions, contains('automation_id="112"'));
+    expect(secondActions, isNot(contains('value=')));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test(
     'desktop_interact deny and allowlist failures perform no UIA action',

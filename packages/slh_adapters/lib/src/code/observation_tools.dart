@@ -2214,9 +2214,10 @@ List<SlhAgentTool> createControlledInputTools(
               'must all match and exactly one in-bounds UIA element must '
               'match. action is invoke (IUIAutomationInvokePattern.Invoke), '
               'set_value (ValuePattern.SetValue with value string 0..2000 '
-              'chars), toggle (TogglePattern.Toggle, no value) or select '
-              '(SelectionItemPattern.Select, no value). The window process '
-              'must be in the '
+              'chars), toggle (TogglePattern.Toggle, no value), select '
+              '(SelectionItemPattern.Select, no value), expand or collapse '
+              '(ExpandCollapsePattern.Expand/Collapse, no value). The window '
+              'process must be in the '
               'composition-root allowlist. No raw keyboard/mouse input, click '
               'coordinates, focus/activation calls or script; password fields, '
               'read-only/disabled/offscreen elements, unsupported patterns, '
@@ -2243,7 +2244,14 @@ List<SlhAgentTool> createControlledInputTools(
               'control_type': {'type': 'string', 'maxLength': 200},
               'action': {
                 'type': 'string',
-                'enum': ['invoke', 'set_value', 'toggle', 'select'],
+                'enum': [
+                  'invoke',
+                  'set_value',
+                  'toggle',
+                  'select',
+                  'expand',
+                  'collapse',
+                ],
               },
               'value': {
                 'type': 'string',
@@ -2998,9 +3006,12 @@ Future<SlhToolResult> _desktopInteract(
       (rawAction != 'invoke' &&
           rawAction != 'set_value' &&
           rawAction != 'toggle' &&
-          rawAction != 'select')) {
+          rawAction != 'select' &&
+          rawAction != 'expand' &&
+          rawAction != 'collapse')) {
     return const SlhToolResult.error(
-      'action must be "invoke", "set_value", "toggle" or "select".',
+      'action must be "invoke", "set_value", "toggle", "select", "expand" or '
+      '"collapse".',
     );
   }
   final action = rawAction;

@@ -359,8 +359,9 @@ Win32UiaLookup findWin32UiaTargets(
 ///
 /// [action] is `invoke` (IUIAutomationInvokePattern.Invoke), `set_value`
 /// (IUIAutomationValuePattern.SetValue), `toggle`
-/// (IUIAutomationTogglePattern.Toggle) or `select`
-/// (IUIAutomationSelectionItemPattern.Select). No raw keyboard/mouse input, focus
+/// (IUIAutomationTogglePattern.Toggle), `select`
+/// (IUIAutomationSelectionItemPattern.Select), `expand` or `collapse`
+/// (IUIAutomationExpandCollapsePattern.Expand/Collapse). No raw keyboard/mouse input, focus
 /// activation or coordinate injection is performed. Ambiguous/missing or
 /// truncated matches, disabled/offscreen elements, password fields, read-only
 /// value fields and unsupported patterns fail closed. Returns the target
@@ -379,9 +380,12 @@ Win32UiaTarget performWin32UiaAction(
   if (action != 'invoke' &&
       action != 'set_value' &&
       action != 'toggle' &&
-      action != 'select') {
+      action != 'select' &&
+      action != 'expand' &&
+      action != 'collapse') {
     throw const Win32ObservationException(
-      'Desktop input action must be invoke, set_value, toggle or select.',
+      'Desktop input action must be invoke, set_value, toggle, select, '
+      'expand or collapse.',
     );
   }
   if (action == 'set_value' && value == null) {
@@ -398,6 +402,9 @@ Win32UiaTarget performWin32UiaAction(
     throw const Win32ObservationException(
       'Desktop select does not accept a value.',
     );
+  }
+  if ((action == 'expand' || action == 'collapse') && value != null) {
+    throw Win32ObservationException('Desktop $action does not accept a value.');
   }
   if (isWin32WindowMinimized(hwnd)) {
     throw const Win32ObservationException(
@@ -515,7 +522,7 @@ Win32UiaTarget performWin32UiaAction(
       } finally {
         _releaseObject(pattern);
       }
-    } else {
+    } else if (action == 'select') {
       final patternId = 10010; // UIA_SelectionItemPatternId
       final pattern = session.getPattern(
         element,
@@ -527,6 +534,25 @@ Win32UiaTarget performWin32UiaAction(
             .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
             .asFunction<int Function(Pointer<Void>)>()(pattern);
         _checkHr(hr, 'IUIAutomationSelectionItemPattern.Select');
+      } finally {
+        _releaseObject(pattern);
+      }
+    } else {
+      final patternId = 10005; // UIA_ExpandCollapsePatternId
+      final pattern = session.getPattern(
+        element,
+        patternId,
+        'ExpandCollapsePattern',
+      );
+      try {
+        final slot = action == 'expand' ? 3 : 4;
+        final label = action == 'expand'
+            ? 'IUIAutomationExpandCollapsePattern.Expand'
+            : 'IUIAutomationExpandCollapsePattern.Collapse';
+        final hr = _comSlot(pattern, slot)
+            .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
+            .asFunction<int Function(Pointer<Void>)>()(pattern);
+        _checkHr(hr, label);
       } finally {
         _releaseObject(pattern);
       }

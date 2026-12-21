@@ -5721,6 +5721,42 @@ flutter analyze
 - 未验证/限制：仅本机 Windows 该次完整门通过；不保证极端并行负载下无其它偶发；
   未做CI并发矩阵/其它平台/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.178 LH-142 Windows desktop_interact 新增 ExpandCollapsePattern Expand/Collapse（2026-12-21）
+- 生产（无新工具/依赖/存储/网络/公共导出）：
+  - `win32_desktop.dart`：performWin32UiaAction 允许 `expand`/`collapse`；
+    带value拒绝 `Desktop expand|collapse does not accept a value.`；patternId
+    `10005` `ExpandCollapsePattern`，expand `_comSlot(3)` →
+    `IUIAutomationExpandCollapsePattern.Expand`；collapse `_comSlot(4)` →
+    `IUIAutomationExpandCollapsePattern.Collapse`；_checkHr/finally Release；
+    最小化/disabled/offscreen/唯一匹配/预算/审批等保持；旧动作分支不变。
+  - `observation_tools.dart`：desktop schema enum增加 `expand`,`collapse`；
+    description当前 **1095 chars（约274 token本地粗估；gate+有效allowlist才注入）**；
+    expand/collapse带value审批前拒绝 `$action does not accept a value.`；
+    审批 actions与输出action正确、无value；窗口重验/异常不重试保持。
+- 测试：fixture窗口高390→460，新真实 Win32 COMBOBOX `_combo` automation_id112、
+  CBS_DROPDOWNLIST(0x03)、位置(210,350,170,100)，SendMessageW CB_ADDSTRING正确
+  lParam字符串指针添加Probe one/Probe two + CB_SETCURSEL0；新增 `_postMessage`
+  PostMessageW lookup；WndProc id112 CBN_DROPDOWN7/CLOSEUP8 时post WM_APP0x8001，
+  延迟用 CB_GETDROPPEDSTATE0x0157 读取真实状态写 `Dropdown open|closed`（避免通知
+  回调中读取尚早状态）。期间修正了 CB_ADDSTRING wParam/lParam 传错导致的探针崩溃，
+  修正后真实控件正常创建/动作。
+  新真实 Windows test `desktop_interact performs real approved UIA expand and
+  collapse without value`：expand/collapse带value pre-approval error/requests空；
+  fresh collapsed combo批准collapse→success/action: collapse/UIA returned success/
+  无value=；再批准expand→success，轮询UIA树出现 `Dropdown open`（真实展开转换）；
+  requests2，first actions=collapse、second=expand、均含 automation_id="112"/
+  无value=。原validation cases文案更新至6动作+expand/collapse带value负例。
+  新增1 test：adapters243→**244**，总测试357→**358**；format147、架构76不变。
+- **如实限制**：Win32 combo 展开后真实 UIA tree 暴露两个字段完全相同的代理元素
+  （ComboBox||112|ComboBox）；按精确唯一selector合同不能再选它调用collapse完成
+  打开→关闭转换。不改唯一合同/不任意挑选匹配；本轮真实证据为 expand 打开状态 +
+  collapse 在 collapsed 控件调用成功，**未证明对展开中的真实 combo 执行collapse
+  转换**；其它第三方控件未实测。
+- 自动化证据（**358 测试**通过：domain49/contracts2/adapters244/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/后续：桌面截图/Scroll/原始坐标/其它平台/真实模型A/B；Windows-first CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

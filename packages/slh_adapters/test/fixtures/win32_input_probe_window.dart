@@ -47,10 +47,12 @@ typedef _WndProcNative = IntPtr Function(
 late Pointer<Void> _status;
 late Pointer<Void> _edit;
 late Pointer<Void> _select;
+late Pointer<Void> _combo;
 late _CreateWindowExWDart _createWindowEx;
 late int Function(Pointer<Void>, Pointer<Uint16>) _setWindowText;
 late String Function(Pointer<Void>) _getWindowText;
 late int Function(Pointer<Void>, int, int, int) _sendMessage;
+late int Function(Pointer<Void>, int, int, int) _postMessage;
 late int Function(int, Pointer<Void>, int, int, int) _callWindowProc;
 late int _previousProc;
 var _invocations = 0;
@@ -111,6 +113,11 @@ void main(List<String> arguments) {
         IntPtr Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
         int Function(Pointer<Void>, int, int, int)
       >('SendMessageW');
+  _postMessage = user32
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
+        int Function(Pointer<Void>, int, int, int)
+      >('PostMessageW');
   _callWindowProc = callWindowProc;
   _setWindowText = user32
       .lookupFunction<
@@ -152,7 +159,7 @@ void main(List<String> arguments) {
     120,
     120,
     480,
-    390,
+    460,
     nullptr,
     nullptr,
     nullptr,
@@ -198,6 +205,16 @@ void main(List<String> arguments) {
     111,
     0x09 | 0x00020000,
   );
+  _combo = _child(window, 'COMBOBOX', '', 210, 350, 170, 100, 112, 0x03);
+  for (final item in ['Probe one', 'Probe two']) {
+    final label = _utf16(item);
+    try {
+      _sendMessage(_combo, 0x0143, 0, label.address);
+    } finally {
+      calloc.free(label);
+    }
+  }
+  _sendMessage(_combo, 0x014E, 0, 0);
   _child(window, 'SCROLLBAR', '', 450, 70, 20, 120, 109, 1);
 
   final wndProc = NativeCallable<_WndProcNative>.isolateLocal((
@@ -206,6 +223,11 @@ void main(List<String> arguments) {
     int wParam,
     int lParam,
   ) {
+    if (msg == 0x8001) {
+      final open = _sendMessage(_combo, 0x0157, 0, 0) != 0;
+      _writeStatus('Dropdown ${open ? 'open' : 'closed'}');
+      return 0;
+    }
     if (msg == 0x0111) {
       final id = wParam & 0xffff;
       final notification = (wParam >> 16) & 0xffff;
@@ -226,6 +248,10 @@ void main(List<String> arguments) {
         _selections++;
         final selected = _sendMessage(_select, 0x00F0, 0, 0) != 0;
         _writeStatus('Selected ${selected ? 'yes' : 'no'} $_selections');
+        return 0;
+      }
+      if (id == 112 && (notification == 7 || notification == 8)) {
+        _postMessage(hwnd, 0x8001, 0, 0);
         return 0;
       }
     }
