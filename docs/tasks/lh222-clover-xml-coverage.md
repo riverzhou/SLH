@@ -64,4 +64,5 @@
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture94
   文件0违规、`flutter analyze` 无问题、format182 文件0改；domain87、contracts2、
   adapters297、UI38、app59，总计 **483** 测试；Windows Release 成功（31.7s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`e73261c` —
+  `feat: summarize Clover XML coverage reports read-only`；随后 docs 收尾提交。

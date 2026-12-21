@@ -7901,7 +7901,8 @@ flutter analyze
   含 project 的错误归类；未运行真实 PHPUnit/Xdebug 报告（格式依据上游源码+
   结构化 fixture）；仅 Windows 实测。
 - 回滚：移除 Clover parser/fallback/schema 描述/测试/文档即回 LH-221；无依赖/
-  存储/schema 迁移。本地提交见
+  存储/schema 迁移。本地提交（未 push/tag）：`e73261c` —
+  `feat: summarize Clover XML coverage reports read-only`；详见
   [lh222 任务卡](tasks/lh222-clover-xml-coverage.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
