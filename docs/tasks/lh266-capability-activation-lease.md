@@ -43,7 +43,8 @@
   隔离重跑该文件后 concurrent screenshot test仍重复超时；无残留测试自有Chrome
   进程。未弱化断言。**文档已通过基线仍保留LH-265的519**，待环境恢复后重跑
   全量门；本轮新增domain tests 3项均已单独通过。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`aba1fc7` —
+  `feat: add approval-gated in-memory capability activation leases`；随后 docs 收尾提交。
 
 ## 4. 提交
 

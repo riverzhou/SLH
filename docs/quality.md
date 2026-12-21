@@ -8722,8 +8722,9 @@ flutter analyze
   concurrent test仍重复超时，检查无残留测试自有Chrome进程。未弱化任何断言，
   不把本轮新domain改动归因于该失败；**不更新文档基线为522**，保留LH-265
   已通过519基线，待环境恢复后重跑全量门。回滚：移除新
-  domain文件/导出/测试/本卡/ADR追加/quality即回LH-265。本地提交见
-  [lh266 任务卡](tasks/lh266-capability-activation-lease.md#4-提交)。
+  domain文件/导出/测试/本卡/ADR追加/quality即回LH-265。本地提交（未 push/tag）：
+  `aba1fc7` — `feat: add approval-gated in-memory capability activation leases`；
+  详见 [lh266 任务卡](tasks/lh266-capability-activation-lease.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
