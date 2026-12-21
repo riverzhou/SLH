@@ -35,4 +35,6 @@
 
 ## 3. 验证与提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`5fe0c90` —
+  `docs: record post-guard Bash diagnostics real rerun`；仅 docs/test补证，无生产
+  变更，沿用 LH-234 的 498/format184/arch95 全量基线。
