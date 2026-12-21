@@ -371,6 +371,47 @@ void main() {
       expect(instructions, contains('session-approved local declaration'));
       expect(jsonEncode(bodies.single['input']), contains('hello capability'));
       expect(jsonEncode(bodies.single), isNot(contains('enabled=true')));
+      final withoutCapability = composeCliDynamicContextProviders(
+        workingSet: () => 'WS_ONLY_SENTINEL',
+      )!;
+      final plainAssembler = HarnessPromptAssembler(
+        stableInstructions: 'STABLE_PREFIX_SENTINEL',
+        dynamicContextProvider: withoutCapability,
+      );
+      final plainPrompt = plainAssembler.assemble(
+        SessionState(
+          id: 'cap-test-off',
+          history: [
+            Message(
+              id: 'm-2',
+              role: MessageRole.user,
+              content: 'hello without capability',
+            ),
+          ],
+        ),
+        Budget(contextWindow: 4096, maxOutputTokens: 512),
+      );
+      final plainReceived = await gateway.stream(plainPrompt, null).toList();
+      expect(
+        plainReceived
+            .whereType<ModelTextDelta>()
+            .map((event) => event.text)
+            .join(),
+        'capability-ok',
+      );
+      expect(bodies, hasLength(2));
+      final plainInstructions = bodies[1]['instructions'] as String;
+      expect(plainInstructions, startsWith('STABLE_PREFIX_SENTINEL'));
+      expect(plainInstructions, contains('WS_ONLY_SENTINEL'));
+      expect(
+        plainInstructions,
+        isNot(contains('Optional capability declaration contribution')),
+      );
+      expect(plainInstructions, isNot(contains('RAW_PROMPT_SENTINEL')));
+      expect(
+        plainInstructions,
+        isNot(contains('session-approved local declaration')),
+      );
     },
   );
 

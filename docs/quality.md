@@ -9032,6 +9032,19 @@ flutter analyze
   新增test/本记录即回LH-286。本地提交（未 push/tag）：`a6340a6` —
   `test: cover multiple capability approvals without partial context`；详见
   [lh287 任务卡](tasks/lh287-multi-capability-approval-test.md#3-提交)。
+### 4.378 LH-288 关闭能力路径的 loopback 请求零残留回归（2026-12-22，仅 test）
+- 扩app loopback成功test（无新计数，仍app79/总534）：同真实OpenAiResponsesGateway
+  再发仅WS_ONLY_SENTINEL/无capability provider请求，解析SSE得到capability-ok，
+  bodies2；第二轮instructions以STABLE_PREFIX_SENTINEL开头/含WS_ONLY_SENTINEL、
+  不含capability贡献标记/RAW_PROMPT_SENTINEL/session-approved local declaration；
+  验证关闭能力不残留注入。
+- 仅test，无生产/依赖/存储/执行变化；format207/arch107不变。限制：真实loopback
+  gateway但测试内fake终端/assembler，现有winpty不提供可用伪终端控制，不宣称真实
+  交互终端子进程E2E/桌面走查；全量（默认env，未设SLH_* gates/server路径；单次
+  完整通过）：architecture107文件0违规、`flutter analyze`无问题、format207文件
+  0改；domain95、contracts2、adapters310、UI48、app79，总计 **534** 测试；
+  Windows Release构建成功（4.5s）。回滚：移除新增断言/记录即回LH-287。
+  本地提交见 [lh288 任务卡](tasks/lh288-disabled-capability-request-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

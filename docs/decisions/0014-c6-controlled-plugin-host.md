@@ -67,6 +67,12 @@
   session-approved local declaration；SSE解析ModelTextDelta capability-ok。
   仅测试内fake终端y，无外网/无真实交互终端子进程/无工具执行。
 
+### 关闭能力路径零残留（LH-288，2026-12-22，仅 test）
+
+- 扩 loopback 成功测试：同一真实 gateway 再发仅working_set/无capability请求，
+  断言instructions无capability贡献标记/RAW sentinel，仍含stable前缀+WS内容；
+  证明关闭路径不残留已批准能力文本。仍未完成真实交互终端子进程E2E/桌面走查。
+
 ### CLI 动态上下文失效 fail-closed（LH-285，2026-12-22）
 
 - `_ChatSession.ask` 在 assemble 周围捕获 FormatException（如验证过的能力动态
