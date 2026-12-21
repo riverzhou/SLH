@@ -5538,6 +5538,28 @@ flutter analyze
 - 未验证/限制：helper 边界测试不注入假浏览器；真实正常截图仅覆盖常规尺寸；
   未做异常 CDP/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.169 LH-136 截图校验完整 PNG signature/IHDR chunk header（2026-12-21）
+- 修复（`screenshot_png_bounds.dart`+`observation_tools.dart`，R1+0/无新文件/
+  schema/prompt/依赖/权限）：
+  - 新 `hasValidPngIhdrHeader(List<int>)`：length≥33；精确 PNG 8-byte signature；
+    bytes8..11 big-endian chunk length==13；bytes12..15=='IHDR'；不校验 CRC/
+    pixel payload/完整解码（下游 Image decoder/MessageImage 负责）；注释明确。
+  - observation_tools 删除旧 `_hasPngSignatureAndHeader`（只检≥24 bytes、
+    signature/IHDR type），normal/element/full_page 与 interact 共4调用改用
+    helper；失败原错误文案/不保留 artifact；LH-135 正尺寸/≤16384 helper 保持。
+- `screenshot_png_bounds_test.dart` 新 test
+  `PNG header requires a complete signature and IHDR chunk`：33-byte完整
+  signature+IHDR length13+dims 接受；24-byte截断/ chunk length12 / IHDR type
+  首字节改X / signature首字节改0 拒绝；原维度 cases保持。
+- 定向 `screenshot_png_bounds_test.dart`+`observation_tools_test.dart`+
+  `controlled_input_tools_test.dart` 共 **25 tests passed**（含真实 Chrome/Edge
+  截图/并发/UIA）；新增1 test：adapters239→**240**，总测试353→**354**；
+  format147、架构76不变。
+- 自动化证据（**354 测试**通过：domain49/contracts2/adapters240/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：不验证 CRC/像素解码/恶意浏览器/CDP 进程；真实正常浏览器输出回归，
+  未做其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

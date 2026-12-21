@@ -409,19 +409,6 @@ int _pngUint32(List<int> bytes, int offset) =>
     (bytes[offset + 2] << 8) |
     bytes[offset + 3];
 
-bool _hasPngSignatureAndHeader(List<int> bytes) {
-  const signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-  const ihdr = [0x49, 0x48, 0x44, 0x52];
-  if (bytes.length < 24) return false;
-  for (var i = 0; i < signature.length; i++) {
-    if (bytes[i] != signature[i]) return false;
-  }
-  for (var i = 0; i < ihdr.length; i++) {
-    if (bytes[12 + i] != ihdr[i]) return false;
-  }
-  return true;
-}
-
 Future<SlhToolResult> _browserScreenshot(
   Directory root,
   Map<String, Object?> input,
@@ -576,7 +563,7 @@ Future<SlhToolResult> _browserScreenshot(
       );
     }
     final bytes = screenshot.readAsBytesSync();
-    if (!_hasPngSignatureAndHeader(bytes)) {
+    if (!hasValidPngIhdrHeader(bytes)) {
       return const SlhToolResult.error(
         'Headless browser screenshot is not a valid PNG artifact.',
       );
@@ -780,7 +767,7 @@ Future<SlhToolResult> _browserElementScreenshot({
     }
     final bytes = base64Decode(encoded);
     screenshot.writeAsBytesSync(bytes, flush: true);
-    if (!_hasPngSignatureAndHeader(bytes)) {
+    if (!hasValidPngIhdrHeader(bytes)) {
       return const SlhToolResult.error(
         'Headless browser screenshot is not a valid PNG artifact.',
       );
@@ -942,7 +929,7 @@ Future<SlhToolResult> _browserFullPageScreenshot({
     }
     final bytes = base64Decode(encoded);
     screenshot.writeAsBytesSync(bytes, flush: true);
-    if (!_hasPngSignatureAndHeader(bytes)) {
+    if (!hasValidPngIhdrHeader(bytes)) {
       return const SlhToolResult.error(
         'Headless browser screenshot is not a valid PNG artifact.',
       );
@@ -2935,7 +2922,7 @@ _captureInteractScreenshot(_CdpClient client) async {
       'screenshot response contained invalid base64 data',
     );
   }
-  if (!_hasPngSignatureAndHeader(bytes)) {
+  if (!hasValidPngIhdrHeader(bytes)) {
     throw const _ControlledInputException(
       'screenshot response was not a valid PNG artifact',
     );

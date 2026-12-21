@@ -29,6 +29,19 @@ List<int> _header(int width, int height) => [
 ];
 
 void main() {
+  test('PNG header requires a complete signature and IHDR chunk', () {
+    final complete = [..._header(1, 1), 8, 6, 0, 0, 0, 0, 0, 0, 0];
+    expect(complete, hasLength(33));
+    expect(hasValidPngIhdrHeader(complete), isTrue);
+    expect(hasValidPngIhdrHeader(_header(1, 1)), isFalse);
+    final wrongLength = List<int>.of(complete)..[11] = 12;
+    expect(hasValidPngIhdrHeader(wrongLength), isFalse);
+    final wrongType = List<int>.of(complete)..[12] = 0x58;
+    expect(hasValidPngIhdrHeader(wrongType), isFalse);
+    final wrongSignature = List<int>.of(complete)..[0] = 0;
+    expect(hasValidPngIhdrHeader(wrongSignature), isFalse);
+  });
+
   test('PNG screenshot dimensions are positive and bounded', () {
     expect(hasBoundedPngDimensions(_header(1, 1)), isTrue);
     expect(hasBoundedPngDimensions(_header(16384, 16384)), isTrue);
