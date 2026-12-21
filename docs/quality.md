@@ -8802,7 +8802,8 @@ flutter analyze
   全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture105
   文件0违规、`flutter analyze` 无问题、format203 文件0改；domain95、contracts2、
   adapters307、UI48、app74，总计 **526** 测试；Windows Release构建成功（6.8s）。
-  回滚：移除新增test/本记录即回LH-270。本地提交见
+  回滚：移除新增test/本记录即回LH-270。本地提交（未 push/tag）：`3be7fe2` —
+  `test: cover overlapping capability approvals and revokeAll`；详见
   [lh271 任务卡](tasks/lh271-activation-overlap-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 

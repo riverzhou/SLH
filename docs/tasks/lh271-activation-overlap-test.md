@@ -22,7 +22,8 @@
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture105
   文件0违规、`flutter analyze` 无问题、format203 文件0改；domain95、contracts2、
   adapters307、UI48、app74，总计 **526** 测试；Windows Release 成功（6.8s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`3be7fe2` —
+  `test: cover overlapping capability approvals and revokeAll`；随后 docs 收尾提交。
 
 ## 3. 提交
 
