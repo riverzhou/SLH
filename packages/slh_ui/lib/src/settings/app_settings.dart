@@ -37,6 +37,7 @@ final class AppSettingsState {
     this.profiles = const [],
     this.selectedProfileId,
     this.workspaceRoot = '',
+    this.recentWorkspaces = const [],
     this.codeEditEnabled = false,
     this.codeObserveEnabled = false,
     this.errorMessage,
@@ -51,6 +52,9 @@ final class AppSettingsState {
 
   /// Optional workspace path for read-only code mode; persisted locally.
   final String workspaceRoot;
+
+  /// Recently opened workspace roots, newest first; persisted locally.
+  final List<String> recentWorkspaces;
   final bool codeEditEnabled;
   final bool codeObserveEnabled;
   final String? errorMessage;
@@ -65,6 +69,7 @@ final class AppSettingsState {
     String? selectedProfileId,
     bool clearSelectedProfile = false,
     String? workspaceRoot,
+    List<String>? recentWorkspaces,
     bool? codeEditEnabled,
     bool? codeObserveEnabled,
     String? errorMessage,
@@ -80,6 +85,9 @@ final class AppSettingsState {
           ? null
           : selectedProfileId ?? this.selectedProfileId,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
+      recentWorkspaces: recentWorkspaces == null
+          ? this.recentWorkspaces
+          : List.unmodifiable(recentWorkspaces),
       codeEditEnabled: codeEditEnabled ?? this.codeEditEnabled,
       codeObserveEnabled: codeObserveEnabled ?? this.codeObserveEnabled,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,

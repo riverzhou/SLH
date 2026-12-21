@@ -49,6 +49,7 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
   String? _theme = 'light';
   String? _selectedProfileId;
   String _workspaceRoot = '';
+  List<String> _recentWorkspaces = [];
   bool _codeEditEnabled = false;
   bool _codeObserveEnabled = false;
   ContextStrategyConfig? _strategy;
@@ -83,6 +84,22 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     if (savedWorkspace is String) _workspaceRoot = savedWorkspace.trim();
     if (_workspaceRoot.isEmpty) {
       _workspaceRoot = _baseEnv['SLH_WORKSPACE']?.trim() ?? '';
+    }
+    final rawRecent = saved['recentWorkspaces'];
+    if (rawRecent is List) {
+      final seen = <String>{};
+      _recentWorkspaces = [
+        for (final value in rawRecent)
+          if (value is String && value.trim().isNotEmpty)
+            if (seen.add(value.trim())) value.trim(),
+      ].take(10).toList();
+    }
+    if (_workspaceRoot.isNotEmpty &&
+        !_recentWorkspaces.contains(_workspaceRoot)) {
+      _recentWorkspaces = [
+        _workspaceRoot,
+        ..._recentWorkspaces,
+      ].take(10).toList();
     }
     final savedEdit = saved['codeEditEnabled'];
     if (savedEdit is bool) {
@@ -166,6 +183,7 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
     'theme': _theme,
     'selectedProfileId': _selectedProfileId,
     'workspaceRoot': _workspaceRoot,
+    'recentWorkspaces': _recentWorkspaces,
     'codeEditEnabled': _codeEditEnabled,
     'codeObserveEnabled': _codeObserveEnabled,
     'endpoints': _endpoints,
@@ -310,6 +328,7 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       profiles: profiles,
       selectedProfileId: selected,
       workspaceRoot: _workspaceRoot,
+      recentWorkspaces: _recentWorkspaces,
       codeEditEnabled: _codeEditEnabled,
       codeObserveEnabled: _codeObserveEnabled,
       errorMessage: _lastError,
@@ -409,6 +428,13 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
   @override
   Future<AppSettingsState> saveWorkspaceRoot(String root) async {
     _workspaceRoot = root.trim();
+    if (_workspaceRoot.isNotEmpty) {
+      _recentWorkspaces = [
+        _workspaceRoot,
+        for (final path in _recentWorkspaces)
+          if (path != _workspaceRoot) path,
+      ].take(10).toList();
+    }
     _lastError = null;
     _swapConnection(_buildConnection());
     if (_workspaceRoot.isNotEmpty && _connection == null) {

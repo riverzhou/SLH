@@ -9106,6 +9106,22 @@ flutter analyze
   architecture107文件0违规、analyze无问题、format207文件0改、domain95/contracts2/
   adapters310/UI48/app79=**534**测试、Windows Release 6.8s成功。G5后仅docs-only
   验收/发布说明/状态更新；不push/tag。v1=Windows-first Internal RC（非完整对外产品）。
+### 4.385 LH-292 可用 v1 工作区/会话持久化第一切片（2026-12-22，用户反馈驱动）
+- 用户试用指出：只有单个工作区路径、会话只在内存，不能算可用第一版。文档状态改回
+  “v1 可用性修复中”；新目标补齐工作区打开/切换/最近列表 + 会话保存/恢复/列表/
+  新建/切换/删除。
+- 新 ChatSessionStore/JSON版本1模型（不含密钥/图片/usage/耗时）；ChatController
+  异步恢复active会话、new/open/delete、send结束保存、从completed history继续请求；
+  FileChatSessionStore按workspace root原子写 `%LOCALAPPDATA%\slh_app\chat_sessions.json`；
+  main注入；recentWorkspaces后端保存；WorkspaceSwitcherDialog输入路径/最近列表；
+  SessionPane真实会话列表/删除/加载错误提示。store=null保持旧内存行为。
+- 新测试6（UI4/app2）覆盖模型roundtrip、重启重建恢复并继续prompt、new/switch/delete
+  与workspace隔离、Widget会话列表/工作区切换、文件存储跨实例与损坏不覆盖、最近
+  工作区排序/重启。本轮全量：architecture110文件0违规、analyze无问题、format213
+  文件0改、domain95/contracts2/adapters310/UI52/app81=**540**测试、Windows Release
+  45.1s成功。限制：无原生目录选择器/删除确认、图片/usage/耗时未持久化、真实桌面
+  重启/切换验收待做；未push/tag。详见
+  [LH-292 任务卡](tasks/lh292-usable-v1-workspaces-sessions.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

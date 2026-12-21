@@ -7,6 +7,7 @@ import 'package:slh_domain/slh_domain.dart';
 
 import 'chat_connection.dart';
 import '../settings/app_settings.dart';
+import 'chat_session_store.dart';
 
 enum ChatEntryStatus { complete, streaming, failed, cancelled }
 
@@ -221,6 +222,11 @@ final class ChatState {
     this.lastCompression,
     this.lastComposition,
     this.pendingInputApproval,
+    this.activeSessionId,
+    this.sessions = const [],
+    this.sessionPersistenceAttached = false,
+    this.sessionHistoryLoading = false,
+    this.sessionError,
   });
 
   final List<ChatEntry> entries;
@@ -256,6 +262,15 @@ final class ChatState {
 
   /// The exact controlled-input plan awaiting an explicit user decision.
   final SlhInputApprovalRequest? pendingInputApproval;
+
+  /// Persisted conversation identity/list, when the app attached a session
+  /// store and a workspace is open. Null/empty keeps the legacy single
+  /// in-memory conversation.
+  final String? activeSessionId;
+  final List<ChatSessionSummary> sessions;
+  final bool sessionPersistenceAttached;
+  final bool sessionHistoryLoading;
+  final String? sessionError;
 
   bool get hasEntries => entries.isNotEmpty;
 
@@ -325,6 +340,11 @@ final class ChatState {
     Object? lastCompression = _notProvided,
     Object? lastComposition = _notProvided,
     Object? pendingInputApproval = _notProvided,
+    Object? activeSessionId = _notProvided,
+    List<ChatSessionSummary>? sessions,
+    bool? sessionPersistenceAttached,
+    bool? sessionHistoryLoading,
+    Object? sessionError = _notProvided,
   }) {
     return ChatState(
       entries: entries == null ? this.entries : List.unmodifiable(entries),
@@ -355,6 +375,17 @@ final class ChatState {
       pendingInputApproval: identical(pendingInputApproval, _notProvided)
           ? this.pendingInputApproval
           : pendingInputApproval as SlhInputApprovalRequest?,
+      activeSessionId: identical(activeSessionId, _notProvided)
+          ? this.activeSessionId
+          : activeSessionId as String?,
+      sessions: sessions == null ? this.sessions : List.unmodifiable(sessions),
+      sessionPersistenceAttached:
+          sessionPersistenceAttached ?? this.sessionPersistenceAttached,
+      sessionHistoryLoading:
+          sessionHistoryLoading ?? this.sessionHistoryLoading,
+      sessionError: identical(sessionError, _notProvided)
+          ? this.sessionError
+          : sessionError as String?,
     );
   }
 }
@@ -368,7 +399,8 @@ final chatControllerProvider = NotifierProvider<ChatController, ChatState>(
 ///
 /// Only a successful turn enters the history sent on the next request. Failed
 /// and cancelled rows remain visible for honesty but are not treated as model
-/// context. No conversation is written to disk in this step.
+/// context. The app may inject a [ChatSessionStore] for local session history;
+/// with no store the legacy in-memory-only behaviour is preserved.
 class ChatController extends Notifier<ChatState> {
   CancelToken? _activeCancel;
   String? _activeAssistantId;
@@ -380,41 +412,328 @@ class ChatController extends Notifier<ChatState> {
   ContextManager? _contextManager;
   ContextStrategyConfig? _contextManagerConfig;
   bool _cancelRequested = false;
+  ChatSessionStore? _sessionStore;
+  String _sessionWorkspaceRoot = '';
+  int _sessionGeneration = 0;
+  List<PersistedChatSession> _persistedSessions = [];
+  String? _activeSessionId;
+  bool _sessionsLoaded = false;
+  Future<void> _saveQueue = Future<void>.value();
+
+  void _resetRuntime({bool settleApproval = true}) {
+    if (settleApproval) {
+      _settlePendingApproval(
+        const SlhInputApprovalDecision.denied('new_session'),
+      );
+    }
+    _activeCancel?.cancel();
+    _activeCancel = null;
+    _activeAssistantId = null;
+    _nextId = 1;
+    _completedHistory = [];
+    _startedAt = null;
+    _firstTokenAt = null;
+    _contextManager = null;
+    _contextManagerConfig = null;
+    _cancelRequested = false;
+  }
 
   @override
   ChatState build() {
     final connection = ref.watch(chatConnectionProvider);
-    _activeCancel?.cancel();
-    _activeCancel = null;
-    _activeAssistantId = null;
-    _nextId = 1;
-    _completedHistory = [];
-    _startedAt = null;
-    _firstTokenAt = null;
-    _contextManager = null;
-    _contextManagerConfig = null;
-    _cancelRequested = false;
+    final workspaceRoot = ref
+        .watch(appSettingsProvider.select((state) => state.workspaceRoot))
+        .trim();
+    final store = ref.watch(chatSessionStoreProvider);
+    _resetRuntime(settleApproval: false);
+    _sessionStore = store;
+    _sessionWorkspaceRoot = workspaceRoot;
+    _sessionGeneration += 1;
+    _persistedSessions = [];
+    _activeSessionId = null;
+    _sessionsLoaded = false;
+    _saveQueue = Future<void>.value();
+    final persistent = store != null && workspaceRoot.isNotEmpty;
+    if (persistent) {
+      unawaited(_restoreSessions(_sessionGeneration, store, workspaceRoot));
+    }
     return ChatState(
       strategyConfig:
           connection?.strategyConfig ?? const ContextStrategyConfig(),
+      sessionPersistenceAttached: persistent,
+      sessionHistoryLoading: persistent,
     );
   }
 
   void startNewSession() {
-    _settlePendingApproval(
-      const SlhInputApprovalDecision.denied('new_session'),
-    );
-    _activeCancel?.cancel();
-    _activeCancel = null;
-    _activeAssistantId = null;
-    _completedHistory = [];
-    _nextId = 1;
-    _startedAt = null;
-    _firstTokenAt = null;
-    _contextManager = null;
-    _contextManagerConfig = null;
-    _cancelRequested = false;
+    if (state.sessionPersistenceAttached) {
+      if (!_sessionsLoaded) return;
+      _resetRuntime();
+      _createNewPersistedSession();
+      return;
+    }
+    _resetRuntime();
     state = ChatState(strategyConfig: state.strategyConfig);
+  }
+
+  Future<void> _restoreSessions(
+    int generation,
+    ChatSessionStore store,
+    String workspaceRoot,
+  ) async {
+    PersistedChatWorkspace? snapshot;
+    try {
+      snapshot = await store.loadWorkspace(workspaceRoot);
+    } on Object catch (error) {
+      if (generation != _sessionGeneration) return;
+      state = state.copyWith(
+        sessionHistoryLoading: false,
+        sessionError: '会话恢复失败：${_errorMessage(error)}',
+      );
+      return;
+    }
+    if (generation != _sessionGeneration || !identical(store, _sessionStore)) {
+      return;
+    }
+    _persistedSessions = [
+      for (final session
+          in snapshot?.sessions ?? const <PersistedChatSession>[])
+        if (session.id.isNotEmpty) session,
+    ];
+    _sessionsLoaded = true;
+    var active = snapshot?.activeSessionId;
+    if (active == null ||
+        !_persistedSessions.any((session) => session.id == active)) {
+      active = _persistedSessions.isEmpty ? null : _persistedSessions.first.id;
+    }
+    if (active == null) {
+      _createNewPersistedSession();
+      return;
+    }
+    _activeSessionId = active;
+    _loadSessionIntoState(_persistedSessions.firstWhere((s) => s.id == active));
+  }
+
+  void _createNewPersistedSession() {
+    final now = ref.read(clockProvider)();
+    final base =
+        'session-${now.microsecondsSinceEpoch.toRadixString(36)}-${_persistedSessions.length}';
+    var id = base;
+    var suffix = 1;
+    while (_persistedSessions.any((session) => session.id == id)) {
+      id = '$base-${suffix++}';
+    }
+    final record = PersistedChatSession(
+      id: id,
+      title: '新会话',
+      createdAt: now,
+      updatedAt: now,
+    );
+    _persistedSessions.insert(0, record);
+    _activeSessionId = id;
+    _nextId = 1;
+    state = ChatState(
+      strategyConfig: state.strategyConfig,
+      activeSessionId: id,
+      sessions: _sessionSummaries(),
+      sessionPersistenceAttached: true,
+      sessionHistoryLoading: false,
+    );
+    _persistWorkspace();
+  }
+
+  List<ChatSessionSummary> _sessionSummaries() {
+    final sorted = [..._persistedSessions]
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return [
+      for (final session in sorted)
+        ChatSessionSummary(
+          id: session.id,
+          title: session.title,
+          updatedAt: session.updatedAt,
+          turnCount: session.entries
+              .where((entry) => entry.role == 'user')
+              .length,
+        ),
+    ];
+  }
+
+  void _loadSessionIntoState(PersistedChatSession session) {
+    _nextId = session.entries.length + 1;
+    _completedHistory = [
+      for (final message in session.history)
+        Message(
+          id: message.id,
+          role: message.role == 'assistant'
+              ? MessageRole.assistant
+              : MessageRole.user,
+          content: message.content,
+        ),
+    ];
+    state = ChatState(
+      strategyConfig: state.strategyConfig,
+      entries: [
+        for (final entry in session.entries) _entryFromPersisted(entry),
+      ],
+      activeSessionId: session.id,
+      sessions: _sessionSummaries(),
+      sessionPersistenceAttached: true,
+      sessionHistoryLoading: false,
+    );
+  }
+
+  ChatEntry _entryFromPersisted(PersistedChatEntry entry) {
+    final role = entry.role == 'assistant'
+        ? MessageRole.assistant
+        : MessageRole.user;
+    final status = switch (entry.status) {
+      'complete' => ChatEntryStatus.complete,
+      'failed' => ChatEntryStatus.failed,
+      'cancelled' => ChatEntryStatus.cancelled,
+      _ => ChatEntryStatus.failed,
+    };
+    return ChatEntry(
+      id: entry.id,
+      role: role,
+      text: entry.text,
+      status: status,
+      createdAt: entry.createdAt,
+      thinking: entry.thinking,
+      errorCode: entry.errorCode,
+      errorMessage: entry.errorMessage,
+      toolCalls: [
+        for (final call in entry.toolCalls)
+          ChatToolCall(
+            id: call.id,
+            name: call.name,
+            label: call.label,
+            status: switch (call.status) {
+              'running' => ChatToolCallStatus.running,
+              'failed' => ChatToolCallStatus.failed,
+              'cancelled' => ChatToolCallStatus.cancelled,
+              _ => ChatToolCallStatus.completed,
+            },
+            detail: call.detail,
+            output: call.output,
+          ),
+      ],
+    );
+  }
+
+  PersistedChatEntry _persistedEntry(ChatEntry entry) => PersistedChatEntry(
+    id: entry.id,
+    role: entry.role.name,
+    text: entry.text,
+    status: entry.status.name,
+    createdAt: entry.createdAt,
+    thinking: entry.thinking,
+    errorCode: entry.errorCode,
+    errorMessage: entry.errorMessage,
+    toolCalls: [
+      for (final call in entry.toolCalls)
+        PersistedChatToolCall(
+          id: call.id,
+          name: call.name,
+          label: call.label,
+          status: call.status.name,
+          detail: call.detail,
+          output: call.output,
+        ),
+    ],
+  );
+
+  void _updateActiveRecordFromState() {
+    final id = _activeSessionId;
+    if (!state.sessionPersistenceAttached || !_sessionsLoaded || id == null) {
+      return;
+    }
+    final index = _persistedSessions.indexWhere((session) => session.id == id);
+    if (index < 0) return;
+    final now = ref.read(clockProvider)();
+    final previous = _persistedSessions[index];
+    _persistedSessions[index] = PersistedChatSession(
+      id: id,
+      title: chatSessionTitle(state.entries),
+      createdAt: previous.createdAt,
+      updatedAt: now,
+      entries: [
+        for (final entry in state.entries)
+          if (entry.status != ChatEntryStatus.streaming) _persistedEntry(entry),
+      ],
+      history: [
+        for (final message in _completedHistory)
+          PersistedChatMessage(
+            id: message.id,
+            role: message.role.name,
+            content: message.content,
+          ),
+      ],
+    );
+    state = state.copyWith(sessions: _sessionSummaries(), sessionError: null);
+    _persistWorkspace();
+  }
+
+  void _persistWorkspace() {
+    final store = _sessionStore;
+    if (store == null || _sessionWorkspaceRoot.isEmpty || !_sessionsLoaded) {
+      return;
+    }
+    final generation = _sessionGeneration;
+    final snapshot = PersistedChatWorkspace(
+      activeSessionId: _activeSessionId,
+      sessions: List.unmodifiable(_persistedSessions),
+    );
+    final workspaceRoot = _sessionWorkspaceRoot;
+    _saveQueue = _saveQueue.then((_) async {
+      if (generation != _sessionGeneration) return;
+      try {
+        await store.saveWorkspace(workspaceRoot, snapshot);
+      } on Object catch (error) {
+        if (generation == _sessionGeneration) {
+          state = state.copyWith(
+            sessionError: '会话保存失败：${_errorMessage(error)}',
+          );
+        }
+      }
+    });
+  }
+
+  void openSession(String id) {
+    if (!state.sessionPersistenceAttached ||
+        !_sessionsLoaded ||
+        state.isStreaming ||
+        id == _activeSessionId) {
+      return;
+    }
+    final index = _persistedSessions.indexWhere((session) => session.id == id);
+    if (index < 0) return;
+    _resetRuntime();
+    _activeSessionId = id;
+    _loadSessionIntoState(_persistedSessions[index]);
+    _persistWorkspace();
+  }
+
+  void deleteSession(String id) {
+    if (!state.sessionPersistenceAttached ||
+        !_sessionsLoaded ||
+        state.isStreaming) {
+      return;
+    }
+    final index = _persistedSessions.indexWhere((session) => session.id == id);
+    if (index < 0) return;
+    _persistedSessions.removeAt(index);
+    if (id == _activeSessionId) {
+      _resetRuntime();
+      if (_persistedSessions.isEmpty) {
+        _createNewPersistedSession();
+        return;
+      }
+      _activeSessionId = _persistedSessions.first.id;
+      _loadSessionIntoState(_persistedSessions.first);
+    } else {
+      state = state.copyWith(sessions: _sessionSummaries());
+    }
+    _persistWorkspace();
   }
 
   void cancelActive() {
@@ -460,6 +779,16 @@ class ChatController extends Notifier<ChatState> {
   }
 
   Future<void> send(
+    String rawText, {
+    List<MessageImage> images = const [],
+  }) async {
+    await _sendInternal(rawText, images: images);
+    if (!state.isStreaming) {
+      _updateActiveRecordFromState();
+    }
+  }
+
+  Future<void> _sendInternal(
     String rawText, {
     List<MessageImage> images = const [],
   }) async {

@@ -1,11 +1,10 @@
 # AGENTS.md — Super Light Harness 编码代理手册
 
-> **v1 内部候选版（Internal RC）收尾完成（2026-12-22）**：G0–G5 通过（Windows 10
-> 桌面 Strata qwen4 手动冒烟 `Reply with OK only` → `OK`）；证据见
-> [v1 收尾闭路](docs/v1-closure-loop.md)、
+> **v1 可用性修复中（2026-12-22，LH-292）**：用户试用指出 Internal RC 只有单个
+> 工作区且会话只在内存；正在补多工作区/最近列表 + 会话本地保存/恢复/列表（首切片
+> 已落地）。历史内部 RC 证据见 [v1 收尾闭路](docs/v1-closure-loop.md)、
 > [验收记录](docs/releases/v1.0-rc-acceptance.md) 与
-> [发布说明](docs/releases/v1.0-rc-notes.md)。这是内部候选版，不是公开发行包；
-> 后续对外产品化/工具执行等仍不在此范围。
+> [发布说明](docs/releases/v1.0-rc-notes.md)；对外产品化/工具执行仍不在此范围。
 
 本文件面向所有编码代理与贡献者。先读以下顺序，再动手：
 
@@ -133,8 +132,10 @@
   配置覆盖冲突 legacy env，未选过 profile 保留 legacy；env credential 可回退。
 - 禁止给 secret 加明文 fallback；不要回显、打印、晒到 error/toString/日志/报告；
   测试只用 fake key；敏感文件/截图脱敏。存储/密钥/权限模型变更先写 ADR。
-- 会话消息/历史目前仍只在内存；未确认前不假装持久化/恢复。不要再把 UI 密钥
-  write-only 做成“读取并显示”。
+- 会话消息/历史经 app 注入的 `ChatSessionStore` 保存在本机 app 数据目录
+  （`chat_sessions.json`，按 workspace 分开；store=null 时仍仅内存）；不写
+  密钥/图片/provider usage，明文 JSON 与恢复边界见 LH-292/quality。不要再把 UI
+  密钥 write-only 做成“读取并显示”。
 
 ## 5. Code 系统（C1+）实施时必须遵守的边界
 

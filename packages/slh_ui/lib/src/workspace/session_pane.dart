@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/chat_connection.dart';
 import '../chat/chat_controller.dart';
+import '../settings/app_settings.dart';
 import '../theme/slh_theme.dart';
 import '../theme/theme_toggle_button.dart';
+import 'workspace_switcher_dialog.dart';
 import 'workspace_primitives.dart';
 
-/// Dense session rail: brand, new-session control, the single in-memory
-/// conversation, and the real connection that powers it.
+/// Dense session rail: brand, new-session control, workspace switcher, local
+/// session list, and the real connection that powers it.
 class SessionPane extends ConsumerWidget {
   const SessionPane({super.key, this.showThemeToggle = false});
 
@@ -20,6 +22,7 @@ class SessionPane extends ConsumerWidget {
     final colors = SlhColors.of(context);
     final state = ref.watch(chatControllerProvider);
     final connection = ref.watch(chatConnectionProvider);
+    final settings = ref.watch(appSettingsProvider);
 
     return DecoratedBox(
       key: const Key('sessions-pane'),
@@ -70,12 +73,28 @@ class SessionPane extends ConsumerWidget {
                         _SectionHeading(
                           icon: Icons.folder_open_rounded,
                           label: '工作区',
-                          trailing: 'LOCAL',
+                          trailing: settings.workspaceRoot.isEmpty
+                              ? 'LOCAL'
+                              : 'OPEN',
                         ),
                         const SizedBox(height: 7),
-                        _ActiveSession(state: state, connection: connection),
+                        _WorkspaceCard(workspaceRoot: settings.workspaceRoot),
                         const SizedBox(height: 9),
-                        const _HistoryNote(),
+                        if (state.sessionPersistenceAttached) ...[
+                          _SectionHeading(
+                            icon: Icons.history_rounded,
+                            label: '会话',
+                            trailing: state.sessionHistoryLoading
+                                ? 'LOADING'
+                                : '${state.sessions.length}',
+                          ),
+                          const SizedBox(height: 5),
+                          const _SessionList(),
+                        ] else ...[
+                          _ActiveSession(state: state, connection: connection),
+                          const SizedBox(height: 9),
+                          const _HistoryNote(),
+                        ],
                         const Spacer(),
                         const SizedBox(height: 20),
                         _ConnectionCard(connection: connection),
@@ -90,6 +109,180 @@ class SessionPane extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _WorkspaceCard extends StatelessWidget {
+  const _WorkspaceCard({required this.workspaceRoot});
+
+  final String workspaceRoot;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SlhColors.of(context);
+    return Container(
+      key: const Key('workspace-card'),
+      padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+      decoration: BoxDecoration(
+        color: colors.railCard,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: colors.railBorder),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.folder_outlined, size: 16, color: colors.accent),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  workspaceDisplayLabel(workspaceRoot),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.ink,
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  workspaceRoot.isEmpty ? '未打开工作区' : workspaceRoot,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colors.railMuted, fontSize: 9.5),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const Key('open-workspace-button'),
+            tooltip: '打开或切换工作区',
+            iconSize: 18,
+            visualDensity: VisualDensity.compact,
+            onPressed: () => showWorkspaceSwitcherDialog(context),
+            icon: const Icon(Icons.folder_open_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SessionList extends ConsumerWidget {
+  const _SessionList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = SlhColors.of(context);
+    final state = ref.watch(chatControllerProvider);
+    if (state.sessionHistoryLoading) {
+      return Text(
+        '正在恢复会话…',
+        key: const Key('session-history-loading'),
+        style: TextStyle(color: colors.railMuted, fontSize: 10.4),
+      );
+    }
+    return Column(
+      key: const Key('session-list'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (state.sessions.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Text(
+              '尚无历史会话',
+              style: TextStyle(color: colors.railMuted, fontSize: 10.4),
+            ),
+          ),
+        for (final session in state.sessions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Material(
+              color: session.id == state.activeSessionId
+                  ? colors.railIndicator.withValues(
+                      alpha: colors.isDark ? 0.76 : 0.68,
+                    )
+                  : colors.railCard,
+              borderRadius: BorderRadius.circular(10),
+              child: InkWell(
+                key: Key('session-row-${session.id}'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: state.isStreaming
+                    ? null
+                    : () => ref
+                          .read(chatControllerProvider.notifier)
+                          .openSession(session.id),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 7, 3, 7),
+                  child: Row(
+                    children: [
+                      Icon(
+                        session.id == state.activeSessionId
+                            ? Icons.chat_bubble_rounded
+                            : Icons.chat_bubble_outline_rounded,
+                        size: 14,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              session.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: colors.ink,
+                                fontSize: 11.4,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${session.turnCount} 轮 · 本机保存',
+                              style: TextStyle(
+                                color: colors.railMuted,
+                                fontSize: 9.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        key: Key('session-delete-${session.id}'),
+                        tooltip: '删除会话',
+                        iconSize: 15,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: state.isStreaming
+                            ? null
+                            : () => ref
+                                  .read(chatControllerProvider.notifier)
+                                  .deleteSession(session.id),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (state.sessionError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 3, bottom: 4),
+            child: Text(
+              state.sessionError!,
+              key: const Key('session-store-error'),
+              style: TextStyle(color: colors.warm, fontSize: 10.2),
+            ),
+          )
+        else
+          Text(
+            '会话已保存到本机 · 可切换或删除',
+            style: TextStyle(color: colors.railMuted, fontSize: 9.8),
+          ),
+      ],
     );
   }
 }

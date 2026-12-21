@@ -82,6 +82,42 @@ void main() {
   );
 
   test(
+    'persistent backend remembers recent workspaces across restart',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('slh-recent-workspaces-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final configFile = File('${dir.path}/settings.json');
+      final backend = await PersistentAppSettingsBackend.load(
+        store: LocalSettingsStore(configFile),
+        vault: _MemoryVault(),
+        environment: const {},
+      );
+      await backend.saveWorkspaceRoot(r'D:\repo-a');
+      await backend.saveWorkspaceRoot(r'D:\repo-b');
+      await backend.saveWorkspaceRoot(r'D:\repo-a');
+      expect(backend.initialState.workspaceRoot, r'D:\repo-a');
+      expect(backend.initialState.recentWorkspaces, [
+        r'D:\repo-a',
+        r'D:\repo-b',
+      ]);
+      await backend.dispose();
+
+      final reopened = await PersistentAppSettingsBackend.load(
+        store: LocalSettingsStore(configFile),
+        vault: _MemoryVault(),
+        environment: const {},
+      );
+      addTearDown(reopened.dispose);
+      expect(reopened.initialState.workspaceRoot, r'D:\repo-a');
+      expect(reopened.initialState.recentWorkspaces, [
+        r'D:\repo-a',
+        r'D:\repo-b',
+      ]);
+      expect(configFile.readAsStringSync(), isNot(contains('secret')));
+    },
+  );
+
+  test(
     'persistent backend restores theme, profile, endpoint, strategy and key',
     () async {
       final profiles = ModelProfileRegistry.parse(

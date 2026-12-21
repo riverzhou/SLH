@@ -1,10 +1,10 @@
 # Super Light Harness（SLH）
 
-> **v1 内部候选版（Internal RC）收尾完成（2026-12-22）**：G0–G5 通过，Windows 10
-> 桌面 Strata qwen4 手动冒烟成功；范围冻结、已知限制与证据见
-> [v1 收尾闭路](docs/v1-closure-loop.md)、
-> [验收记录](docs/releases/v1.0-rc-acceptance.md) 与
-> [发布说明](docs/releases/v1.0-rc-notes.md)。这是内部候选版，不是公开发行包。
+> **v1 可用性修复中（2026-12-22，LH-292）**：用户真实试用后指出 Internal RC
+> 只有单个工作区且会话只在内存，尚不能当可用第一版；正在补多工作区/最近列表与
+> 会话本地保存/恢复/列表（已落首切片）。历史内部 RC 验收见
+> [v1 收尾闭路](docs/v1-closure-loop.md)/[验收记录](docs/releases/v1.0-rc-acceptance.md)，
+> 但仍不是对外发布包或完整产品。
 
 一个本地优先、多模型、透明的 **AI Harness / 编程开发系统**。推理交给现有模型与
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
