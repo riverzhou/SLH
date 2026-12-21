@@ -8278,6 +8278,15 @@ flutter analyze
   基线仍498/domain89/contracts2/adapters302/UI38/app67、format184/arch95；
   仅 docs 不重跑全量门。详见
   [lh239 设置探针卡](tasks/lh239-luals-settings-probe.md)。
+### 4.330 LH-240 HEAD 全量质量门最终快照（2026-12-21，仅验证/文档）
+- 在 LH-239 后的干净 HEAD `bd19aef` 上按默认 env（清除相关 SLH_* gate/server/
+  profile路径）执行完整门，单次通过：architecture95/0违规、flutter analyze无
+  问题1.7s、format184 0改、domain89、contracts2、adapters302、UI38、app67，
+  总计 **498 测试**、Windows Release 4.5s。
+- 条件外部真实 LSP tests 在未装 taplo/bashls 的默认 env 提前返回（沿用约定）；
+  Bash guard 的 dummy 缺 shellcheck/all_languages 断言在默认套件执行。无生产/
+  测试/依赖改动；与LH-234基线一致，后续文档/审计/LuaLS调查无回归。详见
+  [lh240 快照卡](tasks/lh240-head-full-gate-snapshot.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
