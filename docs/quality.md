@@ -6076,6 +6076,12 @@ flutter analyze
   速度/高DPI/多显示器/其它平台/真实模型A/B；不恢复未实现ScrollPattern；
   Windows-first CUA/工程深化待续。
 
+### 4.194 C4 验收索引同步到 LH-155（2026-12-21，文档）
+- c4-controlled-input-acceptance-status 更新标题/结论到LH-155，§1.1追加LH-153～155
+  desktop_click三按钮/desktop_drag/desktop_scroll有界消息与真实WndProc证据、限制
+  （不恢复未支持ScrollPattern/不保证真实第三方app/速度多采样等）；最新基线369 tests/
+  format151/arch80/Release。纯文档无生产/测试/依赖变化；当前工作树干净。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
