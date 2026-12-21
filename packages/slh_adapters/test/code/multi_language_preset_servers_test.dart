@@ -397,6 +397,72 @@ pub fn helper(value: i32) -> i32 {
     expect(workspaceSymbols.text, contains('path=src/main.rs'));
   }, timeout: const Timeout(Duration(seconds: 180)));
 
+  test('JSON, CSS and HTML built-ins use real language servers for symbols and diagnostics', () async {
+    if (!_presetAvailable(
+          'vscode-json-language-server',
+          'SLH_JSON_LANGUAGE_SERVER_PATH',
+        ) ||
+        !_presetAvailable(
+          'vscode-css-language-server',
+          'SLH_CSS_LANGUAGE_SERVER_PATH',
+        ) ||
+        !_presetAvailable(
+          'vscode-html-language-server',
+          'SLH_HTML_LANGUAGE_SERVER_PATH',
+        )) {
+      return;
+    }
+    final root = _fixture({
+      'data.json': '{\n  "name": "probe",\n  "count": 2\n}\n',
+      'style.css': '.button {\n  color: red;\n  font-weight: bold;\n}\n',
+      'index.html': '<!doctype html><html><body><button id="go">Go</button></body></html>\n',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final fixtures = [
+      (
+        path: 'data.json',
+        outline: 'JSON symbol outline',
+        declaration: 'String name detail=probe',
+        diagnostics: 'JSON language server diagnostics',
+      ),
+      (
+        path: 'style.css',
+        outline: 'CSS/SCSS/LESS symbol outline',
+        declaration: 'Class .button',
+        diagnostics: 'CSS/SCSS/LESS language server diagnostics',
+      ),
+      (
+        path: 'index.html',
+        outline: 'HTML symbol outline',
+        declaration: 'Field button#go',
+        diagnostics: 'HTML language server diagnostics',
+      ),
+    ];
+    for (final fixture in fixtures) {
+      final source = File(p.join(root.path, fixture.path));
+      final hash = _hash(source);
+      final symbols = await tools['code_symbols']!.call({
+        'path': fixture.path,
+        'timeout_ms': 30000,
+      });
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(symbols.text, contains(fixture.outline));
+      expect(symbols.text, contains(fixture.declaration));
+      expect(symbols.text, contains('file sha256: $hash'));
+      final diagnostics = await tools['code_diagnostics']!.call({
+        'paths': [fixture.path],
+        'timeout_ms': 30000,
+      });
+      expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+      expect(diagnostics.text, contains(fixture.diagnostics));
+      expect(diagnostics.text, contains('No diagnostics matched.'));
+      expect(diagnostics.text, contains('paths: ${fixture.path}'));
+      expect(diagnostics.text, contains('server:'));
+      expect(source.readAsStringSync(), isNotEmpty);
+    }
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
   test('all_languages diagnostics groups Go and Python in one call', () async {
     if (!_presetAvailable('gopls', 'SLH_GOPLS_PATH') ||
         !_presetAvailable('pyright-langserver', 'SLH_PYRIGHT_PATH')) {

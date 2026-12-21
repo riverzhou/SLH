@@ -6614,6 +6614,23 @@ flutter analyze
 - 连同首轮/重复稳定性，当前代码再次完整通过；基线372 tests/format151/arch80。
 - 限制：历史高负载偶发timeout风险仍在；不假称整体CUA完成或永久稳定；目标active。
 
+### 4.242 LH-177 JSON/CSS/HTML 真实语言服务器预设（2026-12-21）
+- 生产：language_server_registry _builtinPresets新增JSON(vscode-json-language-server,
+  .json/.jsonc, SLH_JSON_LANGUAGE_SERVER_PATH)、CSS/SCSS/LESS(vscode-css-language-server,
+  .css/.scss/.less, SLH_CSS_LANGUAGE_SERVER_PATH)、HTML(vscode-html-language-server,
+  .html/.htm, SLH_HTML_LANGUAGE_SERVER_PATH)，args --stdio；沿用可信executable/env
+  override，不从workspace读command；无仓库依赖/锁文件/网络运行时；format151/arch80不变。
+- 真实测试：新增1 adapter test对三语言code_symbols断言相应outline/声明/file sha256，
+  code_diagnostics断言对应server头/No diagnostics matched/paths/server，fixture未改。
+  外部vscode-langservers-extracted@4.10.0仅安装到系统temp `slh-ls-tools`（不在repo），
+  本轮进程3个SLH_* env指向temp .cmd；目标真实执行并passed（非skip）。
+- 全量（同样env）：**373测试**通过（domain49/contracts2/adapters259/UI38/app25）、
+  format151/架构80文件0违规/flutter analyze无问题/Windows Release成功。
+- 未验证/限制：仅Windows本机temp 4.10.0，symbols+零诊断session；未验证hover/
+  completion/format/rename/codeActions/错误诊断/schema联网/其它版本或平台/真实项目/
+ 模型A/B；缺外部server时工具不注入，不宣称所有语言完备；Windows-first CUA/工程
+  深化待续，目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

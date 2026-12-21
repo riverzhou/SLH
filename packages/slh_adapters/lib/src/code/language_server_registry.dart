@@ -678,6 +678,39 @@ const List<_BuiltinPreset> _builtinPresets = [
         'Install typescript-language-server (npm i -g '
         'typescript-language-server typescript@5).',
   ),
+  _BuiltinPreset(
+    id: 'json',
+    displayName: 'JSON',
+    command: 'vscode-json-language-server',
+    args: ['--stdio'],
+    languageIds: {'.json': 'json', '.jsonc': 'jsonc'},
+    pathEnvironmentKey: 'SLH_JSON_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install vscode-langservers-extracted (npm i -g '
+        'vscode-langservers-extracted).',
+  ),
+  _BuiltinPreset(
+    id: 'css',
+    displayName: 'CSS/SCSS/LESS',
+    command: 'vscode-css-language-server',
+    args: ['--stdio'],
+    languageIds: {'.css': 'css', '.scss': 'scss', '.less': 'less'},
+    pathEnvironmentKey: 'SLH_CSS_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install vscode-langservers-extracted (npm i -g '
+        'vscode-langservers-extracted).',
+  ),
+  _BuiltinPreset(
+    id: 'html',
+    displayName: 'HTML',
+    command: 'vscode-html-language-server',
+    args: ['--stdio'],
+    languageIds: {'.html': 'html', '.htm': 'html'},
+    pathEnvironmentKey: 'SLH_HTML_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install vscode-langservers-extracted (npm i -g '
+        'vscode-langservers-extracted).',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {
