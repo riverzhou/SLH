@@ -7272,7 +7272,8 @@ flutter analyze
   无新 A/B（应用既有策略用户已批准，本次是让实现覆盖到代码工具；CLI opt-in 无
   CLI 专属 A/B/跨平台证据）；未验证所有工具形态/截图显示语义变化。
 - 回滚：移除 adapter 传入/截断分支、CLI helper/参数/帮助与测试/文档即可回 LH-201；
-  无 schema/存储/权限迁移。本地提交见
+  无 schema/存储/权限迁移。本地提交（未 push/tag）：`5703a35` —
+  `fix: apply live tool-output truncation to code tools`；详见
   [lh202 任务卡](tasks/lh202-live-code-tool-output-truncation.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 

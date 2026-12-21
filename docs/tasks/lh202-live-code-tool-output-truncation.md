@@ -65,4 +65,5 @@
   timeout、并发浏览器截图20s timeout），分别逐项复跑通过；最终
   `dart test -j 2` 完整 04:22 +282 通过。全量总计 **458** 测试；失败原文/重试证据
   见 quality §4.293，未改测试或放宽断言。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`5703a35` —
+  `fix: apply live tool-output truncation to code tools`；随后 docs 收尾提交。
