@@ -29,4 +29,6 @@
 
 ## 3. 验证与提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`b520b6d` —
+  `docs: record LuaLS clean diagnostics follow-up blocked by network`；无生产/测试
+  改动，沿用 LH-234 的 498/format184/arch95 基线。
