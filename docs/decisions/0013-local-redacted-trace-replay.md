@@ -57,6 +57,9 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   snake_case字段、version/kind/未知/跨kind拒绝、canonical UTC Z、类型/必需字段
   校验；5项tests通过。仍不是JSONL文本/文件格式，无capture/sink/replay；原始
   duplicate-key/字节上限/写盘/UI/真实事件尚未实现。
+- LH-190新增纯domain单行JSON codec：encode≤4KiB无换行；decode code-units/UTF8
+  上限、CRLF/多值/非object拒绝、顶层重复key(含转义别名)在jsonDecode前拒绝，复用
+  严格Map decoder；5 tests。仍无文件sink/捕获gate/清理/回放UI/真实事件/加密签名。
 
 ## 结论
 

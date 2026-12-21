@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'trace_record.dart';
 
 const Set<String> _fields = {
@@ -59,6 +61,172 @@ Map<String, Object?> traceRecordToJsonMap(TraceRecord record) => {
   if (record.droppedMessages != null)
     'dropped_messages': record.droppedMessages,
 };
+
+/// Maximum UTF-8 bytes of one metadata-only trace JSON line.
+const int maxTraceRecordJsonBytes = 4096;
+
+/// Encodes one trace metadata record as a single JSON line (no newline suffix).
+String encodeTraceRecordJsonLine(TraceRecord record) {
+  final encoded = jsonEncode(traceRecordToJsonMap(record));
+  if (utf8.encode(encoded).length > maxTraceRecordJsonBytes) {
+    throw ArgumentError('trace record exceeds the 4 KiB bound.');
+  }
+  return encoded;
+}
+
+/// Strictly decodes one untrusted metadata-only JSON line.
+///
+/// It performs no file I/O, capture, persistence or replay. Duplicate top-level
+/// keys (including Unicode-escaped aliases) are rejected before jsonDecode.
+TraceRecord decodeTraceRecordJsonLine(String source) {
+  if (source.length > maxTraceRecordJsonBytes ||
+      utf8.encode(source).length > maxTraceRecordJsonBytes) {
+    throw const FormatException('trace JSON line exceeds the 4 KiB bound.');
+  }
+  if (source.contains('\n') || source.contains('\r')) {
+    throw const FormatException('trace JSON line must contain one record.');
+  }
+  _rejectDuplicateTopLevelKeys(source);
+  try {
+    final decoded = jsonDecode(source);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('trace JSON line must be an object.');
+    }
+    return decodeTraceRecordMap(decoded.cast<String, Object?>());
+  } on FormatException {
+    rethrow;
+  } on Object {
+    throw const FormatException('trace JSON line is invalid.');
+  }
+}
+
+void _rejectDuplicateTopLevelKeys(String source) {
+  var i = 0;
+  void skipWhitespace() {
+    while (i < source.length) {
+      final c = source.codeUnitAt(i);
+      if (c == 0x20 || c == 0x0A || c == 0x0D || c == 0x09) {
+        i++;
+      } else {
+        break;
+      }
+    }
+  }
+
+  Never reject() {
+    throw const FormatException('trace JSON line is invalid.');
+  }
+
+  int scanString() {
+    final start = i;
+    if (i >= source.length || source.codeUnitAt(i) != 0x22) reject();
+    i++;
+    while (i < source.length) {
+      final c = source.codeUnitAt(i);
+      if (c == 0x22) {
+        i++;
+        return start;
+      }
+      if (c == 0x5C) {
+        i++;
+        if (i >= source.length) reject();
+      } else if (c < 0x20) {
+        reject();
+      }
+      i++;
+    }
+    reject();
+  }
+
+  void skipValue() {
+    skipWhitespace();
+    if (i >= source.length) reject();
+    final c = source.codeUnitAt(i);
+    if (c == 0x22) {
+      scanString();
+      return;
+    }
+    if (c == 0x7B || c == 0x5B) {
+      final stack = <int>[];
+      while (i < source.length) {
+        final v = source.codeUnitAt(i);
+        if (v == 0x22) {
+          scanString();
+          continue;
+        }
+        if (v == 0x7B || v == 0x5B) {
+          stack.add(v == 0x7B ? 0x7D : 0x5D);
+        } else if (v == 0x7D || v == 0x5D) {
+          if (stack.isEmpty || stack.removeLast() != v) reject();
+          if (stack.isEmpty) {
+            i++;
+            return;
+          }
+        }
+        i++;
+      }
+      reject();
+    }
+    while (i < source.length) {
+      final v = source.codeUnitAt(i);
+      if (v == 0x2C ||
+          v == 0x7D ||
+          v == 0x20 ||
+          v == 0x0A ||
+          v == 0x0D ||
+          v == 0x09) {
+        return;
+      }
+      i++;
+    }
+  }
+
+  skipWhitespace();
+  if (i >= source.length || source.codeUnitAt(i) != 0x7B) reject();
+  i++;
+  skipWhitespace();
+  if (i < source.length && source.codeUnitAt(i) == 0x7D) {
+    i++;
+    skipWhitespace();
+    if (i != source.length) reject();
+    return;
+  }
+  final keys = <String>{};
+  while (true) {
+    skipWhitespace();
+    final rawStart = scanString();
+    final rawKey = source.substring(rawStart, i);
+    String key;
+    try {
+      final decoded = jsonDecode(rawKey);
+      if (decoded is! String) reject();
+      key = decoded;
+    } on FormatException {
+      reject();
+    }
+    if (!keys.add(key)) {
+      throw const FormatException('trace JSON line has a duplicate key.');
+    }
+    skipWhitespace();
+    if (i >= source.length || source.codeUnitAt(i) != 0x3A) reject();
+    i++;
+    skipValue();
+    skipWhitespace();
+    if (i >= source.length) reject();
+    final sep = source.codeUnitAt(i);
+    if (sep == 0x2C) {
+      i++;
+      continue;
+    }
+    if (sep == 0x7D) {
+      i++;
+      skipWhitespace();
+      if (i != source.length) reject();
+      return;
+    }
+    reject();
+  }
+}
 
 /// Decodes one already-parsed, untrusted trace map with strict schema checks.
 ///
