@@ -86,3 +86,11 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   id不匹配 fail-closed 不删除，校验后删除并允许从仍存在的 workspace 源重新
   安装；不删源文件/目录/其它文件。仍无 app/UI/CLI/模型工具接线、启用、执行
   或注入，真实隔离/审批/备份升级仍待后续。
+
+## 声明版本升级（LH-260，2026-12-22）
+
+- `CapabilityManifestInstallStore.upgradeFromWorkspace` 仅对已安装同 id 的声明
+  副本升级到严格更高 version：新字节先写唯一temp flush，旧target改名备份，
+  rename新版本并read-back sha256核对，成功后删除备份，失败恢复旧target/清理
+  temp；拒绝未安装/降级且不改旧记录。只处理禁用声明副本，无启用/执行/注入/
+  自动更新/签名校验/并发锁/崩溃恢复；尚未接app/UI/CLI/模型工具。

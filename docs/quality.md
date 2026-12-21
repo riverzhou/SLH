@@ -8598,6 +8598,24 @@ flutter analyze
   回滚：移除uninstall/新增断言/本卡/ADR追加/quality即回LH-258。本地提交
   （未 push/tag）：`29e063b` — `feat: allow safe uninstall of an installed manifest declaration`；
   详见 [lh259 任务卡](tasks/lh259-manifest-store-uninstall.md#3-提交)。
+### 4.350 LH-260 ADR0014 声明存储版本升级（2026-12-22）
+- `CapabilityManifestInstallStore.upgradeFromWorkspace`：抽出共用
+  `_readWorkspaceManifest` source校验；只升级已安装同id且新version严格更高的
+  声明副本，未安装/降级拒绝且不改旧文件；新字节写唯一temp flush→旧target改名
+  `.slh-old-*`备份→new temp rename→read-back sha256核对→成功后删备份；失败
+  清理temp、删除新target并恢复旧备份，不吞原异常。install行为不变；仍仅声明
+  禁用的库primitive，未接app/UI/CLI/模型工具；无启用/执行/注入/联网/新依赖。
+- 扩既有store tests（无新计数，仍512/adapters307/UI44/app70、format193/
+  arch100）：v2安装→重复id拒绝→uninstall/reinstall→v3 upgrade成功并list/字节
+  校验、无 `.slh-*`残留→v2降级upgrade拒绝且v3不变；未知id upgrade拒绝；
+  boundary/tamper保持。定向2/2通过；format/analyze无问题。限制：无签名/语义
+  兼容验证，升级故障回滚分支未做故障注入/意外中断恢复测试，无并发锁/降级/
+  崩溃恢复；未接线；仅Windows。全量（默认 env，未设 SLH_* gates/server 路径；
+  单次完整通过）：architecture100 文件0违规、`flutter analyze` 无问题、format193
+  文件0改；domain89、contracts2、adapters307、UI44、app70，总计 **512** 测试；
+  Windows Release 构建成功（17.3s）。回滚：移除upgrade/重构source helper
+  （或保留install原逻辑）/断言/本卡/ADR追加/quality即回LH-259。本地提交见
+  [lh260 任务卡](tasks/lh260-manifest-store-upgrade.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

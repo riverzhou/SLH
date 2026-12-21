@@ -9,6 +9,20 @@ import 'package:slh_domain/slh_domain.dart';
 const int maxCapabilityManifestInstallBytes = 65536;
 const int maxInstalledCapabilityManifests = 32;
 
+final class _WorkspaceManifestSource {
+  const _WorkspaceManifestSource({
+    required this.bytes,
+    required this.manifest,
+    required this.relativePath,
+    required this.sha256Hex,
+  });
+
+  final List<int> bytes;
+  final CapabilityManifest manifest;
+  final String relativePath;
+  final String sha256Hex;
+}
+
 /// Metadata-only record of one persistently installed manifest declaration.
 ///
 /// The installed declaration is disabled by definition in this slice: this
@@ -55,50 +69,9 @@ final class CapabilityManifestInstallStore {
     required String workspaceRoot,
     required String relativePath,
   }) {
-    if (relativePath.trim().isEmpty || p.isAbsolute(relativePath)) {
-      throw const FormatException(
-        'Capability manifest source must be a non-empty workspace-relative path.',
-      );
-    }
-    final workspace = Directory(workspaceRoot).absolute;
-    if (!workspace.existsSync()) {
-      throw FileSystemException(
-        'Capability manifest workspace does not exist.',
-        workspace.path,
-      );
-    }
-    final canonicalWorkspace = workspace.resolveSymbolicLinksSync();
-    final candidatePath = p.normalize(p.join(canonicalWorkspace, relativePath));
-    if (!p.isWithin(canonicalWorkspace, candidatePath)) {
-      throw const FormatException(
-        'Capability manifest source must be inside the workspace.',
-      );
-    }
-    final candidate = File(candidatePath);
-    if (!candidate.existsSync()) {
-      throw const FormatException('Capability manifest source does not exist.');
-    }
-    final canonicalFile = candidate.resolveSymbolicLinksSync();
-    if (!p.isWithin(canonicalWorkspace, canonicalFile)) {
-      throw const FormatException(
-        'Capability manifest source must be inside the workspace.',
-      );
-    }
-    final source = File(canonicalFile);
-    final size = source.lengthSync();
-    if (size > maxCapabilityManifestInstallBytes) {
-      throw const FormatException(
-        'Capability manifest exceeds the 64 KiB bound.',
-      );
-    }
-    final bytes = source.readAsBytesSync();
-    final CapabilityManifest manifest;
-    try {
-      manifest = decodeCapabilityManifestJson(utf8.decode(bytes));
-    } on FormatException catch (error) {
-      throw FormatException('Capability manifest rejected: ${error.message}');
-    }
-
+    final source = _readWorkspaceManifest(workspaceRoot, relativePath);
+    final manifest = source.manifest;
+    final bytes = source.bytes;
     final directory = Directory(p.normalize(root.absolute.path));
     if (directory.existsSync() &&
         FileSystemEntity.typeSync(directory.path, followLinks: false) !=
@@ -147,15 +120,141 @@ final class CapabilityManifestInstallStore {
       }
       rethrow;
     }
-    final hash = sha256.convert(bytes).toString();
     return InstalledCapabilityManifestRecord(
       id: manifest.id,
       version: manifest.version,
       kind: manifest.kind,
-      sha256Hex: hash,
-      sourceRelativePath: p
+      sha256Hex: source.sha256Hex,
+      sourceRelativePath: source.relativePath,
+      storedFileName: p.basename(target.path),
+    );
+  }
+
+  _WorkspaceManifestSource _readWorkspaceManifest(
+    String workspaceRoot,
+    String relativePath,
+  ) {
+    if (relativePath.trim().isEmpty || p.isAbsolute(relativePath)) {
+      throw const FormatException(
+        'Capability manifest source must be a non-empty workspace-relative path.',
+      );
+    }
+    final workspace = Directory(workspaceRoot).absolute;
+    if (!workspace.existsSync()) {
+      throw FileSystemException(
+        'Capability manifest workspace does not exist.',
+        workspace.path,
+      );
+    }
+    final canonicalWorkspace = workspace.resolveSymbolicLinksSync();
+    final candidatePath = p.normalize(p.join(canonicalWorkspace, relativePath));
+    if (!p.isWithin(canonicalWorkspace, candidatePath)) {
+      throw const FormatException(
+        'Capability manifest source must be inside the workspace.',
+      );
+    }
+    final candidate = File(candidatePath);
+    if (!candidate.existsSync()) {
+      throw const FormatException('Capability manifest source does not exist.');
+    }
+    final canonicalFile = candidate.resolveSymbolicLinksSync();
+    if (!p.isWithin(canonicalWorkspace, canonicalFile)) {
+      throw const FormatException(
+        'Capability manifest source must be inside the workspace.',
+      );
+    }
+    final source = File(canonicalFile);
+    final size = source.lengthSync();
+    if (size > maxCapabilityManifestInstallBytes) {
+      throw const FormatException(
+        'Capability manifest exceeds the 64 KiB bound.',
+      );
+    }
+    final bytes = source.readAsBytesSync();
+    final CapabilityManifest manifest;
+    try {
+      manifest = decodeCapabilityManifestJson(utf8.decode(bytes));
+    } on FormatException catch (error) {
+      throw FormatException('Capability manifest rejected: ${error.message}');
+    }
+    return _WorkspaceManifestSource(
+      bytes: bytes,
+      manifest: manifest,
+      relativePath: p
           .relative(canonicalFile, from: canonicalWorkspace)
           .replaceAll('\\', '/'),
+      sha256Hex: sha256.convert(bytes).toString(),
+    );
+  }
+
+  /// Upgrades an already installed manifest id to a strictly higher version.
+  ///
+  /// The old declaration is kept aside until the new bytes are atomically
+  /// renamed and read back successfully. Any failure restores the old bytes.
+  /// Like install, this only manages disabled declaration copies.
+  InstalledCapabilityManifestRecord upgradeFromWorkspace({
+    required String workspaceRoot,
+    required String relativePath,
+  }) {
+    final source = _readWorkspaceManifest(workspaceRoot, relativePath);
+    final manifest = source.manifest;
+    final directory = Directory(p.normalize(root.absolute.path));
+    if (!directory.existsSync()) {
+      throw const FormatException('Capability manifest id is not installed.');
+    }
+    if (FileSystemEntity.typeSync(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const FormatException(
+        'Capability manifest store path is not a directory.',
+      );
+    }
+    final installed = listInstalled();
+    final matches = installed.where((item) => item.id == manifest.id);
+    if (matches.isEmpty) {
+      throw const FormatException('Capability manifest id is not installed.');
+    }
+    final old = matches.single;
+    if (manifest.version <= old.version) {
+      throw const FormatException(
+        'Capability manifest upgrade requires a higher version.',
+      );
+    }
+    final target = _storedFileForId(manifest.id);
+    final suffix = Random.secure().nextInt(0x7fffffff).toRadixString(16);
+    final temp = File('${target.path}.slh-new-$pid-$suffix');
+    final backup = File('${target.path}.slh-old-$pid-$suffix');
+    var movedOld = false;
+    try {
+      temp.writeAsBytesSync(source.bytes, flush: true);
+      target.renameSync(backup.path);
+      movedOld = true;
+      temp.renameSync(target.path);
+      final readBack = sha256.convert(target.readAsBytesSync()).toString();
+      if (readBack != source.sha256Hex) {
+        throw const FormatException(
+          'Capability manifest upgrade read-back did not match.',
+        );
+      }
+      if (backup.existsSync()) backup.deleteSync();
+      movedOld = false;
+    } on Object {
+      try {
+        if (temp.existsSync()) temp.deleteSync();
+        if (movedOld && backup.existsSync()) {
+          if (target.existsSync()) target.deleteSync();
+          backup.renameSync(target.path);
+        }
+      } on Object {
+        // Preserve the original failure; the backup is not silently removed.
+      }
+      rethrow;
+    }
+    return InstalledCapabilityManifestRecord(
+      id: manifest.id,
+      version: manifest.version,
+      kind: manifest.kind,
+      sha256Hex: source.sha256Hex,
+      sourceRelativePath: source.relativePath,
       storedFileName: p.basename(target.path),
     );
   }

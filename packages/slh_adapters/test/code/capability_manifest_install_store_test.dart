@@ -7,30 +7,31 @@ import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
 
-String _validJson({String id = 'vendor.plugin.alpha'}) => jsonEncode({
-  'id': id,
-  'display_name': 'Stored declaration',
-  'version': 2,
-  'kind': 'custom',
-  'description': 'Declaration only; never executed.',
-  'allowed_scopes': ['session'],
-  'required_permissions': ['read:fixture'],
-  'max_prompt_tokens': 100,
-  'max_tool_schema_tokens': 50,
-  'max_per_turn_calls': 2,
-  'max_concurrent_calls': 1,
-  'max_output_tokens': 200,
-  'prompt_fragments': [
-    {
-      'id': 'vendor.fragment',
-      'version': 1,
-      'content': 'RAW_PROMPT_SENTINEL',
-      'token_cost': 8,
-    },
-  ],
-  'quality_evidence': 'RAW_EVIDENCE_SENTINEL',
-  'known_limitations': ['RAW_LIMITATION_SENTINEL'],
-});
+String _validJson({String id = 'vendor.plugin.alpha', int version = 2}) =>
+    jsonEncode({
+      'id': id,
+      'display_name': 'Stored declaration',
+      'version': version,
+      'kind': 'custom',
+      'description': 'Declaration only; never executed.',
+      'allowed_scopes': ['session'],
+      'required_permissions': ['read:fixture'],
+      'max_prompt_tokens': 100,
+      'max_tool_schema_tokens': 50,
+      'max_per_turn_calls': 2,
+      'max_concurrent_calls': 1,
+      'max_output_tokens': 200,
+      'prompt_fragments': [
+        {
+          'id': 'vendor.fragment',
+          'version': 1,
+          'content': 'RAW_PROMPT_SENTINEL',
+          'token_cost': 8,
+        },
+      ],
+      'quality_evidence': 'RAW_EVIDENCE_SENTINEL',
+      'known_limitations': ['RAW_LIMITATION_SENTINEL'],
+    });
 
 void main() {
   test('manifest install store copies validated declaration and lists metadata only', () async {
@@ -89,6 +90,34 @@ void main() {
     );
     expect(reinstalled.id, installed.id);
     expect(store.listInstalled(), hasLength(1));
+    final upgradedBytes = utf8.encode(_validJson(version: 3));
+    File(p.join(workspace.path, 'manifest-v3.json'))
+        .writeAsBytesSync(upgradedBytes);
+    final upgraded = store.upgradeFromWorkspace(
+      workspaceRoot: workspace.path,
+      relativePath: 'manifest-v3.json',
+    );
+    expect(upgraded.version, 3);
+    expect(upgraded.id, installed.id);
+    expect(upgraded.sha256Hex, sha256.convert(upgradedBytes).toString());
+    expect(store.listInstalled().single.version, 3);
+    expect(
+      File(p.join(storeRoot.path, upgraded.storedFileName)).readAsBytesSync(),
+      orderedEquals(upgradedBytes),
+    );
+    expect(
+      storeRoot.listSync().whereType<File>().where(
+        (file) => file.path.contains('.slh-'),
+      ),
+      isEmpty,
+    );
+    expect(() {
+      store.upgradeFromWorkspace(
+        workspaceRoot: workspace.path,
+        relativePath: 'manifest.json',
+      );
+    }, throwsA(isA<FormatException>()));
+    expect(store.listInstalled().single.version, 3);
   });
 
   test(
@@ -134,6 +163,14 @@ void main() {
         workspaceRoot: workspace.path,
         relativePath: 'valid.json',
       );
+      File(p.join(workspace.path, 'new-id.json'))
+          .writeAsStringSync(_validJson(id: 'vendor.plugin.new', version: 3));
+      expect(() {
+        store.upgradeFromWorkspace(
+          workspaceRoot: workspace.path,
+          relativePath: 'new-id.json',
+        );
+      }, throwsA(isA<FormatException>()));
       File(p.join(storeRoot.path, installed.storedFileName))
           .writeAsStringSync('{"unknown":1}');
       expect(() => store.listInstalled(), throwsA(isA<FormatException>()));
