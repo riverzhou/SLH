@@ -8416,7 +8416,8 @@ flutter analyze
   完整通过）：architecture95 文件0违规、`flutter analyze` 无问题、format184
   文件0改；domain89、contracts2、adapters303、UI38、app69，总计 **501** 测试；
   Windows Release 构建成功（52.0s）。回滚：移除 red_list 字段/keys/测试/文档
-  即回 LH-247。本地提交见
+  即回 LH-247。本地提交（未 push/tag）：`3b2aaf1` —
+  `feat: add red_list to structured working set notes`；详见
   [lh248 任务卡](tasks/lh248-working-set-red-list.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
