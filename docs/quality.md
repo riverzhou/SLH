@@ -8481,7 +8481,8 @@ flutter analyze
   单次完整通过）：architecture99 文件0违规、`flutter analyze` 无问题、format191
   文件0改；domain89、contracts2、adapters303、UI44、app70，总计 **508** 测试；
   Windows Release 构建成功（17.6s）。回滚：移除新增测试/视口调整/本卡即回
-  LH-251。本地提交见
+  LH-251。本地提交（未 push/tag）：`047b13a` —
+  `test: cover narrow trace viewer and settings entry wiring`；详见
   [lh252 任务卡](tasks/lh252-trace-viewer-wiring-tests.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
