@@ -37,7 +37,7 @@
 - 全量：**370 测试**通过（domain49/contracts2/adapters256/UI38/app25）、
   format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.195。
-- 本地提交（未 push/tag）：`<LH156_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`9476ee6` —
   `feat: extend approved Windows single-key navigation`；随后
   `docs: close LH-156 desktop navigation keys batch`。
 
