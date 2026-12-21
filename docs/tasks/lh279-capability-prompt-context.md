@@ -30,7 +30,8 @@
 - 全量（默认env，未设SLH_* gates/server路径；单次完整通过）：architecture106
   文件0违规、`flutter analyze`无问题、format205文件0改；domain95、contracts2、
   adapters310、UI48、app74，总计 **529** 测试；Windows Release成功（16.7s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`8434cd8` —
+  `feat: compose validated capability dynamic context provider`；随后 docs 收尾提交。
 
 ## 4. 提交
 

@@ -8914,7 +8914,8 @@ flutter analyze
   server路径；单次完整通过）：architecture106文件0违规、`flutter analyze`无问题、
   format205文件0改；domain95、contracts2、adapters310、UI48、app74，总计 **529**
   测试；Windows Release构建成功（16.7s）。回滚：移除class/
-  测试/文档即回LH-278。本地提交见
+  测试/文档即回LH-278。本地提交（未 push/tag）：`8434cd8` —
+  `feat: compose validated capability dynamic context provider`；详见
   [lh279 任务卡](tasks/lh279-capability-prompt-context.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
