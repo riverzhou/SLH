@@ -48,7 +48,7 @@
 - 全量：**354 测试**通过（domain49/contracts2/adapters240/UI38/app25）、
   format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.169。
-- 本地提交（未 push/tag）：`<LH136_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`14d684f` —
   `fix: require complete PNG IHDR header for browser screenshots`；随后
   `docs: close LH-136 PNG IHDR header validation batch`。
 
