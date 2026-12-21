@@ -33,6 +33,6 @@
 - 全量（temp真实web/YAML/C#/Bash/PHP servers）：**383 tests**通过（domain56/
   contracts2/adapters262/UI38/app25）、format153、架构81文件0违规、analyze/
   Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH185_FEAT_HASH>` — `feat: add strict capability
+- 本地提交（未push/tag）：`f72e7c7` — `feat: add strict capability
   manifest map decoder`；随后docs收尾。
 
