@@ -8051,7 +8051,9 @@ flutter analyze
 - 限制：版本常量与 pubspec 手工同步，测试只在本仓库校验；不嵌入 commit/平台；
   slh_trace --version 只接受单独参数；chat 与 help 同用 help 优先；仅 Windows。
 - 回滚：移除常量/flag/usage/测试/文档即回 LH-227；无依赖/schema/存储迁移。
-  本地提交见 [lh228 任务卡](tasks/lh228-cli-version.md#4-验证与提交)。
+  本地提交（未 push/tag）：`4f755ee` —
+  `feat: expose shared CLI version flag`；详见
+  [lh228 任务卡](tasks/lh228-cli-version.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
