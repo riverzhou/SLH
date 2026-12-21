@@ -42,4 +42,5 @@
 
 ## 4. 验证与提交
 
-（待 LH-220 全量门完成后填入最终数字与本地 commit。）
+- 本地提交（未 push/tag）：`a52a8d2` —
+  `test: extend bounded UIA state polling on loaded hosts`；随后 docs 收尾提交。

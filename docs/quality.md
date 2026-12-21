@@ -7842,7 +7842,9 @@ flutter analyze
   adapters294、UI38、app59，总计 **480** 测试；Windows Release 构建成功（33.4s）。
 - 限制：只减轻高负载主机下 UIA 树发布延迟，若状态持续不更新仍10s真实失败；
   不保证永不偶发；仅 Windows 实测。回滚：恢复13处 `attempt<100`/移除常量注释
-  即回 LH-219；无生产/依赖/schema/存储迁移。
+  即回 LH-219；无生产/依赖/schema/存储迁移。本地提交（未 push/tag）：`a52a8d2`
+  — `test: extend bounded UIA state polling on loaded hosts`；详见
+  [lh220 任务卡](tasks/lh220-uia-real-test-wait-budget.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
