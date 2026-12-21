@@ -41,7 +41,7 @@
 ## 4. 交付结果
 
 - 测试：有界job轮询+失败kill teardown+真实LSP目录清理重试。
-- 本地提交（未push/tag）：`<LH162_FEAT_HASH>` —
+- 本地提交（未push/tag）：`49ab8db` —
   `test: stabilize background job waits and real LSP cleanup`；随后
   `docs: close LH-162 background and LSP teardown stability batch`。
 
