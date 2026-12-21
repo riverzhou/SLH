@@ -6122,6 +6122,27 @@ flutter analyze
   format151/arch80/Release（§4.195）；保留并行负载timeout限制/未验证第三方等。
   纯文档，无生产/测试/依赖变化。
 
+### 4.198 Round96 最终复验的真实不稳定记录（2026-12-21）
+- HEAD `7ad786c`（无生产变化）。格式151/架构80/analyze通过，无未替换LH146-156占位符。
+- 首次完整adapters在并行负载下失败：
+  - `project_checks_test` real pass/fail evidence测试30s超时，teardown临时目录删除被占用；
+  - `project_checks_test` run_check hanging Node测试超时后输出暂为`(no output
+    captured yet)`未含hang-start，teardown目录被占用。
+- 随后单跑完整`project_checks_test.dart` `00:05 +4: All tests passed!`。
+- 再跑完整adapters仍失败且失败分布变化（无代码变化）：
+  - desktop_interact真实UIA selection item select找0个唯一元素；desktop_interact
+    title-change-after-approval的`_startInputProbe`报No element；
+  - gopls call/type hierarchy报`no views`/`no package metadata`；
+  - `worktree_checks` Dart analyze exit -1073741502；
+  - `run_check_filter` Node原生断言Fatal/exit3；另多个real LSP超时。
+  - 因此**不把round96复验宣称为全绿**；本轮不修改production/timeout或弱化断言。
+- 一次进程快照中另有外部/长期后台进程（DSH/browsermcp、较早的probe_tool/inspect
+  probe等）；未以未经确认的进程清理掩盖问题，不杀借用进程。
+- 最近可复核成功：round93 LH-156全量首次LSP超时后重试完整adapters`01:29 +256`
+  与UI38/app25/Windows Release成功；round94额外两次完整adapters`01:57 +256`、
+  `01:18 +256`成功。当前基线声明370 tests/format151/arch80，但最新复验暴露
+  Windows高负载/并发资源不稳定，后续优先调查隔离/超时/清理，不假称稳定全绿。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
