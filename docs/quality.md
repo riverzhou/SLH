@@ -6889,6 +6889,12 @@ flutter analyze
   UI`00:04 +38`/app`00:02 +26`、format159/架构83文件0违规/analyze/Windows Release
   成功；日志未入库。限制无JSONL/duplicate keys/byteslimit/sink/replay UI/真实事件；
   ADR仍Proposed；目标active。
+### 4.270 LH-189 默认环境完整复验（2026-12-21）
+- unset七个server env与manifest/trace gates后：format159/架构83/analyze通过；
+  domain`+72`、contracts`+2`、adapters`00:54 +266`、UI`00:04 +38`、app`00:02 +26`、
+  Windows Release成功；日志未入库。
+- 纯domain map codec无capture/sink/replay/默认工具；与挂载temp servers门§4.269
+  互补；total404/format159/arch83；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
