@@ -205,7 +205,8 @@
   只旁路有界元数据、droppedRecords计数，不存raw delta/tool结果/error message；
   chat_bootstrap仅 `SLH_TRACE_CAPTURE=1`+显式非空 `SLH_TRACE_EXPORT_PATH` 新路径
   才wrap，默认无包装/无文件，dispose关原gateway后Windows-first writer导出，
-  失败传播不吞。无CLI接线/轮转/UI回放；长会话超限会导出失败；不能称完整采集。
+  失败传播不吞。LH-196 recorder保留≤2000记录/编码≤1MiB，超限不增index计dropped，
+  不影响主模型流；无CLI接线/轮转/UI回放，超限只保留前缀，不能称完整采集。
 - **审批请求显示字段**：domain `SlhInputApprovalRequest` 构造器强制 toolName 合法标识、
   target/actions 非空无 ASCII 控制字符、单项≤4096、actions1..32、总≤16384；
   非法同步抛 ArgumentError（边界/单行，不替代工具层语义脱敏）。
@@ -278,7 +279,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-195 后）：430 测试（domain 82/contracts 2/adapters 279/UI 38/app 29）、
+最近基线（2026-12-21 LH-196 后）：431 测试（domain 82/contracts 2/adapters 280/UI 38/app 29）、
 格式 169 文件、架构 87 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

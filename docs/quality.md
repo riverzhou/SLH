@@ -7032,6 +7032,17 @@ flutter analyze
   防HTTP client泄漏。无新依赖/接口/schema；app29 tests/analyze/format169/arch87
   /Windows Release再次通过。未单独注入mock验证close次数，属代码审计修复；
   UI错误呈现/自动导出仍待验证；不把catch清理称完整trace/replay；目标active。
+### 4.285 LH-196 trace recorder 内存保留上界（2026-12-21）
+- 生产：TraceMetadataRecorder._safe对候选record做严格验证/编码后检查records数量
+  ≤maxTraceRecordCount2000与累计encoded bytes≤maxTraceRecordTotalBytes1MiB；
+  超限不给nextIndex/加record，只_drop++；接受才累计；无效metadata catch同样drop。
+  防止长会话无限内存/不可导出；无rotation/继续写盘/dropped总数持久化。
+- 测试：recorder新增2000 completed usage events→events 2000原样转发、records2000、
+  last index1999、无sessionClosed、droppedRecords2、行字节加换行≤1MiB；recorder
+  tests5→6；adapters279→280,total430→431，format169/arch87。
+- 全量（temp真实servers env）：domain+82/contracts+2/adapters`00:54 +280`/
+  UI`00:04 +38`/app`00:02 +29`、format169/arch87 0违规/analyze/Windows Release
+  成功；日志未入库。限制：超限后只前缀metadata、无rotation/完整恢复证据；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

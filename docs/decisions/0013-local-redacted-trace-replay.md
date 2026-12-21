@@ -84,6 +84,9 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   不吞；profile/prompt缺省用明确legacy标签；3 app tests使用fake gateway验证默认/
   参数/转发/导出无raw/已有文件不覆盖。无CLI接线/自动后台/轮转/UI回放或错误呈现，
   长会话可能超1MiB/2000records导致导出失败，未解决前不称完整采集。
+- LH-196 recorder内存保留受exporter上界限：≤2000记录且编码累计≤1MiB；超限/无效
+  不增index、计dropped，不破坏ModelGateway转发。仍只有保留前缀、无rotation/
+  持久化dropped总数/完整会话保证；6 recorder tests。
 
 ## 结论
 

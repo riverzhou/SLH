@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、截图与受控输入、
-> C5 长任务工作台与 LH-2…LH-195 已落地；C4 只读观察、LH-95 受控浏览器输入与 LH-96 Windows UIA 输入（逐调用审批）已落地；完整 CUA、C6 插件/部分工程深化待继续。完整阶段/
+> C5 长任务工作台与 LH-2…LH-196 已落地；C4 只读观察、LH-95 受控浏览器输入与 LH-96 Windows UIA 输入（逐调用审批）已落地；完整 CUA、C6 插件/部分工程深化待继续。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -511,7 +511,7 @@ slh/
   `browser_interact`（隔离 headless，逐调用审批，拒绝零动作）；LH-96 新增 Windows UIA
   `desktop_interact`（显式 hwnd + 进程 allowlist + Invoke/SetValue，逐调用审批）。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-195，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-196，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -864,6 +864,8 @@ slh/
   replay UI；其他平台当前Unsupported。
 - LH-195 app `OptInTraceCapture`并chat_bootstrap接入：仅env opt-in+显式新路径
   wrap，默认无包装/无文件，close导出并在失败传播；无CLI/轮转/UI回放。
+- LH-196 recorder内存保留≤2000记录/≤1MiB，超限不增index并计dropped、不破坏流转发；
+  无rotation/分片/完整会话导出保证。
 - LH-194 strategies/trace_metadata_recorder.dart显式opt-in decorator转发ModelGateway
   events，旁路有界metadata modelRequest/tool lifecycle/modelUsage/sessionClosed；
   无raw text/result/error存储；未接app/自动capture/文件写/replay UI。
