@@ -1,13 +1,17 @@
-# SLH Windows-first v1 内部候选版收尾闭路（设计提案）
+# SLH Windows-first v1 内部候选版收尾闭路（已执行完成）
 
-> 状态：**待用户确认后执行**（2026-12-22）。目标是用最短路径把已实现能力冻结为
+> 状态：**G0–G5 通过，v1 内部候选版收尾完成**（2026-12-22）。目标是用最短路径把已实现能力冻结为
 > 一个可验证、可交接的 **Windows-first v1 内部候选版（Internal RC）**，不是
 > 宣称公开发布、可安装发行包或全平台支持。闭路期间**不新增功能**；只允许为
 > P0/P1 缺陷做带回归测试的小修。
 >
-> 当前冻结起点：`449baab`；最新全量 **534 测试**（domain 95 / contracts 2 /
+> 冻结验收代码 HEAD：`afae422`（起始 `449baab`）；最终全量 **534 测试**（domain 95 / contracts 2 /
 > adapters 310 / UI 48 / app 79）、format **207** 文件、arch **107** 文件 0 违规、
-> `flutter analyze` 无问题、Windows Release 构建成功、`flutter analyze` 无问题。
+> `flutter analyze` 无问题、Windows Release 构建成功（6.8s）。G3 用户真实 Windows 10
+> 桌面 Strata qwen4 冒烟 `Reply with OK only` → `OK` 通过；G4 无 P0/P1；最终证据见
+> [v1.0-rc-acceptance.md](releases/v1.0-rc-acceptance.md) 与
+> [v1.0-rc-notes.md](releases/v1.0-rc-notes.md)。这是内部候选版，不是对外发布版/
+> 全平台产品。
 
 ## 1. v1 范围（冻结）
 

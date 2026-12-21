@@ -9097,6 +9097,15 @@ flutter analyze
 - 新增 [v1.0-rc-notes.md](releases/v1.0-rc-notes.md)（DRAFT）：范围/运行方式/
   G1-G2证据与hash/G3待人工/已知限制/回滚；未宣称完成或可发布。
 - 仅docs；无生产/测试/依赖/基线变化；未重跑全量门（沿用Round97真实G1通过）。
+### 4.384 v1 RC G3–G5 最终验收完成（2026-12-22）
+- G3 PASS（用户真实 Windows 10 19045 桌面操作）：G2配置好的 Release app 选中
+  local-qwen4-35b-a3b-strata，发送`Reply with OK only`→助手`OK`，界面已回复/1轮/
+  Strata·Responses/qwen4；provider-reported in38/out19/1.1s/17.3tok/s；用户截图
+  SHA256 fd836e7d...8dc1。API key由用户填在DPAPI；endpoint仅本机settings，不入库。
+- G4 PASS：无P0/P1，无需代码修复/P2P3入已知限制。G5 PASS（代码HEAD afae422）：
+  architecture107文件0违规、analyze无问题、format207文件0改、domain95/contracts2/
+  adapters310/UI48/app79=**534**测试、Windows Release 6.8s成功。G5后仅docs-only
+  验收/发布说明/状态更新；不push/tag。v1=Windows-first Internal RC（非完整对外产品）。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

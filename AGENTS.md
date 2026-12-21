@@ -1,8 +1,11 @@
 # AGENTS.md — Super Light Harness 编码代理手册
 
-> **v1 内部候选版收尾中（Round 97，2026-12-22）**：仅冻结已有能力、不再新增功能；
-> 收尾 G0–G5 见 [v1 收尾闭路](docs/v1-closure-loop.md) 与
-> [验收记录](docs/releases/v1.0-rc-acceptance.md)；P0/P1 才允许小修+全量门。
+> **v1 内部候选版（Internal RC）收尾完成（2026-12-22）**：G0–G5 通过（Windows 10
+> 桌面 Strata qwen4 手动冒烟 `Reply with OK only` → `OK`）；证据见
+> [v1 收尾闭路](docs/v1-closure-loop.md)、
+> [验收记录](docs/releases/v1.0-rc-acceptance.md) 与
+> [发布说明](docs/releases/v1.0-rc-notes.md)。这是内部候选版，不是公开发行包；
+> 后续对外产品化/工具执行等仍不在此范围。
 
 本文件面向所有编码代理与贡献者。先读以下顺序，再动手：
 
