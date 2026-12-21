@@ -199,6 +199,43 @@ void main() {
       );
     },
   );
+
+  test('bounds retained metadata at the exporter record cap and counts overflow drops', () async {
+    final usage = Usage(
+      promptTokens: TokenCount.providerReported(5),
+      completionTokens: TokenCount.providerReported(2),
+    );
+    final events = List<ModelEvent>.filled(
+      maxTraceRecordCount,
+      ModelCompleted(finishReason: FinishReason.stop, usage: usage),
+    );
+    final recorder = TraceMetadataRecorder(
+      profileId: 'profile',
+      promptProfileId: 'prompt',
+    );
+    final observed = await recorder
+        .recordingGateway(_FakeGateway(events))
+        .stream(_prompt(), null)
+        .toList();
+    expect(observed, hasLength(maxTraceRecordCount));
+    expect(recorder.records, hasLength(maxTraceRecordCount));
+    expect(recorder.records.last.index, maxTraceRecordCount - 1);
+    expect(
+      recorder.records.every(
+        (record) => record.kind != TraceEventKind.sessionClosed,
+      ),
+      isTrue,
+      reason: 'sessionClosed overflow must be counted as dropped',
+    );
+    expect(recorder.droppedRecords, 2);
+    final totalBytes = recorder.records
+        .map((record) => encodeTraceRecordJsonLine(record).length)
+        .fold<int>(0, (sum, length) => sum + length);
+    expect(
+      totalBytes + recorder.records.length,
+      lessThanOrEqualTo(maxTraceRecordTotalBytes),
+    );
+  });
 }
 
 final class _ThrowingGateway implements ModelGateway {

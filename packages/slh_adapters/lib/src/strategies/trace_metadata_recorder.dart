@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
@@ -17,22 +19,28 @@ final class TraceMetadataRecorder {
   final List<TraceRecord> _records = [];
   int _nextIndex = 0;
   int _dropped = 0;
+  int _storedBytes = 0;
 
   List<TraceRecord> get records => List.unmodifiable(_records);
 
   /// Count of metadata records skipped to keep the observed model stream safe.
   int get droppedRecords => _dropped;
 
-  TraceRecord _record(TraceRecord Function(int index) create) {
-    final record = create(_nextIndex);
-    _nextIndex++;
-    _records.add(record);
-    return record;
-  }
-
   void _safe(TraceRecord Function(int index) create) {
     try {
-      _record(create);
+      final record = create(_nextIndex);
+      final encodedBytes = utf8
+          .encode(encodeTraceRecordJsonLine(record))
+          .length;
+      if (_records.length >= maxTraceRecordCount ||
+          _storedBytes + encodedBytes > maxTraceRecordTotalBytes) {
+        // Keep memory bounded to what the explicit exporter can represent.
+        _dropped++;
+        return;
+      }
+      _nextIndex++;
+      _storedBytes += encodedBytes;
+      _records.add(record);
     } on Object {
       // Tracing is an observer: malformed/oversized metadata must never alter
       // the model stream. Count the skip; never expose its raw content.
