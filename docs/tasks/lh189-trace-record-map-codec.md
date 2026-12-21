@@ -35,5 +35,5 @@
 - 挂载temp真实servers、manifest/trace gates未设：domain`+72`、contracts`+2`、
   adapters`00:53 +266`、UI`00:04 +38`、app`00:02 +26`、format159、架构83 0违规、
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH189_FEAT_HASH>` —
+- 本地提交（未push/tag）：`9f6efaa` —
   `feat: add trace record metadata map codec`；随后docs收尾。
