@@ -6310,6 +6310,22 @@ flutter analyze
 - 限制：仅本机headless Chrome/Edge loopback；未验证其它平台/浏览器/真实第三方/复杂
   pointer events/触屏/三击/拖动/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.211 LH-164 browser_interact press 扩展有界编辑/导航键（2026-12-21）
+- 生产：browser_interact description1080→1125 chars（+45≈11 token本地粗估）；
+  press.key enum/parser whitelist加Backspace/Delete/Left/Right/Up/Down/Home/End；
+  _browserPressKey CDP keyDown/up key/code/vk映射（Backspace8/Delete46/Left ArrowLeft37/
+  Right ArrowRight39/Up ArrowUp38/Down ArrowDown40/Home36/End35；仅Enter text）；
+  其它double_click/click/fill/1..8/approval/同源/sensitive保持；无新文件/依赖/存储/
+  网络/接口/format151/arch80变化。
+- 测试：真实loopback/headless页面新增#keyfocus onkeydown累积keyout；既有真实print
+  测试8/8动作加click#keyfocus→Right→Backspace；断言真实页面ArrowRight,Backspace、
+  审批actions含press key Right/Backspace，原double1/Tab/fill/redaction证据保持；
+  定向passed；无新增test函数，总测试仍371/format151/arch80。
+- 全量：371 tests通过（domain49/contracts2/adapters257/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅headless Chrome/Edge loopback自建页；未验证其它浏览器/平台/第三方/IME/
+  组合键/系统键/完整键盘语义/真实模型A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

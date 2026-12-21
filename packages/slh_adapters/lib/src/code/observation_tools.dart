@@ -2248,7 +2248,8 @@ List<SlhAgentTool> createControlledInputTools(
               'Requires an explicit http(s) URL and 1..8 ordered actions: '
               'click(selector), double_click(selector), fill(selector,text) (focus, '
               'select existing '
-              'text, Input.insertText) or press(key: Enter/Tab/Escape). '
+              'text, Input.insertText) or press(key: Enter/Tab/Escape/Backspace/Delete/'
+              'Left/Right/Up/Down/Home/End). '
               'Between actions and after each action it checks that the page '
               'stays on the approved origin; cross-origin navigation stops '
               'remaining actions. Password/sensitive fields and '
@@ -2298,7 +2299,19 @@ List<SlhAgentTool> createControlledInputTools(
                     },
                     'key': {
                       'type': 'string',
-                      'enum': ['Enter', 'Tab', 'Escape'],
+                      'enum': [
+                        'Enter',
+                        'Tab',
+                        'Escape',
+                        'Backspace',
+                        'Delete',
+                        'Left',
+                        'Right',
+                        'Up',
+                        'Down',
+                        'Home',
+                        'End',
+                      ],
                     },
                   },
                   'required': ['type'],
@@ -2777,7 +2790,19 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
     if (type == 'press') {
       final rawKey = map['key'];
       if (rawKey is! String ||
-          !const ['Enter', 'Tab', 'Escape'].contains(rawKey)) {
+          !const [
+            'Enter',
+            'Tab',
+            'Escape',
+            'Backspace',
+            'Delete',
+            'Left',
+            'Right',
+            'Up',
+            'Down',
+            'Home',
+            'End',
+          ].contains(rawKey)) {
         throw const _ControlledInputException(
           'press key must be Enter, Tab or Escape.',
         );
@@ -3122,6 +3147,24 @@ Future<void> _browserPressKey(_CdpClient client, String key) async {
   final params = switch (key) {
     'Enter' => (key: 'Enter', code: 'Enter', virtualKey: 13, text: '\r'),
     'Tab' => (key: 'Tab', code: 'Tab', virtualKey: 9, text: null),
+    'Backspace' => (
+      key: 'Backspace',
+      code: 'Backspace',
+      virtualKey: 8,
+      text: null,
+    ),
+    'Delete' => (key: 'Delete', code: 'Delete', virtualKey: 46, text: null),
+    'Left' => (key: 'ArrowLeft', code: 'ArrowLeft', virtualKey: 37, text: null),
+    'Right' => (
+      key: 'ArrowRight',
+      code: 'ArrowRight',
+      virtualKey: 39,
+      text: null,
+    ),
+    'Up' => (key: 'ArrowUp', code: 'ArrowUp', virtualKey: 38, text: null),
+    'Down' => (key: 'ArrowDown', code: 'ArrowDown', virtualKey: 40, text: null),
+    'Home' => (key: 'Home', code: 'Home', virtualKey: 36, text: null),
+    'End' => (key: 'End', code: 'End', virtualKey: 35, text: null),
     _ => (key: 'Escape', code: 'Escape', virtualKey: 27, text: null),
   };
   await client.send('Input.dispatchKeyEvent', {

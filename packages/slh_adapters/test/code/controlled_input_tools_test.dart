@@ -22,6 +22,8 @@ String _controlledPage(String otherOrigin) =>
 <button id="inc" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Increment</button>
 <button id="dbl" ondblclick="document.getElementById('dblout').textContent='double '+(++window.d)">Double</button>
 <p id="dblout">not doubled</p>
+<input id="keyfocus" aria-label="Key focus" onkeydown="window.keys=window.keys||[];window.keys.push(event.key);document.getElementById('keyout').textContent=window.keys.join(',')">
+<p id="keyout">no key</p>
 <label for="name">Your name</label><input id="name" aria-label="Your name" value="old">
 <label for="secret">Secret</label><input id="secret" type="password" aria-label="Secret">
 <button id="save" onclick="document.title=document.getElementById('name').value;document.getElementById('out').textContent='saved '+document.getElementById('name').value">Save</button>
@@ -89,6 +91,9 @@ void main() {
       'url': url,
       'actions': [
         {'type': 'double_click', 'selector': '#dbl'},
+        {'type': 'click', 'selector': '#keyfocus'},
+        {'type': 'press', 'key': 'Right'},
+        {'type': 'press', 'key': 'Backspace'},
         {'type': 'click', 'selector': '#inc'},
         {'type': 'fill', 'selector': '#name', 'text': 'Ada Lovelace'},
         {'type': 'press', 'key': 'Tab'},
@@ -96,7 +101,8 @@ void main() {
       ],
     });
     expect(result.isError, isFalse, reason: result.text);
-    expect(result.text, contains('per-call user approval; 5/5 actions'));
+    expect(result.text, contains('per-call user approval; 8/8 actions'));
+    expect(result.text, contains('ArrowRight,Backspace'));
     expect(result.text, contains('double 1'));
     expect(result.text, contains('final URL: $url'));
     expect(result.text, contains('title: <redacted>'));
@@ -109,6 +115,8 @@ void main() {
     expect(requestsSeen.single.target, url);
     final joined = requestsSeen.single.actions.join('\n');
     expect(joined, contains('double_click selector="#dbl"'));
+    expect(joined, contains('press key=Right'));
+    expect(joined, contains('press key=Backspace'));
     expect(joined, contains('click selector="#inc"'));
     expect(joined, contains('fill selector="#name" text=<redacted: 12 chars>'));
     expect(joined, contains('press key=Tab'));
