@@ -8520,6 +8520,17 @@ flutter analyze
 - 回滚：移除seenIds/新增断言/本记录即回 LH-253。本地提交（未 push/tag）：
   `d6a16f7` — `fix: reject duplicate manifest ids in capability catalog`；详见
   [lh254 任务卡](tasks/lh254-catalog-duplicate-id.md#3-验证与提交)。
+### 4.345 LH-255 C6 受控插件宿主 ADR 草案（2026-12-21，仅 docs）
+- 按 ADR0012 要求先立新 ADR 处理真实安装/启用/执行：新增
+  `docs/decisions/0014-c6-controlled-plugin-host.md` 状态 **Proposed**。提议首版
+  仅本地显式插件包、无市场/自动下载/更新；安装与 session级启用分离、默认关；
+  代码/命令/工具逐次经现有审批broker真实surface；无后台/超时cancel/资源
+  上限/隔离先证明；记录hash/来源/启停/卸载动作可回滚；未签名不称可信。
+- 未决：用户是否接受范围、是否需要签名/来源白名单、允许能力（prompt/tool
+  模板 vs 子进程/FFI/网络）与隔离实现/存储/许可证。未接受前不实现安装/
+  启用/执行或新增依赖/权限；当前仅只读manifest审计可用。本轮无生产/测试/
+  依赖改动，沿用LH-254全量通过基线509/format191/arch99，不重跑全量门。
+  详见 [lh255 任务卡](tasks/lh255-c6-plugin-host-adr.md) 与 ADR0014。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
