@@ -38,7 +38,11 @@ final class _ClientRect extends Struct {
 /// Uses PostMessageW to the supplied window only: no cursor movement, global
 /// hook, activation, focus call or arbitrary coordinates outside the caller's
 /// validated client rectangle. Callers own allowlist/approval and revalidation.
-bool postWin32ClientLeftClick(int hwnd, int x, int y) {
+bool postWin32ClientLeftClick(int hwnd, int x, int y) =>
+    postWin32ClientButtonClick(hwnd, x, y, 'left');
+
+/// Posts one bounded left/right/middle button click at explicit client pixels.
+bool postWin32ClientButtonClick(int hwnd, int x, int y, String button) {
   if (!Platform.isWindows) {
     throw StateError('Windows mouse input is Windows-only.');
   }
@@ -53,8 +57,14 @@ bool postWin32ClientLeftClick(int hwnd, int x, int y) {
       >('PostMessageW');
   final window = Pointer<Void>.fromAddress(hwnd);
   final point = (y << 16) | (x & 0xFFFF);
+  final (int downMessage, int upMessage, int downWParam) = switch (button) {
+    'left' => (0x0201, 0x0202, 1),
+    'right' => (0x0204, 0x0205, 2),
+    'middle' => (0x0207, 0x0208, 0x10),
+    _ => throw ArgumentError.value(button, 'button', 'unsupported button'),
+  };
   final moved = post(window, 0x0200, 0, point);
-  final down = post(window, 0x0201, 1, point);
-  final up = post(window, 0x0202, 0, point);
+  final down = post(window, downMessage, downWParam, point);
+  final up = post(window, upMessage, 0, point);
   return moved != 0 && down != 0 && up != 0;
 }

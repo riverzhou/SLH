@@ -259,6 +259,15 @@ void main(List<String> arguments) {
       _writeStatus('Clicked $x,$y $_clicks');
       return 0;
     }
+    if (msg == 0x0204 || msg == 0x0207) {
+      _clicks++;
+      final x = lParam & 0xFFFF;
+      final y = (lParam >> 16) & 0xFFFF;
+      _writeStatus(
+        '${msg == 0x0204 ? 'Right' : 'Middle'}Clicked $x,$y $_clicks',
+      );
+      return 0;
+    }
     if (msg == 0x0102) {
       if (wParam >= 0x20 && wParam != 0x7F) {
         _typed += String.fromCharCode(wParam);

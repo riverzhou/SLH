@@ -2480,6 +2480,11 @@ List<SlhAgentTool> createControlledInputTools(
                 'maximum': 4095,
                 'description': 'Client-area y pixel',
               },
+              'button': {
+                'type': 'string',
+                'enum': ['left', 'right', 'middle'],
+                'description': 'One click button (default left)',
+              },
             },
             'required': ['hwnd', 'x', 'y'],
             'additionalProperties': false,
@@ -3355,6 +3360,12 @@ Future<SlhToolResult> _desktopClick(
   final hwnd = input['hwnd'];
   final x = input['x'];
   final y = input['y'];
+  final rawButton = input['button'] ?? 'left';
+  if (rawButton is! String ||
+      !const ['left', 'right', 'middle'].contains(rawButton)) {
+    return const SlhToolResult.error('button must be left, right or middle.');
+  }
+  final button = rawButton;
   if (hwnd is! int || hwnd <= 0) {
     return const SlhToolResult.error(
       'hwnd must be a positive integer reported by desktop_list_windows.',
@@ -3397,7 +3408,7 @@ Future<SlhToolResult> _desktopClick(
         'hwnd $hwnd · ${_boundedApprovalField(window.processName, 120)} · '
         '${_boundedApprovalField(window.title, 200)}',
     actions: [
-      'left click at client ($x, $y) inside ${size.width}x${size.height}',
+      '$button click at client ($x, $y) inside ${size.width}x${size.height}',
       'PostMessageW WM_MOUSEMOVE/WM_LBUTTONDOWN/WM_LBUTTONUP to this window '
           'only; no cursor movement/global hook/focus/activation/drag; '
           'one approval',
@@ -3431,16 +3442,17 @@ Future<SlhToolResult> _desktopClick(
       'Approved client area changed; no click was sent.',
     );
   }
-  if (!postWin32ClientLeftClick(hwnd, x, y)) {
+  if (!postWin32ClientButtonClick(hwnd, x, y, button)) {
     return const SlhToolResult.error(
       'Windows mouse message failed; delivery is not confirmed.',
     );
   }
   return SlhToolResult(
     text:
-        'Controlled Windows left click completed after per-call user '
+        'Controlled Windows $button click completed after per-call user '
         'approval (PostMessageW to hwnd $hwnd only; one semantic click; no '
         'cursor movement/focus/activation/global hook).\n'
+        'button: $button\n'
         'client: ($x, $y) in ${freshSize.width}x${freshSize.height}\n'
         'Delivery of the posted message is not confirmation of application '
         'behavior; verify resulting state with read-only observation.',

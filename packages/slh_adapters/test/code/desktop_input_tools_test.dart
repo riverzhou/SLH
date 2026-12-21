@@ -833,6 +833,48 @@ void main() {
       );
       expect(requests.first.target, contains('hwnd $hwnd'));
       expect(requests.last.actions.join('\n'), contains('(120, 130)'));
+      final invalidButton = await clickTool.call({
+        'hwnd': hwnd,
+        'x': 100,
+        'y': 100,
+        'button': 'back',
+      });
+      expect(invalidButton.isError, isTrue);
+      expect(invalidButton.text, contains('left, right or middle'));
+      expect(requests, hasLength(2));
+      for (final entry in [
+        ('right', 'RightClicked 150,140 3'),
+        ('middle', 'MiddleClicked 160,150 4'),
+      ]) {
+        final result = await clickTool.call({
+          'hwnd': hwnd,
+          'x': entry.$1 == 'right' ? 150 : 160,
+          'y': entry.$1 == 'right' ? 140 : 150,
+          'button': entry.$1,
+        });
+        expect(result.isError, isFalse, reason: result.text);
+        expect(result.text, contains('button: ${entry.$1}'));
+        var names = <String>[];
+        for (var attempt = 0; attempt < 100; attempt++) {
+          names = win32
+              .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+              .nodes
+              .map((node) => node.name)
+              .toList();
+          if (names.contains(entry.$2)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(names, contains(entry.$2));
+      }
+      expect(requests, hasLength(4));
+      expect(
+        requests[2].actions.join('\n'),
+        contains('right click at client (150, 140)'),
+      );
+      expect(
+        requests[3].actions.join('\n'),
+        contains('middle click at client (160, 150)'),
+      );
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

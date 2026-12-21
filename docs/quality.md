@@ -6002,6 +6002,21 @@ flutter analyze
   desktop_send_key/click/type_text有界消息+审批/脱敏/探针、LH-148 scroll未实现回滚；
   结论更新当前367 tests/format151/arch80。纯文档，无生产/测试/依赖变化。
 
+### 4.190 LH-153 desktop_click 支持 left/right/middle 单次点击（2026-12-21）
+- 生产：win32_desktop_mouse.dart新postWin32ClientButtonClick左/右/中消息映射
+  (WM_LBUTTONDOWN0x0201 wParam1/UP0x0202; RBUTTON0x0204 wParam2/0x0205;
+  MBUTTON0x0207 wParam0x10/0x0208; WM_MOUSEMOVE0x0200先发)，旧left helper委托；
+  observation_tools desktop_click schema新增optional button enum left/right/middle
+  默认left；invalid button pre-approval error；审批actions/输出标button；平台调用
+  新helper；无新工具/factory参数/app gate变化/依赖/文件；format151/arch80不变。
+- 测试扩展既有desktop_click真实test：invalid 'back' error且requests仍2；批准right
+  (150,140)→RightClicked150,1403；middle(160,150)→MiddleClicked160,1504；requests4
+  actions含对应right/middle click/坐标；原left状态保持。fixture处理WM_RBUTTONDOWN/
+  WM_MBUTTONDOWN状态。定向passed；无新增测试函数，367 tests/domain49/contracts2/
+  adapters253/UI38/app25；format151/架构80/analyze/Release通过。
+- 未验证/限制：仅自建WndProc；不支持double-click/drag/修饰键/全局输入/真实光标；
+  不保证目标app行为；其它平台/真实模型A/B未做；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
