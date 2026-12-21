@@ -30,4 +30,5 @@
 
 ## 3. 验证与提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`6b963b2` —
+  `docs: record trace viewer desktop walkthrough access timeout`；无生产/测试改动。
