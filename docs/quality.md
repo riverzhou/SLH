@@ -6845,6 +6845,11 @@ flutter analyze
   `00:02 +26`、Windows Release成功；日志未入库。
 - 默认无audit工具注入、无外部servers时真实preset tests skip；挂载temp servers门
   §4.262与CLI gate §4.263互补；counts394/format155/arch81；目标active。
+### 4.265 README明确 C6只读manifest审计 opt-in用法（2026-12-21，文档）
+- README补edit+observe+SLH_CAPABILITY_MANIFEST_READ=1与path workspace/≤64KiB
+  边界、仅摘要/sha不回显raw内容、不安装启用执行/不注入guidance、默认零工具；
+  ADR0012仍Proposed只读切片，不把audit称宿主。无生产/测试变化；基线LH-187
+  394 tests/format155/arch81；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

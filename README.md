@@ -510,6 +510,13 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   LH-185 ADR0012 C6纯domain manifest Map严格decoder与7 tests；见 §4.258。
   LH-186 JSON重复键/深度/节点/UTF8边界与代理拒绝+6 tests；见 §4.260。
   LH-187 `capability_manifest_audit` edit+observe+env gate默认不注入，只读摘要/sha；见 §4.262。
+  **C6只读manifest审计用法**：先显式确认本地声明可信边界，再以
+  `SLH_CODE_MODE=edit SLH_OBSERVE=1 SLH_CAPABILITY_MANIFEST_READ=1`（或对应
+  edit+observe opt-in）启用 `capability_manifest_audit(path)`；路径必须在当前
+  workspace 内、单个现有UTF-8 JSON≤64KiB。仅返回schema/预算/权限/摘要与sha256
+  等有界元数据，不回显prompt片段原文/证据内容，不安装、启用、执行插件，不把
+  guidance写进prompt；默认、readonly、缺observe/opt-in时零工具注入。ADR0012仍是
+  Proposed的只读切片，真实插件宿主/来源签名/卸载/UI未实现。
   `apply_edits`（edit 工具面，可写；真实原子批量精确编辑：1–50 个
   `{path, old_string, new_string, replace_all?}`；全部先校验、按输入顺序在内存
   文本替换；要求每个文件 fresh read_file/hash；`_atomicWrite`+read-back+失败逆序
