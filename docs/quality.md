@@ -6351,6 +6351,12 @@ flutter analyze
 - 限制：仅本机headless Chrome/Edge loopback自建页scrollDown一次；未验证其它浏览器/
   平台/第三方/嵌套平滑滚动/横向/连续性/真实模型A/B；Windows-first CUA待续。
 
+### 4.214 C4 验收索引同步到 LH-165（2026-12-21，文档）
+- 状态索引更新LH-165：LH-161/162 teardown稳定化、LH-163/164/165真实headless浏览器
+  double_click、press扩展键、scroll_down/up及真实页面证据；当前371 tests/format151/
+  arch80/Release（§4.213）。纯文档，无生产/测试/依赖变化；已知高负载timeout风险
+  保留§4.198/4.199/4.208/4.209，不宣称整体CUA完成。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
