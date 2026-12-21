@@ -1202,4 +1202,54 @@ command! Hello call Greet('world')
     expect(bad.text, contains('[vimlsp] unexpected token'));
     expect(bad.text, contains('server: Vimscript (vim-language-server)'));
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('TOML built-in uses real taplo for symbols and diagnostics', () async {
+    if (!_presetAvailable('taplo', 'SLH_TOML_LANGUAGE_SERVER_PATH')) return;
+    final root = _fixture({
+      'pyproject.toml': '''
+[project]
+name = "slh-probe"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.demo]
+enabled = true
+''',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final source = File(p.join(root.path, 'pyproject.toml'));
+    final hash = _hash(source);
+
+    final symbols = await tools['code_symbols']!.call({
+      'path': 'pyproject.toml',
+    });
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(
+      symbols.text,
+      contains('TOML symbol outline (LSP documentSymbol via taplo'),
+    );
+    expect(symbols.text, contains('Object project range='));
+    expect(symbols.text, contains('String name container=project'));
+    expect(symbols.text, contains('Boolean enabled container=demo'));
+    expect(symbols.text, contains('file sha256: $hash'));
+    expect(_hash(source), hash);
+
+    final diagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['pyproject.toml'],
+    });
+    expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+    expect(diagnostics.text, contains('server: TOML (taplo)'));
+    expect(diagnostics.text, contains('No diagnostics matched.'));
+
+    source.writeAsStringSync('[project\nname = "broken"\n');
+    final bad = await tools['code_diagnostics']!.call({
+      'paths': ['pyproject.toml'],
+    });
+    expect(bad.isError, isFalse, reason: bad.text);
+    expect(bad.text, contains('server: TOML (taplo)'));
+    expect(bad.text, contains('[Even Better TOML]'));
+    expect(bad.text, contains('expected "]"'));
+    expect(bad.text, contains('ERROR pyproject.toml:1:9'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

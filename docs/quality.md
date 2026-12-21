@@ -8085,6 +8085,38 @@ flutter analyze
   本地提交（未 push/tag）：`12afbf6` —
   `feat: add aggregate JSON trace summary output`；详见
   [lh229 任务卡](tasks/lh229-trace-json-summary.md#4-验证与提交)。
+### 4.321 LH-230 TOML 内置 preset（真实 taplo 0.10.0，2026-12-21）
+- 生产：language_server_registry.dart 新 built-in preset id toml/displayName
+  TOML/command taplo/args `['lsp','--no-auto-config','stdio']`/languageIds
+  `.toml`→toml/pathEnvironmentKey SLH_TOML_LANGUAGE_SERVER_PATH；installHint
+  官方 GitHub releases 或 env；`--no-auto-config` 禁止自动搜索 workspace 配置。
+  命令仅来自可信 registry/env/内置，不从 workspace 注入；无依赖/权限/存储/
+  prompt/工具变更。
+- 真实工具：临时下载官方
+  <https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-windows-x86_64.zip>
+  （仅系统 temp，zip 5.18MB，taplo.exe --version `taplo 0.10.0`）；先临时 custom
+  SLH_LSP_SERVERS 探针确认真实 LSP，再移除 custom 配置，经内置 preset+
+  `SLH_TOML_LANGUAGE_SERVER_PATH=C:/.../taplo.exe` 做永久条件真实 test。
+- 真实结果：pyproject fixture（project name/version/requires-python + tool.demo.
+  enabled）→ code_symbols isError=false `TOML symbol outline (LSP documentSymbol
+  via taplo language-server)`，7 shown of 7，Object project/String name
+  container=project/Boolean enabled container=demo，file sha256不变；合法
+  code_diagnostics server TOML (taplo)/No diagnostics matched；改坏 `[project` +
+  `name = "broken"` 后 `ERROR pyproject.toml:1:9 [Even Better TOML] expected "]"`、
+  server TOML (taplo)。定向真实 run24s通过（一次 test）。
+- 测试：multi_language_preset_servers_test.dart +1 条件真实 test
+  （adapters300→**301**、总495→**496**）；默认全量无 taplo PATH/env 时沿用既有
+  真实 preset 条件约定提前返回，带 env 的定向真实运行才执行。format184/arch95
+  不变；临时 taplo zip/exe/release JSON/探针 test 文件全部清理，未入仓库依赖。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过；taplo 不在
+  PATH/env 时该条件真实 test 提前返回）：architecture95 文件0违规、
+  `flutter analyze` 无问题、format184 文件0改；domain89、contracts2、adapters301、
+  UI38、app66，总计 **496** 测试；Windows Release 构建成功（29.4s）。
+- 限制：单 pyproject 风格 fixture 的 symbols+diagnostics，不含 hover/completion/
+  format/rename/全部语法/schema/远端 schema 行为；--no-auto-config 只关自动配置
+  搜索不是网络沙箱；需用户安装 taplo 或设置 env；仅 Windows 实测。
+- 回滚：移除 preset/真实测试/文档即回 LH-229；无依赖/schema/存储迁移。本地提交见
+  [lh230 任务卡](tasks/lh230-toml-taplo-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

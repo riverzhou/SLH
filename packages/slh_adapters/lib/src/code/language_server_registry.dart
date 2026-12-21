@@ -870,6 +870,17 @@ const List<_BuiltinPreset> _builtinPresets = [
     pathEnvironmentKey: 'SLH_VIM_LANGUAGE_SERVER_PATH',
     installHint: 'Install vim-language-server (npm i -g vim-language-server).',
   ),
+  _BuiltinPreset(
+    id: 'toml',
+    displayName: 'TOML',
+    command: 'taplo',
+    args: ['lsp', '--no-auto-config', 'stdio'],
+    languageIds: {'.toml': 'toml'},
+    pathEnvironmentKey: 'SLH_TOML_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install the taplo CLI (https://github.com/tamasfe/taplo/releases) '
+        'on PATH or set SLH_TOML_LANGUAGE_SERVER_PATH.',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {
