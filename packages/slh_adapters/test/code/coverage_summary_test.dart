@@ -811,4 +811,133 @@ if __name__ == "__main__":
       expect(file.readAsBytesSync(), bytesBefore);
     }
   });
+
+  test(
+    'coverage_summary reads JaCoCo XML line and branch counters read-only',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-jacoco-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final report = File(p.join(root.path, 'coverage', 'jacoco.xml'))
+        ..createSync(recursive: true);
+      report.writeAsStringSync(
+        '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">
+<report name="demo">
+  <package name="com/example">
+    <class name="com/example/Foo" sourcefilename="Foo.java">
+      <counter type="LINE" missed="1" covered="2"/>
+    </class>
+    <sourcefile name="Foo.java">
+      <line nr="3" mi="0" ci="2" mb="0" cb="0"/>
+      <line nr="4" mi="0" ci="2" mb="1" cb="1"/>
+      <line nr="5" mi="2" ci="0" mb="0" cb="0"/>
+      <counter type="LINE" missed="1" covered="2"/>
+      <counter type="BRANCH" missed="1" covered="1"/>
+    </sourcefile>
+  </package>
+  <package name="">
+    <sourcefile name="Root.java">
+      <line nr="1" mi="1" ci="0" mb="0" cb="0"/>
+    </sourcefile>
+  </package>
+  <counter type="LINE" missed="2" covered="2"/>
+  <counter type="BRANCH" missed="1" covered="1"/>
+</report>
+''',
+      );
+      final bytesBefore = report.readAsBytesSync();
+      final hash = sha256.convert(bytesBefore).toString();
+      final tools = _tools(root.path);
+      final result = await tools['coverage_summary']!.call({
+        'path': 'coverage/jacoco.xml',
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains(
+          'JaCoCo XML coverage summary (read-only; no tests or coverage '
+          'command was run):',
+        ),
+      );
+      expect(result.text, contains('report: coverage/jacoco.xml'));
+      expect(result.text, contains('report sha256: $hash'));
+      expect(result.text, contains('format: jacoco XML'));
+      expect(result.text, contains('files: 2'));
+      expect(result.text, contains('line coverage: 2/4 (50.0%)'));
+      expect(result.text, contains('branch coverage: 1/2 (50.0%)'));
+      expect(
+        result.text,
+        contains(
+          '- Root.java: lines 0/1 (0.0%), branches 0/0 (n/a); '
+          'uncovered_lines=1',
+        ),
+      );
+      expect(
+        result.text,
+        contains(
+          '- com/example/Foo.java: lines 2/3 (66.7%), branches 1/2 (50.0%); '
+          'uncovered_lines=5',
+        ),
+      );
+      expect(
+        result.text,
+        contains('Summary: 2 shown of 2 coverage files (max_files 20).'),
+      );
+      expect(result.text.length, lessThanOrEqualTo(12000));
+      expect(report.readAsBytesSync(), bytesBefore);
+    },
+  );
+
+  test(
+    'coverage_summary rejects malformed JaCoCo XML without opening sources',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-jacoco-bad-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final report = File(p.join(root.path, 'jacoco.xml'));
+      final tools = _tools(root.path);
+      final cases = <(String, String)>[
+        (
+          '<!DOCTYPE coverage><report name="bad"></report>',
+          'Invalid JaCoCo DOCTYPE',
+        ),
+        (
+          '<report name="bad"><package name="p">'
+              '<line nr="1" mi="0" ci="1"/></package></report>',
+          '<line> appears outside a <sourcefile>',
+        ),
+        (
+          '<report><package name="p"><sourcefile name="A.java">'
+              '<line nr="1" mi="-1" ci="1"/>'
+              '</sourcefile></package></report>',
+          'invalid nr/ci/mi',
+        ),
+        (
+          '<report><package name="p"><sourcefile name="A.java">'
+              '<line nr="1" mi="0" ci="1" mb="-1" cb="0"/>'
+              '</sourcefile></package></report>',
+          'invalid cb/mb',
+        ),
+        (
+          '<report><package name="p"><sourcefile name="A.java">'
+              '<line nr="1" mi="0" ci="1"/></package></report>',
+          'Mismatched XML closing tag',
+        ),
+        (
+          '<report><package name="p">'
+              '<sourcefile name="lib/&bogus;.java"></sourcefile>'
+              '</package></report>',
+          'Unknown XML entity reference',
+        ),
+      ];
+      for (final entry in cases) {
+        report.writeAsStringSync(entry.$1);
+        final result = await tools['coverage_summary']!.call({
+          'path': 'jacoco.xml',
+        });
+        expect(result.isError, isTrue, reason: entry.$1);
+        expect(result.text, contains('Invalid JaCoCo XML report'));
+        expect(result.text, contains(entry.$2));
+      }
+    },
+  );
 }

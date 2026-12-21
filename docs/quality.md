@@ -7790,6 +7790,38 @@ flutter analyze
   迁移。本地提交（未 push/tag）：`ff110e9` —
   `feat: summarize explicit JUnit XML reports in run_check`；详见
   [lh218 任务卡](tasks/lh218-run-check-junit-xml.md#4-验证与提交)。
+### 4.310 LH-219 coverage_summary 只读 JaCoCo XML（2026-12-21）
+- 生产：新 `coverage_jacoco_xml.dart`（无外部依赖）`parseJacocoXml` 安全扫描
+  XML prolog/注释/CDATA，允许且只跳过标准 JaCoCo `report PUBLIC
+  "-//JACOCO//DTD Report x.y//EN" "report.dtd"` DOCTYPE（不解析/不读 DTD），
+  其他 `<!...`/未知实体/重复属性/错配标签/嵌套>64 均 fail-closed。按
+  package+sourcefile 得展示路径，读 `<line>` 的 `nr/ci/mi/cb/mb`（非负）：
+  ci>0 为行 hit，ci≤0 未覆盖行；branch found=cb+mb、hit=cb；重复 nr/无
+  sourcefile 拒绝；不打开被引用源文件。
+- `workspace_read_only_tools.dart` `coverage_summary` 在 XML 含 `<report\b` 时
+  路由 JaCoCo，沿用既有路径 containment/非 symlink/8MiB/BOM/UTF-8/只读 bytes
+  校验与 12000 输出/hash；输出标题/format jacoco XML/files/line+branch coverage、
+  按最差行覆盖排序、max_files、uncovered_lines 样例/截断；Cobertura 路由与输出
+  不变。Tool schema 描述/文档同步。无新依赖/pubspec/工具/协议/权限/存储/prompt。
+- 测试：`coverage_summary_test.dart` +2（adapters292→294，总478→**480**）：
+  标准 XML declaration+JaCoCo DOCTYPE、2 packages/sourcefiles、class/aggregate
+  counter 故意存在但不用 → files2、line2/4(50.0%)、branch1/2(50.0%)、Root.java
+  最差 lines0/1 uncovered_lines=1、com/example/Foo.java lines2/3 branches1/2
+  uncovered_lines=5、report/hash/format/read-only bytes unchanged；6 个恶意/
+  畸形 XML（非标准 DOCTYPE、line 在 sourcefile 外、负 mi、负 mb、未闭合
+  sourcefile、未知 entity）受控 `Invalid JaCoCo XML report` 拒绝。
+- 全量（默认 env，未设 SLH_* gates/server 路径）：architecture93 文件0违规、
+  `flutter analyze` 无问题、format181 文件0改；domain87、contracts2、UI38、app59、
+  Windows Release 构建成功（49.0s）。adapters 首次默认运行出现无关真实 UIA
+  `desktop_send_key supports approved editing and navigation keys` 的
+  `Key PageDown 7` 未出现在当时树中；隔离复跑1s通过，随后默认完整复跑
+  **02:36 +294 passed**。未改该测试/生产或掩盖，总计 **480** 测试。
+- 限制：只按 sourcefile line 推导，忽略 class/method/aggregate counter（显式
+  line-derived 口径）；支持标准 JaCoCo DOCTYPE，其他合法非标准 DOCTYPE 拒绝；
+  未用真实 jacocoagent/jacococli 报告验证（结构化 XML fixture+真实只读工具路径）；
+  不运行覆盖率/测试工具、不读源或 DTD；仅 Windows 实测。
+- 回滚：移除 JaCoCo parser/路由/schema 描述/测试/文档即回 LH-218；无依赖/存储/
+  schema 迁移。本地提交见 [lh219 任务卡](tasks/lh219-jacoco-xml-coverage.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
