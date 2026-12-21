@@ -149,3 +149,9 @@ LH-95/LH-96 任务卡与 quality。ADR 0010 不再是阻塞项。
 - **截图边界补充（LH-135/136）**：四条浏览器截图路径统一校验 PNG signature、完整 IHDR
   chunk(length13/≥33 bytes) 与正尺寸≤16384px；helper 边界测试 + 真实正常 Chrome/Edge
   截图回归，不验证 CRC/完整像素解码/异常 CDP；证据 quality §4.168/§4.169，无新权限/依赖。
+- **用户后续确认（2026-12-21，round 76）**：macOS/Linux 验收暂缓、Windows-first，
+  其他全部确认推进（更多 UIA actions、Windows 桌面截图、原始键鼠/profile/登录态/
+  剪贴板、C5 更深/压缩/回放、C6 插件/发布等）。LH-144 据此新增只读 Windows
+  `desktop_screenshot`（显式可见非最小化 hwnd；GDI PrintWindow/BitBlt→有界PNG
+  system temp artifact+MessageImage；无输入/激活/workspace写；仅Windows，其它
+  平台仅错误；未验证真实第三方/硬件加速/受保护窗口/高DPI）；证据 quality §4.180。

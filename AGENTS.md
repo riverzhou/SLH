@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-143）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-144）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -166,6 +166,10 @@
   `ToolOutput.structured`→`ModelToolCallFinished.images`→`ChatToolCall.images`
   在展开工具结果中显示（校验后 ≤4 张、内存、不写盘/不重发模型）；畸形 host
   metadata 忽略不影响模型流。 LH-133 回归证明后续出站 prompt 无工具图像/无 tool-role 消息。
+- **Windows 窗口截图（LH-144）**：只读 `desktop_screenshot(hwnd)`，显式可见非最小化
+  top-level hwnd；GDI PrintWindow/BitBlt→内存RGBA→PNG；≤4096px/≤16M像素/≤16MiB，
+  system temp唯一artifact+MessageImage+sha；无输入/焦点/激活/workspace写；pixels
+  untrusted；其它平台仅错误；尚未验证真实第三方/硬件加速/受保护窗口/高DPI。
 - **观察/截图/文本边界**：临时 artifact 仅系统 temp 且唯一命名，不写 workspace；URL
   schema maxLength2048/拒绝 ASCII 控制字符，观察工具启动前校验；截图 PNG signature/
   IHDR chunk（length13/完整≥33 bytes/CRC32）/≤16MiB/每轴≤16384px（4条路径统一）；browser_interact screenshot 仅 opt-in 审批后、只 click/press
@@ -252,8 +256,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-143 后）：359 测试（domain 49/contracts 2/adapters 245/UI 38/app 25）、
-格式 147 文件、架构 76 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-21 LH-144 后）：360 测试（domain 49/contracts 2/adapters 246/UI 38/app 25）、
+格式 148 文件、架构 77 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

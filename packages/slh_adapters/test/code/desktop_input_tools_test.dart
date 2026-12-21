@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:ffi/ffi.dart';
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_adapters/src/platform/win32_desktop.dart' as win32;
@@ -567,6 +568,59 @@ void main() {
       for (final request in requests) {
         expect(request.actions.join('\n'), isNot(contains('value=')));
       }
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'desktop_screenshot captures a real bounded Windows window PNG artifact',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final tools = createObservationTools(workspace.path);
+      final screenshot = tools.singleWhere(
+        (tool) => tool.spec.name == 'desktop_screenshot',
+      );
+      final invalid = await screenshot.call({'hwnd': 0});
+      expect(invalid.isError, isTrue);
+      expect(invalid.text, contains('positive integer'));
+
+      final result = await screenshot.call({'hwnd': hwnd});
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('Observed Windows window screenshot'));
+      expect(result.text, contains('width: 480'));
+      expect(result.text, contains('height: 460'));
+      expect(result.text, contains('read-only'));
+      expect(result.images, hasLength(1));
+      final pathMatch = RegExp(
+        r'^screenshot: (.+)$',
+        multiLine: true,
+      ).firstMatch(result.text);
+      expect(pathMatch, isNotNull, reason: result.text);
+      final artifact = File(pathMatch!.group(1)!.trim());
+      addTearDown(() {
+        if (artifact.existsSync()) artifact.deleteSync();
+      });
+      expect(artifact.existsSync(), isTrue);
+      expect(artifact.path.startsWith(workspace.path), isFalse);
+      final bytes = artifact.readAsBytesSync();
+      expect(bytes.take(8).toList(), [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
+      expect(result.images.single.bytes, orderedEquals(bytes));
+      expect(result.images.single.mediaType, 'image/png');
+      expect(result.text, contains('bytes: ${bytes.length}'));
+      expect(result.text, contains('sha256: ${sha256.convert(bytes)}'));
+      expect(result.text.length, lessThanOrEqualTo(4000));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

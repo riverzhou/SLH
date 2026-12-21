@@ -5787,6 +5787,39 @@ flutter analyze
   暴露多选/支持AddToSelection；缺失/不支持即fail-closed；未做桌面截图/Scroll/
   原始坐标/其它平台/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.180 LH-144 Windows 只读 desktop_screenshot 窗口截图（2026-12-21）
+- 新内部 platform/win32_desktop_screenshot.dart（架构76→77；R1新工具；无新依赖/
+  网络/存储后端）：
+  - 常量 maxDesktopScreenshotDimension4096/maxDesktopScreenshotPixels16M。
+    captureWin32WindowPng：user32 GetWindowRect/GetWindowDC/PrintWindow
+    (PW_RENDERFULLCONTENT2)/ReleaseDC + gdi32 CreateCompatibleDC/Bitmap/
+    SelectObject/BitBlt(SRCCOPY fallback)/GetDIBits32bpp BI_RGB top-down/
+    DeleteObject/DeleteDC；positive/≤4096/≤16M像素校验；BGRA→opaque RGBA
+    alpha255；ZLibEncoder(level6)+PNG IHDR RGBA8/每行filter0/IDAT/IEND/CRC32；
+    ≤16MiB artifact边界；对象finally释放；Windows-only；不写盘/无输入/激活。
+- observation_tools 新只读 `desktop_screenshot`（createObservationTools同列；
+  Windows以外返回错误）：description374 chars≈94 token本地粗估；schema仅hwnd
+  integer min1；maxOutputChars4000。_desktopScreenshotTool校验Windows/hwnd/
+  isCurrentTopLevelWindow/非最小化；capture异常error无artifact；校验PNG header/
+  dimensions；写system temp `slh_desktop_screenshots/window_<stamp>_<pid>_
+  <Random.secure32bit>.png`；失败删自身；成功保留temp artifact+MessageImage；
+  输出read-only说明/path/bytes/width/height/sha256/pixels untrusted；≤4000；
+  不写workspace/不输入/不激活/不OCR/不上传。用户已明确确认Windows-first其他方向
+  推进；仅只读截图新增能力无逐调用批准，但只显式窗口/observe工具暴露。
+- 新真实 Windows test `desktop_screenshot captures a real bounded Windows window
+  PNG artifact`：启动真实probe480x460；hwnd0 positive integer错误；真实call→
+  isError false/Observed Windows window screenshot/read-only/width480/height460/
+  images1 image/png/PNG signature；解析artifact path存在/不在workspace/
+  bytes==MessageImage.bytes/bytes与sha256输出一致/text≤4000；tearDown删artifact。
+  定向passed。新增1 test：adapters245→**246**，总测试359→**360**；format148、
+  架构77。
+- 自动化证据（**360 测试**通过：domain49/contracts2/adapters246/UI38/app25；
+  format148、架构77文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：只在自建Win32 probe窗口验证；未验证真实第三方/硬件加速/DirectX/
+  受保护窗口/多显示器/DPI缩放/高DPI/透明分层/UAC提升/BitBlt遮挡差异；窗口像素
+  可能敏感（显式请求/只读非激活/只system temp）；未做其他平台/真实模型视觉闭环/
+  A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
