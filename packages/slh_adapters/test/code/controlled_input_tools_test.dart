@@ -18,7 +18,7 @@ Future<void> _deleteTemp(Directory root) async {
 
 String _controlledPage(String otherOrigin) =>
     '''
-<!doctype html><html><head><title>Controlled</title></head><body>
+<!doctype html><html><head><title>Controlled</title></head><body onmouseup="if(window.dragDown){window.dragDown=false;document.getElementById('dragout').textContent='dragged '+(++window.dragN)}">
 <button id="inc" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Increment</button>
 <button id="dbl" ondblclick="document.getElementById('dblout').textContent='double '+(++window.d)">Double</button>
 <p id="dblout">not doubled</p>
@@ -30,6 +30,9 @@ String _controlledPage(String otherOrigin) =>
 <p id="keyout">no key</p>
 <div id="scrollbox" style="height:60px;width:60px;overflow:auto" onscroll="document.getElementById('scrollout').textContent='scroll '+this.scrollTop+' '+this.scrollLeft"><div style="height:240px;width:240px">Scrolly</div></div>
 <p id="scrollout">scroll 0</p>
+<div id="dragme" style="width:90px;height:30px;background:#ccc" onmousedown="if(event.button===0)window.dragDown=true">Drag source</div>
+<div id="drop" style="width:90px;height:30px;background:#eee">Drop target</div>
+<p id="dragout">not dragged</p>
 <label for="name">Your name</label><input id="name" aria-label="Your name" value="old" oninput="document.getElementById('clearout').textContent='value:'+this.value">
 <p id="clearout">value:old</p>
 <label for="secret">Secret</label><input id="secret" type="password" aria-label="Secret">
@@ -37,7 +40,7 @@ String _controlledPage(String otherOrigin) =>
 <button id="hang" onclick="while(true){}">Hang</button>
 <a id="leave" href="$otherOrigin/elsewhere">Leave site</a>
 <p id="out">idle</p>
-<script>window.n=0;window.d=0;window.c=0;window.h=0;</script>
+<script>window.n=0;window.d=0;window.c=0;window.h=0;window.dragN=0;window.dragDown=false;</script>
 </body></html>
 ''';
 
@@ -171,11 +174,13 @@ void main() {
         {'type': 'scroll_right', 'selector': '#scrollbox'},
         {'type': 'right_click', 'selector': '#ctx'},
         {'type': 'hover', 'selector': '#hov'},
+        {'type': 'drag', 'selector': '#dragme', 'to_selector': '#drop'},
         {'type': 'fill', 'selector': '#name', 'text': ''},
       ],
     });
     expect(result.isError, isFalse, reason: result.text);
-    expect(result.text, contains('7/7 actions'));
+    expect(result.text, contains('8/8 actions'));
+    expect(result.text, contains('StaticText "dragged 1"'));
     expect(result.text, contains('StaticText "context 1"'));
     expect(result.text, contains('StaticText "hovered 1"'));
     expect(result.text, contains('StaticText "Space,PageDown"'));
@@ -193,6 +198,7 @@ void main() {
     expect(actions, contains('scroll_right selector="#scrollbox"'));
     expect(actions, contains('right_click selector="#ctx"'));
     expect(actions, contains('hover selector="#hov"'));
+    expect(actions, contains('drag selector="#dragme" to_selector="#drop"'));
     expect(actions, contains('fill selector="#name" text=<redacted: 0 chars>'));
   }, timeout: const Timeout(Duration(seconds: 120)));
 

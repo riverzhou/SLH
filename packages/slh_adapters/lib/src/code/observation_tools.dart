@@ -2247,7 +2247,7 @@ List<SlhAgentTool> createControlledInputTools(
               'Chrome/Edge page, after explicit per-call user approval. '
               'Requires an explicit http(s) URL and 1..8 ordered actions: '
               'click(selector), double_click(selector), right_click(selector), '
-              'hover(selector), fill(selector,text) (focus, '
+              'hover(selector), drag(selector,to_selector), fill(selector,text) (focus, '
               'select existing; empty text clears via Backspace), '
               'press(key: Enter/Tab/Escape/Backspace/Delete/'
               'Left/Right/Up/Down/Home/End/Space/PageUp/PageDown) or scroll_down/up/left/right(selector) one '
@@ -2290,6 +2290,7 @@ List<SlhAgentTool> createControlledInputTools(
                         'double_click',
                         'right_click',
                         'hover',
+                        'drag',
                         'fill',
                         'press',
                         'scroll_down',
@@ -2301,7 +2302,13 @@ List<SlhAgentTool> createControlledInputTools(
                     'selector': {
                       'type': 'string',
                       'maxLength': 200,
-                      'description': 'CSS selector for click/double_click/scroll/fill (max 200 chars)',
+                      'description': 'CSS selector for click/double_click/hover/drag/scroll/fill (max 200 chars)',
+                    },
+                    'to_selector': {
+                      'type': 'string',
+                      'maxLength': 200,
+                      'description':
+                          'Drag destination CSS selector (max 200 chars)',
                     },
                     'text': {
                       'type': 'string',
@@ -2695,12 +2702,14 @@ final class _ControlledBrowserAction {
   const _ControlledBrowserAction({
     required this.type,
     this.selector,
+    this.toSelector,
     this.text,
     this.key,
   });
 
   final String type;
   final String? selector;
+  final String? toSelector;
   final String? text;
   final String? key;
 }
@@ -2732,6 +2741,9 @@ String _describeBrowserAction(_ControlledBrowserAction action) {
     'double_click' => 'double_click selector=${jsonEncode(action.selector)}',
     'right_click' => 'right_click selector=${jsonEncode(action.selector)}',
     'hover' => 'hover selector=${jsonEncode(action.selector)}',
+    'drag' =>
+      'drag selector=${jsonEncode(action.selector)} '
+          'to_selector=${jsonEncode(action.toSelector)}',
     'scroll_down' ||
     'scroll_up' ||
     'scroll_left' ||
@@ -2768,6 +2780,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
           'double_click',
           'right_click',
           'hover',
+          'drag',
           'fill',
           'press',
           'scroll_down',
@@ -2776,8 +2789,8 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
           'scroll_right',
         ].contains(type)) {
       throw const _ControlledInputException(
-        'action.type must be click, double_click, right_click, hover, fill, '
-        'press, scroll_down, scroll_up, scroll_left or scroll_right.',
+        'action.type must be click, double_click, right_click, hover, drag, '
+        'fill, press, scroll_down, scroll_up, scroll_left or scroll_right.',
       );
     }
     final allowed = switch (type) {
@@ -2789,6 +2802,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
       'scroll_up' ||
       'scroll_left' ||
       'scroll_right' => const {'type', 'selector'},
+      'drag' => const {'type', 'selector', 'to_selector'},
       'fill' => const {'type', 'selector', 'text'},
       _ => const {'type', 'key'},
     };
@@ -2806,6 +2820,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
         type == 'double_click' ||
         type == 'right_click' ||
         type == 'hover' ||
+        type == 'drag' ||
         type == 'scroll_down' ||
         type == 'scroll_up' ||
         type == 'scroll_left' ||
@@ -2828,6 +2843,26 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
           'clipboard selectors are not supported; complete this manually.',
         );
       }
+    }
+    String? toSelector;
+    if (type == 'drag') {
+      final rawTo = map['to_selector'];
+      if (rawTo is! String ||
+          rawTo.isEmpty ||
+          rawTo.length > 200 ||
+          _hasAsciiControl(rawTo)) {
+        throw const _ControlledInputException(
+          'to_selector must be a non-empty single-line string of at most 200 '
+          'characters (no ASCII control characters).',
+        );
+      }
+      if (_sensitiveInputPattern.hasMatch(rawTo)) {
+        throw const _ControlledInputException(
+          'Sensitive action refused: password/payment/upload/download/'
+          'clipboard selectors are not supported; complete this manually.',
+        );
+      }
+      toSelector = rawTo;
     }
     if (type == 'fill') {
       final rawText = map['text'];
@@ -2869,6 +2904,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
       _ControlledBrowserAction(
         type: type,
         selector: selector,
+        toSelector: toSelector,
         text: text,
         key: pressKey,
       ),
@@ -3027,14 +3063,14 @@ Future<Map<String, Object?>> _browserEvaluateMap(
 
 Future<Map<String, Object?>> _browserInspectSelector(
   _CdpClient client,
-  String selector,
-) async {
+  String selector, {
+  bool scrollIntoView = true,
+}) async {
   final map = await _browserEvaluateMap(
     client,
     _browserSelectorExpression(
       selector,
-      'try { el.scrollIntoView({block:"center",inline:"center"}); } '
-      'catch (_) {} '
+      '${scrollIntoView ? 'try { el.scrollIntoView({block:"center",inline:"center"}); } catch (_) {} ' : ''}'
       'const r=el.getBoundingClientRect(); '
       'const s=getComputedStyle(el); '
       'return {tag:el.tagName.toLowerCase(), '
@@ -3214,6 +3250,89 @@ Future<void> _browserHoverSelector(_CdpClient client, String selector) async {
     'button': 'none',
     'buttons': 0,
     'pointerType': 'mouse',
+  });
+}
+
+Future<void> _browserDragSelector(
+  _CdpClient client,
+  String selector,
+  String toSelector,
+) async {
+  await _browserInspectSelector(client, selector);
+  await _browserInspectSelector(client, toSelector);
+  final fromInfo = await _browserInspectSelector(
+    client,
+    selector,
+    scrollIntoView: false,
+  );
+  final toInfo = await _browserInspectSelector(
+    client,
+    toSelector,
+    scrollIntoView: false,
+  );
+  if (fromInfo['visible'] != true ||
+      fromInfo['inViewport'] != true ||
+      toInfo['visible'] != true ||
+      toInfo['inViewport'] != true) {
+    throw const _ControlledInputException(
+      'drag from/to target is not visible in the viewport',
+    );
+  }
+  final fromX = fromInfo['x'];
+  final fromY = fromInfo['y'];
+  final toX = toInfo['x'];
+  final toY = toInfo['y'];
+  if (fromX is! num ||
+      fromY is! num ||
+      toX is! num ||
+      toY is! num ||
+      !fromX.isFinite ||
+      !fromY.isFinite ||
+      !toX.isFinite ||
+      !toY.isFinite) {
+    throw const _ControlledInputException(
+      'drag from/to target has no finite coordinates',
+    );
+  }
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mouseMoved',
+    'x': fromX,
+    'y': fromY,
+    'button': 'none',
+    'buttons': 0,
+    'pointerType': 'mouse',
+  });
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mousePressed',
+    'x': fromX,
+    'y': fromY,
+    'button': 'left',
+    'buttons': 1,
+    'clickCount': 1,
+  });
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mouseMoved',
+    'x': (fromX + toX) / 2,
+    'y': (fromY + toY) / 2,
+    'button': 'none',
+    'buttons': 1,
+    'pointerType': 'mouse',
+  });
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mouseMoved',
+    'x': toX,
+    'y': toY,
+    'button': 'none',
+    'buttons': 1,
+    'pointerType': 'mouse',
+  });
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mouseReleased',
+    'x': toX,
+    'y': toY,
+    'button': 'left',
+    'buttons': 0,
+    'clickCount': 1,
   });
 }
 
@@ -3416,6 +3535,12 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
         await _browserRightClickSelector(client, action.selector!);
       case 'hover':
         await _browserHoverSelector(client, action.selector!);
+      case 'drag':
+        await _browserDragSelector(
+          client,
+          action.selector!,
+          action.toSelector!,
+        );
       case 'scroll_down':
         await _browserScrollSelector(client, action.selector!, deltaY: 120);
       case 'scroll_up':
