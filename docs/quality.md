@@ -6953,6 +6953,19 @@ flutter analyze
   Windows Release成功；日志未入库。
 - trace reader仅library primitive，默认无writer/capture/replay/tool注入；与挂载真实
   servers门§4.275互补；total418/format163/arch84；目标active。
+### 4.277 LH-193 Windows-first 原子新建 trace 元数据 writer（2026-12-21）
+- 生产：adapters trace_metadata_writer.dart+library导出writeNewTraceMetadataFile；
+  非Windows Unsupported；records≤2000/UTF8总≤1MiB；destination必须absent，parent
+  必须existing directory不创建；sibling唯一temp exclusive create→writeOnly+flush→
+  rename前再次absent，Windows rename不覆盖；失败best-effort删temp并rethrow；空记录
+  写0bytes；无自动捕获/model tool/UI/依赖/prompt；format163→165，架构84→85。
+- 测试：新4 adapters tests新文件reader roundtrip/无temp残留/无raw字段；空export；
+  existing拒绝且原内容不变；missing parent/directory/2001 records拒绝无目标或残留；
+  全部passed。adapters270→274,total418→422。
+- 全量（temp真实servers env）：domain+82/contracts+2/adapters`01:00 +274`/
+  UI`00:04 +38`/app`00:02 +26`、format165/架构85文件0违规/analyze/Windows Release
+  成功；日志未入库。限制仅Windows验证，非跨平台/非崩溃恢复/非ACL/非模型事件
+  capture/非replay UI；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

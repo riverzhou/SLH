@@ -67,6 +67,11 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   显式本机普通文件、≤1MiB、严格UTF8、LineSplitter处理CRLF、复用批decoder；空文件
   合法；missing/directory/invalid/bad records拒绝；4项真实temp文件tests，文件sha/
   目录不变。仍无writer/capture/UI/app接入/签名，不称产品回放交付。
+- LH-193新增Windows-first library primitive `writeNewTraceMetadataFile(path,records)`：
+  显式新路径/父目录不自动创建/≤2000记录与1MiB/temp exclusive+flush+rename不覆盖，
+  失败清理并rethrow；4项真实temp文件tests（reader roundtrip/empty/existing不变/
+  无效参数无残留）。仅Windows当前验证，其他平台显式Unsupported；仍无自动捕获/
+  模型tool/CLI-UI接入/replay/签名，不能把writer称采集或回放完成。
 
 ## 结论
 
