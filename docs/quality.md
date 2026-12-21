@@ -9162,6 +9162,7 @@ flutter analyze
   返回2 tabs。将config写AppData不入库，新Release重启后UI菜单显示“MCP工具：1个
   已加载（调用时逐次审批）”。未由真实SLH模型在UI里发起tool-call（adapter实测+
   原审批链路测试），无MCP resources/prompts/远程/OAuth；非系统沙箱。
+  本地提交（未push/tag）：`2cd77aa` — `feat: add local stdio MCP tool plugins with per-call approval`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

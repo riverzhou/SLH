@@ -61,4 +61,5 @@
 
 ## 5. 提交
 
-（待本轮 commit 后填入 hash。）
+- MVP 提交（未 push/tag）：`2cd77aa` —
+  `feat: add local stdio MCP tool plugins with per-call approval`；随后 docs 收尾提交。
