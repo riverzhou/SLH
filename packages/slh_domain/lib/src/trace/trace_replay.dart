@@ -136,7 +136,13 @@ TraceReplaySummary summarizeTraceMetadata(Iterable<TraceRecord> records) {
 /// Markdown structure. When the timeline exceeds the output bound, it is cut
 /// only at a record boundary and an explicit `timeline_truncated` line states
 /// how many records were shown while summary counts still cover all records.
-String renderTraceMetadataReplay(Iterable<TraceRecord> records) {
+/// With [summaryOnly] true, the timeline is omitted and an explicit
+/// `timeline_omitted` marker is emitted; all input validation and summary
+/// counts still cover every loaded record.
+String renderTraceMetadataReplay(
+  Iterable<TraceRecord> records, {
+  bool summaryOnly = false,
+}) {
   final bounded = _checkedTraceSequence(records);
   final summary = summarizeTraceMetadata(bounded);
   final buffer = StringBuffer()
@@ -170,8 +176,16 @@ String renderTraceMetadataReplay(Iterable<TraceRecord> records) {
       'retained_messages=${summary.compressionRetainedMessages} '
       'dropped_messages=${summary.compressionDroppedMessages} '
       '(recorded decisions only; not a savings claim)',
-    )
-    ..writeln('timeline:');
+    );
+
+  if (summaryOnly) {
+    buffer.writeln(
+      'timeline_omitted: true (summary-only output; summary counts cover all '
+      'loaded records)',
+    );
+    return buffer.toString();
+  }
+  buffer.writeln('timeline:');
 
   if (bounded.isEmpty) {
     buffer.writeln('timeline_empty: true (no metadata records in this file)');

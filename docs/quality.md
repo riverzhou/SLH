@@ -8001,6 +8001,32 @@ flutter analyze
   本地提交（未 push/tag）：`a716fe8` —
   `feat: list registered CLI model profiles read-only`；详见
   [lh226 任务卡](tasks/lh226-cli-list-profiles.md#4-验证与提交)。
+### 4.318 LH-227 slh_trace --summary-only 只读摘要（2026-12-21）
+- 生产：domain renderTraceMetadataReplay(records,{summaryOnly=false})；true
+  仍 `_checkedTraceSequence`（≤2000/strictly increasing）并统计全部记录
+  counts/按source tokens/compression，在 header/摘要行后输出
+  `timeline_omitted: true (summary-only output; summary counts cover all loaded records)`，
+  不输出 timeline:/记录/timeline_empty/truncated。默认 false 输出逐字兼容。
+  CLI usage `[--summary-only] <local-trace-file>`；parser 接受 flag 在路径前/后
+  （重复幂等true），须恰好1个非flag路径，否则64；help 单参数仍0；读取原
+  ≤1MiB/≤2000/UTF8 文件后调用渲染，坏格式65/缺失66、stdout/错误不回显原文。
+  不联网/不模型/不工具/不写文件/不恢复。
+- 测试：domain trace_replay_test +1：_sample 8 records summaryOnly → records8、
+  counts model_request1/model_usage2/tool_started1/ok1/failed1/compression1/
+  session_closed1、provider11/4、local7/3、compression100/60/3/2、
+  timeline_omitted true、无 timeline:/[0] 、长度<200000；domain87→**88**。
+  app trace_replay_cli_test +1：真实临时4记录 trace 用 `--summary-only` 在路径前/
+  后两种顺序 exit0/err空，输出 records4/model_usage1/tool_ok1/provider11/4/
+  timeline_omitted、无 timeline:/[1] timestamp=；bytes/mtime/目录条目不变；
+  坏 trace 带 RAW_SECRET_SENTINEL 时 summary-only exit65/stdout空/stderr
+  rejected 且不含 sentinel；app61→**62**。format182/arch94 不变；总488→**490**。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture94
+  文件0违规、`flutter analyze` 无问题、format182 文件0改；domain88、contracts2、
+  adapters300、UI38、app62，总计 **490** 测试；Windows Release 构建成功（25.8s）。
+- 限制：仅摘要/时间线两模式（无 JSON/filter/replay），仍完整读/校验文件，
+  不宣称降低读/校验成本；重复 flag 幂等；仅 Windows 实测。
+- 回滚：移除 summaryOnly 分支/flag/接线/测试/文档即回 LH-226；无依赖/schema/
+  存储迁移。本地提交见 [lh227 任务卡](tasks/lh227-trace-summary-only.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

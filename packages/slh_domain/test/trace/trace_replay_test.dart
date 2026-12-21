@@ -220,4 +220,35 @@ void main() {
       expect(rendered, endsWith('(summary counts cover all loaded records)\n'));
     },
   );
+
+  test('summary-only keeps complete counts but omits timeline records', () {
+    final rendered = renderTraceMetadataReplay(_sample(), summaryOnly: true);
+    expect(rendered, contains('records: 8'));
+    expect(
+      rendered,
+      contains(
+        'counts: model_request=1 model_usage=2 tool_started=1 '
+        'tool_finished_ok=1 tool_finished_failed=1 compression_decision=1 '
+        'session_closed=1',
+      ),
+    );
+    expect(
+      rendered,
+      contains(
+        'tokens: provider_reported input=11 output=4; '
+        'local_estimate input=7 output=3',
+      ),
+    );
+    expect(
+      rendered,
+      contains(
+        'compression: before_tokens=100 after_tokens=60 '
+        'retained_messages=3 dropped_messages=2',
+      ),
+    );
+    expect(rendered, contains('timeline_omitted: true'));
+    expect(rendered, isNot(contains('timeline:')));
+    expect(rendered, isNot(contains('[0] ')));
+    expect(rendered.length, lessThan(maxTraceMetadataReplayChars));
+  });
 }

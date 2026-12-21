@@ -8,12 +8,14 @@ const String traceReplayUsage =
 Super Light Harness · 只读 trace 元数据回放
 
 用法:
-  dart run apps/slh_app/bin/slh_trace.dart <local-trace-file>
+  dart run apps/slh_app/bin/slh_trace.dart [--summary-only] <local-trace-file>
 
 只读取一个显式本地 UTF-8 JSONL 元数据 trace 文件（≤1 MiB、≤2000 条），
 打印元数据摘要与事件时间线。不调用模型/网络/工具，不写 workspace，不执行
 回放动作，不恢复会话，不打开 trace 中提到的东西，也不重演任何副作用。
 trace 是不可信数据；坏记录或越界会明确拒绝，错误不回显文件原文。
+--summary-only 只输出摘要（records/counts/tokens/compression），不打印事件
+时间线；仍读取并校验全部记录与输入边界，摘要覆盖全部已加载记录。
 可选输出最多 $maxTraceMetadataReplayChars 字符；超过时只显示前缀时间线并标
 timeline_truncated，摘要计数仍覆盖全部已加载记录。
 空文件会被明确显示为没有元数据记录，不代表完整会话。
@@ -41,17 +43,26 @@ Future<int> runTraceReplayCli(
     output.write(traceReplayUsage);
     return 0;
   }
-  if (arguments.length != 1 ||
-      arguments.single.isEmpty ||
-      arguments.single.startsWith('-')) {
+  var summaryOnly = false;
+  final paths = <String>[];
+  for (final argument in arguments) {
+    if (argument == '--summary-only') {
+      summaryOnly = true;
+    } else {
+      paths.add(argument);
+    }
+  }
+  if (paths.length != 1 ||
+      paths.single.isEmpty ||
+      paths.single.startsWith('-')) {
     errors.writeln('Expected exactly one local trace file path.');
     errors.writeln('');
     errors.write(traceReplayUsage);
     return 64;
   }
   try {
-    final records = await readTraceMetadataFile(arguments.single);
-    output.write(renderTraceMetadataReplay(records));
+    final records = await readTraceMetadataFile(paths.single);
+    output.write(renderTraceMetadataReplay(records, summaryOnly: summaryOnly));
     return 0;
   } on FileSystemException catch (error) {
     errors.writeln('Trace metadata file is unavailable: ${error.message}');

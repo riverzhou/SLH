@@ -156,4 +156,60 @@ void main() {
       expect(_entryPaths(temp), entriesBefore);
     },
   );
+
+  test(
+    '--summary-only omits timeline but validates and summarizes every record',
+    () async {
+      final target = File(
+        '${temp.path}${Platform.pathSeparator}summary.slh-trace',
+      );
+      await writeNewTraceMetadataFile(target.path, _records());
+      final bytesBefore = target.readAsBytesSync();
+      final modifiedBefore = target.lastModifiedSync();
+      final entriesBefore = _entryPaths(temp);
+      for (final arguments in [
+        ['--summary-only', target.path],
+        [target.path, '--summary-only'],
+      ]) {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        expect(
+          await runTraceReplayCli(arguments, out: out, err: err),
+          0,
+          reason: err.toString(),
+        );
+        expect(err.toString(), isEmpty);
+        final rendered = out.toString();
+        expect(rendered, contains('records: 4'));
+        expect(rendered, contains('model_usage=1'));
+        expect(rendered, contains('tool_finished_ok=1'));
+        expect(
+          rendered,
+          contains('tokens: provider_reported input=11 output=4;'),
+        );
+        expect(rendered, contains('timeline_omitted: true'));
+        expect(rendered, isNot(contains('timeline:')));
+        expect(rendered, isNot(contains('[1] timestamp=')));
+      }
+      expect(target.readAsBytesSync(), orderedEquals(bytesBefore));
+      expect(target.lastModifiedSync(), modifiedBefore);
+      expect(_entryPaths(temp), entriesBefore);
+
+      final bad = File('${temp.path}${Platform.pathSeparator}bad.slh-trace')
+        ..writeAsStringSync(
+          'RAW_SECRET_SENTINEL\n{"raw":"RAW_SECRET_SENTINEL"}\n',
+        );
+      final badOut = StringBuffer();
+      final badErr = StringBuffer();
+      final badCode = await runTraceReplayCli(
+        ['--summary-only', bad.path],
+        out: badOut,
+        err: badErr,
+      );
+      expect(badCode, 65);
+      expect(badOut.toString(), isEmpty);
+      expect(badErr.toString(), contains('Trace metadata rejected:'));
+      expect(badErr.toString(), isNot(contains('RAW_SECRET_SENTINEL')));
+    },
+  );
 }
