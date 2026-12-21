@@ -7520,6 +7520,44 @@ flutter analyze
   无 schema/存储/依赖迁移。本地提交（未 push/tag）：`93a1316` —
   `feat: honor CLI budget and system prompt env overrides`；详见
   [lh209 任务卡](tasks/lh209-cli-env-budget-system-prompt.md#4-验证与提交)。
+### 4.301 LH-210 Dockerfile/Containerfile 可信 LSP 预设与 basename 路由（2026-12-21）
+- 生产：`language_server_registry.dart` 的 `LanguageServerSpec` 新增内置预设专用
+  `fileNames`（小写精确 basename→languageId）与 `languageIdForPath`/`supportsPath`；
+  `serverForFile` 用 supportsPath（空扩展名不再直接 null）；`language_server_client`
+  didOpen languageId 改 languageIdForPath；`workspace_read_only_tools` 的显式/目录
+  diagnostics 过滤与 manifest 候选过滤改 supportsPath。新增 built-in `dockerfile`：
+  `docker-langserver --stdio`、extension `.dockerfile`、fileNames
+  `{dockerfile: dockerfile, containerfile: dockerfile}`、
+  `SLH_DOCKERFILE_LANGUAGE_SERVER_PATH`、npm 安装提示。未新增依赖/工具/schema/
+  prompt/权限/存储；custom JSON 仍无 file_names；不自动安装/执行 Docker。
+- 测试：`multi_language_preset_servers_test.dart` 增 2 tests（adapters284→286）：
+  纯 registry 路由 Dockerfile/Containerfile/路径大小写与 `.dockerfile`、不误配
+  `Dockerfile.dev`；条件真实 server（有 env 路径或 PATH 才运行）验证 symbols/
+  diagnostics/Containerfile/hash 不变与坏 `FRM` 真实2条错误。总测试 **470**；
+  format180/arch92 不变。
+- 真实工具证据：在 temp 用 npm `--ignore-scripts` 安装
+  `dockerfile-language-server-nodejs@0.15.0`（仅验证，不入 pubspec/lockfile/仓库）；
+  带 `SLH_DOCKERFILE_LANGUAGE_SERVER_PATH=<temp>/node_modules/.bin/docker-langserver.cmd`
+  运行真实 Dockerfile 测试：Dockerfile code_symbols 输出含
+  `Function FROM/RUN/CMD` 与 file sha256，源 hash 未变；Containerfile symbols 通过；
+  合法 Dockerfile diagnostics `No diagnostics matched.`；写成
+  `FRM alpine:3.20\nRUN echo hi\n` 后诊断含 `Unknown instruction: FRM`、
+  `No source image provided with \`FROM\`` 与 `server: Dockerfile (docker-langserver)`。
+  初次探针用临时 Dart 脚本时使用错误 package config 路径和未转义 `$APP_VERSION`
+  导致编译错误，修正后得到上述真实输出；临时探针进程未退出已仅按自身命令行过滤
+  关闭，未改生产/测试断言。带 env 定向测试 1s 通过。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters286（默认 `dart test`）、UI38、app57，总计 **470** 测试；Windows
+  Release 构建成功（44.2s）。
+- 限制：外部 docker-langserver 只在临时 Windows 的 0.15.0 简单 fixture 验证；
+  Dockerfile symbol kind 由 server 报 Function，不重写其语义；未验证真实 Docker
+  build/pull、所有语法/大文件/压力/其他平台；extensionless 仅内置
+  Dockerfile/Containerfile，custom registry 仍只支持扩展名；未做 manifest 自动
+  选择；server 缺失时明确 unavailable，不自动下载/启动。
+- 回滚：移除 Dockerfile 预设、fileNames/languageIdForPath/supportsPath 与对应
+  测试/文档即可回 LH-209；无依赖/schema/存储迁移。本地提交见
+  [lh210 任务卡](tasks/lh210-dockerfile-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

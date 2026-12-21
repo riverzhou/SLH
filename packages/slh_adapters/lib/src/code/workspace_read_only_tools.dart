@@ -2886,9 +2886,7 @@ final class _Workspace {
       }
       final server = detected.server;
       final candidates = _walk('.').where((file) {
-        return server.languageIds.containsKey(
-          p.extension(file.path).toLowerCase(),
-        );
+        return server.supportsPath(file.path);
       }).toList();
       candidates.sort((a, b) {
         final aPath = _relative(a.path);
@@ -9012,8 +9010,7 @@ final class _Workspace {
         final files = <String, ({String filePath, String relative})>{};
         void addFile(String path) {
           final normalized = p.normalize(path);
-          final extension = p.extension(normalized).toLowerCase();
-          if (!server.languageIds.containsKey(extension)) return;
+          if (!server.supportsPath(normalized)) return;
           files[normalized] = (
             filePath: normalized,
             relative: _relative(normalized),

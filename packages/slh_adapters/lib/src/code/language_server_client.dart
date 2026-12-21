@@ -2903,9 +2903,7 @@ final class _LspConnection {
     try {
       final parsed = Uri.parse(fileUri);
       if (parsed.scheme == 'file') {
-        languageId = server.languageIdForExtension(
-          p.extension(parsed.toFilePath()).toLowerCase(),
-        );
+        languageId = server.languageIdForPath(parsed.toFilePath());
       }
     } on FormatException {
       // The outer request still fails closed if the URI is malformed.

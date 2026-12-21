@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_adapters/src/code/language_server_registry.dart';
 import 'package:test/test.dart';
 
 Map<String, SlhAgentTool> _tools(String root) => {
@@ -933,4 +934,88 @@ shape: Shape = Square()
     },
     timeout: const Timeout(Duration(seconds: 180)),
   );
+
+  test('Dockerfile built-in routes Dockerfile and Containerfile basenames', () {
+    final registry = LanguageServerRegistry.fromEnvironment(
+      environment: const <String, String>{},
+    );
+    final docker = registry.serverForFile('Dockerfile');
+    expect(docker, isNotNull);
+    expect(docker!.id, 'dockerfile');
+    expect(registry.serverForFile('path/to/containerfile')?.id, 'dockerfile');
+    expect(registry.serverForFile('fixture.dockerfile')?.id, 'dockerfile');
+    expect(docker.languageIdForPath('Dockerfile'), 'dockerfile');
+    expect(docker.languageIdForPath('path/to/Containerfile'), 'dockerfile');
+    expect(registry.serverForFile('Dockerfile.dev'), isNull);
+    expect(docker.languageIdForExtension('.dockerfile'), 'dockerfile');
+  });
+
+  test('Dockerfile built-in uses real docker-langserver for symbols and diagnostics', () async {
+    if (!_presetAvailable(
+      'docker-langserver',
+      'SLH_DOCKERFILE_LANGUAGE_SERVER_PATH',
+    )) {
+      return;
+    }
+    final root = _fixture({
+      'Dockerfile': r'''
+FROM alpine:3.20
+ARG APP_VERSION=1.0
+ENV PORT=8080
+WORKDIR /app
+COPY app.txt /app/app.txt
+RUN echo "$APP_VERSION" > /app/version.txt
+EXPOSE 8080
+CMD ["sh", "-c", "cat /app/version.txt"]
+''',
+      'Containerfile': 'FROM alpine:3.20\nRUN echo container\n',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final source = File(p.join(root.path, 'Dockerfile'));
+    final hash = _hash(source);
+
+    final symbols = await tools['code_symbols']!.call({
+      'path': 'Dockerfile',
+      'timeout_ms': 30000,
+    });
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(
+      symbols.text,
+      contains(
+        'Dockerfile symbol outline (LSP documentSymbol via '
+        'docker-langserver',
+      ),
+    );
+    expect(symbols.text, contains('Function FROM'));
+    expect(symbols.text, contains('Function RUN'));
+    expect(symbols.text, contains('Function CMD'));
+    expect(symbols.text, contains('file sha256: $hash'));
+    expect(_hash(source), hash);
+
+    final container = await tools['code_symbols']!.call({
+      'path': 'Containerfile',
+      'timeout_ms': 30000,
+    });
+    expect(container.isError, isFalse, reason: container.text);
+    expect(container.text, contains('Function FROM'));
+    expect(container.text, contains('Function RUN'));
+
+    final diagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['Dockerfile'],
+      'timeout_ms': 30000,
+    });
+    expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+    expect(diagnostics.text, contains('No diagnostics matched.'));
+
+    source.writeAsStringSync('FRM alpine:3.20\nRUN echo hi\n');
+    final bad = await tools['code_diagnostics']!.call({
+      'paths': ['Dockerfile'],
+      'timeout_ms': 30000,
+    });
+    expect(bad.isError, isFalse, reason: bad.text);
+    expect(bad.text, contains('Unknown instruction: FRM'));
+    expect(bad.text, contains('No source image provided with `FROM`'));
+    expect(bad.text, contains('server: Dockerfile (docker-langserver)'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

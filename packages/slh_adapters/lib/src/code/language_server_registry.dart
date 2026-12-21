@@ -23,6 +23,7 @@ final class LanguageServerSpec {
     this.waitForServerStatus = false,
     this.isBuiltinDart = false,
     this.manifestFiles = const <String>[],
+    this.fileNames = const <String, String>{},
   });
 
   final String id;
@@ -51,12 +52,29 @@ final class LanguageServerSpec {
   /// selection (for example `Gemfile`); custom servers only.
   final List<String> manifestFiles;
 
+  /// Exact lowercase basenames to LSP languageId (for extensionless files such
+  /// as `Dockerfile` and `Containerfile`). Built-in presets only.
+  final Map<String, String> fileNames;
+
   List<String> get extensions => languageIds.keys.toList(growable: false);
 
   bool get isAvailable => executable != null;
 
   String languageIdForExtension(String extension) =>
       languageIds[extension.toLowerCase()] ?? 'plaintext';
+
+  String languageIdForPath(String path) {
+    final basename = p.basename(path).toLowerCase();
+    final extension = p.extension(path).toLowerCase();
+    return fileNames[basename] ?? languageIds[extension] ?? 'plaintext';
+  }
+
+  bool supportsPath(String path) {
+    final basename = p.basename(path).toLowerCase();
+    final extension = p.extension(path).toLowerCase();
+    return fileNames.containsKey(basename) ||
+        (extension.isNotEmpty && languageIds.containsKey(extension));
+  }
 
   String get commandLabel {
     final resolved = executable;
@@ -118,10 +136,8 @@ final class LanguageServerRegistry {
 
   /// Custom servers precede built-ins, so a user config can replace a preset.
   LanguageServerSpec? serverForFile(String filePath) {
-    final extension = p.extension(filePath).toLowerCase();
-    if (extension.isEmpty) return null;
     for (final server in _servers) {
-      if (server.languageIds.containsKey(extension)) return server;
+      if (server.supportsPath(filePath)) return server;
     }
     return null;
   }
@@ -569,6 +585,7 @@ List<LanguageServerSpec> _buildBuiltinServers(
         waitForAnalyzerIdle: false,
         waitForServerStatus: preset.waitForServerStatus,
         settings: preset.settings,
+        fileNames: preset.fileNames,
       ),
     );
   }
@@ -586,6 +603,7 @@ final class _BuiltinPreset {
     required this.installHint,
     this.waitForServerStatus = false,
     this.settings,
+    this.fileNames = const <String, String>{},
   });
 
   final String id;
@@ -597,6 +615,7 @@ final class _BuiltinPreset {
   final String installHint;
   final bool waitForServerStatus;
   final Map<String, Object?>? settings;
+  final Map<String, String> fileNames;
 }
 
 const List<_BuiltinPreset> _builtinPresets = [
@@ -748,6 +767,18 @@ const List<_BuiltinPreset> _builtinPresets = [
     languageIds: {'.php': 'php'},
     pathEnvironmentKey: 'SLH_PHP_LANGUAGE_SERVER_PATH',
     installHint: 'Install intelephense (npm i -g intelephense).',
+  ),
+  _BuiltinPreset(
+    id: 'dockerfile',
+    displayName: 'Dockerfile',
+    command: 'docker-langserver',
+    args: ['--stdio'],
+    languageIds: {'.dockerfile': 'dockerfile'},
+    fileNames: {'dockerfile': 'dockerfile', 'containerfile': 'dockerfile'},
+    pathEnvironmentKey: 'SLH_DOCKERFILE_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install dockerfile-language-server-nodejs '
+        '(npm i -g dockerfile-language-server-nodejs).',
   ),
 ];
 
