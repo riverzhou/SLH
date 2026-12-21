@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -207,6 +208,69 @@ void main() {
         err: badErr,
       );
       expect(badCode, 65);
+      expect(badOut.toString(), isEmpty);
+      expect(badErr.toString(), contains('Trace metadata rejected:'));
+      expect(badErr.toString(), isNot(contains('RAW_SECRET_SENTINEL')));
+    },
+  );
+
+  test(
+    '--json emits only fixed-schema metadata aggregates from a validated trace',
+    () async {
+      final target = File(
+        '${temp.path}${Platform.pathSeparator}json.slh-trace',
+      );
+      await writeNewTraceMetadataFile(target.path, _records());
+      final bytesBefore = target.readAsBytesSync();
+      final modifiedBefore = target.lastModifiedSync();
+      for (final arguments in [
+        ['--json', target.path],
+        ['--summary-only', target.path, '--json'],
+      ]) {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        expect(
+          await runTraceReplayCli(arguments, out: out, err: err),
+          0,
+          reason: err.toString(),
+        );
+        expect(err.toString(), isEmpty);
+        final rendered = out.toString();
+        expect(rendered.endsWith('\n'), isTrue);
+        expect(rendered, isNot(contains('timeline')));
+        expect(rendered, isNot(contains('loopback-profile')));
+        expect(rendered, isNot(contains('code_workspace.v11')));
+        expect(rendered, isNot(contains('read_file')));
+        final decoded = jsonDecode(rendered) as Map<String, Object?>;
+        expect(decoded['schema'], 'slh.trace.metadata_summary.v1');
+        expect(decoded['scope'], 'loaded_records');
+        expect(decoded['record_count'], 4);
+        expect(decoded['counts'], {
+          'model_request': 1,
+          'model_usage': 1,
+          'tool_started': 1,
+          'tool_finished_ok': 1,
+          'tool_finished_failed': 0,
+          'compression_decision': 0,
+          'session_closed': 0,
+        });
+        expect(decoded['tokens'], {
+          'provider_reported': {'input': 11, 'output': 4},
+          'local_estimate': {'input': 0, 'output': 0},
+        });
+      }
+      expect(target.readAsBytesSync(), orderedEquals(bytesBefore));
+      expect(target.lastModifiedSync(), modifiedBefore);
+
+      final bad = File(
+        '${temp.path}${Platform.pathSeparator}bad-json.slh-trace',
+      )..writeAsStringSync('RAW_SECRET_SENTINEL\n');
+      final badOut = StringBuffer();
+      final badErr = StringBuffer();
+      expect(
+        await runTraceReplayCli(['--json', bad.path], out: badOut, err: badErr),
+        65,
+      );
       expect(badOut.toString(), isEmpty);
       expect(badErr.toString(), contains('Trace metadata rejected:'));
       expect(badErr.toString(), isNot(contains('RAW_SECRET_SENTINEL')));

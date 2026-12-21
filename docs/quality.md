@@ -8054,6 +8054,35 @@ flutter analyze
   本地提交（未 push/tag）：`4f755ee` —
   `feat: expose shared CLI version flag`；详见
   [lh228 任务卡](tasks/lh228-cli-version.md#4-验证与提交)。
+### 4.320 LH-229 slh_trace --json 聚合摘要（2026-12-21）
+- 生产：domain TraceReplaySummary.toJson + renderTraceMetadataSummaryJson
+  固定 schema=slh.trace.metadata_summary.v1、scope=loaded_records、record_count、
+  counts（model_request/model_usage/tool_started/tool_finished_ok/
+  tool_finished_failed/compression_decision/session_closed）、tokens
+  （provider_reported{input,output}/local_estimate{input,output}分别）、
+  compression（before_tokens/after_tokens/retained_messages/dropped_messages）；
+  仅聚合整数/固定字符串；无 timestamp/profile/toolName/文本/原始记录；单行
+  JSON+\n。输入仍经同一 _checkedTraceSequence ≤2000/递增校验。
+- CLI trace_replay_cli usage 加 `--summary-only|--json`；parser --json 独立
+  flag，可路径前/后；与summary-only同用JSON优先；恰好1非flag路径否则64；
+  readTraceMetadataFile 完整原校验后输出JSON；坏格式65/缺失66/错误不回显；
+  --version 单参数仍0；不写/不模型/不网络/不执行/不恢复。无新依赖/权限/
+  存储/prompt；原文本/summary-only默认输出不变。
+- 测试：domain trace_replay_test +1（domain88→**89**）：JSON decode严格
+  schema/scope/record_count8/counts/tokens provider11/4 local7/3/compression
+  100/60/3/2，输出无cloud-profile/read_file/timestamp/timeline且结尾换行。
+  app trace_replay_cli_test +1（app65→**66**）：真实4记录trace两参数顺序
+  exit0/err空、JSON无timeline/loopback-profile/code_workspace.v11/read_file，
+  decode schema/scope/record_count4/counts/tokens provider11/4 local0/0，
+  bytes/mtime不变；坏trace带RAW_SECRET_SENTINEL用--json退出65/stdout空/
+  stderr不泄 sentinel。定向 domain7/7、app6/6；format184/arch95不变；总493→**495**。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
+  adapters300、UI38、app66，总计 **495** 测试；Windows Release 构建成功（29.8s）。
+- 限制：JSON仅聚合摘要（非逐记录/full replay/filter/恢复）；scope loaded_records
+  不代表完整会话；重复flag幂等；错误仍文本stderr；仅 Windows 实测。
+- 回滚：移除toJson/renderer/flag/测试/文档即回 LH-228；无依赖/schema/存储迁移。
+  本地提交见 [lh229 任务卡](tasks/lh229-trace-json-summary.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

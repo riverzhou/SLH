@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
 
@@ -251,4 +253,41 @@ void main() {
     expect(rendered, isNot(contains('[0] ')));
     expect(rendered.length, lessThan(maxTraceMetadataReplayChars));
   });
+
+  test(
+    'JSON summary is stable, aggregate-only and keeps token sources apart',
+    () {
+      final decoded = jsonDecode(
+        renderTraceMetadataSummaryJson(_sample()),
+      ) as Map<String, Object?>;
+      expect(decoded['schema'], 'slh.trace.metadata_summary.v1');
+      expect(decoded['scope'], 'loaded_records');
+      expect(decoded['record_count'], 8);
+      expect(decoded['counts'], {
+        'model_request': 1,
+        'model_usage': 2,
+        'tool_started': 1,
+        'tool_finished_ok': 1,
+        'tool_finished_failed': 1,
+        'compression_decision': 1,
+        'session_closed': 1,
+      });
+      expect(decoded['tokens'], {
+        'provider_reported': {'input': 11, 'output': 4},
+        'local_estimate': {'input': 7, 'output': 3},
+      });
+      expect(decoded['compression'], {
+        'before_tokens': 100,
+        'after_tokens': 60,
+        'retained_messages': 3,
+        'dropped_messages': 2,
+      });
+      final rendered = renderTraceMetadataSummaryJson(_sample());
+      expect(rendered, isNot(contains('cloud-profile')));
+      expect(rendered, isNot(contains('read_file')));
+      expect(rendered, isNot(contains('timestamp')));
+      expect(rendered, isNot(contains('timeline')));
+      expect(rendered.endsWith('\n'), isTrue);
+    },
+  );
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'trace_record.dart';
 import 'trace_record_codec.dart';
 
@@ -44,6 +46,41 @@ final class TraceReplaySummary {
   final int compressionAfterTokens;
   final int compressionRetainedMessages;
   final int compressionDroppedMessages;
+
+  /// Serializes only bounded aggregate metadata for machine consumption.
+  ///
+  /// No raw trace record fields (identifiers, tool names, timestamps or text)
+  /// are included. The returned plain map is ready for `jsonEncode`.
+  Map<String, Object?> toJson() => {
+    'schema': 'slh.trace.metadata_summary.v1',
+    'scope': 'loaded_records',
+    'record_count': recordCount,
+    'counts': {
+      'model_request': modelRequestCount,
+      'model_usage': modelUsageCount,
+      'tool_started': toolStartedCount,
+      'tool_finished_ok': toolFinishedSuccessCount,
+      'tool_finished_failed': toolFinishedFailureCount,
+      'compression_decision': compressionDecisionCount,
+      'session_closed': sessionClosedCount,
+    },
+    'tokens': {
+      'provider_reported': {
+        'input': providerReportedInputTokens,
+        'output': providerReportedOutputTokens,
+      },
+      'local_estimate': {
+        'input': localEstimateInputTokens,
+        'output': localEstimateOutputTokens,
+      },
+    },
+    'compression': {
+      'before_tokens': compressionBeforeTokens,
+      'after_tokens': compressionAfterTokens,
+      'retained_messages': compressionRetainedMessages,
+      'dropped_messages': compressionDroppedMessages,
+    },
+  };
 }
 
 /// Summarizes only metadata actually present in [records].
@@ -126,6 +163,14 @@ TraceReplaySummary summarizeTraceMetadata(Iterable<TraceRecord> records) {
     compressionDroppedMessages: compressionDroppedMessages,
   );
 }
+
+/// Renders the aggregate metadata summary as one bounded JSON line.
+///
+/// The same sequence validation as the text replay applies; missing recorded
+/// values are never invented and token sources stay separate. Only counts,
+/// token sums and compression totals are emitted (no timeline or raw fields).
+String renderTraceMetadataSummaryJson(Iterable<TraceRecord> records) =>
+    '${jsonEncode(summarizeTraceMetadata(records).toJson())}\n';
 
 /// Renders a read-only plain-text metadata timeline with at most
 /// [maxTraceMetadataReplayChars] UTF-16 code units.

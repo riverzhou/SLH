@@ -9,7 +9,7 @@ const String traceReplayUsage =
 Super Light Harness · 只读 trace 元数据回放
 
 用法:
-  dart run apps/slh_app/bin/slh_trace.dart [--summary-only] <local-trace-file>
+  dart run apps/slh_app/bin/slh_trace.dart [--summary-only|--json] <local-trace-file>
   dart run apps/slh_app/bin/slh_trace.dart --version
 
 只读取一个显式本地 UTF-8 JSONL 元数据 trace 文件（≤1 MiB、≤2000 条），
@@ -18,6 +18,9 @@ Super Light Harness · 只读 trace 元数据回放
 trace 是不可信数据；坏记录或越界会明确拒绝，错误不回显文件原文。
 --summary-only 只输出摘要（records/counts/tokens/compression），不打印事件
 时间线；仍读取并校验全部记录与输入边界，摘要覆盖全部已加载记录。
+--json 只输出机器可读 JSON 摘要（schema slh.trace.metadata_summary.v1；
+scope loaded_records；仅 counts、按来源分列 tokens、compression 聚合；不打印
+时间线/不回显 trace 记录字段/不写文件）；与 --summary-only 同用时 JSON 优先。
 --version 打印 slh_trace 版本并退出0（不读取 trace 文件）。
 可选输出最多 $maxTraceMetadataReplayChars 字符；超过时只显示前缀时间线并标
 timeline_truncated，摘要计数仍覆盖全部已加载记录。
@@ -51,10 +54,13 @@ Future<int> runTraceReplayCli(
     return 0;
   }
   var summaryOnly = false;
+  var jsonOutput = false;
   final paths = <String>[];
   for (final argument in arguments) {
     if (argument == '--summary-only') {
       summaryOnly = true;
+    } else if (argument == '--json') {
+      jsonOutput = true;
     } else {
       paths.add(argument);
     }
@@ -69,7 +75,11 @@ Future<int> runTraceReplayCli(
   }
   try {
     final records = await readTraceMetadataFile(paths.single);
-    output.write(renderTraceMetadataReplay(records, summaryOnly: summaryOnly));
+    output.write(
+      jsonOutput
+          ? renderTraceMetadataSummaryJson(records)
+          : renderTraceMetadataReplay(records, summaryOnly: summaryOnly),
+    );
     return 0;
   } on FileSystemException catch (error) {
     errors.writeln('Trace metadata file is unavailable: ${error.message}');
