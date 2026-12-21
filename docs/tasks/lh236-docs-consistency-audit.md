@@ -30,4 +30,6 @@
 
 ## 3. 验证与提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`678ce35` —
+  `docs: fix recent links and historical guard notes`；无生产/测试代码改动，沿用
+  LH-234 的 498/format184/arch95 基线。
