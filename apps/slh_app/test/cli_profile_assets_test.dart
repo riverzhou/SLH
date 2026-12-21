@@ -1,7 +1,45 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slh_app/src/cli_profile_assets.dart';
+import 'package:slh_app/src/model_profiles.dart';
+import 'package:slh_domain/slh_domain.dart';
+
+String _cliDartExecutable() {
+  final sep = Platform.pathSeparator;
+  final name = Platform.isWindows ? 'dart.exe' : 'dart';
+  final cacheDir = File(Platform.resolvedExecutable)
+      .parent
+      .parent
+      .parent
+      .parent;
+  final candidates = <File>[
+    File(
+      '${cacheDir.path}$sep'
+      'dart-sdk$sep'
+      'bin$sep'
+      '$name',
+    ),
+  ];
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null) {
+    candidates.add(
+      File(
+        '$flutterRoot$sep'
+        'bin$sep'
+        'cache$sep'
+        'dart-sdk$sep'
+        'bin$sep'
+        '$name',
+      ),
+    );
+  }
+  for (final candidate in candidates) {
+    if (candidate.existsSync()) return candidate.path;
+  }
+  return 'dart';
+}
 
 void main() {
   late Directory temp;
@@ -56,4 +94,119 @@ void main() {
       sibling.path,
     );
   });
+
+  test('profile list is sorted, single-line and omits credential fields', () {
+    ModelProfile profile({
+      required String id,
+      required String displayName,
+      required String model,
+      required bool images,
+    }) => ModelProfile(
+      id: id,
+      displayName: displayName,
+      gateway: 'openai',
+      baseUrlEnv: 'PUBLIC_ENDPOINT_ENV_DO_NOT_PRINT',
+      model: model,
+      credentialEnv: 'SECRET_CREDENTIAL_ENV_DO_NOT_PRINT',
+      contextWindow: 1000,
+      maxOutputTokens: 10,
+      promptProfile: 'p.v1',
+      reasoningEffort: null,
+      thinkingEnabled: false,
+      supportsImages: images,
+      subagentsEnabled: false,
+      allowPrivateHttp: false,
+      strategyDefaults: const ContextStrategyConfig(),
+    );
+
+    final registry = ModelProfileRegistry({
+      'zeta': profile(
+        id: 'zeta',
+        displayName: 'Zeta\nInjected',
+        model: 'z' * 200,
+        images: false,
+      ),
+      'alpha': profile(
+        id: 'alpha',
+        displayName: 'Alpha',
+        model: 'a-model',
+        images: true,
+      ),
+    });
+    final output = renderCliModelProfileList(registry);
+    final lines = output.trimRight().split('\n');
+    expect(lines, hasLength(4));
+    expect(lines.first, contains('read-only; no model request'));
+    expect(lines[1], startsWith('- alpha: Alpha | gateway=openai |'));
+    expect(lines[1], contains('model=a-model'));
+    expect(lines[1], contains('images=yes'));
+    expect(lines[2], startsWith('- zeta: Zeta Injected | gateway=openai |'));
+    expect(lines[2], contains('images=no'));
+    expect(lines[2], isNot(contains('\u0000')));
+    expect(lines.last, 'profiles: 2');
+    expect(output, isNot(contains('PUBLIC_ENDPOINT_ENV_DO_NOT_PRINT')));
+    expect(output, isNot(contains('SECRET_CREDENTIAL_ENV_DO_NOT_PRINT')));
+    expect(lines[2].length, lessThan(300));
+  });
+
+  test(
+    'slh_chat --list-profiles needs no key or network and rejects bad assets',
+    () async {
+      final listed = await Process.run(
+        _cliDartExecutable(),
+        ['run', 'bin/slh_chat.dart', '--list-profiles'],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_PROFILE': 'definitely-unknown-profile',
+          'SLH_CLOUD_BASE_URL': 'http://127.0.0.1:1',
+          'SLH_STRATA_BASE_URL': 'http://127.0.0.1:1',
+          'SLH_API_KEY': 'fake-listing-only-key',
+        },
+      );
+      expect(listed.exitCode, 0, reason: '${listed.stdout}\n${listed.stderr}');
+      final stdout = listed.stdout as String;
+      expect(stdout, contains('Registered model profiles'));
+      expect(
+        stdout,
+        contains('- cloud-deepseek-v4.1-flash: DeepSeek V4.1 Flash'),
+      );
+      expect(stdout, contains('- local-qwen4-35b-a3b-strata: Qwen4 35B-A3B'));
+      expect(stdout, contains('images=no'));
+      expect(stdout, contains('images=yes'));
+      expect(stdout, contains('profiles: 2'));
+      expect(stdout, isNot(contains('fake-listing-only-key')));
+      expect(stdout, isNot(contains('SLH_CLOUD_BASE_URL')));
+      expect(stdout, isNot(contains('SLH_STRATA_BASE_URL')));
+      expect(listed.stderr as String, isNot(contains('fake-listing-only-key')));
+
+      final missing = await Process.run(
+        _cliDartExecutable(),
+        [
+          'run',
+          'bin/slh_chat.dart',
+          '--list-profiles',
+          '--prompt-assets',
+          'missing-profile-assets.json',
+        ],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {'SLH_API_KEY': 'fake-listing-only-key'},
+      );
+      expect(
+        missing.exitCode,
+        64,
+        reason: '${missing.stdout}\n${missing.stderr}',
+      );
+      expect((missing.stdout as String).trim(), isEmpty);
+      expect(missing.stderr as String, contains('profile 配置错误:'));
+      expect(
+        missing.stderr as String,
+        isNot(contains('fake-listing-only-key')),
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }

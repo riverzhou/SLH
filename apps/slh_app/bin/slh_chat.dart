@@ -38,6 +38,8 @@ Super Light Harness · 最小流式命令行
                          （未指定时先读 SLH_API_KEY，再读 provider 专用变量）
   --profile <id>        选择 model_profiles 中已注册的 profile
                          （优先于 SLH_PROFILE；未知 profile 会 fail-closed）
+  --list-profiles       只列出已注册 profile 的公开信息并退出（不请求模型、
+                         不读取 API key；用 --prompt-assets/SLH_MODEL_PROFILES 定位资产）
   --context-window <N>  模型最大上下文窗口，默认 1000000；只预留 --max-output-tokens
   --max-output-tokens <N> 输出预留，默认 1024
   --image <path>        给单条 prompt 附加图片（可重复，最多 4 张）；
@@ -108,6 +110,28 @@ Future<int> _run(List<String> arguments) async {
   if (options.help) {
     stdout.writeln(_usage);
     return 0;
+  }
+  if (options.listProfiles) {
+    try {
+      final promptRegistryFile = resolveCliPromptRegistryFile(
+        options.promptAssetPath ?? _env('SLH_PROMPT_ASSETS'),
+      );
+      final profilesFile = resolveCliModelProfilesFile(
+        promptRegistryFile,
+        explicitPath: _env('SLH_MODEL_PROFILES'),
+      );
+      final profiles = ModelProfileRegistry.parse(
+        profilesFile.readAsStringSync(),
+      );
+      stdout.write(renderCliModelProfileList(profiles));
+      return 0;
+    } on FileSystemException catch (error) {
+      stderr.writeln('profile 配置错误: ${error.message}');
+      return 64;
+    } on FormatException catch (error) {
+      stderr.writeln('profile 配置错误: ${error.message}');
+      return 64;
+    }
   }
   ModelProfile? profile;
   PromptAssetProfile? profilePrompt;
@@ -808,6 +832,7 @@ final class _Options {
     required this.promptAssetPath,
     required this.prompt,
     required this.help,
+    required this.listProfiles,
   });
 
   final String provider;
@@ -832,6 +857,7 @@ final class _Options {
   final String? promptAssetPath;
   final String? prompt;
   final bool help;
+  final bool listProfiles;
 
   static _Options parse(List<String> arguments) {
     var provider = 'openai';
@@ -855,12 +881,17 @@ final class _Options {
     String? browserPath;
     String? promptAssetPath;
     var help = false;
+    var listProfiles = false;
     final promptParts = <String>[];
 
     for (var index = 0; index < arguments.length; index += 1) {
       final argument = arguments[index];
       if (argument == '-h' || argument == '--help') {
         help = true;
+        continue;
+      }
+      if (argument == '--list-profiles') {
+        listProfiles = true;
         continue;
       }
       if (argument == '--subagents') {
@@ -993,6 +1024,7 @@ final class _Options {
       promptAssetPath: promptAssetPath,
       prompt: promptParts.isEmpty ? null : promptParts.join(' '),
       help: help,
+      listProfiles: listProfiles,
     );
   }
 

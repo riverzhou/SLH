@@ -7972,6 +7972,33 @@ flutter analyze
   （未 push/tag）：`952985b` —
   `test: validate coverage summary with a real JaCoCo report`；详见
   [lh225 任务卡](tasks/lh225-real-jacoco-report-validation.md#4-验证与提交)。
+### 4.317 LH-226 slh_chat --list-profiles 只读目录（2026-12-21）
+- 生产：slh_chat.dart 新增布尔 `--list-profiles`，在 help 后、profile 选择/
+  provider/budget/图片/gateway 前短路；经既有 resolveCliPromptRegistryFile +
+  resolveCliModelProfilesFile 读资产；cli_profile_assets.dart 新
+  `renderCliModelProfileList`：header/footer、按 id 排序，字段去控制字符/折叠
+  空白/trim 并限长，images=yes|no，不输出 baseUrlEnv/credentialEnv/密钥或
+  endpoint 值。help 同步；坏资产 FileSystemException/FormatException →
+  stderr `profile 配置错误`、stdout空、退出64；不要求 --model/key、无模型请求。
+- 测试：cli_profile_assets_test.dart 新增2 tests（app59→**61**、总486→**488**）：
+  1) renderer 排序 alpha 前 zeta、`Zeta\nInjected` 扁平化、长 model 裁剪、
+     省略 PUBLIC_ENDPOINT_ENV_DO_NOT_PRINT/SECRET_CREDENTIAL_ENV_DO_NOT_PRINT；
+  2) Flutter test 内真实 bundled dart subprocess：SLH_PROFILE 未知、真实
+     endpoint 覆盖为 localhost:1、fake SLH_API_KEY；退出0、两真实 profile ids/
+     display 前缀/images no yes/profiles2、无 fake key 或 endpoint env 名称；
+     缺 prompt asset 时64/stdout空/stderr `profile 配置错误`。
+  手工 CLI 同命令退0列出2 profiles。harness 初跑裸 dart 不存在→从
+  resolvedExecutable 推导 flutter cache dart-sdk；Windows Process.run 默认
+  stderr 编码乱码→指定 UTF-8；仅测试 harness 修正，无产品故障。
+- format182/arch94 不变；无新依赖/prompt/schema/存储/工具/权限。全量（默认 env，
+  未设 SLH_* gates/server 路径；单次完整通过）：architecture94 文件0违规、
+  `flutter analyze` 无问题、format182 文件0改；domain87、contracts2、adapters300、
+  UI38、app61，总计 **488** 测试；Windows Release 构建成功（6.5s）。
+- 限制：只列公开字段（无预算/思考/策略/endpoint变量名/JSON/颜色/当前选择）；
+  配置缺失/畸形 fail-closed；显式未知 flag 仍拒绝；--list-profiles 忽略
+  SLH_PROFILE/env provider 选择（不是安全边界）；仅 Windows 实测。
+- 回滚：移除 renderer/flag/接线/测试/文档即回 LH-225；无依赖/schema/存储迁移。
+  本地提交见 [lh226 任务卡](tasks/lh226-cli-list-profiles.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

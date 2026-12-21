@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-225）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-226）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -276,6 +276,11 @@
   真实 loopback 验证 env 切 Anthropic /v1/messages、flag 覆盖回 OpenAI
   /v1/responses、非法 env 不请求。真实 loopback 验证 profile model/prompt/thinking
   请求字段与未知/缺 endpoint 早拒绝。
+- **LH-226 `--list-profiles`**：在 help 后/选择/预算/gateway 前短路：读取既有
+  prompt/model profile 资产，按 id 输出 id/displayName/gateway/model/prompt/
+  images（单行/限长，不含 endpoint/credential 环境变量名/密钥），无模型请求/
+  API key；渲染 helper 在 cli_profile_assets.dart；坏资产 `profile 配置错误`
+  退64。
 - **C5 CLI 预算（LH-204）**：`cliBudget` 将 `Budget` 的 ArgumentError 转为受控
   FormatException；`slh_chat.dart` 在 `--help` 后、图片/workspace/trace/gateway 前
   校验，错误输出 `预算配置错误` 并退出64；合法预算语义不变，无新依赖/prompt/tool。
@@ -381,7 +386,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-225 后）：486 测试（domain 87/contracts 2/adapters 300/UI 38/app 59）、
+最近基线（2026-12-21 LH-226 后）：488 测试（domain 87/contracts 2/adapters 300/UI 38/app 61）、
 格式 182 文件、架构 94 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
