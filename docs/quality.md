@@ -8082,7 +8082,9 @@ flutter analyze
 - 限制：JSON仅聚合摘要（非逐记录/full replay/filter/恢复）；scope loaded_records
   不代表完整会话；重复flag幂等；错误仍文本stderr；仅 Windows 实测。
 - 回滚：移除toJson/renderer/flag/测试/文档即回 LH-228；无依赖/schema/存储迁移。
-  本地提交见 [lh229 任务卡](tasks/lh229-trace-json-summary.md#4-验证与提交)。
+  本地提交（未 push/tag）：`12afbf6` —
+  `feat: add aggregate JSON trace summary output`；详见
+  [lh229 任务卡](tasks/lh229-trace-json-summary.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
