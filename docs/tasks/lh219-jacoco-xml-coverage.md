@@ -63,4 +63,5 @@
   app59、Windows Release（49.0s）通过。adapters 首次默认运行一个无关真实 UIA
   `desktop_send_key...` PageDown 用例未立即出现预期树节点失败；隔离复跑1s通过，
   随后默认完整复跑 **02:36 +294 passed**。总计 **480** 测试。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`22ff37e` —
+  `feat: summarize JaCoCo XML coverage reports read-only`；随后 docs 收尾提交。

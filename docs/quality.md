@@ -7821,7 +7821,9 @@ flutter analyze
   未用真实 jacocoagent/jacococli 报告验证（结构化 XML fixture+真实只读工具路径）；
   不运行覆盖率/测试工具、不读源或 DTD；仅 Windows 实测。
 - 回滚：移除 JaCoCo parser/路由/schema 描述/测试/文档即回 LH-218；无依赖/存储/
-  schema 迁移。本地提交见 [lh219 任务卡](tasks/lh219-jacoco-xml-coverage.md#4-验证与提交)。
+  schema 迁移。本地提交（未 push/tag）：`22ff37e` —
+  `feat: summarize JaCoCo XML coverage reports read-only`；详见
+  [lh219 任务卡](tasks/lh219-jacoco-xml-coverage.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
