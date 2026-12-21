@@ -8745,7 +8745,9 @@ flutter analyze
   architecture105 文件0违规、`flutter analyze` 无问题、format203 文件0改；
   domain93、contracts2、adapters307、UI48、app74，总计 **524** 测试；
   Windows Release 构建成功（28.1s）。回滚：移除onlyKinds/CLI解析/测试/文档即回
-  LH-266。本地提交见 [lh267 任务卡](tasks/lh267-trace-kind-filter.md#4-提交)。
+  LH-266。本地提交（未 push/tag）：`464bdaa` —
+  `feat: filter trace replay timeline by recorded event kind`；详见
+  [lh267 任务卡](tasks/lh267-trace-kind-filter.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
