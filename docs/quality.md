@@ -6850,6 +6850,14 @@ flutter analyze
   边界、仅摘要/sha不回显raw内容、不安装启用执行/不注入guidance、默认零工具；
   ADR0012仍Proposed只读切片，不把audit称宿主。无生产/测试变化；基线LH-187
   394 tests/format155/arch81；目标active。
+### 4.266 ADR 0013 本地脱敏诊断轨迹与只读回放（Proposed，尚未实现）
+- 新ADR0013：C5未来最小trace仅版本化元数据(kind/timing/tool allowlist/token
+  local或provider来源/压缩计数），不含raw prompt/reasoning/tool args/results/
+  screenshots/secrets；默认关闭SLH_TRACE_CAPTURE opt-in仅用户选路径，无网络/上传/
+  prompt/workspace默认写；只读回放不调用模型/HTTP/执行工具/不重演副作用，untrusted
+  escape/坏记录不臆补。R1默认0；存储权限/清理/写入失败隔离/真实端到端证据未决。
+- 纯设计文档，无生产/测试/依赖变化；基线LH-187 394 tests/format155/arch81；
+  不把Proposed当trace/replay交付，目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

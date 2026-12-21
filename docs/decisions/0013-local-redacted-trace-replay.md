@@ -1,0 +1,50 @@
+# ADR 0013：本地脱敏诊断轨迹与只读回放（Proposed，尚未实现）
+
+> 日期：2026-12-21。状态：**Proposed**。用户总体授权包含 C5 回放方向；当前没有
+> trace 持久化/回放工具或 UI。本 ADR 定义先做“不重跑的元数据诊断轨迹”边界。
+
+## 背景
+
+模型流、工具调用/结果、压缩前后 tokens 与耗时是排障和成本分析的关键，但原始
+prompt、工具参数/输出、截图、文件内容、reasoning summary 可能含秘密/用户数据；
+真实 HTTP/工具副作用不能通过回放重演。现有内存事件/证据文件不是完整可回放 trace。
+
+## 提议的最小切片（未来实现）
+
+1. 纯 domain `TraceRecord` 版本化 schema（字符串 `slh.trace.v1`）仅记录允许的
+   **元数据**：单调 event index、kind（model.request/model.usage/tool.started/
+   tool.finished/compression.decision/session.closed 等枚举）、时间戳/耗时（可缺失）、
+   provider/model/profile/prompt 版本、工具名（固定 allowlist）、成功/失败类别、
+   本地或 provider token 计数明确来源、压缩 before/after token 与 retained/dropped
+   message count、session id 随机不透明。未知字段/kind 拒绝；文本字段长度受限。
+   不记录原始 prompt、reasoning、tool arguments/results、图像、用户消息、路径内容、
+   endpoint/reminder 文本、API key、headers、错误堆栈；错误只保留分类代码。
+2. 仅显式 opt-in gate `SLH_TRACE_CAPTURE=1` + 显式用户选择输出位置才采集；
+   默认关闭时零 trace/零文件/零 UI 变化。由 app composition 写本地，不写
+   workspace 默认文件，不自动上传/telemetry/network，不进入 prompt/working_set。
+   写文件用唯一临时文件+close/rename，文件/记录/单字段/总字节硬上限，轮转需显式
+   新文件不静默覆盖；错误不得回显原始事件内容。磁盘位置/清理策略在实现卡先决定。
+3. 回放第一切片只读本地 trace 文件：不调用模型/HTTP、不执行工具、不写 workspace、
+   不打开 trace 中任意路径/URL；输出仅重建实际记录的元数据时间线/计数，不生成
+   隐藏推理。trace 内容是 untrusted 数据，HTML/Markdown 转义；坏记录/超界拒绝或
+   明确截断，不臆造缺失字段。不可把部分 trace 称完整会话恢复。
+4. 与现有事件/压缩/审批等解耦：只旁路观察已发生事实，不能修改 model/tool 执行、
+   权限、审批结果或质量结论；不记录用户批准字段原文；不新增自动持久化历史。
+5. 后续若需要含内容的会话恢复/回放执行，必须另立 ADR：加密/用户密钥、按字段
+   脱敏、同意与删除、跨版本迁移、重放工具的安全影响和真实 UI/模型证据；本ADR
+   不授权该范围。
+
+## R1/R5 成本与未决验收
+
+- 默认关闭 0 prompt token/0 schema/0 持续写盘；开启只旁路元数据但仍有 I/O/cpu，
+  必须量测开销并保证不阻塞模型流；无新依赖。
+- 未决：精确 JSONL schema/版本迁移；捕获写入失败是否影响主流程必须 fail-open且
+  有界；时间/隐私（时间戳泄漏）；日志文件权限与清理/卸载；UI 回放可访问性；
+  真实模型轮次、压缩、工具失败与截断的端到端证据。
+- 在此之前只保留 Proposed 设计，不实现 trace sink、replay UI、历史持久化或
+  模型/工具重演；不把旧证据/日志称可回放 trace。
+
+## 结论
+
+定义 C5 诊断回放的最小隐私边界：先本地、opt-in、仅元数据、只读呈现；任何有
+副作用的执行回放/长期存储另需 ADR 与真实证据。
