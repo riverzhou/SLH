@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:ffi/ffi.dart';
@@ -621,6 +622,64 @@ void main() {
       expect(result.text, contains('bytes: ${bytes.length}'));
       expect(result.text, contains('sha256: ${sha256.convert(bytes)}'));
       expect(result.text.length, lessThanOrEqualTo(4000));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'desktop_screenshot PNG carries varied opaque pixels from the real window',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final screenshot = createObservationTools(workspace.path)
+          .singleWhere((tool) => tool.spec.name == 'desktop_screenshot');
+      expect(screenshot.spec.readOnly, isTrue);
+      expect((screenshot.spec.inputSchema['properties'] as Map).keys.toList(), [
+        'hwnd',
+      ]);
+      final result = await screenshot.call({'hwnd': hwnd});
+      expect(result.isError, isFalse, reason: result.text);
+      final artifact = File(
+        RegExp(
+          r'^screenshot: (.+)$',
+          multiLine: true,
+        ).firstMatch(result.text)!.group(1)!.trim(),
+      );
+      addTearDown(() {
+        if (artifact.existsSync()) artifact.deleteSync();
+      });
+      final png = artifact.readAsBytesSync();
+      final idat = BytesBuilder(copy: false);
+      var offset = 8;
+      while (offset + 12 <= png.length) {
+        final length =
+            (png[offset] << 24) |
+            (png[offset + 1] << 16) |
+            (png[offset + 2] << 8) |
+            png[offset + 3];
+        final type = String.fromCharCodes(png.sublist(offset + 4, offset + 8));
+        if (type == 'IDAT') {
+          idat.add(png.sublist(offset + 8, offset + 8 + length));
+        }
+        offset += 12 + length;
+      }
+      final raw = ZLibDecoder().convert(idat.takeBytes());
+      const width = 480;
+      const height = 460;
+      expect(raw.length, (width * 4 + 1) * height);
+      final colors = <int>{};
+      for (var y = 0; y < height; y += 4) {
+        final row = y * (width * 4 + 1);
+        expect(raw[row], 0);
+        for (var x = 0; x < width; x += 4) {
+          final p = row + 1 + x * 4;
+          expect(raw[p + 3], 255);
+          colors.add((raw[p] << 16) | (raw[p + 1] << 8) | raw[p + 2]);
+        }
+      }
+      expect(colors.length, greaterThan(5));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

@@ -5820,6 +5820,21 @@ flutter analyze
   可能敏感（显式请求/只读非激活/只system temp）；未做其他平台/真实模型视觉闭环/
   A/B；Windows-first CUA/工程深化待续。
 
+### 4.181 LH-145 desktop_screenshot 真实窗口像素内容解码回归（2026-12-21）
+- 仅测试/文档（生产/R1/schema/依赖不变）：`desktop_input_tools_test.dart` 新真实
+  Windows test `desktop_screenshot PNG carries varied opaque pixels from the real
+  window`：启动真实probe480x460；断言spec.readOnly true/inputSchema properties keys
+  仅['hwnd']；实际截图success；手工解析PNG chunks（offset8 length大端/type/数据、
+  收集IDAT）+ZLibDecoder解压，raw长度==(480*4+1)*460；每4行filter0、每4列alpha255；
+  RGB颜色set大小>5（真实窗口白底/灰按钮/黑字等多色，非空白图）；tearDown删除
+  artifact/停止probe。定向passed。新增1 test：adapters246→**247**，总测试360→
+  **361**；format148、架构77不变。
+- 自动化证据（**361 测试**通过：domain49/contracts2/adapters247/UI38/app25；
+  format148、架构77文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：仅自建Win32 probe；不验证真实第三方/硬件加速/受保护窗口/高DPI/
+  多屏视觉质量；不声称OCR/语义；其它平台/真实模型A/B未做；Windows-first CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
