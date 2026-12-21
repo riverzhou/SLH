@@ -940,4 +940,49 @@ if __name__ == "__main__":
       }
     },
   );
+
+  test(
+    'coverage_summary routes XML reports by real root element, not comments',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-coverage-root-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final tools = _tools(root.path);
+      final cobertura = File(p.join(root.path, 'coverage.xml'))
+        ..writeAsStringSync(
+          '<?xml version="1.0"?>\n'
+          '<!-- decoy <report name="not-the-root"></report> -->\n'
+          '<coverage><class filename="lib/a.py">'
+          '<line number="1" hits="1"/></class></coverage>\n',
+        );
+      final cobResult = await tools['coverage_summary']!.call({
+        'path': 'coverage.xml',
+      });
+      expect(cobResult.isError, isFalse, reason: cobResult.text);
+      expect(cobResult.text, contains('Cobertura XML coverage summary'));
+      expect(cobResult.text, contains('format: cobertura XML'));
+      expect(cobResult.text, isNot(contains('Invalid JaCoCo')));
+      expect(cobResult.text, contains('lib/a.py'));
+
+      final jacoco = File(p.join(root.path, 'jacoco.xml'))
+        ..writeAsStringSync(
+          '\ufeff<?xml version="1.0" encoding="UTF-8"?>\n'
+          '<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">\n'
+          '<!-- <coverage><class filename="decoy.py"/></coverage> -->\n'
+          '<report name="with-bom"><package name="p">'
+          '<sourcefile name="A.java"><line nr="1" mi="0" ci="1" mb="0" cb="0"/>'
+          '</sourcefile></package></report>\n',
+        );
+      final jacocoResult = await tools['coverage_summary']!.call({
+        'path': 'jacoco.xml',
+      });
+      expect(jacocoResult.isError, isFalse, reason: jacocoResult.text);
+      expect(jacocoResult.text, contains('JaCoCo XML coverage summary'));
+      expect(jacocoResult.text, contains('format: jacoco XML'));
+      expect(jacocoResult.text, contains('files: 1'));
+      expect(jacocoResult.text, contains('- p/A.java: lines 1/1 (100.0%)'));
+      expect(jacocoResult.text, isNot(contains('Invalid Cobertura')));
+      expect(cobertura.readAsStringSync(), contains('decoy <report'));
+      expect(jacoco.readAsStringSync(), contains('decoy.py'));
+    },
+  );
 }

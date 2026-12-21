@@ -23,6 +23,77 @@ import 'trusted_project_checks.dart';
 const int _maxLspDiagnosticFiles = 20;
 final Random _bashTempRandom = Random.secure();
 
+/// Finds the root element after XML prolog/comments/DOCTYPE so coverage format
+/// routing cannot be fooled by `<report>` text inside comments or metadata.
+String? _coverageXmlRootName(String text) {
+  var i = 0;
+  bool isSpace(int code) =>
+      code == 0x20 || code == 0x09 || code == 0x0A || code == 0x0D;
+  while (true) {
+    while (i < text.length && isSpace(text.codeUnitAt(i))) {
+      i++;
+    }
+    if (i >= text.length) return null;
+    if (text.startsWith('<!--', i)) {
+      final end = text.indexOf('-->', i + 4);
+      if (end < 0) return null;
+      i = end + 3;
+      continue;
+    }
+    if (text.startsWith('<?', i)) {
+      final end = text.indexOf('?>', i + 2);
+      if (end < 0) return null;
+      i = end + 2;
+      continue;
+    }
+    if (text.startsWith('<!DOCTYPE', i)) {
+      i += 9;
+      var bracketDepth = 0;
+      int? quote;
+      var closed = false;
+      while (i < text.length) {
+        final code = text.codeUnitAt(i);
+        if (quote != null) {
+          if (code == quote) quote = null;
+        } else if (code == 0x22 || code == 0x27) {
+          quote = code;
+        } else if (code == 0x5B) {
+          bracketDepth++;
+        } else if (code == 0x5D && bracketDepth > 0) {
+          bracketDepth--;
+        } else if (code == 0x3E && bracketDepth == 0) {
+          i++;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) return null;
+      continue;
+    }
+    break;
+  }
+  if (i + 1 >= text.length || text.codeUnitAt(i) != 0x3C) return null;
+  i++;
+  final start = i;
+  bool isNameStart(int code) =>
+      (code >= 0x41 && code <= 0x5A) ||
+      (code >= 0x61 && code <= 0x7A) ||
+      code == 0x5F ||
+      code == 0x3A;
+  bool isNamePart(int code) =>
+      isNameStart(code) ||
+      (code >= 0x30 && code <= 0x39) ||
+      code == 0x2D ||
+      code == 0x2E;
+  if (i >= text.length || !isNameStart(text.codeUnitAt(i))) return null;
+  i++;
+  while (i < text.length && isNamePart(text.codeUnitAt(i))) {
+    i++;
+  }
+  return text.substring(start, i);
+}
+
 /// Bounded read-only tools for one verified workspace root.
 ///
 /// All paths are resolved against the canonical root, symlink escapes are
@@ -4945,7 +5016,7 @@ final class _Workspace {
         .map((line) => line.trim())
         .firstWhere((line) => line.isNotEmpty, orElse: () => '');
     if (firstNonEmpty.startsWith('<')) {
-      if (RegExp(r'<report\b').hasMatch(text)) {
+      if (_coverageXmlRootName(text) == 'report') {
         final JacocoCoverageSummary report;
         try {
           report = parseJacocoXml(text, workspaceRoot: canonicalRoot);

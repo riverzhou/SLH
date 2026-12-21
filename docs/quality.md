@@ -7845,6 +7845,27 @@ flutter analyze
   即回 LH-219；无生产/依赖/schema/存储迁移。本地提交（未 push/tag）：`a52a8d2`
   — `test: extend bounded UIA state polling on loaded hosts`；详见
   [lh220 任务卡](tasks/lh220-uia-real-test-wait-budget.md)。
+### 4.312 LH-221 coverage_summary XML 按真实根元素路由（2026-12-21）
+- 缺陷：LH-219 路由用原始文本 `<report\b` 判定 JaCoCo；若 Cobertura 的 XML
+  注释/元数据含该子串，会误进 JaCoCo parser。
+- 生产：workspace_read_only_tools.dart 新 `_coverageXmlRootName`：跳过空白/
+  prolog/XML 注释/DOCTYPE（处理引号和内部子集）后读取第一个真实根元素名；
+  coverage_summary XML 分支仅根 `report` 调 parseJacocoXml，否则仍走
+  parseCoberturaXml。不改两 parser/大小/路径/只读/输出；无依赖/schema/存储。
+- 测试：coverage_summary_test.dart +1（adapters294→295、总480→**481**）：
+  Cobertura 带 XML declaration + 含 `<report name="not-the-root">` 的注释 +
+  coverage 根 → Cobertura success/lib/a.py/非 Invalid JaCoCo；JaCoCo 带 UTF-8
+  BOM + XML declaration + 标准 DOCTYPE + 含 `<coverage>` 的注释 + report 根
+  (p/A.java 1行覆盖) → JaCoCo success/files1/`- p/A.java: lines 1/1 (100.0%)`/
+  非 Invalid Cobertura；读后两文件 decoy 文本仍在（只读）。旧 JaCoCo 6个畸形
+  反例通过。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture93
+  文件0违规、`flutter analyze` 无问题、format181 文件0改；domain87、contracts2、
+  adapters295、UI38、app59，总计 **481** 测试；Windows Release 构建成功（52.8s）。
+- 限制：根路由仅用于选 parser（不是完整 XML 验证，随后 parser 仍严格）；不
+  改变任何 parser 对畸形/DTD/实体的拒绝；仅 Windows 实测。
+- 回滚：移除 helper/恢复原正则/测试/文档即回 LH-220；无依赖/schema/存储迁移。
+  本地提交见 [lh221 任务卡](tasks/lh221-coverage-xml-root-routing.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
