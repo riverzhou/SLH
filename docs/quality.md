@@ -8577,7 +8577,8 @@ flutter analyze
   完整通过）：architecture100 文件0违规、`flutter analyze` 无问题、format193
   文件0改；domain89、contracts2、adapters307、UI44、app70，总计 **512** 测试；
   Windows Release 构建成功（32.3s）。回滚：移除store/导出/测试/本卡/ADR追加/
-  quality即回LH-257。本地提交见
+  quality即回LH-257。本地提交（未 push/tag）：`25741a8` —
+  `feat: add persistent declaration-only capability manifest store`；详见
   [lh258 任务卡](tasks/lh258-persistent-manifest-install-store.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
