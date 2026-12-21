@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-21 LH-246 后）：**501 个测试通过**（domain 89、contracts 2、
-adapters 303、UI 38、app 69）、格式 184 文件、`flutter analyze` 无问题、架构 95 文件 0 违规、
+最近一次全量验证（2026-12-21 LH-250 后）：**503 个测试通过**（domain 89、contracts 2、
+adapters 303、UI 40、app 69）、格式 186 文件、`flutter analyze` 无问题、架构 96 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -2347,6 +2347,17 @@ working_set goal/decisions/next_steps/files/constraints 之外新增 red_list
 旧状态缺字段默认[]、动态上下文 untrusted/maxChars/UTF-16安全；无新依赖/
 权限/存储/prompt。扩展原 persistence/dynamic context tests；计数仍501。
 详见 docs/tasks/lh248-working-set-red-list.md 与 quality §4.338。
+
+**LH-249/250 补充（2026-12-21，只读 trace 展示首切片）**：
+LH-249 先定义只读安全边界（app 显式读一个 bounded trace，UI 只接收已校验
+summary/已清洗文本，不 IO/不自动扫描/上传；rotation/加密/恢复另需 ADR）。
+LH-250 实现 `slh_ui.TraceMetadataSummaryPanel`（新lib+widget test），主题 token
+展示八项 metadata counts、provider/local tokens分列、compression recorded值、
+readonly/untrusted/partial说明；可选 timeline作为有界纯文本Text不解析 Markdown/
+HTML；无IO/路径/回调/新依赖；尚无app可见入口/文件选择（下一片）。全量通过：
+503测试（domain89/contracts2/adapters303/UI40/app69）、format186/arch96、
+Windows Release40.2s。详见 docs/tasks/lh249-trace-readonly-ui-design.md、
+lh250-trace-metadata-panel.md 与 quality §4.339/§4.340。
 
 ### C6. 可选能力宿主与插件
 

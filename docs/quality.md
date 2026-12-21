@@ -8428,6 +8428,22 @@ flutter analyze
   签名/恢复需单独 ADR/确认，本轮不做。无生产/测试/依赖改动，沿用 LH-248
   501/format184/arch95，不重跑全量门。详见
   [lh249 设计卡](tasks/lh249-trace-readonly-ui-design.md)。
+### 4.340 LH-250 只读 TraceMetadataSummaryPanel 展示组件（2026-12-21）
+- 实现 LH-249 B 首切片：新 slh_ui `TraceMetadataSummaryPanel`（导出
+  slh_ui.dart），接收已校验 `TraceReplaySummary`+可选 domain 已清洗 timeline
+  文本；主题 token 显示八项 counts、provider/local tokens 分列、compression
+  recorded values、readonly/untrusted/非完整会话/非节省说明；timeline 为有界
+  高度滚动纯文本 Text（不执行 Markdown/HTML），null/空不显示。无 IO/路径/
+  回调/网络/存储/后台/新依赖；尚未有 app 可见入口或文件选择（下一片）。
+- 新 widget test +2：light+timeline 精确校验所有摘要值与纯文本渲染；dark+
+  null timeline 校验不显示 timeline/readonly note/无异常。定向2/2通过；
+  format/analyze无问题；无生产工具行为/权限/schema变更。
+- 限制：目前只是可测试 UI 组件，未接线 app；rotation/加密/恢复不在范围；
+  仅 Windows。全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：
+  architecture96 文件0违规、`flutter analyze` 无问题、format186 文件0改；
+  domain89、contracts2、adapters303、UI40、app69，总计 **503** 测试；
+  Windows Release 构建成功（40.2s）。回滚：移除组件/导出/测试/本卡即回
+  LH-249。本地提交见 [lh250 任务卡](tasks/lh250-trace-metadata-panel.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

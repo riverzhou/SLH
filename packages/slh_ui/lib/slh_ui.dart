@@ -7,4 +7,5 @@ export 'src/chat/chat_controller.dart';
 export 'src/chat/chat_image_picker.dart';
 export 'src/settings/app_settings.dart';
 export 'src/theme/slh_theme.dart';
+export 'src/trace/trace_metadata_summary_panel.dart';
 export 'src/workspace/workspace_shell.dart';
