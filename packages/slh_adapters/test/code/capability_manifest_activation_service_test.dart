@@ -84,6 +84,16 @@ void main() {
       contains('in-memory session lease'),
     );
     expect(source.readAsBytesSync(), orderedEquals(sourceBytes));
+    final same = await service.activateInstalled('vendor.plugin.alpha');
+    expect(identical(same, lease), isTrue);
+    expect(requests, hasLength(1));
+    gate.revoke('vendor.plugin.alpha');
+    expect(gate.isActive(lease), isFalse);
+    final renewed = await service.activateInstalled('vendor.plugin.alpha');
+    expect(renewed, isNotNull);
+    expect(identical(renewed, lease), isFalse);
+    expect(gate.isActive(renewed), isTrue);
+    expect(requests, hasLength(2));
   });
 
   test(

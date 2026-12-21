@@ -8846,6 +8846,17 @@ flutter analyze
 - 仅docs，保持roadmap CRLF最小diff；未重跑全量门；详见
   [lh274 任务卡](tasks/lh274-roadmap-c6-activation-sync.md#3-提交)；本地提交（未 push/tag）：
   `4576514` — `docs: sync C6 approval and verified read milestone in roadmap`。
+### 4.365 LH-275 已安装激活服务租约复用/撤销回归（2026-12-22，仅 test）
+- `capability_manifest_activation_service_test.dart` 成功用例扩展（无新计数，仍
+  adapters309/总528）：首次获批后同version再次activate返回identical原租约、
+  requests仍1；gate.revoke后旧租约isActive=false；再次activate返回新租约（非
+  identical）isActive=true、requests2。定向2/2通过；format/analyze无问题。
+- 仅test，无生产/依赖/权限/存储变化；format205/arch106不变。限制：无真实host
+  wiring/执行/注入/过期；全量（默认env，未设SLH_* gates/server路径；单次完整
+  通过）：architecture106文件0违规、`flutter analyze`无问题、format205文件0改；
+  domain95、contracts2、adapters309、UI48、app74，总计 **528** 测试；Windows
+  Release构建成功（24.0s）。回滚：移除新增断言/本记录即回LH-274。
+  本地提交见 [lh275 任务卡](tasks/lh275-activation-service-lifecycle-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
