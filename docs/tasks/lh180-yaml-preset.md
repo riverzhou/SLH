@@ -38,6 +38,6 @@
 
 ## 5. 本地提交
 
-- 生产/测试/文档提交（未 push/tag）：`<LH180_FEAT_HASH>` —
+- 生产/测试/文档提交（未 push/tag）：`2af65f6` —
   `feat: add YAML language server preset with availability fixture update`；
   随后 docs 收尾提交。
