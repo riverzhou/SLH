@@ -6993,6 +6993,15 @@ flutter analyze
   Windows Release成功；日志未入库。
 - recorder仅显式library decorator未接app/自动捕获/文件写/replay UI；与挂载真实
   servers门§4.279互补；total426/format167/arch86；目标active。
+### 4.281 Round401 trace observer droppedRecords 计数与安全回归（2026-12-21）
+- TraceMetadataRecorder新增只读droppedRecords计数，_safe捕获无效/超界metadata时增加
+  计数而不影响已转发ModelGateway事件/错误；不记录或回显被丢弃原值。
+- 新测试oversized providerReported usage(1000000001)经_safe丢弃，ModelCompleted原样
+  转发、records仍modelRequest+sessionClosed、droppedRecords=1、编码记录不泄露
+  该数值；5个recorder tests passed。adapters278→279,total426→427。
+- 全量（temp真实servers env）：domain+82/contracts+2/adapters`01:29 +279`/
+  UI`00:06 +38`/app`00:03 +26`、format167/架构86 0违规/analyze/Windows Release
+  成功；日志未入库。限制同前：无app wiring/自动捕获/replay UI，目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

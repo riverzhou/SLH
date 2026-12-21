@@ -166,6 +166,39 @@ void main() {
     ]);
     expect(recorder.records.last.durationMs, isNotNull);
   });
+
+  test(
+    'counts dropped invalid metadata without changing forwarded model events',
+    () async {
+      final events = <ModelEvent>[
+        ModelCompleted(
+          finishReason: FinishReason.stop,
+          usage: Usage(
+            promptTokens: TokenCount.providerReported(1000000001),
+            completionTokens: TokenCount.providerReported(3),
+          ),
+        ),
+      ];
+      final recorder = TraceMetadataRecorder(
+        profileId: 'profile',
+        promptProfileId: 'code_workspace.v11',
+      );
+      final observed = await recorder
+          .recordingGateway(_FakeGateway(events))
+          .stream(_prompt(), null)
+          .toList();
+      expect(observed, events);
+      expect(recorder.droppedRecords, 1);
+      expect(recorder.records.map((record) => record.kind), [
+        TraceEventKind.modelRequest,
+        TraceEventKind.sessionClosed,
+      ]);
+      expect(
+        recorder.records.map(encodeTraceRecordJsonLine).join('\n'),
+        isNot(contains('1000000001')),
+      );
+    },
+  );
 }
 
 final class _ThrowingGateway implements ModelGateway {

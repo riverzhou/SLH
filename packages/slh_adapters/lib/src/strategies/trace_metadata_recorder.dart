@@ -16,8 +16,12 @@ final class TraceMetadataRecorder {
   final String promptProfileId;
   final List<TraceRecord> _records = [];
   int _nextIndex = 0;
+  int _dropped = 0;
 
   List<TraceRecord> get records => List.unmodifiable(_records);
+
+  /// Count of metadata records skipped to keep the observed model stream safe.
+  int get droppedRecords => _dropped;
 
   TraceRecord _record(TraceRecord Function(int index) create) {
     final record = create(_nextIndex);
@@ -31,7 +35,8 @@ final class TraceMetadataRecorder {
       _record(create);
     } on Object {
       // Tracing is an observer: malformed/oversized metadata must never alter
-      // the model stream. The skipped record is simply absent from records.
+      // the model stream. Count the skip; never expose its raw content.
+      _dropped++;
     }
   }
 
