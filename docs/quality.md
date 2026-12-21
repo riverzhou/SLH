@@ -7367,6 +7367,56 @@ flutter analyze
   LH-204；无 schema/存储/权限迁移。本地提交（未 push/tag）：`25b2ca5` —
   `feat: record trace compression decisions from context managers`；详见
   [lh205 任务卡](tasks/lh205-trace-compression-decisions.md#4-验证与提交)。
+### 4.297 LH-206 CLI 显式 SLH_PROFILE 配置解析（2026-12-21）
+- 生产：新 app `cli_profile_assets.dart` 的 `resolveCliModelProfilesFile`
+  按显式路径/`SLH_MODEL_PROFILES` 优先，否则在 prompt 资产旁查找
+  `model_profiles.json`；缺失/不可读抛受控 FormatException。`cli_code_session.dart`
+  公开 `resolveCliPromptRegistryFile` 复用既有 prompt 默认候选。
+- `slh_chat.dart` 仅显式 `SLH_PROFILE` 时加载 ModelProfileRegistry/PromptAssetRegistry：
+  未知 profile 或 profile.promptProfile 缺失输出 `profile 配置错误` 退出64；不静默
+  公网/legacy prompt。有效 provider=flag > profile.gateway；model=flag > SLH_MODEL >
+  profile.model；baseUrl=flag > SLH_BASE_URL > profile.baseUrlEnv（profile 缺 endpoint
+  时退出64）；key 解析 `--api-key-env` > SLH_API_KEY > profile.credentialEnv >
+  provider 专用环境变量；loopback keyless 仍按有效 provider/baseUrl；不在错误中
+  回显 secret 值。
+- 预算、thinking、reasoning、private-http、subagents、prompt：contextWindow/
+  maxOutputTokens 的显式 flag 优先否则 profile 值再否则旧默认，仍 early cliBudget；
+  thinking/reasoning/allowPrivateHttp/subagents 合并显式 flag 与 profile 默认；
+  subagent 仍受 loopback/private-http 关闭规则；普通模式使用 profile.promptProfile
+  的 stableInstructions（--system 可覆盖）与 summaryInstructions，代码模式仍优先
+  CliCodeSession 的 code prompt/tools；gateway 收到对应 summaryInstructions。
+- 策略：`cliSummaryStrategyFromEnvironment`/`cliToolTruncationPolicyFromEnvironment`
+  接受可选 profile defaults；未显式设置 `SLH_SUMMARY`/`SLH_TOOL_TRUNC` 时继承
+  profile 的 enabled/threshold/keep/maxCharacters，显式 env `0` 可关闭、truthy 可
+  覆盖阈值/上限；无 profile 时原 CLI opt-in 默认关闭不变。trace 的 profileId 记
+  实际 profile.id，promptProfileId 记 codeSession/profile prompt（无 profile 仍
+  cli-legacy-profile/legacy-prompt）。`--help` 与 `docs/config/README.md` 同步。
+- 测试：`cli_context_compactor_test.dart` 6→7：profile defaults 继承 summary
+  0.8/keep4/tool1200；env 0 关闭、env threshold/keep/max 覆盖。新
+  `cli_profile_assets_test.dart` 2 tests：显式文件路径优先/缺失拒绝；prompt 目录旁
+  父级的 model_profiles.json 解析与缺失拒绝。app52→55，总463→**466**；
+  format178→180；architecture91→92。
+- 真实 loopback CLI（清理 legacy provider/model/base/key/summary/tool env，仅
+  `SLH_PROFILE=cloud-deepseek-v4.1-flash` + `SLH_CLOUD_BASE_URL=127.0.0.1:<port>/v1`）：
+  exit0，stdout PROFILE_ANSWER + usage9/3；server 观察到 `/v1/responses`、
+  model=`deepseek-v4.1-flash`、`reasoning.summary=auto`、
+  `instructions_len=28`（cloud_strong.v1 prompt），证明 profile 的 model/endpoint/
+  prompt/thinking 实际生效。同 server：未知 profile 退出64，stderr
+  `profile 配置错误: SLH_PROFILE is not registered.`、stdout空、请求数不增；local
+  profile 缺 `SLH_STRATA_BASE_URL` 退出64并指明缺失 env name、请求数不增。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters284（默认包级配置 `dart test` 通过）、UI38、app55，总计 **466**；
+  Windows Release 构建成功。
+- 限制：只支持现有两个 profile 资产 schema/两个模型，不新增 provider/model；
+  CLI 不读取 UI settings.json/DPAPI（仍只用环境变量/资产配置）；不提供 `--profile`
+  flag，需用 `SLH_PROFILE`；`--thinking`/`--subagents`/`--allow-private-http`
+  仅显式开启无 `--no-*`（关闭 profile 默认需走无 profile legacy；summary/tool
+  truncation 可 env=0）；未用真实云/本地模型做 profile 端到端，只做真实 loopback
+  HTTP 字段验证；仅 Windows 实测。
+- 回滚：移除新资产 helper、CLI profile block/参数化 gateway+key helper/策略默认
+  fallback/测试/文档即可回 LH-205；无 schema/存储/权限迁移。本地提交见
+  [lh206 任务卡](tasks/lh206-cli-slh-profile.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

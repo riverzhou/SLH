@@ -16,12 +16,13 @@ final class CliTraceCapture {
   static CliTraceCapture? fromEnvironment(
     Map<String, String> environment, {
     required String promptProfileId,
+    String profileId = 'cli-legacy-profile',
   }) {
     final rawPath = environment['SLH_TRACE_EXPORT_PATH']?.trim();
     final capture = OptInTraceCapture.maybeCreate(
       enabled: _truthy(environment['SLH_TRACE_CAPTURE']),
       exportPath: rawPath == null || rawPath.isEmpty ? null : rawPath,
-      profileId: 'cli-legacy-profile',
+      profileId: profileId,
       promptProfileId: promptProfileId,
     );
     return capture == null ? null : CliTraceCapture._(capture);

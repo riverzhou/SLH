@@ -119,6 +119,60 @@ void main() {
     }
   });
 
+  test('profile strategy defaults apply unless explicitly overridden', () {
+    const defaults = ContextStrategyConfig(
+      rollingSummaryEnabled: true,
+      summaryThresholdRatio: 0.8,
+      keepRecentMessages: 4,
+      toolOutputTruncation: ToolOutputTruncationPolicy(
+        enabled: true,
+        maxCharacters: 1200,
+      ),
+    );
+
+    final inherited = cliSummaryStrategyFromEnvironment(
+      {},
+      hasCodeSession: true,
+      defaults: defaults,
+    )!;
+    expect(inherited.rollingSummaryEnabled, isTrue);
+    expect(inherited.summaryThresholdRatio, 0.8);
+    expect(inherited.keepRecentMessages, 4);
+    expect(
+      cliSummaryStrategyFromEnvironment(
+        {'SLH_SUMMARY': '0'},
+        hasCodeSession: true,
+        defaults: defaults,
+      ),
+      isNull,
+    );
+    final overridden = cliSummaryStrategyFromEnvironment(
+      {'SLH_SUMMARY_THRESHOLD': '0.6', 'SLH_SUMMARY_KEEP': '2'},
+      hasCodeSession: true,
+      defaults: defaults,
+    )!;
+    expect(overridden.summaryThresholdRatio, 0.6);
+    expect(overridden.keepRecentMessages, 2);
+
+    final toolInherited = cliToolTruncationPolicyFromEnvironment(
+      {},
+      defaults: defaults.toolOutputTruncation,
+    )!;
+    expect(toolInherited.enabled, isTrue);
+    expect(toolInherited.maxCharacters, 1200);
+    expect(
+      cliToolTruncationPolicyFromEnvironment({
+        'SLH_TOOL_TRUNC': '0',
+      }, defaults: defaults.toolOutputTruncation),
+      isNull,
+    );
+    final toolOverride = cliToolTruncationPolicyFromEnvironment({
+      'SLH_TOOL_TRUNC': '1',
+      'SLH_TOOL_MAX_CHARS': '500',
+    }, defaults: defaults.toolOutputTruncation)!;
+    expect(toolOverride.maxCharacters, 500);
+  });
+
   test(
     'CLI budget rejects no-prompt-room combinations with FormatException',
     () {

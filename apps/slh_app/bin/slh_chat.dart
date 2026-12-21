@@ -7,7 +7,10 @@ import 'package:slh_app/src/cli_code_session.dart';
 import 'package:slh_app/src/cli_context_compactor.dart';
 import 'package:slh_app/src/cli_image_loader.dart';
 import 'package:slh_app/src/cli_input_approval.dart';
+import 'package:slh_app/src/cli_profile_assets.dart';
 import 'package:slh_app/src/cli_trace_capture.dart';
+import 'package:slh_app/src/model_profiles.dart';
+import 'package:slh_app/src/prompt_assets.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
@@ -63,14 +66,18 @@ Super Light Harness · 最小流式命令行
   后两个是 provider 专用备选。loopback 上的 Strata 兼容端点可无 key。
   SLH_WORKSPACE / SLH_CODE_MODE / SLH_OBSERVE / SLH_BASH_PATH / SLH_BROWSER_PATH
   SLH_PROMPT_ASSETS / SLH_WORKING_SET_CONTEXT=1（working_set 动态上下文，默认关闭）
+  SLH_PROFILE + SLH_MODEL_PROFILES（可选；默认读取 prompt 资产旁的
+  model_profiles.json；应用已注册 profile 的 gateway/model/endpoint 环境变量名/
+  预算/thinking/prompt/策略默认；显式 --provider/--model/--base-url/--context-window/
+  --max-output-tokens 覆盖；未知 profile 或缺失 endpoint/prompt 会 fail-closed）
   SLH_BROWSER_INTERACT=1（需 --observe + 交互终端；每次调用必须在终端明确批准才执行）
   SLH_DESKTOP_INTERACT=1 + SLH_DESKTOP_ALLOWLIST=proc.exe,...（需 --observe +
   交互终端；Windows UIA 单次有序 invoke/set_value，每次调用终端批准）
   SLH_TRACE_CAPTURE=1 + SLH_TRACE_EXPORT_PATH=<新本地路径>（显式 opt-in；
   仅 Windows，只写有界元数据 trace，不存 prompt/正文/参数/结果；close 时导出）
-  SLH_SUMMARY=1（仅代码模式/--workspace；显式开启滚动摘要压缩，默认关；
+  SLH_SUMMARY=1|0（未设时沿用可用的 profile strategyDefaults，否则默认关；
   阈值可用 SLH_SUMMARY_THRESHOLD（0..1]、保留消息数 SLH_SUMMARY_KEEP（1..1000））
-  SLH_TOOL_TRUNC=1（显式开启工具输出的 R4 清洗/头尾截断，默认关；
+  SLH_TOOL_TRUNC=1|0（未设时沿用可用的 profile strategyDefaults，否则默认关；
   上限可用 SLH_TOOL_MAX_CHARS=8000（256..24000））
   API key 不会打印，也不会写入任何文件。
 ''';
@@ -93,11 +100,53 @@ Future<int> _run(List<String> arguments) async {
     stdout.writeln(_usage);
     return 0;
   }
+  ModelProfile? profile;
+  PromptAssetProfile? profilePrompt;
+  final profileId = _env('SLH_PROFILE');
+  if (profileId != null) {
+    try {
+      final promptRegistryFile = resolveCliPromptRegistryFile(
+        options.promptAssetPath ?? _env('SLH_PROMPT_ASSETS'),
+      );
+      final profilesFile = resolveCliModelProfilesFile(
+        promptRegistryFile,
+        explicitPath: _env('SLH_MODEL_PROFILES'),
+      );
+      final profiles = ModelProfileRegistry.parse(
+        profilesFile.readAsStringSync(),
+      );
+      final selectedProfile = profiles.byId(profileId);
+      if (selectedProfile == null) {
+        throw const FormatException('SLH_PROFILE is not registered.');
+      }
+      final prompts = PromptAssetRegistry.parse(
+        promptRegistryFile.readAsStringSync(),
+      );
+      final selectedPrompt = prompts.byId(selectedProfile.promptProfile);
+      if (selectedPrompt == null) {
+        throw const FormatException(
+          'The selected model profile references a missing prompt profile.',
+        );
+      }
+      profile = selectedProfile;
+      profilePrompt = selectedPrompt;
+    } on FileSystemException catch (error) {
+      stderr.writeln('profile 配置错误: ${error.message}');
+      return 64;
+    } on FormatException catch (error) {
+      stderr.writeln('profile 配置错误: ${error.message}');
+      return 64;
+    }
+  }
+  final contextWindow =
+      options.contextWindow ?? profile?.contextWindow ?? 1000000;
+  final maxOutputTokens =
+      options.maxOutputTokens ?? profile?.maxOutputTokens ?? 1024;
   final Budget budget;
   try {
     budget = cliBudget(
-      contextWindow: options.contextWindow,
-      maxOutputTokens: options.maxOutputTokens,
+      contextWindow: contextWindow,
+      maxOutputTokens: maxOutputTokens,
     );
   } on FormatException catch (error) {
     stderr.writeln('预算配置错误: ${error.message}');
@@ -115,21 +164,39 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
-  final model = options.model ?? _env('SLH_MODEL');
+  final provider = options.providerExplicit
+      ? options.provider
+      : (profile?.gateway ?? 'openai');
+  final baseUrl =
+      options.baseUrl ??
+      _env('SLH_BASE_URL') ??
+      (profile == null ? null : _env(profile.baseUrlEnv));
+  if (profile != null && baseUrl == null) {
+    stderr.writeln(
+      'profile 配置错误: 缺少 ${profile.baseUrlEnv}'
+      '（或用 --base-url/SLH_BASE_URL 覆盖）。',
+    );
+    return 64;
+  }
+  final model = options.model ?? _env('SLH_MODEL') ?? profile?.model;
   if (model == null || model.isEmpty) {
-    stderr.writeln('缺少 --model <id>（或环境变量 SLH_MODEL）。');
+    stderr.writeln('缺少 --model <id>（或环境变量 SLH_MODEL / SLH_PROFILE 的模型）。');
     return 64;
   }
 
-  final apiKey = _resolveApiKey(options);
-  final keyOptional =
-      options.provider == 'openai' && _isLoopbackBaseUrl(options.baseUrl);
+  final apiKey = _resolveApiKey(
+    options,
+    provider: provider,
+    profileCredentialEnv: profile?.credentialEnv,
+  );
+  final keyOptional = provider == 'openai' && _isLoopbackBaseUrl(baseUrl);
   if (!keyOptional && apiKey == null) {
     final variable =
         options.apiKeyEnv ??
-        (options.provider == 'openai'
-            ? 'SLH_API_KEY 或 OPENAI_API_KEY'
-            : 'SLH_API_KEY 或 ANTHROPIC_API_KEY');
+        (profile?.credentialEnv ??
+            (provider == 'openai'
+                ? 'SLH_API_KEY 或 OPENAI_API_KEY'
+                : 'SLH_API_KEY 或 ANTHROPIC_API_KEY'));
     stderr.writeln('缺少 API key：请设置 $variable。API key 只从环境变量读取。');
     return 64;
   }
@@ -163,7 +230,9 @@ Future<int> _run(List<String> arguments) async {
   try {
     traceCapture = CliTraceCapture.fromEnvironment(
       Platform.environment,
-      promptProfileId: codeSession?.promptProfileId ?? 'legacy-prompt',
+      profileId: profile?.id ?? 'cli-legacy-profile',
+      promptProfileId:
+          codeSession?.promptProfileId ?? profilePrompt?.id ?? 'legacy-prompt',
     );
   } on ArgumentError catch (error) {
     stderr.writeln('trace 配置错误: ${error.message ?? error}');
@@ -177,7 +246,8 @@ Future<int> _run(List<String> arguments) async {
   try {
     summaryStrategy = cliSummaryStrategyFromEnvironment(
       Platform.environment,
-      hasCodeSession: codeSession != null,
+      hasCodeSession: codeSession != null || profilePrompt != null,
+      defaults: profile?.strategyDefaults,
     );
   } on FormatException catch (error) {
     stderr.writeln('摘要配置错误: ${error.message}');
@@ -188,6 +258,7 @@ Future<int> _run(List<String> arguments) async {
   try {
     toolTruncationPolicy = cliToolTruncationPolicyFromEnvironment(
       Platform.environment,
+      defaults: profile?.strategyDefaults.toolOutputTruncation,
     );
   } on FormatException catch (error) {
     stderr.writeln('工具截断配置错误: ${error.message}');
@@ -196,15 +267,28 @@ Future<int> _run(List<String> arguments) async {
 
   final ModelGateway gateway;
   final ModelGateway rawGateway;
+  final enableSubagents =
+      options.enableSubagents || (profile?.subagentsEnabled ?? false);
+  final allowPrivateHttp =
+      options.allowPrivateHttp || (profile?.allowPrivateHttp ?? false);
+  final enableThinking =
+      options.enableThinking || (profile?.thinkingEnabled ?? false);
+  final reasoningEffort = options.reasoningEffort ?? profile?.reasoningEffort;
   try {
     rawGateway = _createGateway(
-      options,
-      model,
-      apiKey,
+      provider: provider,
+      model: model,
+      apiKey: apiKey,
+      baseUrl: baseUrl,
+      enableSubagents: enableSubagents,
+      allowPrivateHttp: allowPrivateHttp,
+      enableThinking: enableThinking,
+      reasoningEffort: reasoningEffort,
       codeTools: codeSession?.codeTools ?? const [],
       summaryPromptInstructions: summaryStrategy == null
           ? null
-          : codeSession?.summaryInstructions,
+          : (codeSession?.summaryInstructions ??
+                profilePrompt?.summaryInstructions),
       toolTruncationPolicy: toolTruncationPolicy,
     );
     gateway = traceCapture?.wrap(rawGateway) ?? rawGateway;
@@ -214,7 +298,10 @@ Future<int> _run(List<String> arguments) async {
   }
 
   final systemPrompt =
-      codeSession?.systemPrompt ?? options.systemPrompt ?? _defaultSystemPrompt;
+      codeSession?.systemPrompt ??
+      options.systemPrompt ??
+      profilePrompt?.stableInstructions ??
+      _defaultSystemPrompt;
   ContextManager? contextManager;
   if (summaryStrategy != null) {
     if (rawGateway is OpenAiResponsesGateway) {
@@ -292,17 +379,26 @@ Future<int> _run(List<String> arguments) async {
   return result;
 }
 
-String? _resolveApiKey(_Options options) {
+String? _resolveApiKey(
+  _Options options, {
+  required String provider,
+  String? profileCredentialEnv,
+}) {
   final explicitName = options.apiKeyEnv;
   if (explicitName != null) {
     return _env(explicitName);
   }
-  return _env('SLH_API_KEY') ??
-      switch (options.provider) {
-        'openai' => _env('OPENAI_API_KEY'),
-        'anthropic' => _env('ANTHROPIC_API_KEY'),
-        _ => null,
-      };
+  final shared = _env('SLH_API_KEY');
+  if (shared != null) return shared;
+  if (profileCredentialEnv != null) {
+    final fromProfile = _env(profileCredentialEnv);
+    if (fromProfile != null) return fromProfile;
+  }
+  return switch (provider) {
+    'openai' => _env('OPENAI_API_KEY'),
+    'anthropic' => _env('ANTHROPIC_API_KEY'),
+    _ => null,
+  };
 }
 
 bool _isLoopbackBaseUrl(String? value) {
@@ -335,27 +431,33 @@ bool _envFlag(String name) {
   return value == '1' || value == 'true' || value == 'on' || value == 'yes';
 }
 
-ModelGateway _createGateway(
-  _Options options,
-  String model,
-  String? apiKey, {
+ModelGateway _createGateway({
+  required String provider,
+  required String model,
+  required String? apiKey,
+  required String? baseUrl,
+  required bool enableSubagents,
+  required bool allowPrivateHttp,
+  required bool enableThinking,
+  required String? reasoningEffort,
   List<SlhAgentTool> codeTools = const [],
   String? summaryPromptInstructions,
   ToolOutputTruncationPolicy? toolTruncationPolicy,
 }) {
-  final baseUrl = options.baseUrl;
-  return switch (options.provider) {
+  const defaultOpenAiBase = 'https://api.openai.com/v1';
+  const defaultAnthropicBase = 'https://api.anthropic.com';
+  return switch (provider) {
     'openai' => OpenAiResponsesGateway(
       model: model,
       apiKey: apiKey,
-      baseUrl: baseUrl ?? 'https://api.openai.com/v1',
+      baseUrl: baseUrl ?? defaultOpenAiBase,
       enableSubagents:
-          options.enableSubagents &&
-          !options.allowPrivateHttp &&
-          !_isLoopbackHost(baseUrl ?? 'https://api.openai.com/v1'),
-      enableThinking: options.enableThinking,
-      reasoningEffort: options.reasoningEffort,
-      allowPrivateHttp: options.allowPrivateHttp,
+          enableSubagents &&
+          !allowPrivateHttp &&
+          !_isLoopbackHost(baseUrl ?? defaultOpenAiBase),
+      enableThinking: enableThinking,
+      reasoningEffort: reasoningEffort,
+      allowPrivateHttp: allowPrivateHttp,
       summaryPromptInstructions: summaryPromptInstructions,
       toolOutputTruncationPolicyProvider: toolTruncationPolicy == null
           ? null
@@ -365,20 +467,20 @@ ModelGateway _createGateway(
     'anthropic' => AnthropicGateway(
       model: model,
       apiKey: apiKey!,
-      baseUrl: baseUrl ?? 'https://api.anthropic.com',
+      baseUrl: baseUrl ?? defaultAnthropicBase,
       enableSubagents:
-          options.enableSubagents &&
-          !options.allowPrivateHttp &&
-          !_isLoopbackHost(baseUrl ?? 'https://api.anthropic.com'),
-      enableThinking: options.enableThinking,
-      allowPrivateHttp: options.allowPrivateHttp,
+          enableSubagents &&
+          !allowPrivateHttp &&
+          !_isLoopbackHost(baseUrl ?? defaultAnthropicBase),
+      enableThinking: enableThinking,
+      allowPrivateHttp: allowPrivateHttp,
       summaryPromptInstructions: summaryPromptInstructions,
       toolOutputTruncationPolicyProvider: toolTruncationPolicy == null
           ? null
           : () => toolTruncationPolicy,
       codeTools: codeTools,
     ),
-    _ => throw StateError('Unknown provider: ${options.provider}'),
+    _ => throw StateError('Unknown provider: $provider'),
   };
 }
 
@@ -633,6 +735,7 @@ final class _ChatSession {
 final class _Options {
   const _Options({
     required this.provider,
+    required this.providerExplicit,
     required this.model,
     required this.baseUrl,
     required this.apiKeyEnv,
@@ -655,11 +758,12 @@ final class _Options {
   });
 
   final String provider;
+  final bool providerExplicit;
   final String? model;
   final String? baseUrl;
   final String? apiKeyEnv;
-  final int contextWindow;
-  final int maxOutputTokens;
+  final int? contextWindow;
+  final int? maxOutputTokens;
   final List<String> imagePaths;
   final bool enableSubagents;
   final bool allowPrivateHttp;
@@ -677,11 +781,12 @@ final class _Options {
 
   static _Options parse(List<String> arguments) {
     var provider = 'openai';
+    var providerExplicit = false;
     String? model;
     String? baseUrl;
     String? apiKeyEnv;
-    var contextWindow = 1000000;
-    var maxOutputTokens = 1024;
+    int? contextWindow;
+    int? maxOutputTokens;
     final imagePaths = <String>[];
     var enableSubagents = false;
     var allowPrivateHttp = false;
@@ -748,6 +853,7 @@ final class _Options {
               '未知 provider "$raw"；只能是 openai 或 anthropic。',
             ),
           };
+          providerExplicit = true;
         case 'model':
           model = takeValue();
         case 'base-url':
@@ -809,6 +915,7 @@ final class _Options {
     }
     return _Options(
       provider: provider,
+      providerExplicit: providerExplicit,
       model: model?.trim(),
       baseUrl: baseUrl?.trim(),
       apiKeyEnv: apiKeyEnv?.trim(),

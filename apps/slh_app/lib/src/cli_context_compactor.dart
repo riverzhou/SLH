@@ -70,17 +70,22 @@ Budget cliBudget({required int contextWindow, required int maxOutputTokens}) {
 ContextStrategyConfig? cliSummaryStrategyFromEnvironment(
   Map<String, String> environment, {
   required bool hasCodeSession,
+  ContextStrategyConfig? defaults,
 }) {
-  if (!_truthy(environment['SLH_SUMMARY'])) return null;
+  final enabled =
+      _optionalFlag(environment['SLH_SUMMARY']) ??
+      (defaults?.rollingSummaryEnabled ?? false);
+  if (!enabled) return null;
   if (!hasCodeSession) {
     throw const FormatException(
-      'SLH_SUMMARY=1 requires --workspace code mode with a prompt asset.',
+      'SLH_SUMMARY=1 requires --workspace code mode with a prompt asset, '
+      'or a selected model profile with a prompt asset.',
     );
   }
 
   final rawRatio = environment['SLH_SUMMARY_THRESHOLD']?.trim();
   final ratio = rawRatio == null || rawRatio.isEmpty
-      ? 1.0
+      ? defaults?.summaryThresholdRatio ?? 1.0
       : double.tryParse(rawRatio);
   if (ratio == null || !ratio.isFinite || ratio <= 0 || ratio > 1) {
     throw const FormatException(
@@ -89,7 +94,9 @@ ContextStrategyConfig? cliSummaryStrategyFromEnvironment(
   }
 
   final rawKeep = environment['SLH_SUMMARY_KEEP']?.trim();
-  final keep = rawKeep == null || rawKeep.isEmpty ? 6 : int.tryParse(rawKeep);
+  final keep = rawKeep == null || rawKeep.isEmpty
+      ? defaults?.keepRecentMessages ?? 6
+      : int.tryParse(rawKeep);
   if (keep == null || keep < 1 || keep > 1000) {
     throw const FormatException(
       'SLH_SUMMARY_KEEP must be an integer in 1..1000.',
@@ -107,11 +114,17 @@ ContextStrategyConfig? cliSummaryStrategyFromEnvironment(
 ///
 /// Returns null when `SLH_TOOL_TRUNC` is absent/falsey (the CLI default).
 ToolOutputTruncationPolicy? cliToolTruncationPolicyFromEnvironment(
-  Map<String, String> environment,
-) {
-  if (!_truthy(environment['SLH_TOOL_TRUNC'])) return null;
+  Map<String, String> environment, {
+  ToolOutputTruncationPolicy? defaults,
+}) {
+  final enabled =
+      _optionalFlag(environment['SLH_TOOL_TRUNC']) ??
+      (defaults?.enabled ?? false);
+  if (!enabled) return null;
   final rawMax = environment['SLH_TOOL_MAX_CHARS']?.trim();
-  final max = rawMax == null || rawMax.isEmpty ? 8000 : int.tryParse(rawMax);
+  final max = rawMax == null || rawMax.isEmpty
+      ? defaults?.maxCharacters ?? 8000
+      : int.tryParse(rawMax);
   if (max == null || max < 256 || max > 24000) {
     throw const FormatException(
       'SLH_TOOL_MAX_CHARS must be an integer in 256..24000.',
@@ -120,7 +133,8 @@ ToolOutputTruncationPolicy? cliToolTruncationPolicyFromEnvironment(
   return ToolOutputTruncationPolicy(enabled: true, maxCharacters: max);
 }
 
-bool _truthy(String? raw) {
+bool? _optionalFlag(String? raw) {
   final value = raw?.trim().toLowerCase();
+  if (value == null || value.isEmpty) return null;
   return value == '1' || value == 'true' || value == 'on' || value == 'yes';
 }

@@ -190,3 +190,7 @@ File _resolvePromptFile(String? explicit) {
     '--prompt-assets pointing at apps/slh_app/assets/prompts/prompt_profiles.json.',
   );
 }
+
+/// Public CLI asset locator shared with profile support in `bin/slh_chat.dart`.
+File resolveCliPromptRegistryFile(String? explicit) =>
+    _resolvePromptFile(explicit);
