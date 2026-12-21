@@ -6729,6 +6729,12 @@ flutter analyze
 - 当前默认环境374→375计数通过/format151/arch80；外部Bash测试无env时skip/不注入；
   目标active。
 
+### 4.252 Markdown preset调查：server不满足统一契约，未启用回滚（2026-12-21）
+- temp vscode-markdown-language-server --stdio通过临时preset/env探针：code_symbols
+  error `Cannot read properties of null (reading 'filter')`；code_diagnostics 30000ms
+  timeout。不把错误/超时伪装成功，不弱化断言；已git restore registry，无生产/测试变化。
+- 记录docs/tasks/lh182-markdown-preset-investigation.md；当前基线LH-181 375 tests/
+  format151/arch80/Release；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
