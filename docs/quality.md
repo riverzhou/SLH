@@ -7179,6 +7179,53 @@ flutter analyze
   存储/权限/依赖迁移。本地提交（未 push/tag）：`0fb29db` —
   `fix: preflight trace export targets before gateway work`；详见
   [lh200 任务卡](tasks/lh200-trace-export-preflight.md#4-验证与提交)。
+### 4.292 LH-201 代码模式 CLI 显式 opt-in 滚动摘要压缩（2026-12-21）
+- 背景：`slh_chat.dart` 的 `_history` 之前没有 `ContextManager`，长交互会话只能
+  一直累积到预算失败；本次是 C5 长任务真实缺口，不改变默认 CLI。
+- 生产：`CliCodeSession` 增加 `summaryInstructions` 字段，携带已选 prompt 版本的
+  摘要指令（不改 prompt 资产/字面量）。新 app
+  `cli_context_compactor.dart`：`cliSummaryStrategyFromEnvironment` 仅在 truthy
+  `SLH_SUMMARY` 时启用，要求有 code session/prompt 资产，校验
+  `SLH_SUMMARY_THRESHOLD`（有限数 (0,1]，默认1.0）与 `SLH_SUMMARY_KEEP`
+  （整数1..1000，默认6）；`CliContextCompactor.prepare` 每轮把上轮 usage 传入后
+  清零，只在实际 wasCompressed 时采用不可变压缩消息，`recordCompletedUsage`
+  保存完成轮 usage（缺失归零）；异常传播。
+- `slh_chat.dart`：在创建 gateway 前解析 summary 配置（错误退出64）；开启时把
+  `codeSession.summaryInstructions` 传给真实 gateway，经 OpenAiResponsesGateway/
+  AnthropicGateway `createContextManager` + 所选 config/budget/systemPrompt 构造
+  真实 manager 注入 `_ChatSession`；每轮先 prepare 再 assemble，实际压缩在 stderr
+  输出 `[上下文摘要] 消息 A → B；本地估算 X → Y tokens`；异常输出
+  `[上下文压缩错误]` 并返回 false 不调用模型；完成时用压缩后的 promptHistory +
+  assistant 替换 `_history` 并记录 completed.usage；失败/取消不提交新历史。
+  关闭时无 manager、无 summary prompt 参数、无新增输出/调用；`--help` 与文档同步。
+- 新 app `test/cli_context_compactor_test.dart` 4 tests：策略默认/合法覆盖/非法
+  threshold与keep 拒绝；未压缩保留原历史且首调用 zero usage；压缩采用不可变结果+
+  provider usage 只消费一次+下轮清零；压缩异常传播且下一轮不复用陈旧 usage。
+  `cli_code_session_test.dart` 6→7：readonly/edit 均携带版本化
+  `You compress conversations.` 摘要指令。app43→48，总450→**455**，format176→178，
+  architecture90→91。
+- 真实手动 loopback E2E：Python server 记录每次 POST 并按 prompt 中是否含
+  `You compress conversations.` 分类 summary/normal；真实 `slh_chat.dart`
+  `SLH_SUMMARY=1 SLH_SUMMARY_THRESHOLD=0.5 SLH_SUMMARY_KEEP=1 --workspace <temp>
+  --prompt-assets <repo assets> --context-window 1000 --max-output-tokens 200`，
+  stdin 两轮（首条1000字符、第二条 follow-up）。首次用600字符未跨阈值，请求序列
+  normal/normal、无摘要（fixture 不足未被误报为成功）；调大输入到实际跨阈值后：
+  stdout 两次 ANSWER_SENTINEL+真实 usage，stderr
+  `[上下文摘要] 消息 3 → 2；本地估算 498 → 255 tokens`；请求序列
+  `normal, summary, normal`，最后 normal 请求体包含
+  `[Summary of the earlier conversation]` 与 `SUMMARY_SENTINEL`。未改断言掩盖失败。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture91
+  文件0违规、`flutter analyze` 无问题、format178 文件0改；domain87、contracts2、
+  adapters280、UI38、app48，总计 **455**；Windows Release 成功。
+- 成本/限制：默认零 manager/零摘要调用/零 token；显式开启后阈值触发才追加一次
+  模型摘要调用；复用既有版本化摘要资产和 fidelity 保护，不新增提示文字/依赖/存储/
+  工具/权限。仅代码模式（有 workspace 与 prompt 资产）；CLI 专属质量 A/B、跨平台、
+  长压测未做，因此保持 opt-in 不默认开；摘要请求由 manager 内部 provider client
+  发出，不经过 trace recorder；压缩失败 fail-closed 不静默丢历史；非流式 Ctrl+C
+  既有 exit(130) 路径仍可能跳过 finally。
+- 回滚：移除新 helper/调用/字段与测试并恢复原 `_history` 路径即可回 LH-200；无
+  schema/存储/权限迁移。本地提交见
+  [lh201 任务卡](tasks/lh201-cli-opt-in-summary-compaction.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/cli_code_session.dart';
+import 'package:slh_app/src/cli_context_compactor.dart';
 import 'package:slh_app/src/cli_image_loader.dart';
 import 'package:slh_app/src/cli_input_approval.dart';
 import 'package:slh_app/src/cli_trace_capture.dart';
@@ -67,6 +68,8 @@ Super Light Harness · 最小流式命令行
   交互终端；Windows UIA 单次有序 invoke/set_value，每次调用终端批准）
   SLH_TRACE_CAPTURE=1 + SLH_TRACE_EXPORT_PATH=<新本地路径>（显式 opt-in；
   仅 Windows，只写有界元数据 trace，不存 prompt/正文/参数/结果；close 时导出）
+  SLH_SUMMARY=1（仅代码模式/--workspace；显式开启滚动摘要压缩，默认关；
+  阈值可用 SLH_SUMMARY_THRESHOLD（0..1]、保留消息数 SLH_SUMMARY_KEEP（1..1000））
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -158,6 +161,17 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
+  final ContextStrategyConfig? summaryStrategy;
+  try {
+    summaryStrategy = cliSummaryStrategyFromEnvironment(
+      Platform.environment,
+      hasCodeSession: codeSession != null,
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('摘要配置错误: ${error.message}');
+    return 64;
+  }
+
   final ModelGateway gateway;
   final ModelGateway rawGateway;
   try {
@@ -166,6 +180,9 @@ Future<int> _run(List<String> arguments) async {
       model,
       apiKey,
       codeTools: codeSession?.codeTools ?? const [],
+      summaryPromptInstructions: summaryStrategy == null
+          ? null
+          : codeSession?.summaryInstructions,
     );
     gateway = traceCapture?.wrap(rawGateway) ?? rawGateway;
   } on ArgumentError catch (error) {
@@ -173,16 +190,38 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
+  final budget = Budget(
+    contextWindow: options.contextWindow,
+    maxOutputTokens: options.maxOutputTokens,
+  );
+  final systemPrompt =
+      codeSession?.systemPrompt ?? options.systemPrompt ?? _defaultSystemPrompt;
+  ContextManager? contextManager;
+  if (summaryStrategy != null) {
+    if (rawGateway is OpenAiResponsesGateway) {
+      contextManager = rawGateway.createContextManager(
+        config: summaryStrategy,
+        budget: budget,
+        systemPrompt: systemPrompt,
+      );
+    } else if (rawGateway is AnthropicGateway) {
+      contextManager = rawGateway.createContextManager(
+        config: summaryStrategy,
+        budget: budget,
+        systemPrompt: systemPrompt,
+      );
+    } else {
+      throw StateError('Unsupported gateway for CLI context summaries.');
+    }
+  }
+
   final session = _ChatSession(
     gateway: gateway,
-    systemPrompt:
-        codeSession?.systemPrompt ??
-        options.systemPrompt ??
-        _defaultSystemPrompt,
-    budget: Budget(
-      contextWindow: options.contextWindow,
-      maxOutputTokens: options.maxOutputTokens,
-    ),
+    systemPrompt: systemPrompt,
+    budget: budget,
+    contextCompactor: contextManager == null
+        ? null
+        : CliContextCompactor(contextManager),
     dynamicContextProvider: codeSession?.workingSetContextProvider,
     approvalBroker: codeSession?.inputApprovalBroker,
     outSink: stdout,
@@ -280,6 +319,7 @@ ModelGateway _createGateway(
   String model,
   String? apiKey, {
   List<SlhAgentTool> codeTools = const [],
+  String? summaryPromptInstructions,
 }) {
   final baseUrl = options.baseUrl;
   return switch (options.provider) {
@@ -294,6 +334,7 @@ ModelGateway _createGateway(
       enableThinking: options.enableThinking,
       reasoningEffort: options.reasoningEffort,
       allowPrivateHttp: options.allowPrivateHttp,
+      summaryPromptInstructions: summaryPromptInstructions,
       codeTools: codeTools,
     ),
     'anthropic' => AnthropicGateway(
@@ -306,6 +347,7 @@ ModelGateway _createGateway(
           !_isLoopbackHost(baseUrl ?? 'https://api.anthropic.com'),
       enableThinking: options.enableThinking,
       allowPrivateHttp: options.allowPrivateHttp,
+      summaryPromptInstructions: summaryPromptInstructions,
       codeTools: codeTools,
     ),
     _ => throw StateError('Unknown provider: ${options.provider}'),
@@ -391,6 +433,7 @@ final class _ChatSession {
     required IOSink outSink,
     required IOSink errSink,
     this.approvalBroker,
+    this.contextCompactor,
     String Function()? dynamicContextProvider,
   }) : _out = outSink,
        _err = errSink,
@@ -402,6 +445,7 @@ final class _ChatSession {
   final ModelGateway gateway;
   final Budget budget;
   final SlhInputApprovalBroker? approvalBroker;
+  final CliContextCompactor? contextCompactor;
   final IOSink _out;
   final IOSink _err;
   final HarnessPromptAssembler _assembler;
@@ -422,13 +466,30 @@ final class _ChatSession {
       content: input,
       images: images,
     );
+    var promptHistory = <Message>[..._history, userMessage];
+    final compactor = contextCompactor;
+    if (compactor != null) {
+      final beforeMessageCount = promptHistory.length;
+      try {
+        final prepared = await compactor.prepare(promptHistory);
+        promptHistory = List<Message>.of(prepared.history);
+        if (prepared.wasCompressed) {
+          final compression = prepared.compression;
+          _err.writeln(
+            '[上下文摘要] 消息 $beforeMessageCount → ${promptHistory.length}；'
+            '本地估算 ${compression.beforeTokens.value} → '
+            '${compression.afterTokens.value} tokens',
+          );
+        }
+      } catch (error) {
+        _err.writeln('[上下文压缩错误] $error');
+        return false;
+      }
+    }
     final AssembledPrompt prompt;
     try {
       prompt = _assembler.assemble(
-        SessionState(
-          id: 'slh-cli-session',
-          history: [..._history, userMessage],
-        ),
+        SessionState(id: 'slh-cli-session', history: promptHistory),
         budget,
       );
     } on StateError catch (error) {
@@ -497,7 +558,8 @@ final class _ChatSession {
 
     if (completed != null) {
       _history
-        ..add(userMessage)
+        ..clear()
+        ..addAll(promptHistory)
         ..add(
           Message(
             id: 'm-${_nextId++}',
@@ -505,6 +567,7 @@ final class _ChatSession {
             content: output.toString(),
           ),
         );
+      compactor?.recordCompletedUsage(completed.usage);
       _out.writeln();
       _printUsage(completed.usage);
       return true;

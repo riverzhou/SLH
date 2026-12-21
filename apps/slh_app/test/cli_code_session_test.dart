@@ -30,6 +30,20 @@ void main() {
     );
   });
 
+  test('CLI code session carries versioned summary instructions', () {
+    for (final mode in ['readonly', 'edit']) {
+      final session = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: mode,
+        promptAssetPath: promptAssets,
+      )!;
+      expect(
+        session.summaryInstructions,
+        startsWith('You compress conversations.'),
+      );
+    }
+  });
+
   test('CLI readonly mode uses code_readonly.v1, hierarchy and bounded read-only tools', () {
     final session = buildCliCodeSession(
       workspace: workspace.path,

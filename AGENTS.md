@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-200）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-201）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -201,6 +201,14 @@
   要求 edit+observe+显式 `SLH_CAPABILITY_MANIFEST_READ`，默认/只读工具集均无；只读
   单文件≤64KiB严格UTF8+JSON schema/重复键校验，输出摘要/sha不回显raw片段内容，
   不安装/启用/执行/写文件；不是完整插件宿主。
+- **C5 CLI 摘要（LH-201）**：`slh_chat.dart` 仅显式 `SLH_SUMMARY=1` + 代码模式
+  （workspace/prompt 资产）时经真实 `ContextManager` 做滚动摘要；默认关闭。
+  `SLH_SUMMARY_THRESHOLD`（有限数 (0,1]，默认1.0）/`SLH_SUMMARY_KEEP`（1..1000，
+  默认6）校验不合即创建 gateway 前退出64；prompt 资产 summaryInstructions 复用，
+  不新增提示字面量。`CliContextCompactor` 只采用 wasCompressed 结果、上轮 usage
+  只消费一次并在失败/取消后清零，完成时才写回压缩后的 `_history` + assistant；
+  实际压缩 stderr 显示消息数与本地估算，摘要异常 fail-closed。默认无 manager/无额外
+  调用；无 CLI A/B/跨平台证据，不宣称已默认开启；摘要请求不经过 trace recorder。
 - **C5 trace（LH-188–200，ADR0013仍Proposed）**：显式 `TraceMetadataRecorder`
   只旁路有界元数据、droppedRecords计数，不存raw delta/tool结果/error message；
   chat_bootstrap仅 `SLH_TRACE_CAPTURE=1`+显式非空 `SLH_TRACE_EXPORT_PATH` 新路径
@@ -288,8 +296,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-200 后）：450 测试（domain 87/contracts 2/adapters 280/UI 38/app 43）、
-格式 176 文件、架构 90 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-21 LH-201 后）：455 测试（domain 87/contracts 2/adapters 280/UI 38/app 48）、
+格式 178 文件、架构 91 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

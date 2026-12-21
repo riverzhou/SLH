@@ -14,6 +14,7 @@ final class CliCodeSession {
   const CliCodeSession({
     required this.workspaceRoot,
     required this.promptProfileId,
+    required this.summaryInstructions,
     required this.systemPrompt,
     required this.codeTools,
     this.workingSetContextProvider,
@@ -22,6 +23,7 @@ final class CliCodeSession {
 
   final String workspaceRoot;
   final String promptProfileId;
+  final String summaryInstructions;
   final String systemPrompt;
   final List<SlhAgentTool> codeTools;
   final String Function()? workingSetContextProvider;
@@ -133,6 +135,7 @@ CliCodeSession? buildCliCodeSession({
   return CliCodeSession(
     workspaceRoot: workspacePath,
     promptProfileId: promptId,
+    summaryInstructions: prompt.summaryInstructions,
     systemPrompt: systemPrompt,
     codeTools: tools,
     workingSetContextProvider: workingSetContextProvider,
