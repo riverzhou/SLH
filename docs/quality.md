@@ -8443,7 +8443,9 @@ flutter analyze
   architecture96 文件0违规、`flutter analyze` 无问题、format186 文件0改；
   domain89、contracts2、adapters303、UI40、app69，总计 **503** 测试；
   Windows Release 构建成功（40.2s）。回滚：移除组件/导出/测试/本卡即回
-  LH-249。本地提交见 [lh250 任务卡](tasks/lh250-trace-metadata-panel.md#3-验证与提交)。
+  LH-249。本地提交（未 push/tag）：`7263b5d` —
+  `feat: add read-only trace metadata summary panel`；详见
+  [lh250 任务卡](tasks/lh250-trace-metadata-panel.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
