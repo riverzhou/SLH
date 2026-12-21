@@ -117,6 +117,11 @@ void main() {
       ).readAsBytesSync(),
       orderedEquals(bytesBefore),
     );
+    File(
+      '${storeRoot.path}${Platform.pathSeparator}${installed.storedFileName}',
+    ).writeAsStringSync('{"unknown":1}');
+    expect(context.render, throwsFormatException);
+    expect(combined, throwsFormatException);
   });
 
   test(

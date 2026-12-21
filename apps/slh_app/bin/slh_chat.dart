@@ -747,6 +747,9 @@ final class _ChatSession {
     } on StateError catch (error) {
       _err.writeln('[预算错误] ${error.message}');
       return false;
+    } on FormatException {
+      _err.writeln('[上下文错误] 动态上下文无效或已变更，未发送模型请求。');
+      return false;
     }
 
     final cancel = CancelToken();

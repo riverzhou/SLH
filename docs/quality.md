@@ -8991,6 +8991,19 @@ flutter analyze
 - 仅docs，保持CRLF最小diff；不重跑全量门，基线仍533/format207/arch107；详见
   [lh284 任务卡](tasks/lh284-roadmap-cli-capability-milestone.md#3-提交)；本地提交
   （未 push/tag）：`a9d341f` — `docs: sync declared-template capability CLI milestone in roadmap`。
+### 4.375 LH-285 CLI 动态上下文失效 fail-closed 守卫（2026-12-22）
+- `slh_chat.dart` `_ChatSession.ask` 在assembler.assemble周围新增FormatException
+  捕获：动态上下文无效/已变更→stderr `[上下文错误] ...未发送模型请求。`并
+  return false，发生在cancel/审批/gateway前，不泄露异常原文。
+- 扩助手测试（无新计数，仍app78/总533）：获批context+combined后篡改store记录，
+  context.render与combined均throwsFormatException，证明失效不会返回旧/部分能力
+  文本。定向该文件4/4通过；format/analyze无问题。限制：私有_ChatSession守卫由
+  analyze/编译及既有loopback路径覆盖，无子进程序中途篡改自动用例；全量待本轮
+  完成。回滚：移除新增catch/断言/文档即回LH-284。全量（默认env，未设SLH_*
+  gates/server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`
+  无问题、format207文件0改；domain95、contracts2、adapters310、UI48、app78，
+  总计 **533** 测试；Windows Release构建成功（6.1s）。本地提交见
+  [lh285 任务卡](tasks/lh285-dynamic-context-error-guard.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

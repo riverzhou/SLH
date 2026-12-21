@@ -67,6 +67,13 @@
   session-approved local declaration；SSE解析ModelTextDelta capability-ok。
   仅测试内fake终端y，无外网/无真实交互终端子进程/无工具执行。
 
+### CLI 动态上下文失效 fail-closed（LH-285，2026-12-22）
+
+- `_ChatSession.ask` 在 assemble 周围捕获 FormatException（如验证过的能力动态
+  上下文因store记录篡改/变化失败），输出通用 `[上下文错误]` 并 return false，
+  在cancel/审批/gateway之前不发送该轮模型请求；不泄露异常/原始内容。既有
+  context/combined 篡改传播断言扩展（无新计数）；仍无直接子进程中途篡改用例。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的
