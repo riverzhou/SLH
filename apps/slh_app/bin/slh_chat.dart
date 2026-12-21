@@ -6,6 +6,7 @@ import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/cli_code_session.dart';
 import 'package:slh_app/src/cli_image_loader.dart';
 import 'package:slh_app/src/cli_input_approval.dart';
+import 'package:slh_app/src/cli_trace_capture.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
@@ -64,6 +65,8 @@ Super Light Harness · 最小流式命令行
   SLH_BROWSER_INTERACT=1（需 --observe + 交互终端；每次调用必须在终端明确批准才执行）
   SLH_DESKTOP_INTERACT=1 + SLH_DESKTOP_ALLOWLIST=proc.exe,...（需 --observe +
   交互终端；Windows UIA 单次有序 invoke/set_value，每次调用终端批准）
+  SLH_TRACE_CAPTURE=1 + SLH_TRACE_EXPORT_PATH=<新本地路径>（显式 opt-in；
+  仅 Windows，只写有界元数据 trace，不存 prompt/正文/参数/结果；close 时导出）
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -141,14 +144,30 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
-  final ModelGateway gateway;
+  final CliTraceCapture? traceCapture;
   try {
-    gateway = _createGateway(
+    traceCapture = CliTraceCapture.fromEnvironment(
+      Platform.environment,
+      promptProfileId: codeSession?.promptProfileId ?? 'legacy-prompt',
+    );
+  } on ArgumentError catch (error) {
+    stderr.writeln('trace 配置错误: ${error.message ?? error}');
+    return 64;
+  } on UnsupportedError catch (error) {
+    stderr.writeln('trace 配置错误: ${error.message ?? error}');
+    return 64;
+  }
+
+  final ModelGateway gateway;
+  final ModelGateway rawGateway;
+  try {
+    rawGateway = _createGateway(
       options,
       model,
       apiKey,
       codeTools: codeSession?.codeTools ?? const [],
     );
+    gateway = traceCapture?.wrap(rawGateway) ?? rawGateway;
   } on ArgumentError catch (error) {
     stderr.writeln('配置错误: ${error.message ?? error}');
     return 64;
@@ -187,15 +206,30 @@ Future<int> _run(List<String> arguments) async {
     // Do not let signal registration prevent a usable CLI.
   }
 
+  var result = 1;
   try {
     if (options.prompt != null) {
-      return await session.ask(options.prompt!, images: images) ? 0 : 1;
+      result = await session.ask(options.prompt!, images: images) ? 0 : 1;
+    } else {
+      result = await _interactive(session);
     }
-    return await _interactive(session);
   } finally {
     await sigint?.cancel();
-    await _closeGateway(gateway);
+    if (traceCapture != null) {
+      try {
+        await traceCapture.closeAndExport(rawGateway);
+      } on Object catch (error) {
+        stderr.writeln(
+          '[trace 关闭/导出失败] 未确认元数据 trace 已写出：'
+          '${_cliTraceErrorText(error)}',
+        );
+        result = 1;
+      }
+    } else {
+      await closeCliGateway(rawGateway);
+    }
   }
+  return result;
 }
 
 String? _resolveApiKey(_Options options) {
@@ -278,12 +312,12 @@ ModelGateway _createGateway(
   };
 }
 
-Future<void> _closeGateway(ModelGateway gateway) async {
-  if (gateway is OpenAiResponsesGateway) {
-    await gateway.close();
-  } else if (gateway is AnthropicGateway) {
-    await gateway.close();
-  }
+String _cliTraceErrorText(Object error) {
+  if (error is FormatException) return error.message;
+  if (error is ArgumentError) return '${error.message ?? error}';
+  if (error is UnsupportedError) return '${error.message ?? error}';
+  if (error is FileSystemException) return error.message;
+  return '文件系统或 gateway 关闭失败。';
 }
 
 Future<int> _interactive(_ChatSession session) async {

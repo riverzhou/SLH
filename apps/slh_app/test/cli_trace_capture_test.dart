@@ -1,0 +1,158 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_app/src/cli_trace_capture.dart';
+import 'package:slh_contracts/slh_contracts.dart';
+import 'package:slh_domain/slh_domain.dart';
+
+final class _FakeGateway implements ModelGateway {
+  _FakeGateway(this.events);
+  final List<ModelEvent> events;
+
+  @override
+  Stream<ModelEvent> stream(
+    AssembledPrompt prompt,
+    CancelToken? cancel,
+  ) async* {
+    for (final event in events) {
+      yield event;
+    }
+  }
+
+  @override
+  TokenCount countTokens(String text) => TokenCount.localEstimate(text.length);
+}
+
+AssembledPrompt _prompt() => AssembledPrompt(
+  stablePrefix: 'stable prefix',
+  messages: [
+    Message(id: 'user-1', role: MessageRole.user, content: 'Say hello'),
+  ],
+  budget: Budget(contextWindow: 100, maxOutputTokens: 10),
+  promptTokens: TokenCount.localEstimate(5),
+);
+
+void main() {
+  late Directory temp;
+
+  setUp(() {
+    temp = Directory.systemTemp.createTempSync('slh-cli-trace-');
+  });
+
+  tearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
+  test('CLI trace capture is absent unless explicitly enabled', () {
+    final path = '${temp.path}${Platform.pathSeparator}default.slh-trace';
+    expect(
+      CliTraceCapture.fromEnvironment({
+        'SLH_TRACE_EXPORT_PATH': path,
+      }, promptProfileId: 'code_readonly.v1'),
+      isNull,
+    );
+    expect(File(path).existsSync(), isFalse);
+  });
+
+  test('enabled CLI capture requires an export path before gateway work', () {
+    expect(
+      () => CliTraceCapture.fromEnvironment({
+        'SLH_TRACE_CAPTURE': '1',
+      }, promptProfileId: 'code_readonly.v1'),
+      throwsArgumentError,
+    );
+    expect(
+      CliTraceCapture.fromEnvironment({
+        'SLH_TRACE_CAPTURE': '0',
+        'SLH_TRACE_EXPORT_PATH': 'unused',
+      }, promptProfileId: 'code_readonly.v1'),
+      isNull,
+    );
+  });
+
+  test(
+    'CLI wrapper forwards events and exports only metadata on close',
+    () async {
+      final path = '${temp.path}${Platform.pathSeparator}cli.slh-trace';
+      final events = <ModelEvent>[
+        ModelToolCallStarted(
+          toolCallId: 'call-1',
+          name: 'read_file',
+          label: 'RAW_CLI_LABEL_SENTINEL',
+          detail: 'RAW_CLI_ARGUMENT_SENTINEL',
+        ),
+        ModelToolCallFinished(
+          toolCallId: 'call-1',
+          failed: true,
+          output: 'RAW_CLI_OUTPUT_SENTINEL',
+        ),
+        ModelCompleted(
+          finishReason: FinishReason.stop,
+          usage: Usage(
+            promptTokens: TokenCount.providerReported(21),
+            completionTokens: TokenCount.providerReported(8),
+          ),
+        ),
+      ];
+      final capture = CliTraceCapture.fromEnvironment({
+        'SLH_TRACE_CAPTURE': 'yes',
+        'SLH_TRACE_EXPORT_PATH': path,
+      }, promptProfileId: 'code_workspace.v11')!;
+      final inner = _FakeGateway(events);
+      final wrapped = capture.wrap(inner);
+
+      expect(wrapped, isNot(same(inner)));
+      expect(wrapped.countTokens('abc').value, 3);
+      expect(await wrapped.stream(_prompt(), null).toList(), events);
+      expect(File(path).existsSync(), isFalse);
+
+      await capture.closeAndExport(inner);
+
+      final records = await readTraceMetadataFile(path);
+      expect(records.map((record) => record.kind), [
+        TraceEventKind.modelRequest,
+        TraceEventKind.toolStarted,
+        TraceEventKind.toolFinished,
+        TraceEventKind.modelUsage,
+        TraceEventKind.sessionClosed,
+      ]);
+      expect(records[0].profileId, 'cli-legacy-profile');
+      expect(records[0].promptProfileId, 'code_workspace.v11');
+      expect(records[2].toolName, 'read_file');
+      expect(records[2].success, isFalse);
+      expect(records[3].inputTokens, 21);
+      expect(records[3].outputTokens, 8);
+      expect(records[3].tokenSource, TraceTokenSource.providerReported);
+      final text = File(path).readAsStringSync();
+      for (final raw in [
+        'RAW_CLI_LABEL_SENTINEL',
+        'RAW_CLI_ARGUMENT_SENTINEL',
+        'RAW_CLI_OUTPUT_SENTINEL',
+      ]) {
+        expect(text, isNot(contains(raw)));
+      }
+    },
+  );
+
+  test(
+    'CLI export refuses an existing target without swallowing failure',
+    () async {
+      final path = '${temp.path}${Platform.pathSeparator}existing.slh-trace';
+      File(path).writeAsStringSync('USER DATA');
+      final capture = CliTraceCapture.fromEnvironment({
+        'SLH_TRACE_CAPTURE': 'true',
+        'SLH_TRACE_EXPORT_PATH': path,
+      }, promptProfileId: 'legacy-prompt')!;
+      final inner = _FakeGateway(const []);
+      await capture.wrap(inner).stream(_prompt(), null).toList();
+
+      await expectLater(
+        capture.closeAndExport(inner),
+        throwsA(isA<FormatException>()),
+      );
+      expect(File(path).readAsStringSync(), 'USER DATA');
+      expect(temp.listSync().map((entity) => entity.path).toList(), [path]);
+    },
+  );
+}

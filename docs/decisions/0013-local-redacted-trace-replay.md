@@ -95,6 +95,11 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   并在截断时明确标注；独立 `bin/slh_trace.dart <file>` 经显式文件reader输出摘要+
   时间线，不初始化gateway/tool/workspace，不执行/写文件；坏输入不回显原文。
   仍无UI、会话恢复、工具重演、加密/签名、rotation或完整会话保证。
+- LH-199新增 app `CliTraceCapture.fromEnvironment` 并接线 `slh_chat.dart`：仅显式
+  truthy `SLH_TRACE_CAPTURE`+非空新 `SLH_TRACE_EXPORT_PATH` 才包装；配置错误在
+  gateway 创建前退出64，普通/代码/交互 CLI 结束 finally 先关原始 gateway 再导出，
+  关/导出失败不吞（提示并置结果1）；默认无包装/文件。CLI无profile解析使用明确
+  `cli-legacy-profile`，仍无rotation/分片/聊天UI回放/会话恢复，目标active。
 
 ## 结论
 

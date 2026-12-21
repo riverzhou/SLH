@@ -7111,6 +7111,43 @@ flutter analyze
   LH-197；无数据/权限/依赖迁移。本地提交（未 push/tag）：`fd69475` —
   `feat: add read-only trace metadata replay CLI`；详见
   [lh198 任务卡](tasks/lh198-trace-readonly-replay-cli.md#4-验证与提交)。
+### 4.290 LH-199 聊天 CLI 显式 trace capture 接线（2026-12-21）
+- 生产：新 app `lib/src/cli_trace_capture.dart`：`CliTraceCapture.fromEnvironment`
+  识别真值 `1/true/on/yes`，仅显式开启+trim 非空 `SLH_TRACE_EXPORT_PATH` 时委托
+  `OptInTraceCapture.maybeCreate`；profile 标识诚实为 `cli-legacy-profile`，prompt
+  标识由 CLI 实际选择传入；`wrap` 复用 metadata recorder；`closeAndExport` 先关闭
+  具体 gateway（OpenAI Responses/Anthropic）再 finally 调既有 writer，
+  `closeCliGateway` 供无 trace 路径共享。默认/关闭返回 null 且零文件。
+- `bin/slh_chat.dart`：在 code session 后、gateway 创建前构建 trace；ArgumentError/
+  UnsupportedError 输出 trace 配置错误并退出 64，不创建 gateway；session 用 wrapped
+  gateway，finally 取消 signal 后关 raw gateway，再导出。有 trace 时关闭/导出错误
+  输出固定 `[trace 关闭/导出失败] 未确认元数据 trace 已写出：<受控原因>` 并把结果
+  置1，不吞；无 trace 继续用共享 close。`--help` 环境变量说明增加 trace opt-in；
+  不新增 flag/依赖/prompt/tool schema。
+- 新 app `test/cli_trace_capture_test.dart` 4 tests：默认关闭且指定路径不生效；
+  开启缺 path 在 gateway 前拒绝；fake gateway 透传 events/countTokens、关闭导出
+  kinds=modelRequest/toolStarted/toolFinished/modelUsage/sessionClosed、profile=
+  cli-legacy-profile/prompt=code_workspace.v11、provider usage 21/8、含失败工具且
+  trace 无三个 raw sentinel；已有目标抛 FormatException 不被吞、原文件与目录条目
+  不变。app 36→40，total443→**447**。
+- 真实手动 CLI E2E：临时 Python 本机 loopback HttpServer 返回 OpenAI Responses SSE
+  （含正文 `Hello CLI trace e2e`、provider usage 11+4、cached3）；以
+  `SLH_TRACE_CAPTURE=1 SLH_TRACE_EXPORT_PATH=<temp新文件>` 运行真实
+  `dart run apps/slh_app/bin/slh_chat.dart --provider openai --model test-model
+  --base-url http://127.0.0.1:<port>/v1 'Reply with hello'`，退出0，stdout 为真实
+  回答，stderr usage 11/4 providerReported；导出文件464 bytes、reader 确认
+  modelRequest/modelUsage/sessionClosed（3 records）、usage11/4 providerReported，
+  无回答正文；随后 `dart run apps/slh_app/bin/slh_trace.dart <file>` 退出0并正常
+  显示摘要与3条时间线。临时 server/trace 位于系统 temp，结束后清理/非仓库内容。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次整批）：architecture 90 文件
+  0 违规、`flutter analyze` 无问题、format176 文件0改；domain87、contracts2、
+  adapters280（01:56）、UI38、app40，总计 **447**；Windows Release 成功。
+- 限制：仍只 Windows；CLI 不解析 model profiles，traces 明确写 `cli-legacy-profile`；
+  无 rotation/分片，仍受 2000 记录/1 MiB 整次 close writer 上限；无 UI 回放/会话
+  恢复/工具重演；交互模式非流式时 Ctrl+C 的既有 `exit(130)` 路径不会走 finally
+  导出（未改信号语义）；不把本切片称完整采集/完整回放。ADR0013 仍 Proposed。
+- 回滚：删除新 helper/test/调用/文档即可恢复 LH-198；无 schema/存储/权限迁移。
+  本地提交见 [lh199 任务卡](tasks/lh199-cli-trace-capture.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
