@@ -24,7 +24,7 @@ String _controlledPage(String otherOrigin) =>
 <p id="dblout">not doubled</p>
 <input id="keyfocus" aria-label="Key focus" onkeydown="window.keys=window.keys||[];window.keys.push(event.key===' '?'Space':event.key);document.getElementById('keyout').textContent=window.keys.join(',')">
 <p id="keyout">no key</p>
-<div id="scrollbox" style="height:60px;overflow:auto" onscroll="document.getElementById('scrollout').textContent='scroll '+this.scrollTop"><div style="height:240px">Scrolly</div></div>
+<div id="scrollbox" style="height:60px;width:60px;overflow:auto" onscroll="document.getElementById('scrollout').textContent='scroll '+this.scrollTop+' '+this.scrollLeft"><div style="height:240px;width:240px">Scrolly</div></div>
 <p id="scrollout">scroll 0</p>
 <label for="name">Your name</label><input id="name" aria-label="Your name" value="old" oninput="document.getElementById('clearout').textContent='value:'+this.value">
 <p id="clearout">value:old</p>
@@ -107,7 +107,10 @@ void main() {
     expect(result.text, contains('per-call user approval; 8/8 actions'));
     expect(result.text, contains('ArrowRight,Backspace'));
     expect(result.text, contains('double 1'));
-    expect(RegExp(r'"scroll [1-9][0-9]*"').hasMatch(result.text), isTrue);
+    expect(
+      RegExp(r'"scroll [1-9][0-9]* [0-9]+"').hasMatch(result.text),
+      isTrue,
+    );
     expect(result.text, contains('final URL: $url'));
     expect(result.text, contains('title: <redacted>'));
     expect(result.text, contains('saved <redacted>'));
@@ -161,12 +164,17 @@ void main() {
         {'type': 'click', 'selector': '#keyfocus'},
         {'type': 'press', 'key': 'Space'},
         {'type': 'press', 'key': 'PageDown'},
+        {'type': 'scroll_right', 'selector': '#scrollbox'},
         {'type': 'fill', 'selector': '#name', 'text': ''},
       ],
     });
     expect(result.isError, isFalse, reason: result.text);
-    expect(result.text, contains('4/4 actions'));
+    expect(result.text, contains('5/5 actions'));
     expect(result.text, contains('StaticText "Space,PageDown"'));
+    expect(
+      RegExp(r'"scroll [0-9]+ [1-9][0-9]*"').hasMatch(result.text),
+      isTrue,
+    );
     expect(result.text, contains('value:'));
     expect(result.text, isNot(contains('value:old')));
     expect(requests, hasLength(1));
@@ -174,6 +182,7 @@ void main() {
     expect(actions, contains('click selector="#keyfocus"'));
     expect(actions, contains('press key=Space'));
     expect(actions, contains('press key=PageDown'));
+    expect(actions, contains('scroll_right selector="#scrollbox"'));
     expect(actions, contains('fill selector="#name" text=<redacted: 0 chars>'));
   }, timeout: const Timeout(Duration(seconds: 120)));
 

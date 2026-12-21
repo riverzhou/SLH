@@ -2249,7 +2249,7 @@ List<SlhAgentTool> createControlledInputTools(
               'click(selector), double_click(selector), fill(selector,text) (focus, '
               'select existing; empty text clears via Backspace), '
               'press(key: Enter/Tab/Escape/Backspace/Delete/'
-              'Left/Right/Up/Down/Home/End/Space/PageUp/PageDown) or scroll_down/up(selector) one '
+              'Left/Right/Up/Down/Home/End/Space/PageUp/PageDown) or scroll_down/up/left/right(selector) one '
               'mouse-wheel notch at the visible in-viewport target. '
               'Between actions and after each action it checks that the page '
               'stays on the approved origin; cross-origin navigation stops '
@@ -2291,6 +2291,8 @@ List<SlhAgentTool> createControlledInputTools(
                         'press',
                         'scroll_down',
                         'scroll_up',
+                        'scroll_left',
+                        'scroll_right',
                       ],
                     },
                     'selector': {
@@ -2722,7 +2724,9 @@ String _describeBrowserAction(_ControlledBrowserAction action) {
     'click' => 'click selector=${jsonEncode(action.selector)}',
     'double_click' => 'double_click selector=${jsonEncode(action.selector)}',
     'scroll_down' ||
-    'scroll_up' => '${action.type} selector=${jsonEncode(action.selector)}',
+    'scroll_up' ||
+    'scroll_left' ||
+    'scroll_right' => '${action.type} selector=${jsonEncode(action.selector)}',
     'fill' =>
       'fill selector=${jsonEncode(action.selector)} '
           'text=${_redactedText(action.text!)}',
@@ -2757,6 +2761,8 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
           'press',
           'scroll_down',
           'scroll_up',
+          'scroll_left',
+          'scroll_right',
         ].contains(type)) {
       throw const _ControlledInputException(
         'action.type must be click, double_click, fill, press, scroll_down or '
@@ -2767,7 +2773,9 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
       'click' ||
       'double_click' ||
       'scroll_down' ||
-      'scroll_up' => const {'type', 'selector'},
+      'scroll_up' ||
+      'scroll_left' ||
+      'scroll_right' => const {'type', 'selector'},
       'fill' => const {'type', 'selector', 'text'},
       _ => const {'type', 'key'},
     };
@@ -2785,6 +2793,8 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
         type == 'double_click' ||
         type == 'scroll_down' ||
         type == 'scroll_up' ||
+        type == 'scroll_left' ||
+        type == 'scroll_right' ||
         type == 'fill') {
       final rawSelector = map['selector'];
       if (rawSelector is! String ||
@@ -3107,7 +3117,8 @@ Future<void> _browserDoubleClickSelector(
 Future<void> _browserScrollSelector(
   _CdpClient client,
   String selector, {
-  required num deltaY,
+  num deltaX = 0,
+  num deltaY = 0,
 }) async {
   final info = await _browserInspectSelector(client, selector);
   if (info['visible'] != true || info['inViewport'] != true) {
@@ -3126,7 +3137,7 @@ Future<void> _browserScrollSelector(
     'type': 'mouseWheel',
     'x': x,
     'y': y,
-    'deltaX': 0,
+    'deltaX': deltaX,
     'deltaY': deltaY,
     'pointerType': 'mouse',
   });
@@ -3331,6 +3342,10 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
         await _browserScrollSelector(client, action.selector!, deltaY: 120);
       case 'scroll_up':
         await _browserScrollSelector(client, action.selector!, deltaY: -120);
+      case 'scroll_left':
+        await _browserScrollSelector(client, action.selector!, deltaX: -120);
+      case 'scroll_right':
+        await _browserScrollSelector(client, action.selector!, deltaX: 120);
       case 'fill':
         await _browserFillSelector(client, action.selector!, action.text!);
       case 'press':

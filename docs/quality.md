@@ -6459,6 +6459,20 @@ flutter analyze
 - 状态索引更新LH-171 PageUp/PageDown真实键证据，当前372 tests/format151/arch80/
   Release（§4.223）。纯文档，无生产/测试/依赖变化；不宣称整体CUA完成。
 
+### 4.225 LH-172 browser_interact 新增横向 scroll_left/right(selector)（2026-12-21）
+- 生产：description1239→1250 chars（+11≈3 token本地粗估）；type enum/parser/
+  descriptor scroll_left/right；_browserScrollSelector deltaX0/deltaY0参数发送
+  CDP mouseWheel，left/right deltaX∓120，垂直原deltaY±120；其它保持；无新文件/
+  依赖/存储/网络/接口/format151/arch80变化。
+- 测试：真实loopback页面#scrollbox width60/innerwidth240，onscroll同时写
+  scrollTop/scrollLeft；fill-empty/clear test加scroll_right为5动作，断言正scrollLeft
+  regex/审批action/keys证据保持；原vertical test regex更新接受scrollTop+scrollLeft
+  仍验正scrollTop；两定向passed；无新增test函数总测试仍372/format151/arch80。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅headless本机自建页；未验证其它平台/浏览器/第三方/嵌套smooth/连续/横向滚轮/
+  触屏/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
