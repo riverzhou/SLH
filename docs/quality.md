@@ -6547,6 +6547,16 @@ flutter analyze
   结构摘要（无新文件/依赖，仍由app gates组合）。纯文档，无生产/测试/依赖变化；
   不把切片称完整CUA；当前基线372 tests/format151/arch80/Release（§4.233）。
 
+### 4.235 ADR 0011 Windows剪贴板边界（2026-12-21，设计文档，未实现）
+- 新增 docs/decisions/0011-windows-clipboard-boundary.md（Proposed）：记录用户已授权
+  剪贴板但会话级共享状态的隐私/写副作用；提议Windows-only只读desktop_clipboard_read、
+  默认关显式gate/复既有edit+observe+desktopInteract/逐调用审批、仅CF_UNICODETEXT≤4000、
+  不落盘/untrusted、无write/clear/history/monitor；R1默认0/rollback。
+- 明确未决：真实成功测试不得读写用户真实共享剪贴板，需先设计专用隔离会话/夹具
+  所有权；OpenClipboard竞争/GlobalLock/GlobalSize/truncation/timeouts真实Win32证据
+  未做前不实现生产代码。本轮纯设计文档，无生产/测试/依赖/schema；不宣称剪贴板已交付。
+  当前基线仍372 tests/format151/arch80/Release。目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
