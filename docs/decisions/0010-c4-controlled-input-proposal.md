@@ -146,3 +146,6 @@ LH-95/LH-96 任务卡与 quality。ADR 0010 不再是阻塞项。
   在展开工具结果中真实 Image.memory 预览（widget test；不重发模型/不写盘/
   畸形 host metadata 忽略）。仅证明事件/请求/预览接缝，不宣称真实视觉模型
   质量或真实 GUI 手工验收；证据 quality §4.158/§4.163，无新权限/依赖。
+- **截图边界补充（LH-135/136）**：四条浏览器截图路径统一校验 PNG signature、完整 IHDR
+  chunk(length13/≥33 bytes) 与正尺寸≤16384px；helper 边界测试 + 真实正常 Chrome/Edge
+  截图回归，不验证 CRC/完整像素解码/异常 CDP；证据 quality §4.168/§4.169，无新权限/依赖。
