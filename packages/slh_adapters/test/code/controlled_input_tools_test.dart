@@ -22,6 +22,8 @@ String _controlledPage(String otherOrigin) =>
 <button id="inc" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Increment</button>
 <button id="dbl" ondblclick="document.getElementById('dblout').textContent='double '+(++window.d)">Double</button>
 <p id="dblout">not doubled</p>
+<button id="ctx" oncontextmenu="event.preventDefault();document.getElementById('ctxout').textContent='context '+(++window.c)">Context</button>
+<p id="ctxout">no context</p>
 <input id="keyfocus" aria-label="Key focus" onkeydown="window.keys=window.keys||[];window.keys.push(event.key===' '?'Space':event.key);document.getElementById('keyout').textContent=window.keys.join(',')">
 <p id="keyout">no key</p>
 <div id="scrollbox" style="height:60px;width:60px;overflow:auto" onscroll="document.getElementById('scrollout').textContent='scroll '+this.scrollTop+' '+this.scrollLeft"><div style="height:240px;width:240px">Scrolly</div></div>
@@ -33,7 +35,7 @@ String _controlledPage(String otherOrigin) =>
 <button id="hang" onclick="while(true){}">Hang</button>
 <a id="leave" href="$otherOrigin/elsewhere">Leave site</a>
 <p id="out">idle</p>
-<script>window.n=0;window.d=0;</script>
+<script>window.n=0;window.d=0;window.c=0;</script>
 </body></html>
 ''';
 
@@ -165,11 +167,13 @@ void main() {
         {'type': 'press', 'key': 'Space'},
         {'type': 'press', 'key': 'PageDown'},
         {'type': 'scroll_right', 'selector': '#scrollbox'},
+        {'type': 'right_click', 'selector': '#ctx'},
         {'type': 'fill', 'selector': '#name', 'text': ''},
       ],
     });
     expect(result.isError, isFalse, reason: result.text);
-    expect(result.text, contains('5/5 actions'));
+    expect(result.text, contains('6/6 actions'));
+    expect(result.text, contains('StaticText "context 1"'));
     expect(result.text, contains('StaticText "Space,PageDown"'));
     expect(
       RegExp(r'"scroll [0-9]+ [1-9][0-9]*"').hasMatch(result.text),
@@ -183,6 +187,7 @@ void main() {
     expect(actions, contains('press key=Space'));
     expect(actions, contains('press key=PageDown'));
     expect(actions, contains('scroll_right selector="#scrollbox"'));
+    expect(actions, contains('right_click selector="#ctx"'));
     expect(actions, contains('fill selector="#name" text=<redacted: 0 chars>'));
   }, timeout: const Timeout(Duration(seconds: 120)));
 

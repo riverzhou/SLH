@@ -2246,7 +2246,8 @@ List<SlhAgentTool> createControlledInputTools(
               'Controlled browser input in one fresh isolated headless '
               'Chrome/Edge page, after explicit per-call user approval. '
               'Requires an explicit http(s) URL and 1..8 ordered actions: '
-              'click(selector), double_click(selector), fill(selector,text) (focus, '
+              'click(selector), double_click(selector), right_click(selector), '
+              'fill(selector,text) (focus, '
               'select existing; empty text clears via Backspace), '
               'press(key: Enter/Tab/Escape/Backspace/Delete/'
               'Left/Right/Up/Down/Home/End/Space/PageUp/PageDown) or scroll_down/up/left/right(selector) one '
@@ -2287,6 +2288,7 @@ List<SlhAgentTool> createControlledInputTools(
                       'enum': [
                         'click',
                         'double_click',
+                        'right_click',
                         'fill',
                         'press',
                         'scroll_down',
@@ -2727,6 +2729,7 @@ String _describeBrowserAction(_ControlledBrowserAction action) {
   return switch (action.type) {
     'click' => 'click selector=${jsonEncode(action.selector)}',
     'double_click' => 'double_click selector=${jsonEncode(action.selector)}',
+    'right_click' => 'right_click selector=${jsonEncode(action.selector)}',
     'scroll_down' ||
     'scroll_up' ||
     'scroll_left' ||
@@ -2761,6 +2764,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
         !const [
           'click',
           'double_click',
+          'right_click',
           'fill',
           'press',
           'scroll_down',
@@ -2769,13 +2773,14 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
           'scroll_right',
         ].contains(type)) {
       throw const _ControlledInputException(
-        'action.type must be click, double_click, fill, press, scroll_down or '
-        'scroll_up.',
+        'action.type must be click, double_click, right_click, fill, press, '
+        'scroll_down, scroll_up, scroll_left or scroll_right.',
       );
     }
     final allowed = switch (type) {
       'click' ||
       'double_click' ||
+      'right_click' ||
       'scroll_down' ||
       'scroll_up' ||
       'scroll_left' ||
@@ -2795,6 +2800,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
     String? pressKey;
     if (type == 'click' ||
         type == 'double_click' ||
+        type == 'right_click' ||
         type == 'scroll_down' ||
         type == 'scroll_up' ||
         type == 'scroll_left' ||
@@ -3147,6 +3153,41 @@ Future<void> _browserScrollSelector(
   });
 }
 
+Future<void> _browserRightClickSelector(
+  _CdpClient client,
+  String selector,
+) async {
+  final info = await _browserInspectSelector(client, selector);
+  if (info['visible'] != true || info['inViewport'] != true) {
+    throw const _ControlledInputException(
+      'right_click target is not visible in the viewport',
+    );
+  }
+  final x = info['x'];
+  final y = info['y'];
+  if (x is! num || y is! num || !x.isFinite || !y.isFinite) {
+    throw const _ControlledInputException(
+      'right_click target has no finite coordinates',
+    );
+  }
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mousePressed',
+    'x': x,
+    'y': y,
+    'button': 'right',
+    'buttons': 2,
+    'clickCount': 1,
+  });
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mouseReleased',
+    'x': x,
+    'y': y,
+    'button': 'right',
+    'buttons': 0,
+    'clickCount': 1,
+  });
+}
+
 Future<void> _browserFillSelector(
   _CdpClient client,
   String selector,
@@ -3342,6 +3383,8 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
         await _browserClickSelector(client, action.selector!);
       case 'double_click':
         await _browserDoubleClickSelector(client, action.selector!);
+      case 'right_click':
+        await _browserRightClickSelector(client, action.selector!);
       case 'scroll_down':
         await _browserScrollSelector(client, action.selector!, deltaY: 120);
       case 'scroll_up':

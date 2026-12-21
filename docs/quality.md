@@ -6513,6 +6513,20 @@ flutter analyze
 - 限制：历史资源高负载偶发timeout风险仍见§4.198等；不假称永久稳定/完整CUA完成；
   Windows-first CUA/工程深化待续，目标active。
 
+### 4.231 LH-174 browser_interact 新增 right_click(selector)（2026-12-21）
+- 生产：description1250→1273 chars（+23≈6 token本地粗估）；schema type enum/
+  parser/descriptor新right_click；parser错误类型更新；_browserRightClickSelector
+  visible/inViewport/finite coords后CDP pressed/released button right/buttons2→0/
+  clickCount1；其它审批/同源保持；无新文件/依赖/存储/网络/接口；format151/arch80不变。
+- 测试：真实loopback/headless page新增button#ctx oncontextmenu preventDefault写
+  context N；既有真实clear/Space/PageDown/scroll_right测试追加right_click#ctx共6
+  动作，断言StaticText context1、6/6 actions、审批actions含right_click selector，
+  原clear/scroll/keys证据保持；定向passed；无新增test函数总测试仍372。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅本机headless Chrome/Edge loopback自建按钮；未验证其它浏览器/平台/
+  第三方/原生context menu/自定义menu/触屏/修饰点击/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
