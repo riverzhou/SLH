@@ -7224,7 +7224,8 @@ flutter analyze
   发出，不经过 trace recorder；压缩失败 fail-closed 不静默丢历史；非流式 Ctrl+C
   既有 exit(130) 路径仍可能跳过 finally。
 - 回滚：移除新 helper/调用/字段与测试并恢复原 `_history` 路径即可回 LH-200；无
-  schema/存储/权限迁移。本地提交见
+  schema/存储/权限迁移。本地提交（未 push/tag）：`ea024d5` —
+  `feat: add opt-in summary compaction to CLI code mode`；详见
   [lh201 任务卡](tasks/lh201-cli-opt-in-summary-compaction.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
