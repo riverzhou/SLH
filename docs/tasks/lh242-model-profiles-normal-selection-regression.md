@@ -39,4 +39,5 @@
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
   文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
   adapters302、UI38、app68，总计 **499** 测试；Windows Release 成功（5.9s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`a93458d` —
+  `test: cover model-profiles flag in normal profile selection`；随后 docs 收尾提交。

@@ -8326,7 +8326,8 @@ flutter analyze
   server 路径；单次完整通过）：architecture95 文件0违规、`flutter analyze` 无问题、
   format184 文件0改；domain89、contracts2、adapters302、UI38、app68，总计
   **499** 测试；Windows Release 构建成功（5.9s）。
-- 回滚：移除新增断言/本卡即回 LH-241。本地提交见
+- 回滚：移除新增断言/本卡即回 LH-241。本地提交（未 push/tag）：`a93458d` —
+  `test: cover model-profiles flag in normal profile selection`；详见
   [lh242 任务卡](tasks/lh242-model-profiles-normal-selection-regression.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
