@@ -4,10 +4,11 @@ import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
 
 CapabilityManifest _manifest({
+  String id = 'activation.sample',
   int version = 1,
   List<CapabilityScope> scopes = const [CapabilityScope.session],
 }) => CapabilityManifest(
-  id: 'activation.sample',
+  id: id,
   displayName: 'Activation sample',
   version: version,
   kind: CapabilityKind.custom,
@@ -135,6 +136,34 @@ void main() {
       expect(sessionLease, isNotNull);
       expect(sessionLease!.scope, CapabilityScope.session);
       expect(calls, 2);
+    },
+  );
+
+  test(
+    'overlapping activation approvals cannot create concurrent leases',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gate = CapabilityActivationGate(approvalBroker: broker);
+      addTearDown(gate.dispose);
+      addTearDown(broker.dispose);
+      final pending = Completer<SlhInputApprovalDecision>();
+      final targets = <String>[];
+      broker.setHandler((request, cancel) {
+        targets.add(request.target);
+        return pending.future;
+      });
+      final first = gate.activate(_manifest());
+      await Future<void>.delayed(Duration.zero);
+      final second = await gate.activate(_manifest(id: 'activation.other'));
+      expect(second, isNull);
+      expect(targets, ['activation.sample@v1']);
+      pending.complete(const SlhInputApprovalDecision.approved());
+      final lease = await first;
+      expect(lease, isNotNull);
+      expect(gate.isActive(lease), isTrue);
+      expect(targets, hasLength(1));
+      gate.revokeAll();
+      expect(gate.isActive(lease), isFalse);
     },
   );
 

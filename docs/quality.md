@@ -8792,6 +8792,18 @@ flutter analyze
   移除scope字段/参数/分支/测试/文档即回LH-269。本地提交（未 push/tag）：`04f98f5` —
   `feat: support task-scoped approval-gated capability leases`；详见
   [lh270 任务卡](tasks/lh270-capability-activation-task-scope.md#4-提交)。
+### 4.361 LH-271 能力激活重叠审批/revokeAll 回归（2026-12-22，仅 test）
+- `capability_activation_test.dart` +1（domain94→**95**、总525→**526**）：fake
+  handler用Completer挂起首个activation.sample；第二个不同id activation.other的
+  activate在首个审批完成前返回null且handler只收到首target（broker单活动
+  approval_in_progress）；首个批准后仅其租约active；revokeAll后isActive=false。
+  helper加可选id。仅test，无生产/依赖/权限/存储/执行/注入变化；format203/
+  arch105不变。限制：单gate单broker重叠边界，无UI/CLI surface/宿主/过期；
+  全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture105
+  文件0违规、`flutter analyze` 无问题、format203 文件0改；domain95、contracts2、
+  adapters307、UI48、app74，总计 **526** 测试；Windows Release构建成功（6.8s）。
+  回滚：移除新增test/本记录即回LH-270。本地提交见
+  [lh271 任务卡](tasks/lh271-activation-overlap-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
