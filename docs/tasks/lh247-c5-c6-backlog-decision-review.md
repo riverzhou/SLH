@@ -51,4 +51,5 @@
   contracts2/adapters303/UI38/app69、format184/arch95）。
 - 回滚：移除本卡/quality记录即回 LH-246。
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`96f1c7d` —
+  `docs: record C5 C6 backlog and confirmation gate review`；无生产/测试改动。
