@@ -8347,6 +8347,14 @@ flutter analyze
 - 回滚：移除fixture/test/本记录即回 LH-242；无迁移。本地提交（未 push/tag）：
   `623eac0` — `test: validate run_check with a real pytest JUnit report`；详见
   [lh243 任务卡](tasks/lh243-real-pytest-junit-validation.md#3-回滚与验证)。
+### 4.334 LH-244 交付前轻量完整性审计（2026-12-21，仅 docs）
+- `git status` 干净 ahead562/HEAD ee74f84；README/AGENTS/roadmap 当前基线均
+  LH-243 后500（domain89/contracts2/adapters303/UI38/app68）、format184、
+  arch95，一致；本地 Markdown 链接审计134个 missing0。仓库无未跟踪产物；
+  /tmp中早期test/probe遗留项未在项目内且未作不明来源的批量删除。
+- 无生产/测试/依赖改动，不重跑全量门；仍保留完整CUA/跨平台/C5深化/C6宿主等
+  未完成声明，不把基线绿当总目标完成。详见
+  [lh244 审计卡](tasks/lh244-release-readiness-audit.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
