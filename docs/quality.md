@@ -6781,6 +6781,17 @@ flutter analyze
   完好。无有效真实成功证据，已git restore registry、检查无残留java进程。
 - 不启用Java内置、不弱化超时。记录docs/tasks/lh184-java-preset-investigation.md；
   无生产/测试变化，绿色LH-183 376 tests/format151/arch80/Release；目标active。
+### 4.258 LH-185 C6纯domain capability manifest Map decoder（2026-12-21）
+- 生产：新capability_manifest_decoder.dart并domain导出decodeCapabilityManifestMap；
+  top/fragment未知字段拒绝；string/int/kinds/scopes/permissions/limits/重复/
+  prompt预算聚合校验，返回现有CapabilityManifest defaultEnabled=false；纯map-only
+  无JSON/IO/网络/插件执行/新依赖/tool/gate/UI/settings；format153/架构81。
+- 测试：新7 domain tests(valid/min defaults/unknown/types/enums/budgets/fragments/
+  bounds)全部通过；domain49→56 total376→383；production无原始输入值入error。
+- 全量（temp真实servers env）：domain`+56`/contracts`+2`/adapters`01:21 +262`/
+  UI`00:06 +38`/app`00:03 +25`、format153/架构81文件0违规/analyze/Windows Release
+  成功；日志未入库。限制：仅map校验≠文件/JSON解析/安全来源/安装/卸载/真实插件。
+  目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -51,6 +51,20 @@ setting**的只读 manifest 审计切片，为后续可选宿主建立可验证�
 
 ## 结论
 
-记录 C6 的第一个 Proposed 只读设计切片与安全边界；当前仓库**没有**新的 manifest
-parser/tool/gate/插件安装，仍只有既有 capability skeleton。下一实现轮须先满足
-本 ADR 的已决边界或修订 ADR，并保留真实证据与限制。
+记录 C6 的第一个 Proposed 只读设计切片与安全边界。最初只记录Proposed，后续按
+既有用户授权实现了下面的纯domain map decoder最小切片；仍**没有**JSON reader、
+workspace tool/gate、插件安装或执行。整份ADR仍Proposed，下一实现轮须继续满足
+未决验收点或修订ADR，并保留真实证据与限制。
+
+## 已实现的最小纯 domain 切片（2026-12-21，LH-185）
+
+- 已新增 `decodeCapabilityManifestMap(Map<String,Object?>)`，只处理调用者已经
+  解析好的受限 Map；不读文件/JSON字节/网络，不安装/执行/注入任何插件，不新增
+  tool/gate/settings/UI。因此它不是完整插件宿主，也不代表整份 Proposed 内容已
+  实现。
+- 严格未知字段拒绝（manifest/fragment），字段长度/数量/整数上界、kind/scope
+  枚举与重复拒绝、permission pattern/去重、prompt fragment 必填/预算聚合，返回
+  现有 `CapabilityManifest`（默认关闭）；只读 model 的非敏感验证事实，错误不含
+  原始输入值。7 个 domain 单测覆盖有效/最小/畸形/预算/上限。
+- JSON文本/重复键限制、workspace读取、输出tool、签名/provenance/卸载/安装/
+  真实UI均仍未实现；继续按 Proposed 的未决验收点另行实现，不声称插件可用。
