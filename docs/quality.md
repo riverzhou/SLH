@@ -8502,7 +8502,8 @@ flutter analyze
   SLH_* gates/server 路径；单次完整通过）：architecture99 文件0违规、
   `flutter analyze` 无问题、format191 文件0改；domain89、contracts2、adapters304、
   UI44、app70，总计 **509** 测试；Windows Release 构建成功（31.8s）。
-  回滚：移除catalog/测试/文档/ADR注记即回 LH-252。本地提交见
+  回滚：移除catalog/测试/文档/ADR注记即回 LH-252。本地提交（未 push/tag）：
+  `8ef5af2` — `feat: add read-only capability manifest catalog audit`；详见
   [lh253 任务卡](tasks/lh253-capability-manifest-catalog.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
