@@ -53,7 +53,7 @@ final class LanguageServerSpec {
   final List<String> manifestFiles;
 
   /// Exact lowercase basenames to LSP languageId (for extensionless files such
-  /// as `Dockerfile` and `Containerfile`). Built-in presets only.
+  /// as `Dockerfile` and `Containerfile`).
   final Map<String, String> fileNames;
 
   List<String> get extensions => languageIds.keys.toList(growable: false);
@@ -91,6 +91,7 @@ const maxLanguageServersConfigChars = 64 * 1024;
 
 const int _maxConfiguredServers = 32;
 const int _maxExtensionsPerServer = 32;
+const int _maxFileNamesPerServer = 32;
 const int _maxServerArgs = 64;
 const int _maxManifestFilesPerServer = 16;
 
@@ -210,6 +211,7 @@ final class LanguageServerRegistry {
   final servers = <LanguageServerSpec>[];
   final ids = <String>{};
   final extensions = <String>{};
+  final fileNamesSeen = <String>{};
   final manifestFilesSeen = <String>{};
   for (var index = 0; index < rawServers.length; index++) {
     final where = 'servers[$index]';
@@ -227,6 +229,7 @@ final class LanguageServerRegistry {
       'command',
       'args',
       'extensions',
+      'file_names',
       'language_id',
       'language_ids',
       'initialization_options',
@@ -305,41 +308,87 @@ final class LanguageServerRegistry {
       }
     }
     final rawExtensions = server['extensions'];
-    if (rawExtensions is! List ||
-        rawExtensions.isEmpty ||
-        rawExtensions.length > _maxExtensionsPerServer) {
-      return (
-        servers: const <LanguageServerSpec>[],
-        error:
-            '$where.extensions must be a non-empty array of at most '
-            '$_maxExtensionsPerServer extensions.',
-      );
-    }
     final normalizedExtensions = <String>[];
-    for (final rawExtension in rawExtensions) {
-      if (rawExtension is! String) {
-        return (
-          servers: const <LanguageServerSpec>[],
-          error: '$where.extensions entries must be strings.',
-        );
-      }
-      final extension = rawExtension.trim().toLowerCase();
-      if (!RegExp(r'^\.[a-z0-9_+.-]{1,31}$').hasMatch(extension)) {
+    if (rawExtensions != null) {
+      if (rawExtensions is! List ||
+          rawExtensions.length > _maxExtensionsPerServer) {
         return (
           servers: const <LanguageServerSpec>[],
           error:
-              '$where.extensions entry "$rawExtension" must start with a dot '
-              'and contain only letters, digits, _, +, . or -.',
+              '$where.extensions must be an array of at most '
+              '$_maxExtensionsPerServer extensions.',
         );
       }
-      if (extensions.contains(extension)) {
+      for (final rawExtension in rawExtensions) {
+        if (rawExtension is! String) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error: '$where.extensions entries must be strings.',
+          );
+        }
+        final extension = rawExtension.trim().toLowerCase();
+        if (!RegExp(r'^\.[a-z0-9_+.-]{1,31}$').hasMatch(extension)) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error:
+                '$where.extensions entry "$rawExtension" must start with a dot '
+                'and contain only letters, digits, _, +, . or -.',
+          );
+        }
+        if (extensions.contains(extension)) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error: 'Duplicate custom language server extension: $extension.',
+          );
+        }
+        extensions.add(extension);
+        normalizedExtensions.add(extension);
+      }
+    }
+    final rawFileNames = server['file_names'];
+    final normalizedFileNames = <String>[];
+    if (rawFileNames != null) {
+      if (rawFileNames is! List ||
+          rawFileNames.isEmpty ||
+          rawFileNames.length > _maxFileNamesPerServer) {
         return (
           servers: const <LanguageServerSpec>[],
-          error: 'Duplicate custom language server extension: $extension.',
+          error:
+              '$where.file_names must be a non-empty array of at most '
+              '$_maxFileNamesPerServer exact file names.',
         );
       }
-      extensions.add(extension);
-      normalizedExtensions.add(extension);
+      for (final rawFileName in rawFileNames) {
+        if (rawFileName is! String) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error: '$where.file_names entries must be strings.',
+          );
+        }
+        final fileName = rawFileName.trim().toLowerCase();
+        if (!RegExp(r'^[a-z0-9_+.-]{1,120}$').hasMatch(fileName)) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error:
+                '$where.file_names entry "$rawFileName" must be a basename '
+                'without / or \\ and contain only letters, digits, _, +, . '
+                'or - (<=120 chars).',
+          );
+        }
+        if (!fileNamesSeen.add(fileName)) {
+          return (
+            servers: const <LanguageServerSpec>[],
+            error: 'Duplicate custom language server file name: $fileName.',
+          );
+        }
+        normalizedFileNames.add(fileName);
+      }
+    }
+    if (normalizedExtensions.isEmpty && normalizedFileNames.isEmpty) {
+      return (
+        servers: const <LanguageServerSpec>[],
+        error: '$where requires non-empty extensions or file_names.',
+      );
     }
     final rawManifestFiles = server['manifest_files'];
     final normalizedManifestFiles = <String>[];
@@ -390,6 +439,7 @@ final class LanguageServerRegistry {
       );
     }
     final languageIds = <String, String>{};
+    final fileNames = <String, String>{};
     if (rawLanguageId != null) {
       if (rawLanguageId is! String ||
           rawLanguageId.trim().isEmpty ||
@@ -402,6 +452,9 @@ final class LanguageServerRegistry {
       for (final extension in normalizedExtensions) {
         languageIds[extension] = rawLanguageId.trim();
       }
+      for (final fileName in normalizedFileNames) {
+        fileNames[fileName] = rawLanguageId.trim();
+      }
     } else if (rawLanguageIds is Map) {
       for (final entry in rawLanguageIds.entries) {
         if (entry.key is! String ||
@@ -411,24 +464,29 @@ final class LanguageServerRegistry {
           return (
             servers: const <LanguageServerSpec>[],
             error:
-                '$where.language_ids must map extensions to non-empty '
-                'languageId strings (<=128 chars).',
+                '$where.language_ids must map extensions or file names to '
+                'non-empty languageId strings (<=128 chars).',
           );
         }
-        final extension = (entry.key as String).trim().toLowerCase();
-        if (!normalizedExtensions.contains(extension)) {
+        final key = (entry.key as String).trim().toLowerCase();
+        final value = (entry.value as String).trim();
+        if (normalizedExtensions.contains(key)) {
+          languageIds[key] = value;
+        } else if (normalizedFileNames.contains(key)) {
+          fileNames[key] = value;
+        } else {
           return (
             servers: const <LanguageServerSpec>[],
             error:
-                '$where.language_ids key "$extension" is not listed in '
-                'extensions.',
+                '$where.language_ids key "$key" is not listed in '
+                'extensions or file_names.',
           );
         }
-        languageIds[extension] = (entry.value as String).trim();
       }
-      final missing = normalizedExtensions
-          .where((extension) => !languageIds.containsKey(extension))
-          .toList();
+      final missing = [
+        ...normalizedExtensions.where((e) => !languageIds.containsKey(e)),
+        ...normalizedFileNames.where((n) => !fileNames.containsKey(n)),
+      ];
       if (missing.isNotEmpty) {
         return (
           servers: const <LanguageServerSpec>[],
@@ -437,7 +495,7 @@ final class LanguageServerRegistry {
               '${missing.join(', ')}.',
         );
       }
-    } else if (normalizedExtensions.length == 1) {
+    } else if (normalizedExtensions.length + normalizedFileNames.length == 1) {
       return (
         servers: const <LanguageServerSpec>[],
         error: '$where requires language_id or language_ids.',
@@ -446,8 +504,8 @@ final class LanguageServerRegistry {
       return (
         servers: const <LanguageServerSpec>[],
         error:
-            '$where requires language_ids for multiple extensions (or '
-            'language_id when all share one id).',
+            '$where requires language_ids for multiple extensions/file names '
+            '(or language_id when all share one id).',
       );
     }
     final initializationOptions = server['initialization_options'];
@@ -492,6 +550,7 @@ final class LanguageServerRegistry {
         command: explicitCommandPath,
         args: List<String>.unmodifiable(args),
         languageIds: Map<String, String>.unmodifiable(languageIds),
+        fileNames: Map<String, String>.unmodifiable(fileNames),
         executable: executable,
         unavailableReason: executable == null
             ? '$displayName language server executable not found: '

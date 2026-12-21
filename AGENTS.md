@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-210）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-211）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -161,7 +161,10 @@
   （docker-langserver --stdio，SLH_DOCKERFILE_LANGUAGE_SERVER_PATH，extensions .dockerfile，
   exact lowercase basenames Dockerfile/Containerfile），`LanguageServerSpec.supportsPath`/
   `languageIdForPath` 统一文件名+扩展选择并用于 diagnostics 过滤与 didOpen languageId；
-  custom JSON 仍无 file_names 字段、不自动安装/执行 Docker；写操作（rename_apply/format apply）
+  LH-211 custom JSON 新增可选 `file_names`（1..32精确 basename，小写全局去重，仅
+  [a-z0-9_+.-]无路径分隔符；extensions 或 file_names 至少一个非空；language_id
+  映射两类，language_ids key 必须列于其一且全覆盖），custom 也使用同一 supportsPath/
+  languageIdForPath 路径；不自动安装/执行 Docker；写操作（rename_apply/format apply）
   保留 read/hash/atomic/rollback/restore；LSP WorkspaceEdit resource operations 在任意
   写入前整体拒绝；每请求 timeout/清理、不常驻全仓索引。
 - **诊断/检查/覆盖率**：诊断解析 severity/code/source/range/计数且有界；run_check 复用
@@ -338,14 +341,14 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-210 后）：470 测试（domain 87/contracts 2/adapters 286/UI 38/app 57）、
+最近基线（2026-12-21 LH-211 后）：471 测试（domain 87/contracts 2/adapters 287/UI 38/app 57）、
 格式 180 文件、架构 92 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 - adapters 含真实 LSP/浏览器/桌面测试，`packages/slh_adapters/dart_test.yaml` 固定
   `concurrency: 2` 与基础 `timeout: 60s`，避免默认高并发下已知偶发超时；不要无
   证据提高默认并发或删/弱化测试。默认 `(cd packages/slh_adapters && dart test)` 已
-  验证 286 通过（若再偶发失败，保留原文、逐项复跑并调查，不能掩盖）。
+  验证 287 通过（若再偶发失败，保留原文、逐项复跑并调查，不能掩盖）。
   LH-208：`multi_language_lsp_test.dart` 的 `_tools` 包装层给**未显式**传
   `timeout_ms` 且 schema 支持的工具调用补 allowed 60000ms；生产默认20s、显式
   timeout 用例/挂起拒绝用例不变，仅为真实 gopls 冷启动留余量，不隐藏真实超时。

@@ -7529,7 +7529,7 @@ flutter analyze
   `docker-langserver --stdio`、extension `.dockerfile`、fileNames
   `{dockerfile: dockerfile, containerfile: dockerfile}`、
   `SLH_DOCKERFILE_LANGUAGE_SERVER_PATH`、npm 安装提示。未新增依赖/工具/schema/
-  prompt/权限/存储；custom JSON 仍无 file_names；不自动安装/执行 Docker。
+  prompt/权限/存储；custom JSON 当时仍无 file_names（LH-211 已支持）；不自动安装/执行 Docker。
 - 测试：`multi_language_preset_servers_test.dart` 增 2 tests（adapters284→286）：
   纯 registry 路由 Dockerfile/Containerfile/路径大小写与 `.dockerfile`、不误配
   `Dockerfile.dev`；条件真实 server（有 env 路径或 PATH 才运行）验证 symbols/
@@ -7559,6 +7559,36 @@ flutter analyze
   测试/文档即可回 LH-209；无依赖/schema/存储迁移。本地提交（未 push/tag）：
   `7dd4c9c` — `feat: add Dockerfile LSP preset with filename routing`；详见
   [lh210 任务卡](tasks/lh210-dockerfile-lsp-preset.md#4-验证与提交)。
+### 4.302 LH-211 可信自定义 SLH_LSP_SERVERS file_names（2026-12-21）
+- 生产：custom JSON 新增可选 `file_names`：非空数组最多32、每项 trim+lower 后
+  长度≤120 且仅 `[a-z0-9_+.-]`（拒绝 `/`、`\`、`..` 等路径语义），跨 custom
+  servers 全局小写去重。`extensions` 改为可选，与 file_names 至少一个非空；原扩展
+  校验/上限/去重保留。`language_id` 同时映射扩展名与 basename；`language_ids`
+  key 必须列于 extensions 或 file_names 且两类都全覆盖，否则 missing mapping(s)；
+  单/多目标仍要求显式 language_id 或 language_ids。Custom spec 传不可变
+  fileNames，沿用 supportsPath/languageIdForPath/registry/diagnostics/didOpen 的
+  同一选择路径。无新工具/schema 输出/依赖/prompt/权限/存储；cmd/args/env 仍只
+  来自可信进程配置。
+- 测试：`multi_language_lsp_test.dart` 增 `trusted SLH_LSP_SERVERS file_names
+  routes extensionless basenames`：fakewire 配置仅 file_names:['Taskfile']+
+  language_id:'taskfile-lang'（无 extensions）；真实 code_symbols 返回
+  TaskfileFake outline/Class FakeThing/file sha256；code_diagnostics 返回
+  TaskfileFake 诊断；wire 每次 didOpen languageId 均为 taskfile-lang。既有
+  `SLH_LSP_SERVERS rejects malformed...` 增反例：跨 server 大小写重复
+  Taskfile/taskfile、file_names 非数组、`../Taskfile` 路径、缺 language_id/
+  language_ids 均受控拒绝且不启动 server。既有 extensions custom server 回归
+  `trusted SLH_LSP_SERVERS adds a language...` 通过。adapters286→287，总470→
+  **471**；format180/arch92 不变。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters287（默认 `dart test`）、UI38、app57，总计 **471** 测试；Windows
+  Release 构建成功（50.8s）。
+- 限制：file_names 是精确 basename（大小写不敏感）非 glob/目录/正则；仅 fakewire
+  验证自定义 extensionless 路由，不把它当真实第三方 server 兼容性证据（真实
+  docker-langserver 证据仍为 LH-210 内置路径）；未验证非 Windows；不做自动安装。
+- 回滚：删除 custom file_names 解析/映射/测试/文档即可回 LH-210；不迁移存储/
+  依赖/schema。本地提交见
+  [lh211 任务卡](tasks/lh211-custom-lsp-file-names.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

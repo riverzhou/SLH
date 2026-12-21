@@ -1777,6 +1777,71 @@ class FakeThing {
     expect(betaSessions.readAsLinesSync(), hasLength(2));
   }, timeout: const Timeout(Duration(seconds: 120)));
 
+  test(
+    'trusted SLH_LSP_SERVERS file_names routes extensionless basenames',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-filnames-');
+      final serverDir = Directory.systemTemp.createTempSync(
+        'slh-filnames-server-',
+      );
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
+      });
+      final source = File(p.join(root.path, 'Taskfile'))
+        ..writeAsStringSync('class FakeThing {}\n');
+      final script = File(p.join(serverDir.path, 'fake_lsp.dart'))
+        ..writeAsStringSync(_fakeServerSource);
+      final log = File(p.join(serverDir.path, 'wire.log'));
+      final configLog = File(p.join(serverDir.path, 'config.json'));
+      final env = <String, String>{
+        ...Platform.environment,
+        'SLH_LSP_SERVERS': jsonEncode({
+          'servers': [
+            {
+              'id': 'taskfake',
+              'display_name': 'TaskfileFake',
+              'command': Platform.resolvedExecutable,
+              'args': [script.path, log.path, configLog.path],
+              'file_names': ['Taskfile'],
+              'language_id': 'taskfile-lang',
+            },
+          ],
+        }),
+      };
+      final tools = _tools(root.path, environment: env);
+      final hash = _hash(source);
+
+      final symbols = await tools['code_symbols']!.call({
+        'path': 'Taskfile',
+        'timeout_ms': 30000,
+      });
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(symbols.text, contains('TaskfileFake symbol outline'));
+      expect(symbols.text, contains('Class FakeThing'));
+      expect(symbols.text, contains('file sha256: $hash'));
+
+      final diagnostics = await tools['code_diagnostics']!.call({
+        'paths': ['Taskfile'],
+        'timeout_ms': 30000,
+      });
+      expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+      expect(
+        diagnostics.text,
+        contains('TaskfileFake language server diagnostics'),
+      );
+      final records = log
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+      expect(records, isNotEmpty);
+      for (final record in records) {
+        expect(record['languageId'], 'taskfile-lang');
+      }
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('SLH_LSP_SERVERS rejects malformed or unsafe definitions', () async {
     final root = Directory.systemTemp.createTempSync('slh-multilang-config-');
     addTearDown(() => _deleteTempTree(root));
@@ -1822,6 +1887,63 @@ class FakeThing {
         ],
       }),
       'Duplicate custom language server extension: .fake',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'file_names': ['Taskfile'],
+            'language_id': 'fake',
+          },
+          {
+            'id': 'b',
+            'command': 'tool-b',
+            'file_names': ['taskfile'],
+            'language_id': 'fake',
+          },
+        ],
+      }),
+      'Duplicate custom language server file name: taskfile.',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'file_names': 'Taskfile',
+            'language_id': 'fake',
+          },
+        ],
+      }),
+      'file_names must be a non-empty array',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'file_names': ['../Taskfile'],
+            'language_id': 'fake',
+          },
+        ],
+      }),
+      'must be a basename without / or \\',
+    );
+    await expectConfigError(
+      jsonEncode({
+        'servers': [
+          {
+            'id': 'a',
+            'command': 'tool-a',
+            'file_names': ['Taskfile'],
+          },
+        ],
+      }),
+      'requires language_id or language_ids',
     );
     await expectConfigError(
       jsonEncode({
