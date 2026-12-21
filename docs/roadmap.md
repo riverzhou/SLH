@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-21 LH-252 后）：**508 个测试通过**（domain 89、contracts 2、
-adapters 303、UI 44、app 70）、格式 191 文件、`flutter analyze` 无问题、架构 99 文件 0 违规、
+最近一次全量验证（2026-12-21 LH-253 后）：**509 个测试通过**（domain 89、contracts 2、
+adapters 304、UI 44、app 70）、格式 191 文件、`flutter analyze` 无问题、架构 99 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -2368,6 +2368,16 @@ readTraceMetadataFile→summarize/render，main 两个 ProviderScope 注入真�
 新 UI widget tests+3、app test+1；总503→507（UI43/app70）、format191/arch99、
 Windows Release32.6s。限制：仅 widget tests未做真实桌面交互截图/无OS文件选择器/
 无rotation/加密/恢复。详见 docs/tasks/lh251-trace-viewer-app-entry.md 与 quality §4.341。
+
+**LH-253 补充（2026-12-21，C6 只读能力清单目录审计）**：
+用户授权ABC后完成A首切片、B只读trace查看器，开始C安全只读切片：同
+`capabilityManifestRead`门控新增只读`capability_manifest_catalog(paths:[1..8])`，
+显式workspace路径 canonical containment/每份≤64KiB strict UTF8/LH-186 decoder/
+重复拒绝/整调用fail-closed，按路径排序输出摘要与sha256（无raw prompt/evidence/
+limitation），明确NOT installed/enabled/executed。单文件audit行为不变（共用内部
+formatter）；无安装/启用/执行/自动扫描/存储/新依赖；ADR0012仍Proposed仅追加注记。
+新增1 adapters test，adapters303→304、总508→509；format191/arch99不变，Release
+31.8s。详见 docs/tasks/lh253-capability-manifest-catalog.md 与 quality §4.343。
 
 ### C6. 可选能力宿主与插件
 

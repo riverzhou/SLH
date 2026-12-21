@@ -8484,6 +8484,26 @@ flutter analyze
   LH-251。本地提交（未 push/tag）：`047b13a` —
   `test: cover narrow trace viewer and settings entry wiring`；详见
   [lh252 任务卡](tasks/lh252-trace-viewer-wiring-tests.md#3-验证与提交)。
+### 4.343 LH-253 C6 只读能力清单目录审计（2026-12-21）
+- 用户授权ABC后已先后完成 A（LH-248）与 B（LH-249–252），本轮开始 C 的安全
+  只读切片：同 `capabilityManifestRead` 门控新增只读
+  `capability_manifest_catalog(paths:[1..8])`；每路径经 canonical containment、
+  ≤64KiB strict UTF-8、LH-186 manifest decoder、重复 canonical 文件拒绝、
+  整调用 fail-closed；按相对路径排序输出 `manifests: N` 与每份摘要/sha256，
+  不含 raw prompt/evidence/limitation，明确 NOT installed/enabled/executed、
+  默认关闭。抽取 `_manifestAuditDetail` 共享输出，单文件 audit 文案/行为不变；
+  无 gate 时无 catalog 工具，无安装/启用/执行/自动扫描/存储/新依赖。
+- 测试：默认gate断言加catalog缺失；新+1 adapters test（adapters303→**304**、
+  总508→**509**）验证两份 manifest 排序/摘要/hash/无raw/源hash不变/无
+  install_plugin、重复/空/9项/错类型拒绝。定向该文件5/5通过；format/analyze
+  无问题；format191/arch99不变。ADR0012仍Proposed（追加只读实现注记）。
+- 限制：只审计显式路径列表，不目录递归/glob/签名/市场/真实宿主；只证明声明
+  schema形状，不证明可信或可运行；无 UI/权限政策变更。全量（默认 env，未设
+  SLH_* gates/server 路径；单次完整通过）：architecture99 文件0违规、
+  `flutter analyze` 无问题、format191 文件0改；domain89、contracts2、adapters304、
+  UI44、app70，总计 **509** 测试；Windows Release 构建成功（31.8s）。
+  回滚：移除catalog/测试/文档/ADR注记即回 LH-252。本地提交见
+  [lh253 任务卡](tasks/lh253-capability-manifest-catalog.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

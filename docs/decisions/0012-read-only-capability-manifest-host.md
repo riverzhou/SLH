@@ -77,3 +77,11 @@ workspace tool/gate、插件安装或执行。整份ADR仍Proposed，下一实�
   不安装/启用/执行、不写文件；4 adapter tests。未新增审批/UI/存储/网络/后台。
 
   真实安装隔离/模型效果与UI；继续按Proposed未决验收点另行实现。
+
+## 只读目录审计注记（LH-253，2026-12-21）
+
+- 在既有 `capabilityManifestRead` 门控下新增只读 `capability_manifest_catalog`：
+  显式 `paths` 1..8 个 workspace-contained manifest，每份≤64KiB、strict UTF-8/
+  decoder、重复/无效拒绝，输出排序后的摘要与 sha256，无 raw prompt/evidence/
+  limitation，不安装/启用/执行/注入/写盘。它仍只读声明审计，不是插件宿主；
+  ADR 仍 **Proposed**，实际安装/启用/执行/隔离仍需后续 ADR 与用户确认。

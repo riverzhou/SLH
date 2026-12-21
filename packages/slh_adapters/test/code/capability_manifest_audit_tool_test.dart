@@ -51,6 +51,14 @@ void main() {
         createCodingWorkspaceTools(root.path).map((tool) => tool.spec.name),
         isNot(contains('capability_manifest_audit')),
       );
+      expect(
+        createReadOnlyWorkspaceTools(root.path).map((tool) => tool.spec.name),
+        isNot(contains('capability_manifest_catalog')),
+      );
+      expect(
+        createCodingWorkspaceTools(root.path).map((tool) => tool.spec.name),
+        isNot(contains('capability_manifest_catalog')),
+      );
     },
   );
 
@@ -172,6 +180,70 @@ void main() {
       final large = await tool.call({'path': 'large.json'});
       expect(large.isError, isTrue);
       expect(large.text, contains('exceeds the 64 KiB bound'));
+    },
+  );
+
+  test(
+    'enabled catalog audits explicit manifests read-only without raw content',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-manifest-catalog-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final base = (jsonDecode(_validJson()) as Map).cast<String, Object?>();
+      File(p.join(root.path, 'alpha.json'))
+          .writeAsStringSync(jsonEncode({...base, 'id': 'catalog.alpha'}));
+      File(p.join(root.path, 'beta.json'))
+          .writeAsStringSync(jsonEncode({...base, 'id': 'catalog.beta'}));
+      final alpha = File(p.join(root.path, 'alpha.json'));
+      final beta = File(p.join(root.path, 'beta.json'));
+      final alphaHash = sha256.convert(alpha.readAsBytesSync()).toString();
+      final betaHash = sha256.convert(beta.readAsBytesSync()).toString();
+      final tools = {
+        for (final tool in createCodingWorkspaceTools(
+          root.path,
+          environment: const {},
+          capabilityManifestRead: true,
+        ))
+          tool.spec.name: tool,
+      };
+      final catalog = tools['capability_manifest_catalog']!;
+      expect(catalog.spec.readOnly, isTrue);
+      final result = await catalog.call({
+        'paths': ['beta.json', 'alpha.json'],
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('manifests: 2'));
+      expect(result.text, contains('NOT installed, enabled or executed'));
+      expect(result.text, contains('file: alpha.json sha256:$alphaHash'));
+      expect(result.text, contains('file: beta.json sha256:$betaHash'));
+      expect(
+        result.text,
+        contains('id: catalog.alpha version: 3 kind: custom'),
+      );
+      expect(result.text, contains('id: catalog.beta version: 3 kind: custom'));
+      expect(
+        result.text.indexOf('alpha.json'),
+        lessThan(result.text.indexOf('beta.json')),
+      );
+      expect(result.text, isNot(contains('RAW_PROMPT_SENTINEL')));
+      expect(result.text, isNot(contains('RAW_EVIDENCE_SENTINEL')));
+      expect(result.text, isNot(contains('RAW_LIMITATION_SENTINEL')));
+      expect(sha256.convert(alpha.readAsBytesSync()).toString(), alphaHash);
+      expect(sha256.convert(beta.readAsBytesSync()).toString(), betaHash);
+      expect(tools.keys, isNot(contains('install_plugin')));
+
+      final duplicate = await catalog.call({
+        'paths': ['alpha.json', 'alpha.json'],
+      });
+      expect(duplicate.isError, isTrue);
+      expect(duplicate.text, contains('duplicate manifest files'));
+      final empty = await catalog.call({'paths': <String>[]});
+      expect(empty.isError, isTrue);
+      final tooMany = await catalog.call({
+        'paths': List<String>.filled(9, 'alpha.json'),
+      });
+      expect(tooMany.isError, isTrue);
+      final wrongType = await catalog.call({'paths': 'alpha.json'});
+      expect(wrongType.isError, isTrue);
     },
   );
 }
