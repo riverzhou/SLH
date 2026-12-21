@@ -8531,6 +8531,17 @@ flutter analyze
   启用/执行或新增依赖/权限；当前仅只读manifest审计可用。本轮无生产/测试/
   依赖改动，沿用LH-254全量通过基线509/format191/arch99，不重跑全量门。
   详见 [lh255 任务卡](tasks/lh255-c6-plugin-host-adr.md) 与 ADR0014。
+### 4.346 LH-256 Trace 查看器真实桌面走查受阻（2026-12-21，仅 docs）
+- 为验证 LH-251 app 接线，读取 computer-use 安全说明并 `cua.getCapabilities()`：
+  Windows/session unlocked、accessibility+screenRecording true、
+  `systemInput:false`。调用 `cua.getApp(Release exe path)` 请求访问自建
+  "Super Light Harness" 时返回 `APP_ACCESS_TIMED_OUT`（应用访问审批等待超时、
+  未授予权限）；按规则未重试、未用其它输入路线替代。
+- 因此本轮未启动/操作真实桌面、未取得真实桌面截图；只保留 widget/app loader
+  自动化证据，不将 widget 渲染说成真实桌面验证。等待用户许可后重试或由用户
+  手动按同步骤走查；仍等待 ADR0014 确认，不执行插件。仅 docs，无生产/测试/
+  依赖改动；沿用 LH-254 509/format191/arch99 基线，不重跑全量门。详见
+  [lh256 受阻卡](tasks/lh256-trace-viewer-desktop-walkthrough-blocked.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
