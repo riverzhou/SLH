@@ -7655,7 +7655,8 @@ flutter analyze
   fixture 据此省 url），未验证全部语法/completion/rename/format/数据库连接/大
   schema/其他平台；只读工具不超出既有 LSP 契约。
 - 回滚：删除 prisma preset/对应测试/文档即回 LH-212；无依赖/schema/存储迁移。
-  本地提交见 [lh213 任务卡](tasks/lh213-prisma-lsp-preset.md#4-验证与提交)。
+  本地提交（未 push/tag）：`f642f62` — `feat: add Prisma language server preset`；
+  详见 [lh213 任务卡](tasks/lh213-prisma-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

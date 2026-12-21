@@ -57,4 +57,5 @@
   文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
   adapters288（默认 `dart test`）、UI38、app58，总计 **473** 测试；Windows
   Release 成功（30.2s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`f642f62` — `feat: add Prisma language server preset`；
+  随后 docs 收尾提交。
