@@ -7998,7 +7998,9 @@ flutter analyze
   配置缺失/畸形 fail-closed；显式未知 flag 仍拒绝；--list-profiles 忽略
   SLH_PROFILE/env provider 选择（不是安全边界）；仅 Windows 实测。
 - 回滚：移除 renderer/flag/接线/测试/文档即回 LH-225；无依赖/schema/存储迁移。
-  本地提交见 [lh226 任务卡](tasks/lh226-cli-list-profiles.md#4-验证与提交)。
+  本地提交（未 push/tag）：`a716fe8` —
+  `feat: list registered CLI model profiles read-only`；详见
+  [lh226 任务卡](tasks/lh226-cli-list-profiles.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
