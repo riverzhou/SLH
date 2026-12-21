@@ -7755,8 +7755,9 @@ flutter analyze
   adapters290、UI38、app59，总计 **476** 测试；Windows Release 构建成功。
 - 限制：仅 Windows Node v24.21.0 + vim-language-server2.3.1 简单 fixture；
   documentSymbol无内容，不声称 Vimscript 符号/补全/跨平台完整支持；不自动安装。
-- 回滚：删除 vim preset/测试/文档即回 LH-216；无依赖/schema/存储迁移。本地提交见
-  [lh217 任务卡](tasks/lh217-vim-lsp-preset.md#4-验证与提交)。
+- 回滚：删除 vim preset/测试/文档即回 LH-216；无依赖/schema/存储迁移。本地提交
+  （未 push/tag）：`5f2683e` — `feat: add Vimscript language server preset`；
+  详见 [lh217 任务卡](tasks/lh217-vim-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

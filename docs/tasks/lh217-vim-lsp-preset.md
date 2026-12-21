@@ -56,4 +56,5 @@
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
   文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
   adapters290、UI38、app59，总计 **476** 测试；Windows Release 成功（29.2s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`5f2683e` — `feat: add Vimscript language server preset`；
+  随后 docs 收尾提交。
