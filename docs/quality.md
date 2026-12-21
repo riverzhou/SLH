@@ -8867,6 +8867,24 @@ flutter analyze
 - 仅 docs；基线沿用 LH-275 **528** tests/format205/arch106；阻塞恢复条件与待决策
   问题记录于 [lh276 决策门](tasks/lh276-c6-user-decision-gate.md)；本地提交
   （未 push/tag）：`9361c02` — `docs: record C6 real host user decision gate`。
+### 4.367 LH-277 已激活声明的只读 prompt 贡献计划（2026-12-22）
+- 用户确认最小边界：仅声明型 prompt/tool 模板贡献，不允许代码/子进程/FFI/原生DLL/
+  网络/后台常驻；逐次审批/预算/默认关/不自动执行；未新增签名门槛，沿用本地未验证
+  标记与现有持久化/隐私边界。
+- adapters 新 `InstalledCapabilityPromptPlan` 与
+  `InstalledCapabilityActivationService.planPromptContributionForLease`：先校验
+  gate当前active且id一致；重新store.readInstalledManifest取校验manifest；
+  要求id/version等于lease且allowedScopes含lease.scope；返回unmodifiable
+  promptFragments与声明token累计（不称精确tokenizer），超过maxPromptTokens→null；
+  篡改FormatException传播。仅计划数据，无prompt/tool注入/模型请求/IO写/UI/CLI。
+- 扩adapters test +1（adapters309→**310**、总528→**529**）：有效计划fields/
+  cost8；错id/撤销null；升级v3后旧v2租约null、revoke重新批v3计划；tamper抛错。
+  定向3/3、format/analyze无问题。限制：仅prompt fragment计划（无tool template
+  schema/宿主wiring）；全量（默认env，未设SLH_* gates/server路径；单次完整通过）：
+  architecture106文件0违规、`flutter analyze`无问题、format205文件0改；domain95、
+  contracts2、adapters310、UI48、app74，总计 **529** 测试；Windows Release构建
+  成功（17.7s）。回滚：移除plan类/方法/测试/文档即回
+  LH-276；本地提交见 [lh277 任务卡](tasks/lh277-declaration-prompt-plan.md#5-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

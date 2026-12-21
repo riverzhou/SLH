@@ -94,6 +94,32 @@ void main() {
     expect(identical(renewed, lease), isFalse);
     expect(gate.isActive(renewed), isTrue);
     expect(requests, hasLength(2));
+    final plan = service.planPromptContributionForLease(
+      id: 'vendor.plugin.alpha',
+      lease: renewed!,
+    );
+    expect(plan, isNotNull);
+    expect(plan!.id, 'vendor.plugin.alpha');
+    expect(plan.version, 2);
+    expect(plan.scope, CapabilityScope.session);
+    expect(plan.promptFragments.single.id, 'vendor.fragment');
+    expect(plan.promptFragments.single.content, 'RAW_PROMPT_SENTINEL');
+    expect(plan.declaredTokenCost, 8);
+    expect(
+      service.planPromptContributionForLease(
+        id: 'vendor.plugin.other',
+        lease: renewed,
+      ),
+      isNull,
+    );
+    gate.revoke('vendor.plugin.alpha');
+    expect(
+      service.planPromptContributionForLease(
+        id: 'vendor.plugin.alpha',
+        lease: renewed,
+      ),
+      isNull,
+    );
   });
 
   test(
@@ -135,6 +161,77 @@ void main() {
         throwsA(isA<FormatException>()),
       );
       expect(calls, 0);
+    },
+  );
+
+  test(
+    'prompt plan rejects changed installed versions and tampered records',
+    () async {
+      final parent = Directory.systemTemp.createTempSync(
+        'slh-activation-plan-',
+      );
+      final workspace = Directory(p.join(parent.path, 'workspace'))
+        ..createSync();
+      final storeRoot = Directory(p.join(parent.path, 'store'));
+      final broker = SlhInputApprovalBroker();
+      final gate = CapabilityActivationGate(approvalBroker: broker);
+      addTearDown(() {
+        gate.dispose();
+        broker.dispose();
+        parent.deleteSync(recursive: true);
+      });
+      File(p.join(workspace.path, 'manifest.json'))
+          .writeAsStringSync(_validJson());
+      final store = CapabilityManifestInstallStore(storeRoot);
+      store.installFromWorkspace(
+        workspaceRoot: workspace.path,
+        relativePath: 'manifest.json',
+      );
+      broker.setHandler(
+        (request, cancel) async => const SlhInputApprovalDecision.approved(),
+      );
+      final service = InstalledCapabilityActivationService(
+        store: store,
+        gate: gate,
+      );
+      final v2Lease = await service.activateInstalled('vendor.plugin.alpha');
+      expect(v2Lease, isNotNull);
+      final v3File = File(p.join(workspace.path, 'manifest-v3.json'))
+        ..writeAsStringSync(
+          _validJson().replaceFirst('"version":2', '"version":3'),
+        );
+      final upgraded = store.upgradeFromWorkspace(
+        workspaceRoot: workspace.path,
+        relativePath: p.basename(v3File.path),
+      );
+      expect(
+        service.planPromptContributionForLease(
+          id: 'vendor.plugin.alpha',
+          lease: v2Lease!,
+        ),
+        isNull,
+      );
+      gate.revoke('vendor.plugin.alpha');
+      final v3Lease = await service.activateInstalled('vendor.plugin.alpha');
+      expect(v3Lease, isNotNull);
+      expect(
+        service
+            .planPromptContributionForLease(
+              id: 'vendor.plugin.alpha',
+              lease: v3Lease!,
+            )!
+            .version,
+        3,
+      );
+      File(p.join(storeRoot.path, upgraded.storedFileName))
+          .writeAsStringSync('{"unknown":1}');
+      expect(
+        () => service.planPromptContributionForLease(
+          id: 'vendor.plugin.alpha',
+          lease: v3Lease,
+        ),
+        throwsA(isA<FormatException>()),
+      );
     },
   );
 }

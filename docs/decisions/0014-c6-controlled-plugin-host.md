@@ -5,6 +5,17 @@
 > 安装/启用/执行前仍须遵守下述分段边界/验收；现有只读 domain manifest 校验与
 > `capability_manifest_audit`/`capability_manifest_catalog`（ADR0012）继续有效。
 
+## 用户确认后的最小边界（2026-12-22，LH-277）
+
+- 用户回复“按你的建议做”，确认首版只做**声明型 prompt/tool 模板贡献**：
+  不允许插件代码、子进程、FFI/原生 DLL、网络或后台常驻；贡献需求必须逐次审批、
+  受预算约束、默认关闭、不自动执行。未要求签名/哈希白名单/来源认证作为本轮门槛
+  （声明只标本地未验证）；持久化/备份/隐私沿用现有显式 store 做法，不扩大范围。
+- 本轮仅新增已激活声明的只读 prompt 贡献计划
+  `InstalledCapabilityPromptPlan`/`planPromptContributionForLease`（store重新
+  校验 manifest、gate.isActive lease、id/version/scope/预算匹配；无实际prompt/tool
+  注入/模型请求改变）。真实 host/model wiring 仍需后续独立切片、逐次审批与验收。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的
