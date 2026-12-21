@@ -8308,7 +8308,9 @@ flutter analyze
 - 限制：仅显式模型profile资产路径，无环境展开/目录选择；仍须CLI用户显式
   提供/受信env；只覆盖list/profiles两条解析点；仅 Windows实测。
 - 回滚：移除flag/字段/两处接线/测试/文档即回 LH-240；无依赖/schema/存储迁移。
-  本地提交见 [lh241 任务卡](tasks/lh241-cli-model-profiles-flag.md#4-验证与提交)。
+  本地提交（未 push/tag）：`426ef7f` —
+  `feat: add explicit model-profiles CLI asset path`；详见
+  [lh241 任务卡](tasks/lh241-cli-model-profiles-flag.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
