@@ -6209,6 +6209,20 @@ flutter analyze
   架构80文件0违规、`flutter analyze`无问题、Windows Release成功。限制：仅composition
   回归，不验证真实GUI/app/跨平台/真实模型A/B；目标保持active。
 
+### 4.204 LH-159 desktop_scroll 扩展横向 left/right 滚轮（2026-12-21）
+- 生产：win32_desktop_mouse.dart postWin32ClientWheel改direction String，up/down/
+  right/left分别WM_MOUSEWHEEL0x020A/WM_MOUSEHWHEEL0x020E±120；ClientToScreen显式hwnd/
+  WinOnly/范围保持。observation_tools desktop_scroll direction enum加left/right、
+  delta±120/horizontal标记审批与输出消息名；error更新；无新工具/文件/gate/依赖/存储；
+  format151/arch80不变。
+- 测试：fixture WM_MOUSEHWHEEL0x020E写Hwheel right|left N；既有真实test扩展up/down/
+  left/right四状态Wheel up1/down2/Hwheel left1/right2，requests4 last actions含
+  mouse wheel right(120)+WM_MOUSEHWHEEL；原up/down保持；定向passed。无新测试函数，
+  仍370 tests/domain49/contracts2/adapters256/UI38/app25；format151/arch80/analyze/
+  Release通过。
+- 限制：仅自建WndProc；未验证真实app/横向滚动/Shift滚轮/速度/高DPI/多显示器/
+  其它平台/真实模型A/B；不保证app行为；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

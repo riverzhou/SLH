@@ -71,6 +71,7 @@ var _dragMoveX = 0;
 var _dragMoveY = 0;
 var _wheels = 0;
 var _doubleClicks = 0;
+var _hwheels = 0;
 
 void main(List<String> arguments) {
   if (!Platform.isWindows) {
@@ -302,6 +303,13 @@ void main(List<String> arguments) {
       final raw = (wParam >> 16) & 0xFFFF;
       final delta = raw >= 0x8000 ? raw - 0x10000 : raw;
       _writeStatus('Wheel ${delta > 0 ? 'up' : 'down'} $_wheels');
+      return 0;
+    }
+    if (msg == 0x020E) {
+      _hwheels++;
+      final raw = (wParam >> 16) & 0xFFFF;
+      final delta = raw >= 0x8000 ? raw - 0x10000 : raw;
+      _writeStatus('Hwheel ${delta > 0 ? 'right' : 'left'} $_hwheels');
       return 0;
     }
     if (msg == 0x0204 || msg == 0x0207) {

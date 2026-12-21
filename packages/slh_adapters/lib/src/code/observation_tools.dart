@@ -2602,8 +2602,9 @@ List<SlhAgentTool> createControlledInputTools(
               'Controlled Windows mouse-wheel notch via PostMessageW only, '
               'after explicit per-call user approval. Explicit visible '
               'non-minimized allowlisted top-level hwnd; x/y client pixels '
-              'must be inside GetClientRect. direction up/down sends exactly '
-              'one +/-120 WM_MOUSEWHEEL to that window only (screen point via '
+              'must be inside GetClientRect. direction up/down/left/right sends exactly '
+              'one +/-120 WM_MOUSEWHEEL or WM_MOUSEHWHEEL to that window only '
+              '(screen point via '
               'ClientToScreen). No cursor movement, global hook, focus, '
               'activation, scrollbar drag, text or legacy ScrollPattern. '
               'Denial/cancel/no surface sends nothing; single-use approval; '
@@ -2619,7 +2620,7 @@ List<SlhAgentTool> createControlledInputTools(
               'y': {'type': 'integer', 'minimum': 0, 'maximum': 4095},
               'direction': {
                 'type': 'string',
-                'enum': ['up', 'down'],
+                'enum': ['up', 'down', 'left', 'right'],
               },
             },
             'required': ['hwnd', 'x', 'y', 'direction'],
@@ -3370,8 +3371,11 @@ Future<SlhToolResult> _desktopWheel(
       'x and y must be non-negative client coordinates up to 4095.',
     );
   }
-  if (direction is! String || !const ['up', 'down'].contains(direction)) {
-    return const SlhToolResult.error('direction must be up or down.');
+  if (direction is! String ||
+      !const ['up', 'down', 'left', 'right'].contains(direction)) {
+    return const SlhToolResult.error(
+      'direction must be up, down, left or right.',
+    );
   }
   if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
     return const SlhToolResult.error(
@@ -3395,7 +3399,13 @@ Future<SlhToolResult> _desktopWheel(
       'sent.',
     );
   }
-  final delta = direction == 'up' ? 120 : -120;
+  final delta = const {
+    'up': 120,
+    'down': -120,
+    'right': 120,
+    'left': -120,
+  }[direction]!;
+  final horizontal = direction == 'left' || direction == 'right';
   final request = SlhInputApprovalRequest(
     toolName: 'desktop_scroll',
     target:
@@ -3404,8 +3414,9 @@ Future<SlhToolResult> _desktopWheel(
     actions: [
       'mouse wheel $direction ($delta) at client ($x, $y) inside '
           '${size.width}x${size.height}',
-      'PostMessageW one WM_MOUSEWHEEL to this window only; no cursor '
-          'movement/global hook/focus/activation; one approval',
+      'PostMessageW one ${horizontal ? 'WM_MOUSEHWHEEL' : 'WM_MOUSEWHEEL'} '
+          'to this window only; no cursor movement/global hook/focus/'
+          'activation; one approval',
     ],
   );
   final decision = await approvalBroker.request(request);
@@ -3435,7 +3446,7 @@ Future<SlhToolResult> _desktopWheel(
       'sent.',
     );
   }
-  if (!postWin32ClientWheel(hwnd, x, y, up: direction == 'up')) {
+  if (!postWin32ClientWheel(hwnd, x, y, direction: direction)) {
     return const SlhToolResult.error(
       'Windows wheel message failed; delivery is not confirmed.',
     );
@@ -3443,8 +3454,9 @@ Future<SlhToolResult> _desktopWheel(
   return SlhToolResult(
     text:
         'Controlled Windows mouse wheel completed after per-call user '
-        'approval (PostMessageW WM_MOUSEWHEEL to hwnd $hwnd only; one '
-        '$delta notch; no cursor movement/focus/activation/global hook).\n'
+        'approval (PostMessageW ${horizontal ? 'WM_MOUSEHWHEEL' : 'WM_MOUSEWHEEL'} '
+        'to hwnd $hwnd only; one $delta notch; no cursor movement/focus/'
+        'activation/global hook).\n'
         'direction: $direction\n'
         'client: ($x, $y) in ${freshSize.width}x${freshSize.height}\n'
         'Delivery of the posted message is not confirmation of application '

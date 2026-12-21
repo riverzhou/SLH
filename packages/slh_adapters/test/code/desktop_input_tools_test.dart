@@ -739,9 +739,17 @@ void main() {
         'direction': 'sideways',
       });
       expect(invalid.isError, isTrue);
-      expect(invalid.text, contains('direction must be up or down'));
+      expect(
+        invalid.text,
+        contains('direction must be up, down, left or right'),
+      );
       expect(requests, isEmpty);
-      for (final entry in [('up', 'Wheel up 1'), ('down', 'Wheel down 2')]) {
+      for (final entry in [
+        ('up', 'Wheel up 1'),
+        ('down', 'Wheel down 2'),
+        ('left', 'Hwheel left 1'),
+        ('right', 'Hwheel right 2'),
+      ]) {
         final result = await wheelTool.call({
           'hwnd': hwnd,
           'x': 100,
@@ -762,13 +770,14 @@ void main() {
         }
         expect(names, contains(entry.$2));
       }
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(4));
       expect(requests.first.toolName, 'desktop_scroll');
       expect(requests.first.actions.join('\n'), contains('120'));
       expect(
         requests.last.actions.join('\n'),
-        contains('mouse wheel down (-120)'),
+        contains('mouse wheel right (120)'),
       );
+      expect(requests.last.actions.join('\n'), contains('WM_MOUSEHWHEEL'));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

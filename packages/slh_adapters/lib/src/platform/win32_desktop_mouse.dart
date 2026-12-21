@@ -124,8 +124,10 @@ bool postWin32ClientLeftDrag(int hwnd, int fromX, int fromY, int toX, int toY) {
       post(window, 0x0202, 0, end) != 0;
 }
 
-/// Posts one wheel notch (+120 up or -120 down) at a client-area point.
-bool postWin32ClientWheel(int hwnd, int x, int y, {required bool up}) {
+/// Posts one wheel notch at a client-area point.
+///
+/// direction up/down uses WM_MOUSEWHEEL; right/left uses WM_MOUSEHWHEEL.
+bool postWin32ClientWheel(int hwnd, int x, int y, {required String direction}) {
   if (!Platform.isWindows) {
     throw StateError('Windows mouse input is Windows-only.');
   }
@@ -147,7 +149,13 @@ bool postWin32ClientWheel(int hwnd, int x, int y, {required bool up}) {
     }
     final screenX = point.ref.x & 0xFFFF;
     final screenY = point.ref.y & 0xFFFF;
-    final delta = up ? 120 : -120;
+    final (message, delta) = switch (direction) {
+      'up' => (0x020A, 120),
+      'down' => (0x020A, -120),
+      'right' => (0x020E, 120),
+      'left' => (0x020E, -120),
+      _ => throw ArgumentError.value(direction, 'direction', 'unsupported'),
+    };
     final wheelParam = (delta & 0xFFFF) << 16;
     final screenParam = (screenY << 16) | screenX;
     final post = user32
@@ -157,7 +165,7 @@ bool postWin32ClientWheel(int hwnd, int x, int y, {required bool up}) {
         >('PostMessageW');
     return post(
           Pointer<Void>.fromAddress(hwnd),
-          0x020A,
+          message,
           wheelParam,
           screenParam,
         ) !=
