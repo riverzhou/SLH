@@ -8614,8 +8614,9 @@ flutter analyze
   单次完整通过）：architecture100 文件0违规、`flutter analyze` 无问题、format193
   文件0改；domain89、contracts2、adapters307、UI44、app70，总计 **512** 测试；
   Windows Release 构建成功（17.3s）。回滚：移除upgrade/重构source helper
-  （或保留install原逻辑）/断言/本卡/ADR追加/quality即回LH-259。本地提交见
-  [lh260 任务卡](tasks/lh260-manifest-store-upgrade.md#4-提交)。
+  （或保留install原逻辑）/断言/本卡/ADR追加/quality即回LH-259。本地提交
+  （未 push/tag）：`5150eeb` — `feat: add rollback-safe manifest declaration upgrades`；
+  详见 [lh260 任务卡](tasks/lh260-manifest-store-upgrade.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
