@@ -6393,6 +6393,11 @@ flutter analyze
 - 限制：仅Windows本机targeted/full；仅减少失败路径清理噪声，不能保证极端资源耗尽
   或所有平台不再timeout；Windows-first CUA/工程深化待续。
 
+### 4.217 C4 验收索引同步到 LH-167（2026-12-21，文档）
+- 状态索引更新LH-167：LH-166 fill空清除、LH-167 code_navigation teardown重试；
+  当前372 tests/format151/arch80/Release（§4.216）。纯文档无生产/测试/依赖变化；
+  历史高负载timeout风险保留，不把稳定性加固当整体CUA完成或永久稳定保证。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
