@@ -7002,6 +7002,12 @@ flutter analyze
 - 全量（temp真实servers env）：domain+82/contracts+2/adapters`01:29 +279`/
   UI`00:06 +38`/app`00:03 +26`、format167/架构86 0违规/analyze/Windows Release
   成功；日志未入库。限制同前：无app wiring/自动捕获/replay UI，目标active。
+### 4.282 Bash真实预设错误诊断边界探针（2026-12-21，无生产变化）
+- 本机真实bash-language-server5.8.1对broken.sh(if then语法错误)仍报No diagnostics
+  matched；未安装/未验证ShellCheck。故不将Bash预设描述为可检出语法错误；临时
+  负向测试改动因不成立已git restore，工作树干净。仅valid symbols/空诊断正常session
+  是已有真实证据；LH181任务卡/限制已补。当前Round401基线427 tests/format167/
+  arch86；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

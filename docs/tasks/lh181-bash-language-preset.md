@@ -24,6 +24,9 @@
 - 外部bash-language-server@5.8.1仅npm temp slh-ls-tools-bash；不在repo/不新增依赖。
   shell语言服务器可能读取系统shellcheck/scripts配置；未验证其它版本平台/真实项目/
   ShellCheck错误诊断/全部LSP动作/模型A/B；不能宣称所有语言完备。
+- 后续探针：本机无ShellCheck环境，broken.sh(`if then`)经真实bash-language-server
+  仍返回`No diagnostics matched.`；因此现有证据只覆盖valid symbols/空诊断正常会话，
+  不宣称Bash语法/ShellCheck错误检出。测试尝试已回滚。
 - 回滚移除preset/test/docs恢复LH-180。
 
 ## 4. 验证/提交
