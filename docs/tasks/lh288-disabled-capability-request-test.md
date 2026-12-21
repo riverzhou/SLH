@@ -25,7 +25,8 @@
 - 全量（默认env，未设SLH_* gates/server路径；单次完整通过）：architecture107
   文件0违规、`flutter analyze`无问题、format207文件0改；domain95、contracts2、
   adapters310、UI48、app79，总计 **534** 测试；Windows Release成功（4.5s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`c22d349` —
+  `test: verify disabled capability path leaves no contribution in request`；随后 docs 收尾提交。
 
 ## 3. 提交
 

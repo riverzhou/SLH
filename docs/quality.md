@@ -9044,7 +9044,9 @@ flutter analyze
   完整通过）：architecture107文件0违规、`flutter analyze`无问题、format207文件
   0改；domain95、contracts2、adapters310、UI48、app79，总计 **534** 测试；
   Windows Release构建成功（4.5s）。回滚：移除新增断言/记录即回LH-287。
-  本地提交见 [lh288 任务卡](tasks/lh288-disabled-capability-request-test.md#3-提交)。
+  本地提交（未 push/tag）：`c22d349` —
+  `test: verify disabled capability path leaves no contribution in request`；详见
+  [lh288 任务卡](tasks/lh288-disabled-capability-request-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
