@@ -5326,6 +5326,30 @@ flutter analyze
 - 本轮为文档结构整理，无 Dart 源码/测试/schema/prompt 资产变化；未重跑
   测试/构建（最近完整门见 §4.155，347 tests）。
 
+### 4.158 LH-128 真实审批截图到下一模型轮 ImageBlock 的 gateway 集成测试（2026-12-21）
+- 仅新增测试（生产/R1/schema/prompt/依赖不变）：补齐 LH-119 `screenshot:true`
+  → `HarnessModelGateway` 的端到端接缝，验证真实浏览器批准的 PNG 进入下一次
+  model request 的 `harness.ToolResultBlock` 图像块，而不只停留在工具层
+  `SlhToolResult.images`。
+- `harness_model_gateway_test.dart` 新 import `dart:io` + 测试
+  `forwards a real approved browser screenshot image to the next model turn`：
+  本机无浏览器则 return；临时 workspace/本地 HTTP 页（#inc click 改 #out）；
+  broker 计数 handler 返回 approved；`createControlledInputTools` 注入
+  `HarnessModelGateway(codeTools: tools)`；FakeModelClient 两轮（tool
+  browser_interact URL click#inc screenshot:true → text）；断言最终
+  ModelCompleted/approvals==1/requests2；第二请求 ToolResultBlock 1个、text含
+  `screenshot sha256:`；`harness.ImageBlock` 1个、mediaType image/png、PNG
+  signature；解析临时 artifact path 文件 bytes==ImageBlock.bytes；tearDown
+  删除 artifact/临时目录/关闭 server；ModelToolCallFinished.failed=false。
+- 定向 passed（约1秒）；新增1 test：adapters237→238，总测试347→**348**；
+  format145、架构75文件不变。
+- 自动化证据（**348 测试**通过：domain47/contracts2/adapters238/UI36/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储/生产改动。
+- 未验证/限制：FakeModelClient 仅证明 gateway 将 ImageBlock 放进下一请求，不
+  验证真实云端/本地视觉模型理解图像，也不验证 UI 图像展示；未做跨平台/真实
+  模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

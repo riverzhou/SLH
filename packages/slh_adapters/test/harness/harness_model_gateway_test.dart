@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:agentic_harness/agentic_harness.dart' as harness;
 import 'package:agentic_harness/testing.dart';
@@ -601,6 +602,91 @@ void main() {
         expect(events.last, isA<ModelCompleted>());
       },
     );
+
+    test('forwards a real approved browser screenshot image to the next model turn', () async {
+      if (resolveBrowserExecutable() == null) return;
+      final workspace = Directory.systemTemp.createTempSync(
+        'slh-gateway-browser-shot-',
+      );
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response.headers.contentType = ContentType.html;
+        request.response.write(
+          '<!doctype html><html><head><title>Gateway shot</title></head>'
+          '<body><button id="inc" '
+          'onclick="document.getElementById(\'out\').textContent=\'clicked\'">'
+          'Increment</button><p id="out">idle</p></body></html>',
+        );
+        await request.response.close();
+      });
+      final broker = SlhInputApprovalBroker();
+      var approvals = 0;
+      broker.setHandler((request, cancel) async {
+        approvals++;
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tools = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+      );
+      final client = FakeModelClient([
+        FakeTurn.tools([
+          FakeToolCall('call-browser-shot', 'browser_interact', {
+            'url': 'http://127.0.0.1:${server.port}/',
+            'actions': [
+              {'type': 'click', 'selector': '#inc'},
+            ],
+            'screenshot': true,
+          }),
+        ]),
+        FakeTurn.text('I received the screenshot.'),
+      ]);
+      final gateway = HarnessModelGateway(
+        modelClient: client,
+        codeTools: tools,
+      );
+      final events = await gateway.stream(makePrompt(), null).toList();
+      expect(events.last, isA<ModelCompleted>());
+      expect(approvals, 1);
+      expect(client.requests, hasLength(2));
+      final results = client.requests[1].messages
+          .expand(
+            (message) => message.content.whereType<harness.ToolResultBlock>(),
+          )
+          .toList();
+      expect(results, hasLength(1));
+      expect(results.single.text, contains('screenshot sha256:'));
+      final blocks = results.single.content
+          .whereType<harness.ImageBlock>()
+          .toList();
+      expect(blocks, hasLength(1));
+      expect(blocks.single.mediaType, 'image/png');
+      final imageBytes = blocks.single.bytes!;
+      expect(imageBytes.take(8).toList(), [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
+      final match = RegExp(
+        r'^screenshot: (.+)$',
+        multiLine: true,
+      ).firstMatch(results.single.text);
+      final artifact = File(match!.group(1)!.trim());
+      addTearDown(() {
+        if (artifact.existsSync()) artifact.deleteSync();
+      });
+      expect(artifact.readAsBytesSync(), orderedEquals(imageBytes));
+      expect(events.whereType<ModelToolCallFinished>().single.failed, isFalse);
+    }, timeout: const Timeout(Duration(seconds: 120)));
 
     test(
       'redacts controlled-input fill text and desktop value from call details',
