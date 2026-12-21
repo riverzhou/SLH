@@ -6032,6 +6032,29 @@ flutter analyze
 - 限制：本机Windows重复通过不构成其他平台/无偶发保证；历史偶发timeout限制
   仍见§4.186/§4.188，不假称CI并发矩阵已验证；完整CUA/工程深化待续。
 
+### 4.192 LH-154 Windows desktop_drag 审批后客户端左键拖动（2026-12-21）
+- 生产：win32_desktop_mouse.dart postWin32ClientLeftDrag校验四坐标0..65535，
+  PostMessageW WM_MOUSEMOVE0x0200(no button,start)/WM_LBUTTONDOWN0x0201(wParam1)/
+  WM_MOUSEMOVE0x0200(wParam MK_LBUTTON1,end)/WM_LBUTTONUP0x0202到显式hwnd；仅Windows。
+  observation_tools desktopRawMouse=true时同时追加desktop_drag（click不变）；
+  schema hwnd min1+from_x/from_y/to_x/to_y integer0..4095 required/
+  additionalProperties false/readOnly=false/maxOutputChars4000；handler逐调用审批
+  toolName desktop_drag/target bounded/actions drag路径+PostMessage only；denied零消息；
+  批准后重验current/minimized/identity/client area；失败error；成功提示read-only验证；
+  无新依赖/文件/存储/网络/全局输入/app gate变化；format151/arch80不变。
+- 测试：fixture WM_LBUTTONDOWN记录buttonDown/start，WM_MOUSEMOVE且wParam&MK_LBUTTON且
+  down记录dragging/move，WM_LBUTTONUP在dragging时写Dragged start->move N；普通click
+  保持Clicked。新真实Windows test `desktop_drag sends approved held-button movement
+  between client points`：from_x=-1 preapproval error/requests空；批准(100,100)->
+  (160,140) success含left drag completed/client坐标，requests1 toolName desktop_drag/
+  actions拖拽路径；真实UIA tree `Dragged 100,100->160,140 1`；定向passed。新增1 test：
+  adapters253→**254**，总测试367→**368**。
+- 自动化证据（**368 测试**通过：domain49/contracts2/adapters254/UI38/app25；
+  format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功）。
+- 未验证/限制：仅自建WndProc窗口；不验证真实第三方/多采样轨迹/速度/延迟/OLE拖放/
+  修饰键/滚轮/其它按钮/真实光标/高DPI/其它平台/真实模型A/B；不保证app行为；仅post
+  消息证据；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

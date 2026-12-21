@@ -709,6 +709,71 @@ void main() {
   );
 
   test(
+    'desktop_drag sends approved held-button movement between client points',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final dragTool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopRawMouse: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).singleWhere((tool) => tool.spec.name == 'desktop_drag');
+      final invalid = await dragTool.call({
+        'hwnd': hwnd,
+        'from_x': -1,
+        'from_y': 10,
+        'to_x': 20,
+        'to_y': 20,
+      });
+      expect(invalid.isError, isTrue);
+      expect(invalid.text, contains('0..4095'));
+      expect(requests, isEmpty);
+      final result = await dragTool.call({
+        'hwnd': hwnd,
+        'from_x': 100,
+        'from_y': 100,
+        'to_x': 160,
+        'to_y': 140,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('left drag completed'));
+      expect(result.text, contains('(100, 100) -> (160, 140)'));
+      expect(requests, hasLength(1));
+      expect(requests.single.toolName, 'desktop_drag');
+      expect(
+        requests.single.actions.join('\n'),
+        contains('left drag from client (100, 100) to (160, 140)'),
+      );
+      var names = <String>[];
+      for (var attempt = 0; attempt < 100; attempt++) {
+        names = win32
+            .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+            .nodes
+            .map((node) => node.name)
+            .toList();
+        if (names.contains('Dragged 100,100->160,140 1')) break;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(names, contains('Dragged 100,100->160,140 1'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'desktop_type_text sends approved printable chars and redacts the payload',
     () async {
       if (!Platform.isWindows) return;

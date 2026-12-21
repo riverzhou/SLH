@@ -68,3 +68,28 @@ bool postWin32ClientButtonClick(int hwnd, int x, int y, String button) {
   final up = post(window, upMessage, 0, point);
   return moved != 0 && down != 0 && up != 0;
 }
+
+/// Posts one bounded left-button drag from client start to end.
+bool postWin32ClientLeftDrag(int hwnd, int fromX, int fromY, int toX, int toY) {
+  if (!Platform.isWindows) {
+    throw StateError('Windows mouse input is Windows-only.');
+  }
+  for (final value in [fromX, fromY, toX, toY]) {
+    if (value < 0 || value > 0xFFFF) {
+      throw ArgumentError('Client coordinates are outside message range.');
+    }
+  }
+  final user32 = DynamicLibrary.open('user32.dll');
+  final post = user32
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
+        int Function(Pointer<Void>, int, int, int)
+      >('PostMessageW');
+  final window = Pointer<Void>.fromAddress(hwnd);
+  final start = (fromY << 16) | (fromX & 0xFFFF);
+  final end = (toY << 16) | (toX & 0xFFFF);
+  return post(window, 0x0200, 0, start) != 0 &&
+      post(window, 0x0201, 1, start) != 0 &&
+      post(window, 0x0200, 1, end) != 0 &&
+      post(window, 0x0202, 0, end) != 0;
+}

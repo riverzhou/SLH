@@ -2538,6 +2538,43 @@ List<SlhAgentTool> createControlledInputTools(
           processAllowlist: desktopProcessAllowlist,
         ),
       ),
+    if (desktopRawMouse)
+      _ObservationTool(
+        spec: const SlhToolSpec(
+          name: 'desktop_drag',
+          description:
+              'Controlled Windows left-button drag via PostMessageW only, '
+              'after explicit per-call user approval. Explicit visible '
+              'non-minimized top-level hwnd must be allowlisted; all four '
+              'from/to client coordinates must lie inside GetClientRect. '
+              'Posts move, left-down, left-held move and left-up to that '
+              'window only. No cursor movement, global hook, focus, '
+              'activation, other buttons, text or scrolling. Denied/cancel/'
+              'no surface sends nothing; approval is single-use; delivery '
+              'is not confirmation of app behavior. Windows only.',
+          displayName: '受控桌面窗口左键拖动',
+          readOnly: false,
+          maxOutputChars: 4000,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'hwnd': {'type': 'integer', 'minimum': 1},
+              'from_x': {'type': 'integer', 'minimum': 0, 'maximum': 4095},
+              'from_y': {'type': 'integer', 'minimum': 0, 'maximum': 4095},
+              'to_x': {'type': 'integer', 'minimum': 0, 'maximum': 4095},
+              'to_y': {'type': 'integer', 'minimum': 0, 'maximum': 4095},
+            },
+            'required': ['hwnd', 'from_x', 'from_y', 'to_x', 'to_y'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => _desktopDrag(
+          root,
+          input,
+          approvalBroker: approvalBroker,
+          processAllowlist: desktopProcessAllowlist,
+        ),
+      ),
   ];
 }
 
@@ -3247,6 +3284,114 @@ _captureInteractScreenshot(_CdpClient client) async {
     width: width,
     height: height,
     digest: sha256.convert(bytes).toString(),
+  );
+}
+
+Future<SlhToolResult> _desktopDrag(
+  Directory root,
+  Map<String, Object?> input, {
+  required SlhInputApprovalBroker approvalBroker,
+  required Set<String> processAllowlist,
+}) async {
+  if (!Platform.isWindows) {
+    return const SlhToolResult.error(
+      'desktop_drag is currently implemented for Windows only.',
+    );
+  }
+  final hwnd = input['hwnd'];
+  final fx = input['from_x'];
+  final fy = input['from_y'];
+  final tx = input['to_x'];
+  final ty = input['to_y'];
+  bool coord(Object? value) => value is int && value >= 0 && value <= 4095;
+  if (hwnd is! int || hwnd <= 0) {
+    return const SlhToolResult.error(
+      'hwnd must be a positive integer reported by desktop_list_windows.',
+    );
+  }
+  if (!coord(fx) || !coord(fy) || !coord(tx) || !coord(ty)) {
+    return const SlhToolResult.error(
+      'from/to client coordinates must be integers in 0..4095.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Window is not a visible non-minimized top-level window; no drag was '
+      'sent.',
+    );
+  }
+  final rows = listWin32Windows().where((row) => row.hwnd == hwnd);
+  if (rows.isEmpty ||
+      !processAllowlist.contains(rows.first.processName.toLowerCase())) {
+    return const SlhToolResult.error(
+      'Window is not in the desktop input allowlist; no drag was sent.',
+    );
+  }
+  final window = rows.first;
+  final size = win32ClientSize(hwnd);
+  bool inside(int x, int y) =>
+      size != null && x < size.width && y < size.height;
+  if (!inside(fx as int, fy as int) || !inside(tx as int, ty as int)) {
+    return const SlhToolResult.error(
+      'from/to coordinates are outside the current window client area; no '
+      'drag was sent.',
+    );
+  }
+  final request = SlhInputApprovalRequest(
+    toolName: 'desktop_drag',
+    target:
+        'hwnd $hwnd · ${_boundedApprovalField(window.processName, 120)} · '
+        '${_boundedApprovalField(window.title, 200)}',
+    actions: [
+      'left drag from client ($fx, $fy) to ($tx, $ty) inside '
+          '${size!.width}x${size.height}',
+      'PostMessageW WM_MOUSEMOVE/WM_LBUTTONDOWN/WM_MOUSEMOVE(MK_LBUTTON)/'
+          'WM_LBUTTONUP to this window only; no cursor movement/global hook/'
+          'focus/activation; one approval',
+    ],
+  );
+  final decision = await approvalBroker.request(request);
+  if (!decision.approved) {
+    return SlhToolResult.error(
+      'Input approval denied '
+      '(${_boundedApprovalField(decision.reason ?? 'denied', 120)}): no drag '
+      'was sent.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Approved window is no longer visible and non-minimized; no drag was '
+      'sent.',
+    );
+  }
+  final fresh = listWin32Windows().where((row) => row.hwnd == hwnd);
+  final freshSize = win32ClientSize(hwnd);
+  if (fresh.isEmpty ||
+      fresh.first.processName != window.processName ||
+      fresh.first.title != window.title ||
+      freshSize == null ||
+      fx >= freshSize.width ||
+      fy >= freshSize.height ||
+      tx >= freshSize.width ||
+      ty >= freshSize.height) {
+    return const SlhToolResult.error(
+      'Approved window identity or client area changed; no drag was sent.',
+    );
+  }
+  if (!postWin32ClientLeftDrag(hwnd, fx, fy, tx, ty)) {
+    return const SlhToolResult.error(
+      'Windows drag messages failed; delivery is not confirmed.',
+    );
+  }
+  return SlhToolResult(
+    text:
+        'Controlled Windows left drag completed after per-call user '
+        'approval (PostMessageW to hwnd $hwnd only; no cursor movement/focus/'
+        'activation/global hook).\n'
+        'client: ($fx, $fy) -> ($tx, $ty) in ${freshSize.width}x'
+        '${freshSize.height}\n'
+        'Delivery of the posted messages is not confirmation of application '
+        'behavior; verify resulting state with read-only observation.',
   );
 }
 

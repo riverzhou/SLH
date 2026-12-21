@@ -62,6 +62,13 @@ var _selections = 0;
 var _keyPresses = 0;
 var _clicks = 0;
 var _typed = '';
+var _buttonDown = false;
+var _dragging = false;
+var _drags = 0;
+var _dragStartX = 0;
+var _dragStartY = 0;
+var _dragMoveX = 0;
+var _dragMoveY = 0;
 
 void main(List<String> arguments) {
   if (!Platform.isWindows) {
@@ -252,11 +259,32 @@ void main(List<String> arguments) {
       _writeStatus('Key $key $_keyPresses');
       return 0;
     }
+    if (msg == 0x0200 && (wParam & 1) != 0 && _buttonDown) {
+      _dragging = true;
+      _dragMoveX = lParam & 0xFFFF;
+      _dragMoveY = (lParam >> 16) & 0xFFFF;
+      return 0;
+    }
     if (msg == 0x0201) {
       _clicks++;
       final x = lParam & 0xFFFF;
       final y = (lParam >> 16) & 0xFFFF;
+      _buttonDown = true;
+      _dragging = false;
+      _dragStartX = x;
+      _dragStartY = y;
       _writeStatus('Clicked $x,$y $_clicks');
+      return 0;
+    }
+    if (msg == 0x0202) {
+      _buttonDown = false;
+      if (_dragging) {
+        _drags++;
+        _dragging = false;
+        _writeStatus(
+          'Dragged $_dragStartX,$_dragStartY->$_dragMoveX,$_dragMoveY $_drags',
+        );
+      }
       return 0;
     }
     if (msg == 0x0204 || msg == 0x0207) {
