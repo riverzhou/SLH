@@ -37,7 +37,7 @@
 - 全量：**352 测试**通过（domain49/contracts2/adapters238/UI38/app25）、
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.167。
-- 本地提交（未 push/tag）：`<LH134_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`23263d0` —
   `perf: avoid extra copy when parsing tool images`；随后
   `docs: close LH-134 tool image copy reduction batch`。
 
