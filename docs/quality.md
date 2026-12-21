@@ -5313,6 +5313,19 @@ flutter analyze
   用户日常浏览器 profile/登录态/剪贴板/完整 C6 等）。纯文档状态索引，不新增
   授权/代码/依赖；当前门禁基线仍为 347 tests（见 §4.154/4.155）。
 
+### 4.157 AGENTS 指令预算整理（2026-12-21，文档）
+- 问题：AGENTS.md 74114 bytes，超过 workspace instruction budget
+  65536，加载时被截断，靠后的命令/工作流可能不完整。
+- 处理：将 §1 中 LH-2…LH-127 逐项长列表与 §5 历史数值细节**原样归档**到
+  `docs/references/agent-details-lh95-127.md`（60272 bytes，不在自动加载预算内）；
+  AGENTS.md §1 改为阶段进展摘要并链接归档；§5 改写为精炼但保留全部硬约束的
+  Code 系统边界（工具契约、edit/bash、可信 LSP、诊断/检查/coverage、git/worktree/
+  checkpoint、working_set、观察/截图/URL/代理对、C4 浏览器/UIA 审批与生命周期、
+  数据/信任/平台限制）。不新增或放宽权限；精确实现/证据仍以源码/README/roadmap/
+  quality/tasks 为准。AGENTS.md 最终 **21965 bytes**，可完整自动加载，无截断。
+- 本轮为文档结构整理，无 Dart 源码/测试/schema/prompt 资产变化；未重跑
+  测试/构建（最近完整门见 §4.155，347 tests）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
