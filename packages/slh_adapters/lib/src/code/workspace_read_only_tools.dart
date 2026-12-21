@@ -3176,7 +3176,7 @@ final class _Workspace {
               matchedFiles++;
             }
             final preview = lines[i].length > 300
-                ? '${lines[i].substring(0, 300)}…'
+                ? '${_clipUtf16Head(lines[i], 300)}…'
                 : lines[i];
             matches.add('$rel:${i + 1}: $preview');
             if (matches.length >= limit) break;
@@ -4028,7 +4028,7 @@ final class _Workspace {
         spill.writeAsStringSync(full);
         spillPath = spill.path;
         shown =
-            '${full.substring(0, 12000)}\n… output truncated (${full.length} chars; full output saved to $spillPath) …\n${full.substring(full.length - 8000)}';
+            '${_clipUtf16Head(full, 12000)}\n… output truncated (${full.length} chars; full output saved to $spillPath) …\n${_clipUtf16Tail(full, 8000)}';
       }
       final outputNote = capture.outputComplete
           ? ''
@@ -4613,7 +4613,7 @@ final class _Workspace {
         r'(\[E\]|FAILED|failed|error[: -]|Error[: -]|Exception|Expected:|Actual:|Some tests failed|test failed)',
       ).hasMatch(trimmed)) {
         final clipped = trimmed.length > 300
-            ? '${trimmed.substring(0, 300)}…'
+            ? '${_clipUtf16Head(trimmed, 300)}…'
             : trimmed;
         if (!hints.contains(clipped)) hints.add(clipped);
         if (hints.length >= 6) break;
@@ -4646,8 +4646,8 @@ final class _Workspace {
     );
     String clip(String value) {
       if (value.length <= 10000) return value;
-      return '${value.substring(0, 5000)}\n… (${value.length} chars; see evidence logs) …\n'
-          '${value.substring(value.length - 4000)}';
+      return '${_clipUtf16Head(value, 5000)}\n… (${value.length} chars; see evidence logs) …\n'
+          '${_clipUtf16Tail(value, 4000)}';
     }
 
     final outputNote = last.outputComplete
@@ -5842,9 +5842,7 @@ final class _Workspace {
         return _fail('query is required and must not be empty.');
       }
       final trimmedQuery = rawQuery.trim();
-      final query = trimmedQuery.length <= 300
-          ? trimmedQuery
-          : trimmedQuery.substring(0, 300);
+      final query = _clipUtf16Head(trimmedQuery, 300);
       final maxItems = _intArg(input, 'max_items', 20, 1, 100);
       final timeoutMs = _intArg(input, 'timeout_ms', 20000, 1000, 60000);
       final rawAllLanguages = input['all_languages'];

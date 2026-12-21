@@ -5150,6 +5150,31 @@ flutter analyze
   substring 未全仓审计；未做真实 provider UTF-8 编码端到端/其他平台/真实模型
   A/B；完整 CUA/工程深化待续。
 
+### 4.149 LH-122 剩余截断路径 UTF-16 代理对安全（2026-12-21）
+- 继续审计直接 substring 截断，修复（R1+0/无 schema/prompt/依赖变化）：
+  1. `tool_output_truncator.dart`：新增文件内 `_clipUtf16Head/_clipUtf16Tail`；
+     head/tail 以安全 helper 取；marker omitted 按实际 headText/tailText 长度，
+     total 按实际长度，返回 `$headText$marker$tailText`；fallback 用安全 tail。
+     禁用/清洗/预算/标记文字不变；
+  2. `language_server_client.dart`：stderr 流 2000 缓冲 `chunk.substring(0,room)`
+     改本地安全 head（room=0→空）；`_stderrText` 500 chars 摘要改安全 head；
+  3. `test_failure_parser.dart`：`_cleanTestName` 240 chars 摘要改本地安全 head；
+     解析/计数/去重不变；
+  4. `workspace_read_only_tools.dart`：复用 LH-121 helper；搜索匹配 preview300、
+     bash 大输出 shown 头12000尾8000、run_check failure hints300、evidence
+     clip 头5000尾4000、workspace symbols query300 改用 head/tail；hash hex/
+     tab substring 等 ASCII 固定边界未动。
+- 新真实 truncator 测试 `emoji output truncation keeps head and tail surrogate
+  pairs intact`：`ToolOutputTruncator().truncate('😀'*300, enabled:true,
+  maxCharacters:300)`；输出 length≤300、含已截断、无孤立 surrogate、
+  startsWith/endsWith 😀；原4个 truncator tests 全过；working_set emoji test 重跑过。
+- 自动化证据（**342 测试**通过：domain47/contracts2/adapters232/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储。
+- 未验证/限制：LSP stderr buffer/test parser/workspace 其他5处由同一安全 helper
+  代码审计覆盖，未各自做真实工具行为测试；未全仓审计所有 substring；未做真实
+  provider UTF-8 编码端到端/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

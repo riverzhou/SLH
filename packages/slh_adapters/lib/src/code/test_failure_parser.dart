@@ -31,9 +31,18 @@ final _ansiEscape = RegExp(r'\x1B\[[0-?]*[ -/]*[@-~]');
 
 String _stripAnsi(String text) => text.replaceAll(_ansiEscape, '');
 
+String _clipUtf16Head(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var end = maxChars;
+  final lastUnit = text.codeUnitAt(end - 1);
+  if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
+  return text.substring(0, end);
+}
+
 String _cleanTestName(String raw) {
   final cleaned = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
-  return cleaned.length <= 240 ? cleaned : '${cleaned.substring(0, 240)}…';
+  return cleaned.length <= 240 ? cleaned : '${_clipUtf16Head(cleaned, 240)}…';
 }
 
 List<String> _uniqueClipped(Iterable<String> names) {

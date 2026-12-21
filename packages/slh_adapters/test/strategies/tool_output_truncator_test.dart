@@ -3,6 +3,21 @@ import 'package:slh_adapters/src/harness/slh_token_estimator.dart';
 import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
 
+bool _hasUnpairedSurrogate(String text) {
+  for (var i = 0; i < text.length; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      if (i + 1 >= text.length) return true;
+      final next = text.codeUnitAt(i + 1);
+      if (next < 0xDC00 || next > 0xDFFF) return true;
+      i++;
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void main() {
   const truncator = ToolOutputTruncator();
   const estimator = SlhTokenEstimator();
@@ -54,4 +69,19 @@ void main() {
     expect(out, 'short output');
     expect(out, isNot(contains('已截断')));
   });
+
+  test(
+    'emoji output truncation keeps head and tail surrogate pairs intact',
+    () {
+      final out = truncator.truncate(
+        '😀' * 300,
+        const ToolOutputTruncationPolicy(enabled: true, maxCharacters: 300),
+      );
+      expect(out.length, lessThanOrEqualTo(300));
+      expect(out, contains('已截断'));
+      expect(_hasUnpairedSurrogate(out), isFalse);
+      expect(out.startsWith('😀'), isTrue);
+      expect(out.endsWith('😀'), isTrue);
+    },
+  );
 }

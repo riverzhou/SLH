@@ -2696,9 +2696,7 @@ final class _LspConnection {
         .listen((chunk) {
           if (_stderr.length < 2000) {
             final room = 2000 - _stderr.length;
-            _stderr.write(
-              chunk.length > room ? chunk.substring(0, room) : chunk,
-            );
+            _stderr.write(_clipUtf16Head(chunk, room));
           }
         });
     _stdout = StreamIterator<List<int>>(process.stdout);
@@ -3084,8 +3082,17 @@ final class _LspConnection {
 
   String get _stderrText {
     final text = _stderr.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
-    return text.length > 500 ? '${text.substring(0, 500)}…' : text;
+    return text.length > 500 ? '${_clipUtf16Head(text, 500)}…' : text;
   }
+}
+
+String _clipUtf16Head(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var end = maxChars;
+  final lastUnit = text.codeUnitAt(end - 1);
+  if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
+  return text.substring(0, end);
 }
 
 int _findHeaderEnd(List<int> bytes) {

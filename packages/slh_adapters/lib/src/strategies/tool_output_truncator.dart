@@ -28,11 +28,14 @@ final class ToolOutputTruncator {
     var head = (max * 0.65).floor();
     var tail = max - head;
     for (var attempt = 0; attempt < 8; attempt += 1) {
-      final marker = _marker(cleaned.length - head - tail);
-      final total = head + marker.length + tail;
+      final headText = _clipUtf16Head(cleaned, head);
+      final tailText = _clipUtf16Tail(cleaned, tail);
+      final marker = _marker(
+        cleaned.length - headText.length - tailText.length,
+      );
+      final total = headText.length + marker.length + tailText.length;
       if (total <= max) {
-        return '${cleaned.substring(0, head)}$marker'
-            '${cleaned.substring(cleaned.length - tail)}';
+        return '$headText$marker$tailText';
       }
       final excess = total - max;
       final take = math.min(excess, tail);
@@ -43,7 +46,7 @@ final class ToolOutputTruncator {
     }
     // The limit is at least 256 characters, so the regular path above always
     // fits; this guard still keeps the result within the limit if rules change.
-    return cleaned.substring(cleaned.length - max);
+    return _clipUtf16Tail(cleaned, max);
   }
 
   static String _clean(String text) {
@@ -59,4 +62,22 @@ final class ToolOutputTruncator {
   static String _marker(int omitted) {
     return '\n\n[… 已截断 $omitted 字符；保留头部与尾部信息；完整输出未发送 …]\n\n';
   }
+}
+
+String _clipUtf16Head(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var end = maxChars;
+  final lastUnit = text.codeUnitAt(end - 1);
+  if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
+  return text.substring(0, end);
+}
+
+String _clipUtf16Tail(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var start = text.length - maxChars;
+  final firstUnit = text.codeUnitAt(start);
+  if (firstUnit >= 0xDC00 && firstUnit <= 0xDFFF) start++;
+  return text.substring(start);
 }
