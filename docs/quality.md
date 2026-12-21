@@ -7758,6 +7758,36 @@ flutter analyze
 - 回滚：删除 vim preset/测试/文档即回 LH-216；无依赖/schema/存储迁移。本地提交
   （未 push/tag）：`5f2683e` — `feat: add Vimscript language server preset`；
   详见 [lh217 任务卡](tasks/lh217-vim-lsp-preset.md#4-验证与提交)。
+### 4.309 LH-218 run_check 显式 JUnit XML 报告摘要（2026-12-21）
+- 生产：`test_failure_parser.dart` 新 `parseJUnitXmlSummary`（无外部依赖，≤1MiB
+  常数 maxJUnitXmlReportBytes）：拒绝 DOCTYPE/ENTITY、去注释/CDATA 干扰，按实际
+  `<testcase>` 统计 `<failure>`/`<error>` failed、`<skipped>` skipped、其余
+  passed；失败名 classname::name（_uniqueClipped≤20+基本 entity 解码）；
+  0 testcase/null 不清报，testcase 数失衡抛 FormatException。framework junit-xml。
+- `workspace_read_only_tools.dart` `run_check` 可选 schema/input `junit_xml_path`
+  （workspace-relative trim 非空≤240/禁 ASCII 控制字符）：只在最终 attempt 后
+  `_canonicalExisting` containment+非 symlink 文件+声明/实际字节≤1MiB+UTF-8+
+  parser 读取；成功顶层 `test_summary` 采用报告结果（attempts stdout 摘要保留），
+  evidence 带 junit_xml_path/test_summary_source=junit_xml，输出
+  `junit_xml: <path> (source: explicit JUnit report)`；缺失/畸形/过大/越界
+  不伪造摘要，evidence 带 junit_xml_error、输出 `junit_xml: unavailable — ...`，
+  若 stdout 摘要存在保留，无 source 标记。命令执行/退出判断/尝试/筛选未改；
+  无新工具/依赖/prompt/存储。
+- 测试：`test_failure_parser_test.dart` +2（adapters290→292，总476→**478**）：
+  纯 parser 4 testcases→failed2/passed1/skipped1、失败名/entity/DOCTYPE/null/
+  0-test null；真实 bash run_check 的自定义 check 写 junit.xml 后 exit1 + 参数
+  → error=true、`test_summary: junit-xml failed=1 passed=1 skipped=1`、failed_tests
+  math::adds wrong、evidence framework/source/path；passing check + 缺报告 →
+  isError=false、`junit_xml: unavailable`、junit_xml_error、无 source（不伪造）。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters292、UI38、app59，总计 **478** 测试；Windows Release 构建成功。
+- 限制：只读最终 attempt 的显式单文件报告；只按 testcase 推导计数，不信 suite
+  aggregate、不处理多报告/glob/每 attempt 报告；拒绝 DTD/ENTITY 且不完整校验 XML/
+  命名空间；不自动让 runner 产出报告、不执行/改写报告；仅通用 XML fixture+真实
+  bash 写文件验证，未跑真实 pytest 落盘兼容；仅 Windows 实测。
+- 回滚：移除 parser/可选 arg/读取接线/测试/文档即回 LH-217；无依赖/schema/存储
+  迁移。本地提交见 [lh218 任务卡](tasks/lh218-run-check-junit-xml.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

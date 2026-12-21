@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-217）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-218）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -187,6 +187,10 @@
   环境 `SLH_PROJECT_CHECKS`（workspace 只能存在 manifest marker、不能注入命令）；
   coverage_summary 只解析已有 LCOV/Go/Python/Istanbul/Cobertura 报告（≤8MiB、≤5000
   文件、输出≤12000），不运行测试/覆盖率工具、不打开报告引用源路径、外部路径脱敏。
+  LH-218 `run_check` 可选 `junit_xml_path`（workspace-relative、最终 attempt 后读取
+  ≤1MiB UTF-8 JUnit XML，reject DOCTYPE/ENTITY；按 testcase 得 junit-xml
+  failed/passed/skipped 与失败名，success source=junit_xml；缺失/畸形写
+  junit_xml_error 而不伪造，不自动生成报告/执行内容）。
 - **Git/worktree/checkpoint**：只读 git_status/diff/log/show/blame/branch_list/tag_list/
   merge_base；固定参数、无 shell、rev/path 验证；worktree 固定 `.slh-worktrees/<slug>`
   + 新分支 `slh/<slug>`，remove 无 --force、保留 branch，绝不自动 merge/commit/push；
@@ -363,14 +367,14 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-217 后）：476 测试（domain 87/contracts 2/adapters 290/UI 38/app 59）、
+最近基线（2026-12-21 LH-218 后）：478 测试（domain 87/contracts 2/adapters 292/UI 38/app 59）、
 格式 180 文件、架构 92 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 - adapters 含真实 LSP/浏览器/桌面测试，`packages/slh_adapters/dart_test.yaml` 固定
   `concurrency: 2` 与基础 `timeout: 60s`，避免默认高并发下已知偶发超时；不要无
   证据提高默认并发或删/弱化测试。默认 `(cd packages/slh_adapters && dart test)` 已
-  验证 290 通过（若再偶发失败，保留原文、逐项复跑并调查，不能掩盖）。
+  验证 292 通过（若再偶发失败，保留原文、逐项复跑并调查，不能掩盖）。
   LH-208：`multi_language_lsp_test.dart` 的 `_tools` 包装层给**未显式**传
   `timeout_ms` 且 schema 支持的工具调用补 allowed 60000ms；生产默认20s、显式
   timeout 用例/挂起拒绝用例不变，仅为真实 gopls 冷启动留余量，不隐藏真实超时。

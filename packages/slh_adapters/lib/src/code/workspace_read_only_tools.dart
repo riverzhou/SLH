@@ -808,6 +808,10 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             '--test-name-pattern, jest/vitest -t), or custom checks that '
             'define test_filter_template with one {filter} placeholder; the '
             'value is shell-quoted as one argument and other checks error. '
+            'Optional junit_xml_path is a workspace-relative JUnit XML report '
+            'to read after the final attempt for a test_summary with '
+            'framework junit-xml; unavailable or malformed reports are '
+            'reported via junit_xml_error, never invented. '
             'Requires explicit edit mode.',
         displayName: '运行项目检查',
         readOnly: false,
@@ -824,6 +828,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
               'maximum': 600000,
             },
             'test_filter': {'type': 'string', 'minLength': 1, 'maxLength': 300},
+            'junit_xml_path': {
+              'type': 'string',
+              'minLength': 1,
+              'maxLength': 240,
+            },
           },
           'required': ['check_id'],
           'additionalProperties': false,
@@ -4518,6 +4527,25 @@ final class _Workspace {
         );
       }
     }
+    final rawJunitPath = input['junit_xml_path'];
+    String? junitPath;
+    if (rawJunitPath != null) {
+      if (rawJunitPath is! String) {
+        return _fail(
+          'junit_xml_path must be a non-empty workspace-relative file path.',
+        );
+      }
+      final value = rawJunitPath.trim();
+      if (value.isEmpty ||
+          value.length > 240 ||
+          RegExp(r'[\u0000-\u001F\u007F]').hasMatch(value)) {
+        return _fail(
+          'junit_xml_path must be a non-empty workspace-relative file path '
+          'without control characters (<=240 chars).',
+        );
+      }
+      junitPath = value;
+    }
     final executedCommand = testFilter == null
         ? check.command
         : _commandWithTestFilter(check, testFilter);
@@ -4679,11 +4707,51 @@ final class _Workspace {
     final passed = last.exitCode == 0;
     final flaky = passed && attempts.length > 1;
     final combined = '${last.stdoutText}\n${last.stderrText}';
-    final testSummary = parseTestFailureSummary(
+    final stdoutTestSummary = parseTestFailureSummary(
       checkId: check.id,
       checkKind: check.kind,
       output: combined,
     );
+    TestFailureSummary? junitSummary;
+    String? junitError;
+    if (junitPath != null) {
+      try {
+        final canonical = _canonicalExisting(junitPath);
+        if (FileSystemEntity.typeSync(canonical, followLinks: false) !=
+            FileSystemEntityType.file) {
+          throw const _WorkspaceError('JUnit XML path is not a file.');
+        }
+        final declared = File(canonical).lengthSync();
+        if (declared > maxJUnitXmlReportBytes) {
+          throw _WorkspaceError(
+            'JUnit XML report is too large ($declared bytes; maximum '
+            '$maxJUnitXmlReportBytes).',
+          );
+        }
+        final bytes = File(canonical).readAsBytesSync();
+        if (bytes.length > maxJUnitXmlReportBytes) {
+          throw _WorkspaceError(
+            'JUnit XML report is too large (${bytes.length} bytes; maximum '
+            '$maxJUnitXmlReportBytes).',
+          );
+        }
+        final parsed = parseJUnitXmlSummary(utf8.decode(bytes));
+        if (parsed == null) {
+          throw const FormatException(
+            'No JUnit testcase elements were recognized.',
+          );
+        }
+        junitSummary = parsed;
+      } on _WorkspaceError catch (e) {
+        junitError = e.message;
+      } on FileSystemException catch (e) {
+        junitError = 'Cannot read JUnit XML report: ${e.message}';
+      } on FormatException catch (e) {
+        junitError = 'Invalid JUnit XML report: ${e.message}';
+      }
+    }
+    final testSummary = junitSummary ?? stdoutTestSummary;
+    final junitSource = junitSummary == null ? null : 'junit_xml';
     final hints = <String>[];
     for (final line in combined.split(RegExp(r'\r?\n'))) {
       final trimmed = line.trim();
@@ -4718,6 +4786,9 @@ final class _Workspace {
         'attempts': attempts,
         'failure_hints': hints,
         if (testSummary != null) 'test_summary': testSummary.toJson(),
+        'junit_xml_path': ?junitPath,
+        'test_summary_source': ?junitSource,
+        'junit_xml_error': ?junitError,
         'stdout_log': stdoutLog.path,
         'stderr_log': stderrLog.path,
         'timestamp_utc': DateTime.now().toUtc().toIso8601String(),
@@ -4789,6 +4860,13 @@ final class _Workspace {
           'failed_tests: ${testSummary.failedTests.take(6).join(' | ')}',
         );
       }
+    }
+    if (junitPath != null) {
+      summary.writeln(
+        junitError == null
+            ? 'junit_xml: $junitPath (source: explicit JUnit report)'
+            : 'junit_xml: unavailable — $junitError',
+      );
     }
     if (last.stdoutText.trim().isNotEmpty) {
       summary

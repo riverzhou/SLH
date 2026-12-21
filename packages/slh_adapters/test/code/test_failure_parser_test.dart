@@ -6,8 +6,12 @@ import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_adapters/src/code/test_failure_parser.dart';
 import 'package:test/test.dart';
 
-Map<String, SlhAgentTool> _tools(String root) => {
-  for (final tool in createCodingWorkspaceTools(root)) tool.spec.name: tool,
+Map<String, SlhAgentTool> _tools(
+  String root, {
+  Map<String, String>? environment,
+}) => {
+  for (final tool in createCodingWorkspaceTools(root, environment: environment))
+    tool.spec.name: tool,
 };
 
 bool _hasCommand(String bash, String command) =>
@@ -688,6 +692,99 @@ def test_flaky():
       expect(secondLog.readAsStringSync(), contains('1 passed'));
       expect(firstLog.path, isNot(secondLog.path));
       expect(File(json['stdout_log']! as String).existsSync(), isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test('parses JUnit XML testcase summaries without executing the report', () {
+    const report = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="math" tests="4" failures="1" errors="1" skipped="1">
+    <testcase classname="math" name="adds wrong">
+      <failure message="expected 3">Expected 3 but got 2</failure>
+    </testcase>
+    <testcase classname="math" name="raises"><error/></testcase>
+    <testcase classname="math" name="skip &amp; go"><skipped/></testcase>
+    <testcase classname="math" name="adds right"/>
+  </testsuite>
+</testsuites>
+''';
+    final summary = parseJUnitXmlSummary(report)!;
+    expect(summary.framework, 'junit-xml');
+    expect(summary.failedCount, 2);
+    expect(summary.passedCount, 1);
+    expect(summary.skippedCount, 1);
+    expect(summary.failedTests, ['math::adds wrong', 'math::raises']);
+    expect(parseJUnitXmlSummary('<testsuite tests="0"></testsuite>'), isNull);
+    expect(parseJUnitXmlSummary('not xml'), isNull);
+    expect(
+      () => parseJUnitXmlSummary('<!DOCTYPE foo><testsuite/>'),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'run_check reads an explicit JUnit XML report after the final attempt',
+    () async {
+      final bash = resolveBashExecutable();
+      if (bash == null) return;
+      final root = Directory.systemTemp.createTempSync('slh-junit-report-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      const report =
+          '<testsuite name="math" tests="3" failures="1" errors="0" '
+          'skipped="1">'
+          '<testcase classname="math" name="adds wrong">'
+          '<failure message="expected 3">Expected 3 but got 2</failure>'
+          '</testcase>'
+          '<testcase classname="math" name="skipped"><skipped/></testcase>'
+          '<testcase classname="math" name="works"/>'
+          '</testsuite>';
+      final command = "printf '%s' '$report' > junit.xml; exit 1";
+      final tools = _tools(
+        root.path,
+        environment: {
+          'SLH_PROJECT_CHECKS': jsonEncode({
+            'checks': [
+              {'id': 'junit-check', 'kind': 'test', 'command': command},
+              {'id': 'passing-check', 'kind': 'test', 'command': 'exit 0'},
+            ],
+          }),
+        },
+      );
+      final result = await tools['run_check']!.call({
+        'check_id': 'junit-check',
+        'junit_xml_path': 'junit.xml',
+      });
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains('test_summary: junit-xml failed=1 passed=1 skipped=1'),
+      );
+      expect(result.text, contains('failed_tests: math::adds wrong'));
+      expect(
+        result.text,
+        contains('junit_xml: junit.xml (source: explicit JUnit report)'),
+      );
+      final evidence = _evidence(result.text);
+      final summary = (evidence['test_summary']! as Map)
+          .cast<String, Object?>();
+      expect(summary['framework'], 'junit-xml');
+      expect(summary['failed'], 1);
+      expect(summary['passed'], 1);
+      expect(summary['skipped'], 1);
+      expect(evidence['test_summary_source'], 'junit_xml');
+      expect(evidence['junit_xml_path'], 'junit.xml');
+
+      final missing = await tools['run_check']!.call({
+        'check_id': 'passing-check',
+        'junit_xml_path': 'missing.xml',
+      });
+      expect(missing.isError, isFalse, reason: missing.text);
+      expect(missing.text, contains('junit_xml: unavailable'));
+      final missingEvidence = _evidence(missing.text);
+      expect(missingEvidence.containsKey('test_summary_source'), isFalse);
+      expect(missingEvidence['junit_xml_error'], isA<String>());
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

@@ -84,6 +84,120 @@ TestFailureSummary? parseTestFailureSummary({
   };
 }
 
+const int maxJUnitXmlReportBytes = 1024 * 1024;
+
+/// Parses a bounded JUnit XML report without executing it or expanding DTDs.
+///
+/// Counts are derived from actual `testcase` elements (not trust in aggregate
+/// suite attributes): a testcase with `failure` or `error` is failed, one with
+/// `skipped` is skipped, and the rest are passed. Returns null when no testcase
+/// can be recognized. DOCTYPE/ENTITY declarations are rejected.
+TestFailureSummary? parseJUnitXmlSummary(String xml) {
+  final input = xml.startsWith('\ufeff') ? xml.substring(1) : xml;
+  if (!input.trimLeft().startsWith('<')) return null;
+  if (RegExp(
+    r'<!\s*(DOCTYPE|ENTITY)\b',
+    caseSensitive: false,
+  ).hasMatch(input)) {
+    throw const FormatException(
+      'JUnit XML with DOCTYPE or ENTITY declarations is not supported.',
+    );
+  }
+  final withoutComments = input.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
+  final testcases = RegExp(
+    r'''<testcase\b([^>]*?)(?:/>|>([\s\S]*?)</testcase\s*>)''',
+    caseSensitive: false,
+  ).allMatches(withoutComments).toList(growable: false);
+  final declaredCount = RegExp(
+    r'<testcase\b',
+    caseSensitive: false,
+  ).allMatches(withoutComments).length;
+  if (testcases.length != declaredCount) {
+    throw const FormatException('JUnit XML has malformed testcase elements.');
+  }
+  if (testcases.isEmpty) return null;
+  final failedNames = <String>[];
+  var failed = 0;
+  var skipped = 0;
+  for (final match in testcases) {
+    final attributes = _junitAttributes(match.group(1) ?? '');
+    final body = (match.group(2) ?? '').replaceAll(
+      RegExp(r'<!\[CDATA\[[\s\S]*?\]\]>'),
+      '',
+    );
+    final isFailed = RegExp(
+      r'<(failure|error)\b',
+      caseSensitive: false,
+    ).hasMatch(body);
+    final isSkipped = RegExp(
+      r'<skipped\b',
+      caseSensitive: false,
+    ).hasMatch(body);
+    if (isFailed) {
+      failed++;
+      final className = _decodeJUnitAttribute(attributes['classname'] ?? '');
+      final name = _decodeJUnitAttribute(attributes['name'] ?? '');
+      final display = [
+        className.trim(),
+        name.trim(),
+      ].where((part) => part.isNotEmpty).join('::');
+      failedNames.add(display.isEmpty ? '(unnamed testcase)' : display);
+    } else if (isSkipped) {
+      skipped++;
+    }
+  }
+  return TestFailureSummary(
+    framework: 'junit-xml',
+    failedTests: _uniqueClipped(failedNames),
+    failedCount: failed,
+    passedCount: testcases.length - failed - skipped,
+    skippedCount: skipped,
+  );
+}
+
+Map<String, String> _junitAttributes(String raw) {
+  final attributes = <String, String>{};
+  for (final match in RegExp(
+    r'''([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''',
+  ).allMatches(raw)) {
+    attributes[match.group(1)!] = match.group(2) ?? match.group(3) ?? '';
+  }
+  return attributes;
+}
+
+String _decodeJUnitAttribute(String raw) {
+  return raw.replaceAllMapped(
+    RegExp(r'&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);'),
+    (match) {
+      final entity = match.group(1)!;
+      switch (entity) {
+        case 'amp':
+          return '&';
+        case 'lt':
+          return '<';
+        case 'gt':
+          return '>';
+        case 'quot':
+          return '"';
+        case 'apos':
+          return "'";
+      }
+      final radix = entity.startsWith('#x') ? 16 : 10;
+      final digits = entity.startsWith('#x')
+          ? entity.substring(2)
+          : entity.substring(1);
+      final code = int.tryParse(digits, radix: radix);
+      if (code == null ||
+          code < 0 ||
+          code > 0x10FFFF ||
+          (code >= 0xD800 && code <= 0xDFFF)) {
+        return '\uFFFD';
+      }
+      return String.fromCharCode(code);
+    },
+  );
+}
+
 TestFailureSummary? _parseNodeTest(String text) {
   final jestSummary = RegExp(r'^Tests:\s+(.+)$', multiLine: true);
   final jestFailed = <String>[];
