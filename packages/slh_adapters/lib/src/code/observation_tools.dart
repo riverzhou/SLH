@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_desktop.dart';
+import 'screenshot_artifact_tracker.dart';
 import 'slh_agent_tool.dart';
 
 /// Stage C4 read-only observation tools.
@@ -2480,32 +2481,7 @@ Future<SlhToolResult> _browserInteract(
     );
   }
   _HeadlessBrowser? browser;
-  var approvalFailed = false;
-  String? pendingScreenshot;
-  void deleteScreenshotArtifact(String path) {
-    try {
-      final file = File(path);
-      if (file.existsSync()) file.deleteSync();
-    } on Object {
-      // A failed/timed-out call must not report or rely on this artifact.
-    }
-  }
-
-  void recordScreenshot(String path) {
-    if (approvalFailed) {
-      deleteScreenshotArtifact(path);
-    } else {
-      pendingScreenshot = path;
-    }
-  }
-
-  void markFailed() {
-    approvalFailed = true;
-    final path = pendingScreenshot;
-    pendingScreenshot = null;
-    if (path != null) deleteScreenshotArtifact(path);
-  }
-
+  final screenshotCleanup = ScreenshotArtifactTracker();
   try {
     final deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
     browser = await _launchHeadlessBrowser(root, browserPath);
@@ -2521,23 +2497,23 @@ Future<SlhToolResult> _browserInteract(
       uri,
       actions,
       screenshot: screenshot,
-      onScreenshotSaved: recordScreenshot,
+      onScreenshotSaved: screenshotCleanup.record,
     ).timeout(remaining);
   } on TimeoutException {
-    markFailed();
+    screenshotCleanup.markFailed();
     return SlhToolResult.error(
       'browser_interact timed out after ${timeoutMs}ms; the temporary browser '
       'was closed. Some actions may have completed before the timeout; '
       're-observe the page instead of assuming success.',
     );
   } on _ControlledInputException catch (e) {
-    markFailed();
+    screenshotCleanup.markFailed();
     return SlhToolResult.error('browser_interact failed: ${e.message}');
   } on _CdpError catch (e) {
-    markFailed();
+    screenshotCleanup.markFailed();
     return SlhToolResult.error('browser_interact failed: ${e.message}');
   } on Object catch (e) {
-    markFailed();
+    screenshotCleanup.markFailed();
     return SlhToolResult.error(
       'browser_interact failed: ${e.runtimeType}; the temporary browser was '
       'closed.',

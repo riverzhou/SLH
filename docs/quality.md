@@ -5241,6 +5241,31 @@ flutter analyze
 - 未验证/限制：无真实故障注入/超时后晚到确定测试；未改其他 artifact/平台/
   真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.153 LH-126 截图失败清理 tracker 可测化/确定性覆盖（2026-12-21）
+- LH-125 失败/超时清理原为 `_browserInteract` 内嵌状态/闭包，只能代码审计；
+  提取为单独内部类 `ScreenshotArtifactTracker`（新文件
+  `lib/src/code/screenshot_artifact_tracker.dart`，仅 dart:io）：
+  record(path) 成功登记单一 pending；markFailed() 终止态、清 pending并删除；
+  失败后晚到 record 即删自身 path；删除错误忽略；isFailed getter。
+- `observation_tools.dart` 改 `final screenshotCleanup =
+  ScreenshotArtifactTracker();`，onScreenshotSaved 用其 record，四类 catch
+  返回错误前调用 markFailed；行为/输出/依赖不变；新 Dart 文件使架构扫描
+  74→**75** 库文件，0违规。
+- 新 `screenshot_artifact_tracker_test.dart`（真实临时普通文件）2 tests：
+  - `successful cleanup tracking keeps its artifact`：record 后文件存在/
+    isFailed=false（成功不删）；
+  - `failed cleanup tracking removes pending and late artifacts`：record→
+    markFailed 删除 pending/isFailed true；失败后新建 late 文件再 record 立即删；
+    不存在 path 的 record 与重复 markFailed 不抛异常、目录为空。
+- 原真实 browser_interact screenshot 成功测试重跑 passed；新增2 tests：
+  adapters234→236，总测试344→**346**。
+- 自动化证据（**346 测试**通过：domain47/contracts2/adapters236/UI36/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储/公共导出（新文件未被 root barrel export，仅内部 import）。
+- 未验证/限制：tracker tests 用普通临时文件验证路径/状态逻辑，不测试真实 PNG
+  内容或真实超时晚到网络竞态；未做其他 artifact/平台/真实模型 A/B；完整 CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
