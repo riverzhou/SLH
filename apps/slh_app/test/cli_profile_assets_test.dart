@@ -350,6 +350,79 @@ void main() {
         missing.stderr as String,
         isNot(contains('fake-model-profiles-key')),
       );
+
+      final normalSelectionValid = await Process.run(
+        _cliDartExecutable(),
+        [
+          'run',
+          'bin/slh_chat.dart',
+          '--profile',
+          'cloud-deepseek-v4.1-flash',
+          '--model-profiles',
+          'assets/model_profiles.json',
+          '--prompt-assets',
+          'assets/prompts/prompt_profiles.json',
+        ],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_MODEL_PROFILES': 'missing-env-model-profiles.json',
+          'SLH_PROVIDER': 'definitely-not-a-provider',
+          'SLH_API_KEY': 'fake-model-profiles-key',
+        },
+      );
+      expect(
+        normalSelectionValid.exitCode,
+        64,
+        reason:
+            '${normalSelectionValid.stdout}\n${normalSelectionValid.stderr}',
+      );
+      expect(normalSelectionValid.stderr as String, contains('provider 配置错误:'));
+      expect(
+        normalSelectionValid.stderr as String,
+        isNot(contains('profile 配置错误:')),
+      );
+      expect(
+        normalSelectionValid.stderr as String,
+        isNot(contains('fake-model-profiles-key')),
+      );
+
+      final normalSelectionMissing = await Process.run(
+        _cliDartExecutable(),
+        [
+          'run',
+          'bin/slh_chat.dart',
+          '--profile',
+          'cloud-deepseek-v4.1-flash',
+          '--model-profiles',
+          'missing-explicit-model-profiles.json',
+          '--prompt-assets',
+          'assets/prompts/prompt_profiles.json',
+        ],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_MODEL_PROFILES': 'assets/model_profiles.json',
+          'SLH_CLOUD_BASE_URL': 'http://127.0.0.1:1',
+          'SLH_API_KEY': 'fake-model-profiles-key',
+        },
+      );
+      expect(normalSelectionMissing.exitCode, 64);
+      expect((normalSelectionMissing.stdout as String).trim(), isEmpty);
+      expect(
+        normalSelectionMissing.stderr as String,
+        contains('profile 配置错误:'),
+      );
+      expect(
+        normalSelectionMissing.stderr as String,
+        contains('Model profile registry file does not exist.'),
+      );
+      expect(
+        normalSelectionMissing.stderr as String,
+        isNot(contains('fake-model-profiles-key')),
+      );
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

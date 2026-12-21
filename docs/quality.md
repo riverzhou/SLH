@@ -8311,6 +8311,23 @@ flutter analyze
   本地提交（未 push/tag）：`426ef7f` —
   `feat: add explicit model-profiles CLI asset path`；详见
   [lh241 任务卡](tasks/lh241-cli-model-profiles-flag.md#4-验证与提交)。
+### 4.332 LH-242 --model-profiles 正常 profile 选择分支回归（2026-12-21，仅 test）
+- 在既有 `--model-profiles overrides env and missing explicit path fails closed`
+  test 追加正常 `--profile cloud-deepseek-v4.1-flash` 分支两个离线子进程断言：
+  1) 显式有效 assets/model_profiles.json + env SLH_MODEL_PROFILES缺失 +
+     `SLH_PROVIDER=definitely-not-a-provider` + fake key → exit64、stderr含
+     `provider 配置错误:`、不含 `profile 配置错误:`/fake key（已越过profile
+     选择并覆盖缺失env；`--provider` flag会在选项解析更早阶段报未知provider，
+     所以用稍后才解析的env作为探针——一次测试时序修正，无生产故障）；
+  2) 显式路径缺失 + env有效 + unreachable endpoint + fake key → exit64/stdout空/
+     stderr `profile 配置错误:`+资产不存在/无fake key。
+- 仅 test，无生产/计数变更（仍499/domain89/contracts2/adapters302/UI38/app68），
+  format184/arch95不变；无依赖/存储变更。全量（默认 env，未设 SLH_* gates/
+  server 路径；单次完整通过）：architecture95 文件0违规、`flutter analyze` 无问题、
+  format184 文件0改；domain89、contracts2、adapters302、UI38、app68，总计
+  **499** 测试；Windows Release 构建成功（5.9s）。
+- 回滚：移除新增断言/本卡即回 LH-241。本地提交见
+  [lh242 任务卡](tasks/lh242-model-profiles-normal-selection-regression.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
