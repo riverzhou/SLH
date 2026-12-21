@@ -32,8 +32,10 @@
 ## 3. 成本/限制/回滚
 
 - 默认注入false时0 schema/prompt/调用/文件IO；显式开无新后台/网络/安装。
-- app/CLI新开关仅经analyze/Windows build与既有app套件验证；单独真实CLI/UI
-  opt-in/关闭gating矩阵尚无新增测试，需后续补；adapter层默认/enable行为已直测。
+- 后续补CLI真实gate test（apps/slh_app/test/cli_code_session_test.dart）：readonly默认/
+  edit默认/observe默认/edit opt-in/readonly opt-in均无audit工具；edit+observe+显式
+  capabilityManifestRead才含 readonly:true工具，且不注入systemPrompt/不创建approval
+  broker。app bootstrap仍仅经analyze/build/既有app套件覆盖，无独立工具面断言。
 - 工具只审计本地声明，不是可信插件源/签名/安全执行；未新增安装/卸载/UI/审批/
   真实插件模型A/B；JSON/文件读取受界但读取内容按untrusted处理。C6仍只有审计切片。
 - 回滚移除方法/条件tool/optional参数/app+CLI wiring/新test/docs恢复LH-186。

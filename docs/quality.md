@@ -6832,6 +6832,13 @@ flutter analyze
   adapters`01:08 +266`/UI`00:04 +38`/app`00:02 +25`、format155/架构81文件0违规/
   analyze/Windows Release成功；日志未入库。限制：无真实安装/卸载/来源签名/UI/
   模型A/B；工具只是本地声明审计，不是可信插件执行，目标active。
+### 4.263 LH-187 CLI capability manifest audit门控回归（2026-12-21）
+- 新app test `CLI capability manifest audit requires explicit opt-in and edit+observe`：
+  readonlyDefault/editDefault/observedDefault/editOptIn/readonlyOptIn均无audit；
+  只有edit+observe+capabilityManifestRead才有readOnly工具，不注入systemPrompt提示/
+  不创建inputApprovalBroker。定向cli file +6 passed；全app25→26 passed；
+  format155/arch81/analyze/Windows Release成功。
+- 无生产变化；总计数393→394；仍无app bootstrap独立工具面断言/UI/真实安装。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -290,4 +290,67 @@ void main() {
     expect(cleared.isError, isFalse);
     expect(provider(), isEmpty);
   });
+
+  test(
+    'CLI capability manifest audit requires explicit opt-in and edit+observe',
+    () {
+      Set<String> names(CliCodeSession? session) =>
+          session!.codeTools.map((tool) => tool.spec.name).toSet();
+
+      final readonlyDefault = buildCliCodeSession(
+        workspace: workspace.path,
+        promptAssetPath: promptAssets,
+      );
+      final editDefault = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        promptAssetPath: promptAssets,
+      );
+      final observedDefault = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        observe: true,
+        promptAssetPath: promptAssets,
+      );
+      final editOptIn = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        capabilityManifestRead: true,
+        promptAssetPath: promptAssets,
+      );
+      final readonlyOptIn = buildCliCodeSession(
+        workspace: workspace.path,
+        capabilityManifestRead: true,
+        promptAssetPath: promptAssets,
+      );
+      for (final session in [
+        readonlyDefault,
+        editDefault,
+        observedDefault,
+        editOptIn,
+        readonlyOptIn,
+      ]) {
+        expect(names(session), isNot(contains('capability_manifest_audit')));
+      }
+      final gated = buildCliCodeSession(
+        workspace: workspace.path,
+        codeMode: 'edit',
+        observe: true,
+        capabilityManifestRead: true,
+        promptAssetPath: promptAssets,
+      );
+      expect(names(gated), contains('capability_manifest_audit'));
+      final tool = gated!.codeTools.singleWhere(
+        (tool) => tool.spec.name == 'capability_manifest_audit',
+      );
+      expect(tool.spec.readOnly, isTrue);
+      expect(
+        gated.systemPrompt,
+        isNot(contains('capability_manifest_audit')),
+        reason:
+            'Opt-in audit must not inject prompt guidance or plugin fragments.',
+      );
+      expect(gated.inputApprovalBroker, isNull);
+    },
+  );
 }
