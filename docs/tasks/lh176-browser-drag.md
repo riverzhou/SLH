@@ -41,7 +41,7 @@
 - 全量：**372测试**通过（domain49/contracts2/adapters258/UI38/app25）、format151、
   架构80文件0违规、flutter analyze无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.238/本卡。
-- 本地提交（未push/tag）：`<LH176_FEAT_HASH>` —
+- 本地提交（未push/tag）：`7b5a7bd` —
   `feat: add controlled browser drag action`；随后
   `docs: close LH-176 browser drag batch`。
 
