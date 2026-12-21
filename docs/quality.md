@@ -5287,6 +5287,24 @@ flutter analyze
 - 未验证/限制：仅以不存在 browserPath 模拟无浏览器；未测真实 OS 缺浏览器/
   权限拒绝/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.155 LH-127 后重复稳定性验证（2026-12-21）
+- 目的：LH-119~127 新增真实并发 screenshot、截图失败 tracker、审批前 availability
+  preflight 等改动后，对完整 adapters 套件连续重复3次检查偶发失败（当前
+  HEAD `e37091a`，生产等同于 `a4845f2`）。
+- 结果（每次独立进程，compact）：
+  - run 1: `00:48 +237: All tests passed!`
+  - run 2: `00:48 +237: All tests passed!`
+  - run 3: `00:48 +237: All tests passed!`
+  - 原始日志：`/tmp/slh_adapters_lh127_stability_1.log`..`_3.log`（未入库）。
+- 同 HEAD 完整门：
+  - format 145 files（0 changed）；
+  - architecture 75 Dart files, 0 violations；
+  - `flutter analyze` No issues；
+  - domain47/contracts2/adapters237/UI36/app25 → **347 tests passed**；
+  - `flutter build windows` → Built `build\windows\x64\runner\Release\slh_app.exe`。
+- 限制：本机 Windows 的3次重复通过；不构成其他平台/真实模型质量/无偶发保证；
+  完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
