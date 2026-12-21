@@ -8366,8 +8366,9 @@ flutter analyze
   未设 SLH_* gates/server 路径；单次完整通过）：architecture95 文件0违规、
   `flutter analyze` 无问题、format184 文件0改；domain89、contracts2、adapters303、
   UI38、app68，总计 **500** 测试；Windows Release 构建成功（6.8s）。
-- 回滚：移除新增等号/空值断言/本卡即回 LH-244。本地提交见
-  [lh245 任务卡](tasks/lh245-model-profiles-parse-boundaries.md#3-验证与提交)。
+- 回滚：移除新增等号/空值断言/本卡即回 LH-244。本地提交（未 push/tag）：
+  `d9a7ee3` — `test: cover model-profiles equals and empty argument boundaries`；
+  详见 [lh245 任务卡](tasks/lh245-model-profiles-parse-boundaries.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
