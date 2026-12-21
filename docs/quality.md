@@ -7517,7 +7517,8 @@ flutter analyze
   fail-closed，与 app 的静默 fallback 更严格（文档明确）；`SLH_SYSTEM_PROMPT`
   code mode 替换 code prompt base 但保留 workspace instructions；仅 Windows 实测。
 - 回滚：移除 helper/三个 env 接入/systemPromptOverride 与测试/文档即可回 LH-208；
-  无 schema/存储/依赖迁移。本地提交见
+  无 schema/存储/依赖迁移。本地提交（未 push/tag）：`93a1316` —
+  `feat: honor CLI budget and system prompt env overrides`；详见
   [lh209 任务卡](tasks/lh209-cli-env-budget-system-prompt.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
