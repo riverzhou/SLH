@@ -412,6 +412,23 @@ void main() {
         plainInstructions,
         isNot(contains('session-approved local declaration')),
       );
+      context!.service.gate.revoke('cli.capability.alpha');
+      expect(context.render(), isEmpty);
+      expect(combined(), 'WS_CONTEXT_SENTINEL');
+      final afterRevoke = assembler.assemble(
+        SessionState(id: 'cap-test-revoked', history: const []),
+        Budget(contextWindow: 4096, maxOutputTokens: 512),
+      );
+      expect(afterRevoke.stablePrefix, 'STABLE_PREFIX_SENTINEL');
+      expect(afterRevoke.dynamicContext, contains('WS_CONTEXT_SENTINEL'));
+      expect(
+        afterRevoke.dynamicContext,
+        isNot(contains('RAW_PROMPT_SENTINEL')),
+      );
+      expect(
+        afterRevoke.dynamicContext,
+        isNot(contains('session-approved local declaration')),
+      );
     },
   );
 

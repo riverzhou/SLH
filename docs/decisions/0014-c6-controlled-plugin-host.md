@@ -73,6 +73,12 @@
   断言instructions无capability贡献标记/RAW sentinel，仍含stable前缀+WS内容；
   证明关闭路径不残留已批准能力文本。仍未完成真实交互终端子进程E2E/桌面走查。
 
+### 撤销后组装层即时移除（LH-289，2026-12-22，仅 test）
+
+- 扩 loopback/assembler 成功测试：批准生效后通过公开 gate.revoke(id) 撤销；
+  context.render空、combined仅剩workingSet，再次assemble动态区不含能力标记且
+  stablePrefix不变。证明租约撤销对下次组装生效；仍测试层，无真实终端子进程。
+
 ### CLI 动态上下文失效 fail-closed（LH-285，2026-12-22）
 
 - `_ChatSession.ask` 在 assemble 周围捕获 FormatException（如验证过的能力动态

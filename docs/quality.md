@@ -9047,6 +9047,19 @@ flutter analyze
   本地提交（未 push/tag）：`c22d349` —
   `test: verify disabled capability path leaves no contribution in request`；详见
   [lh288 任务卡](tasks/lh288-disabled-capability-request-test.md#3-提交)。
+### 4.379 LH-289 撤销后下一轮组装动态区移除能力贡献回归（2026-12-22，仅 test）
+- 扩app loopback成功test（无新计数，仍app79/总534）：批准并组装后
+  context.service.gate.revoke('cli.capability.alpha')→context.render空、
+  combined()仅WS_CONTEXT_SENTINEL、再assemble stablePrefix不变/dynamicContext
+  含WS_CONTEXT不含RAW_PROMPT_SENTINEL或session-approved local declaration；
+  证明撤销即时移出下次组装。
+- 仅test，无生产/依赖/权限/存储/执行/网络变化；format207/arch107不变。限制：
+  组装层回归非真实终端/模型HTTP全链路；无桌面走查；全量（默认env，未设SLH_*
+  gates/server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`
+  无问题、format207文件0改；domain95、contracts2、adapters310、UI48、app79，
+  总计 **534** 测试；Windows Release构建成功（4.3s）。回滚：移除
+  新增断言/本记录即回LH-288。本地提交见
+  [lh289 任务卡](tasks/lh289-capability-revoke-assembly-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
