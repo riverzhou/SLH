@@ -9066,7 +9066,8 @@ flutter analyze
   arch107通过；无tool模板schema/安全执行桥，注入不可执行工具会误导模型，真实
   tool执行需用户另定权限/隔离/审批/失败清理，当前授权排除了插件代码/子进程/
   FFI/网络，不能自行实现。建议C6于此收束或另行授权新ADR范围；详见
-  [lh290 决策门](tasks/lh290-tool-template-decision-gate.md)。
+  [lh290 决策门](tasks/lh290-tool-template-decision-gate.md)；本地提交（未 push/tag）：
+  `baf6a6d` — `docs: record tool template decision gate after prompt path completion`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
