@@ -135,3 +135,11 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   disposed fail-closed；同id同version复用现有租约、同id异version需先revoke；
   revoke/revokeAll/dispose使旧租约失效。仅状态门：未接 store/UI/CLI或prompt/tool
   注入/插件执行/权限授予/存储/IO；未实现真实宿主。
+
+## 激活租约 session/task scope（LH-270，2026-12-22）
+
+- `CapabilityActivationLease.scope`/`activate(scope:)` 支持显式 session 或 task
+  scope（默认session）；scope 必须在 manifest allowedScopes 且仅限session/task，
+  否则不调审批 handler 直接 null；审批动作按实际 scope 显示并声明仅内存租约；
+  同id同version同scope复用，异version/scope需先revoke。仍纯domain状态gate，
+  无真实执行/注入/持久化/过期时间/宿主 wiring。

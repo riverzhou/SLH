@@ -89,6 +89,55 @@ void main() {
     expect(calls, 1);
   });
 
+  test(
+    'task scope needs task approval and cannot reuse a session lease',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gate = CapabilityActivationGate(approvalBroker: broker);
+      addTearDown(gate.dispose);
+      addTearDown(broker.dispose);
+      var calls = 0;
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        calls++;
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final manifest = _manifest(
+        scopes: const [CapabilityScope.session, CapabilityScope.task],
+      );
+      expect(
+        await gate.activate(manifest, scope: CapabilityScope.global),
+        isNull,
+      );
+      expect(calls, 0);
+      final taskLease = await gate.activate(
+        manifest,
+        scope: CapabilityScope.task,
+      );
+      expect(taskLease, isNotNull);
+      expect(taskLease!.scope, CapabilityScope.task);
+      expect(calls, 1);
+      expect(
+        requests.single.actions.join('\n'),
+        contains('for this task only'),
+      );
+      expect(
+        requests.single.actions.join('\n'),
+        contains('in-memory task lease'),
+      );
+      expect(await gate.activate(manifest), isNull);
+      expect(calls, 1);
+      expect(gate.isActive(taskLease), isTrue);
+      gate.revoke(manifest.id);
+      expect(gate.isActive(taskLease), isFalse);
+      final sessionLease = await gate.activate(manifest);
+      expect(sessionLease, isNotNull);
+      expect(sessionLease!.scope, CapabilityScope.session);
+      expect(calls, 2);
+    },
+  );
+
   test('disposal during a pending approval discards the late lease', () async {
     final broker = SlhInputApprovalBroker();
     final gate = CapabilityActivationGate(approvalBroker: broker);

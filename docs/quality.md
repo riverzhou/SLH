@@ -8775,6 +8775,22 @@ flutter analyze
   LH-268全量524/format203/arch105，不重跑全量门。详见
   [lh269 文档同步卡](tasks/lh269-status-docs-c6-trace-sync.md)；本地提交
   （未 push/tag）：`52b0ea5` — `docs: sync recent C6 and trace status summaries`。
+### 4.360 LH-270 激活租约 session/task scope（2026-12-22）
+- `CapabilityActivationLease.scope` + `activate(scope:)`（默认session）：scope须在
+  manifest allowedScopes且仅session/task；global/profile或未允许scope不调用审批
+  handler返回null；审批actions按scope写for this session/task only/in-memory
+  session/task lease；同id同version同scope复用，异version/scope null需先revoke；
+  revoke/dispose等既有fail-closed保持。仍纯domain状态gate，无执行/注入/IO/存储/
+  新依赖/权限/wiring。
+- 扩 `capability_activation_test.dart` +1 test（domain93→**94**、总524→**525**）：
+  global0调用、task获批scope=task+actions、同id session再请求null(calls仍1)、
+  revoke后session获批(calls2)。定向4/4通过；format/analyze无问题。限制：
+  domain only，scope互斥，无过期/持久化/真实宿主/UI；全量（默认 env，未设
+  SLH_* gates/server 路径；单次完整通过）：architecture105 文件0违规、
+  `flutter analyze` 无问题、format203 文件0改；domain94、contracts2、adapters307、
+  UI48、app74，总计 **525** 测试；Windows Release 构建成功（27.6s）。回滚：
+  移除scope字段/参数/分支/测试/文档即回LH-269。本地提交见
+  [lh270 任务卡](tasks/lh270-capability-activation-task-scope.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
