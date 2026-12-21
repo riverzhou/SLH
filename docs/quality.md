@@ -6792,6 +6792,12 @@ flutter analyze
   UI`00:06 +38`/app`00:03 +25`、format153/架构81文件0违规/analyze/Windows Release
   成功；日志未入库。限制：仅map校验≠文件/JSON解析/安全来源/安装/卸载/真实插件。
   目标active。
+### 4.259 LH-185 默认环境（无外部server env）完整复验（2026-12-21）
+- unset七个可选server env后format153/架构81/analyze通过；domain`+56`、contracts
+  `+2`、adapters`03:27 +262`、UI`00:08 +38`、app`00:03 +25`、Windows Release成功；
+  日志`/tmp/slh_adapters_lh185_default.log`未入库。
+- 挂载真实servers的383计数完整门§4.258与默认环境互补；counts383/
+  format153/arch81；高负载偶发慢/timeout风险保留不称永久稳定；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
