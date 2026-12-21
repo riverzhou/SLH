@@ -8964,7 +8964,9 @@ flutter analyze
   通过）：architecture107文件0违规、`flutter analyze`无问题、format207文件0改；
   domain95、contracts2、adapters310、UI48、app77，总计 **532** 测试；Windows
   Release构建成功（7.2s）。回滚：移除新增断言/记录即回LH-281。
-  本地提交见 [lh282 任务卡](tasks/lh282-assembled-capability-context-test.md#3-提交)。
+  本地提交（未 push/tag）：`746fb49` —
+  `test: verify approved capability context in assembled prompt`；详见
+  [lh282 任务卡](tasks/lh282-assembled-capability-context-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
