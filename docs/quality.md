@@ -8684,6 +8684,22 @@ flutter analyze
   文档即回LH-263。本地提交（未 push/tag）：`8a6819a` —
   `feat: show installed capability declarations read-only in settings`；详见
   [lh264 任务卡](tasks/lh264-capability-declaration-viewer-ui.md#4-提交)。
+### 4.355 LH-265 只读能力声明设置入口接线测试（2026-12-22，仅 test）
+- `settings_ui_test.dart` +1 widget test：真实 SlhApp 设置对话框在
+  capabilityDeclarationLoaderProvider=null 时无 capability-viewer-button；
+  相同 override 数量注入 fake loader 后按钮出现→打开只读对话框→输入显式store
+  路径→loader收路径→声明行 settings.plugin.sample/v2/custom/sha abc123/
+  enabled=false/executed=false显示且无异常。
+- 仅 test，无生产/依赖/权限/存储变更；UI47→**48**、总518→**519**；
+  format201/arch104不变。仍只读声明元数据，无真实桌面/TTY走查。全量（默认
+  env，未设 SLH_* gates/server 路径）：首轮完整门中 adapters 真实 LSP 边界
+  `waiting for LSP diagnostics is bounded by timeout` 失败（fake server stderr
+  报 Dart VM Out of memory、closed output；其它包通过）；保留原失败、单测隔离
+  重跑1/1通过、随后默认完整全量门重跑单次通过：architecture104 文件0违规、
+  `flutter analyze` 无问题、format201 文件0改；domain89、contracts2、adapters307、
+  UI48、app73，总计 **519** 测试；Windows Release 构建成功（6.3s）。未弱化
+  断言。回滚：移除新增test/本记录即回LH-264。本地提交见
+  [lh265 任务卡](tasks/lh265-capability-settings-entry-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

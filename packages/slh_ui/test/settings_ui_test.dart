@@ -276,4 +276,69 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'settings dialog exposes capability declarations only with an injected loader',
+    (tester) async {
+      final backend = _FakeSettingsBackend();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appSettingsBackendProvider.overrideWithValue(backend),
+            capabilityDeclarationLoaderProvider.overrideWithValue(null),
+          ],
+          child: const SlhApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('capability-viewer-button')), findsNothing);
+      await tester.tap(find.byKey(const Key('settings-close')));
+      await tester.pumpAndSettle();
+
+      final requested = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appSettingsBackendProvider.overrideWithValue(backend),
+            capabilityDeclarationLoaderProvider.overrideWithValue((path) async {
+              requested.add(path);
+              return const [
+                CapabilityDeclarationSummary(
+                  id: 'settings.plugin.sample',
+                  version: 2,
+                  kind: 'custom',
+                  sha256Hex: 'abc123',
+                  storedFileName: 'abc123.json',
+                ),
+              ];
+            }),
+          ],
+          child: const SlhApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('capability-viewer-button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('capability-viewer-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('只读能力声明'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('capability-viewer-path-field')),
+        'C:\\local\\capabilities',
+      );
+      await tester.tap(find.byKey(const Key('capability-viewer-load-button')));
+      await tester.pumpAndSettle();
+      expect(requested, ['C:\\local\\capabilities']);
+      expect(
+        find.byKey(const Key('capability-row-settings.plugin.sample')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('enabled=false'), findsOneWidget);
+      expect(find.textContaining('executed=false'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
