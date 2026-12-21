@@ -423,6 +423,49 @@ void main() {
         normalSelectionMissing.stderr as String,
         isNot(contains('fake-model-profiles-key')),
       );
+
+      final equalsForm = await Process.run(
+        _cliDartExecutable(),
+        [
+          'run',
+          'bin/slh_chat.dart',
+          '--list-profiles',
+          '--model-profiles=assets/model_profiles.json',
+        ],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_MODEL_PROFILES': 'missing-env-model-profiles.json',
+          'SLH_API_KEY': 'fake-model-profiles-key',
+        },
+      );
+      expect(
+        equalsForm.exitCode,
+        0,
+        reason: '${equalsForm.stdout}\n${equalsForm.stderr}',
+      );
+      expect(equalsForm.stdout as String, contains('profiles: 2'));
+      expect(equalsForm.stderr as String, isEmpty);
+
+      final emptyPath = await Process.run(
+        _cliDartExecutable(),
+        ['run', 'bin/slh_chat.dart', '--list-profiles', '--model-profiles', ''],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_MODEL_PROFILES': 'assets/model_profiles.json',
+          'SLH_API_KEY': 'fake-model-profiles-key',
+        },
+      );
+      expect(emptyPath.exitCode, 64);
+      expect((emptyPath.stdout as String).trim(), isEmpty);
+      expect(emptyPath.stderr as String, contains('--model-profiles 不能为空。'));
+      expect(
+        emptyPath.stderr as String,
+        isNot(contains('fake-model-profiles-key')),
+      );
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

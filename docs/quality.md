@@ -8355,6 +8355,19 @@ flutter analyze
 - 无生产/测试/依赖改动，不重跑全量门；仍保留完整CUA/跨平台/C5深化/C6宿主等
   未完成声明，不把基线绿当总目标完成。详见
   [lh244 审计卡](tasks/lh244-release-readiness-audit.md)。
+### 4.335 LH-245 --model-profiles 等号/空值解析回归（2026-12-21，仅 test）
+- 既有真实 CLI 子进程 test 追加：
+  `--list-profiles --model-profiles=assets/model_profiles.json` 在 env缺失+fake key
+  下 exit0/stdout profiles2/stderr空（equals 写法优先于缺失env）；
+  `--list-profiles --model-profiles ''` 在 env有效+fake key下 exit64/stdout空/
+  stderr `--model-profiles 不能为空。` 且不含fake key。
+- 定向 test 1/1通过，format/analyze无问题；无生产/计数变化（仍500/domain89/
+  contracts2/adapters303/UI38/app68）、format184/arch95不变。全量（默认 env，
+  未设 SLH_* gates/server 路径；单次完整通过）：architecture95 文件0违规、
+  `flutter analyze` 无问题、format184 文件0改；domain89、contracts2、adapters303、
+  UI38、app68，总计 **500** 测试；Windows Release 构建成功（6.8s）。
+- 回滚：移除新增等号/空值断言/本卡即回 LH-244。本地提交见
+  [lh245 任务卡](tasks/lh245-model-profiles-parse-boundaries.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
