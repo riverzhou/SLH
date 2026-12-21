@@ -6258,6 +6258,25 @@ flutter analyze
 - 限制：只能减少fixture清理失败噪声；不能保证OS永不释放/所有失败注入/其它平台/
   极端高负载；不降门槛、不掩盖timeout；Windows-first CUA/工程深化待续。
 
+### 4.208 Round107 teardown加固后的真实高负载复验（2026-12-21）
+- HEAD `925b68b`（无生产变化；LH-161测试teardown已提交）。额外重复完整adapters：
+  首次在并行负载下失败，第二轮未执行（循环首轮失败退出）：
+  - `project_checks_test` hanging Node测试再次在2s超时后~9s仍输出
+    `(no output captured yet)`不含hang-start；但本轮**未出现round96的teardown
+    PathAccessException/目录锁错误**（job kill teardown尝试生效的可观察改善）。
+  - `observation_tools_test` browser emoji surrogate clipping/read browser_snapshot
+    多个真实浏览器截图观察timed out/exit-1；
+  - `multi_language_lsp_test` Go built-in 2min整体超时+code actions20000ms；
+    temp目录删除被占用（该测试teardown尚未加固，不掩盖）。
+  - `workspace_read_only_tools_test` bash timeout background job wait仍running
+    （elapsed~7s，no output captured yet），预期completed失败。
+- 失败后只读进程检查：无匹配win32_input_probe_window/SLH inspect的遗留dart/cmd：
+  `No leftover SLH input probe processes found`；证明本轮新增probe teardown树清理
+  没留下该内部探针。
+- 本轮不修改production/timeout断言，不将复验宣称为全绿；LH-161定向project_checks
+  +4与LH-161全量371通过仍是真实证据，但当前机器高负载下整体并发稳定性风险仍在。
+  后续优先做真实后台job测试teardown/资源隔离证据，不弱化断言、不把一次绿色当永久。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
