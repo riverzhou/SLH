@@ -8664,7 +8664,8 @@ flutter analyze
   env，未设 SLH_* gates/server 路径；单次完整通过）：architecture101 文件0违规、
   `flutter analyze` 无问题、format196 文件0改；domain89、contracts2、adapters307、
   UI44、app72，总计 **514** 测试；Windows Release 构建成功（6.3s）。回滚：
-  移除新JSON分支/断言/文档即回LH-262。本地提交见
+  移除新JSON分支/断言/文档即回LH-262。本地提交（未 push/tag）：`2b27e3d` —
+  `feat: return JSON results for all capability declarations commands`；详见
   [lh263 任务卡](tasks/lh263-capability-cli-json-all.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
