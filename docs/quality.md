@@ -6499,6 +6499,11 @@ flutter analyze
 - 限制：仅自建Win32 fixture；未验证真实app/焦点控件/分页/插入模式/IME/组合键/
   全局/其它平台/真实模型A/B；Windows-first CUA待续。
 
+### 4.229 C4 验收索引同步到 LH-173（2026-12-21，文档）
+- 状态索引更新LH-173 desktop PageUp/PageDown/Insert真实状态证据；当前372 tests/
+  format151/arch80/Release（§4.228）。纯文档，无生产/测试/依赖变化；不宣称
+  整体CUA完成或永久稳定。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
