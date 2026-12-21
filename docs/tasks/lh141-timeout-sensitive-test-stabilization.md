@@ -46,7 +46,7 @@
 - 测试稳定化：修正后台输出时序假设 + gopls显式60s + screenshot一次超时重试。
 - 全绿完整门证据见 quality §4.177。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.177。
-- 本地提交（未 push/tag）：`<LH141_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`cb46f30` —
   `test: stabilize timeout-sensitive adapter tests under load`；随后
   `docs: close LH-141 timeout-sensitive test stabilization batch`。
 
