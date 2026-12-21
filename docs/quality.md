@@ -8917,6 +8917,23 @@ flutter analyze
   测试/文档即回LH-278。本地提交（未 push/tag）：`8434cd8` —
   `feat: compose validated capability dynamic context provider`；详见
   [lh279 任务卡](tasks/lh279-capability-prompt-context.md#4-提交)。
+### 4.370 LH-280 CLI 能力声明终端审批 helper（2026-12-22）
+- app新 `cli_capability_activation.dart` 的 `activateCliCapabilityPromptContext`：
+  显式store路径+1..8唯一id+必须交互终端；独立broker/gate/service，装现有
+  promptCliInputApproval handler（y/yes/批准/同意），逐id activateInstalled；
+  任一denial/EOF/缺失/未允许scope→null+提示不返回部分context；成功后返回
+  CapabilityPromptContext，finally clearHandler/dispose broker；无执行/网络/
+  工具/模型请求/存储写。
+- 新app test +2（app74→**76**、总529→**531**）：真实temp store→yes获批
+  context.render含id@v2/RAW内容/writes含capability_activate/id@v2/in-memory
+  session lease/源字节不变；no返回null+提示；缺失id不读终端；无终端/空ids/
+  重复ids抛FormatException。定向2/2通过；format/analyze无问题。限制：尚未接
+  slh_chat flags/dynamicContextProvider/模型请求；全量（默认env，未设SLH_* gates/
+  server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`无问题、
+  format207文件0改；domain95、contracts2、adapters310、UI48、app76，总计 **531**
+  测试；Windows Release构建成功（4.4s）。回滚：移除
+  helper/test/文档即回LH-279。本地提交见
+  [lh280 任务卡](tasks/lh280-cli-capability-approval-helper.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

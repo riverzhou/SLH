@@ -1,0 +1,147 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_app/src/cli_capability_activation.dart';
+
+String _manifest({String id = 'cli.capability.alpha'}) => jsonEncode({
+  'id': id,
+  'display_name': 'CLI capability sample',
+  'version': 2,
+  'kind': 'custom',
+  'description': 'Declaration only.',
+  'allowed_scopes': ['session'],
+  'required_permissions': ['read:fixture'],
+  'max_prompt_tokens': 100,
+  'max_tool_schema_tokens': 50,
+  'max_per_turn_calls': 2,
+  'max_concurrent_calls': 1,
+  'max_output_tokens': 200,
+  'prompt_fragments': [
+    {
+      'id': 'cli.fragment',
+      'version': 1,
+      'content': 'RAW_PROMPT_SENTINEL',
+      'token_cost': 8,
+    },
+  ],
+});
+
+void main() {
+  test('CLI approval helper activates explicit ids only after terminal yes', () async {
+    final parent = Directory.systemTemp.createTempSync('slh-cli-cap-');
+    final workspace = Directory(
+      '${parent.path}${Platform.pathSeparator}workspace',
+    )..createSync();
+    final storeRoot = Directory('${parent.path}${Platform.pathSeparator}store');
+    addTearDown(() => parent.deleteSync(recursive: true));
+    File('${workspace.path}${Platform.pathSeparator}manifest.json')
+        .writeAsStringSync(_manifest());
+    final store = CapabilityManifestInstallStore(storeRoot);
+    final installed = store.installFromWorkspace(
+      workspaceRoot: workspace.path,
+      relativePath: 'manifest.json',
+    );
+    final bytesBefore = File(
+      '${storeRoot.path}${Platform.pathSeparator}${installed.storedFileName}',
+    ).readAsBytesSync();
+    final writes = <String>[];
+    final context = await activateCliCapabilityPromptContext(
+      storePath: storeRoot.path,
+      ids: [installed.id],
+      hasInteractiveApproval: true,
+      readLine: () => 'y',
+      write: writes.add,
+    );
+    expect(context, isNotNull);
+    expect(context!.render(), contains('cli.capability.alpha@v2'));
+    expect(context.render(), contains('RAW_PROMPT_SENTINEL'));
+    expect(writes.join('\n'), contains('capability_activate'));
+    expect(writes.join('\n'), contains('cli.capability.alpha@v2'));
+    expect(writes.join('\n'), contains('in-memory session lease'));
+    expect(
+      File(
+        '${storeRoot.path}${Platform.pathSeparator}${installed.storedFileName}',
+      ).readAsBytesSync(),
+      orderedEquals(bytesBefore),
+    );
+  });
+
+  test(
+    'CLI approval helper fails closed for denial missing ids and no terminal',
+    () async {
+      final parent = Directory.systemTemp.createTempSync('slh-cli-cap-deny-');
+      final workspace = Directory(
+        '${parent.path}${Platform.pathSeparator}workspace',
+      )..createSync();
+      final storeRoot = Directory(
+        '${parent.path}${Platform.pathSeparator}store',
+      );
+      addTearDown(() => parent.deleteSync(recursive: true));
+      File('${workspace.path}${Platform.pathSeparator}manifest.json')
+          .writeAsStringSync(_manifest());
+      CapabilityManifestInstallStore(storeRoot).installFromWorkspace(
+        workspaceRoot: workspace.path,
+        relativePath: 'manifest.json',
+      );
+      final deniedWrites = <String>[];
+      expect(
+        await activateCliCapabilityPromptContext(
+          storePath: storeRoot.path,
+          ids: ['cli.capability.alpha'],
+          hasInteractiveApproval: true,
+          readLine: () => 'n',
+          write: deniedWrites.add,
+        ),
+        isNull,
+      );
+      expect(deniedWrites.join('\n'), contains('未获批准或不可启用'));
+      var reads = 0;
+      expect(
+        await activateCliCapabilityPromptContext(
+          storePath: storeRoot.path,
+          ids: ['cli.capability.missing'],
+          hasInteractiveApproval: true,
+          readLine: () {
+            reads++;
+            return 'y';
+          },
+          write: (_) {},
+        ),
+        isNull,
+      );
+      expect(reads, 0);
+      await expectLater(
+        activateCliCapabilityPromptContext(
+          storePath: storeRoot.path,
+          ids: ['cli.capability.alpha'],
+          hasInteractiveApproval: false,
+          readLine: () => 'y',
+          write: (_) {},
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      await expectLater(
+        activateCliCapabilityPromptContext(
+          storePath: storeRoot.path,
+          ids: const [],
+          hasInteractiveApproval: true,
+          readLine: () => 'y',
+          write: (_) {},
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      await expectLater(
+        activateCliCapabilityPromptContext(
+          storePath: storeRoot.path,
+          ids: ['cli.capability.alpha', 'cli.capability.alpha'],
+          hasInteractiveApproval: true,
+          readLine: () => 'y',
+          write: (_) {},
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
+}

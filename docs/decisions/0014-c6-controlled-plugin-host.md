@@ -33,6 +33,14 @@
   HarnessPromptAssembler.dynamicContextProvider，但目前无 assembler/app/CLI/
   模型请求 wiring，仍仅声明型动态文本 provider。
 
+### CLI 能力声明终端审批 helper（LH-280，2026-12-22）
+
+- app 新 `activateCliCapabilityPromptContext`：显式 store+1..8唯一id+交互终端，
+  经 `promptCliInputApproval` 现有终端 y/yes/批准/同意逐id审批，全部成功返回
+  `CapabilityPromptContext`；denial/EOF/缺失id/未允许scope返回null不返回部分
+  context；无终端/非法参数FormatException；独立broker用完dispose。仍仅声明型
+  prompt片段provider；尚未接 slh_chat flags/dynamicContextProvider/模型请求。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的
