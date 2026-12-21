@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_app/src/cli_version.dart';
 import 'package:slh_domain/slh_domain.dart';
 
 const String traceReplayUsage =
@@ -9,6 +10,7 @@ Super Light Harness · 只读 trace 元数据回放
 
 用法:
   dart run apps/slh_app/bin/slh_trace.dart [--summary-only] <local-trace-file>
+  dart run apps/slh_app/bin/slh_trace.dart --version
 
 只读取一个显式本地 UTF-8 JSONL 元数据 trace 文件（≤1 MiB、≤2000 条），
 打印元数据摘要与事件时间线。不调用模型/网络/工具，不写 workspace，不执行
@@ -16,6 +18,7 @@ Super Light Harness · 只读 trace 元数据回放
 trace 是不可信数据；坏记录或越界会明确拒绝，错误不回显文件原文。
 --summary-only 只输出摘要（records/counts/tokens/compression），不打印事件
 时间线；仍读取并校验全部记录与输入边界，摘要覆盖全部已加载记录。
+--version 打印 slh_trace 版本并退出0（不读取 trace 文件）。
 可选输出最多 $maxTraceMetadataReplayChars 字符；超过时只显示前缀时间线并标
 timeline_truncated，摘要计数仍覆盖全部已加载记录。
 空文件会被明确显示为没有元数据记录，不代表完整会话。
@@ -38,6 +41,10 @@ Future<int> runTraceReplayCli(
 }) async {
   final output = out ?? stdout;
   final errors = err ?? stderr;
+  if (arguments.length == 1 && arguments.single == '--version') {
+    output.writeln('slh_trace $slhCliVersion');
+    return 0;
+  }
   if (arguments.length == 1 &&
       (arguments.single == '--help' || arguments.single == '-h')) {
     output.write(traceReplayUsage);

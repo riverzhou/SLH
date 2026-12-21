@@ -8029,6 +8029,29 @@ flutter analyze
   存储迁移。本地提交（未 push/tag）：`3dffcf0` —
   `feat: add summary-only read-only trace replay option`；详见
   [lh227 任务卡](tasks/lh227-trace-summary-only.md#4-验证与提交)。
+### 4.319 LH-228 slh_chat / slh_trace --version（2026-12-21）
+- 生产：新 cli_version.dart 常量 slhCliVersion='0.1.0+1'（无I/O）；slh_chat
+  `_Options` 新增 version flag，usage 同步；`_run` 在 help 后/listProfiles/
+  profile资产/预算/gateway 前打印 `slh_chat 0.1.0+1` 并退出0。slh_trace
+  runTraceReplayCli 单参数 `--version` 读取文件校验前打印 `slh_trace 0.1.0+1`
+  并退出0；usage 同步。无新依赖/资产/密钥/网络/写入。
+- 新 app test cli_version_test.dart 3 tests（app62→**65**、总490→**493**）：
+  1) 读 pubspec.yaml version 并断言等于 slhCliVersion；
+  2) runTraceReplayCli(['--version']) 退出0、out精确 `slh_trace 0.1.0+1\n`、
+     err空，无需 trace path；
+  3) Flutter test 内真实 bundled dart 子进程：slh_chat --version 同时缺失
+     --prompt-assets/SLH_MODEL_PROFILES/SLH_PROMPT_ASSETS、未知 SLH_PROFILE、
+     localhost:1 endpoint、fake key；退出0、stdout精确 `slh_chat 0.1.0+1\n`、
+     stderr空（证明不读资产/密钥/网络）。
+- 定向：dart analyze 无问题；新 version tests 3/3、既有 trace_replay_cli 5/5
+  通过。新 lib/test 文件使 format182→**184**、arch94→**95**；无生产之外计数变化。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain88、contracts2、
+  adapters300、UI38、app65，总计 **493** 测试；Windows Release 构建成功（4.8s）。
+- 限制：版本常量与 pubspec 手工同步，测试只在本仓库校验；不嵌入 commit/平台；
+  slh_trace --version 只接受单独参数；chat 与 help 同用 help 优先；仅 Windows。
+- 回滚：移除常量/flag/usage/测试/文档即回 LH-227；无依赖/schema/存储迁移。
+  本地提交见 [lh228 任务卡](tasks/lh228-cli-version.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

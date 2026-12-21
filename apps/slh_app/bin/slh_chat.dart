@@ -9,6 +9,7 @@ import 'package:slh_app/src/cli_image_loader.dart';
 import 'package:slh_app/src/cli_input_approval.dart';
 import 'package:slh_app/src/cli_profile_assets.dart';
 import 'package:slh_app/src/cli_trace_capture.dart';
+import 'package:slh_app/src/cli_version.dart';
 import 'package:slh_app/src/model_profiles.dart';
 import 'package:slh_app/src/prompt_assets.dart';
 import 'package:slh_contracts/slh_contracts.dart';
@@ -56,6 +57,7 @@ Super Light Harness · 最小流式命令行
   --bash-path <path>    bash.exe/路径（SLH_BASH_PATH）；Windows 必须 MSYS2/Git Bash
   --browser-path <path> headless Chrome/Edge 路径（SLH_BROWSER_PATH）
   --prompt-assets <path> prompt profile JSON（默认 apps/slh_app/assets/prompts/...）
+  --version             打印 CLI 版本并退出（不读取资产/密钥、不请求模型）
   -h, --help            显示帮助
 
 交互模式命令:
@@ -109,6 +111,10 @@ Future<int> _run(List<String> arguments) async {
   }
   if (options.help) {
     stdout.writeln(_usage);
+    return 0;
+  }
+  if (options.version) {
+    stdout.writeln('slh_chat $slhCliVersion');
     return 0;
   }
   if (options.listProfiles) {
@@ -833,6 +839,7 @@ final class _Options {
     required this.prompt,
     required this.help,
     required this.listProfiles,
+    required this.version,
   });
 
   final String provider;
@@ -858,6 +865,7 @@ final class _Options {
   final String? prompt;
   final bool help;
   final bool listProfiles;
+  final bool version;
 
   static _Options parse(List<String> arguments) {
     var provider = 'openai';
@@ -882,6 +890,7 @@ final class _Options {
     String? promptAssetPath;
     var help = false;
     var listProfiles = false;
+    var version = false;
     final promptParts = <String>[];
 
     for (var index = 0; index < arguments.length; index += 1) {
@@ -892,6 +901,10 @@ final class _Options {
       }
       if (argument == '--list-profiles') {
         listProfiles = true;
+        continue;
+      }
+      if (argument == '--version') {
+        version = true;
         continue;
       }
       if (argument == '--subagents') {
@@ -1025,6 +1038,7 @@ final class _Options {
       prompt: promptParts.isEmpty ? null : promptParts.join(' '),
       help: help,
       listProfiles: listProfiles,
+      version: version,
     );
   }
 
