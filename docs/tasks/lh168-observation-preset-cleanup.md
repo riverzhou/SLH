@@ -20,7 +20,7 @@
 
 ## 3. 交付/提交
 
-- 本地提交（未push/tag）：`<LH168_FEAT_HASH>` —
+- 本地提交（未push/tag）：`ceda423` —
   `test: extend observation and preset cleanup retries`；随后
   `docs: close LH-168 observation preset cleanup batch`。
 - Windows-first CUA/工程深化待续，目标active。
