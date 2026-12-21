@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:slh_domain/slh_domain.dart';
 
 import '../theme/slh_theme.dart';
 import 'trace_metadata_loader.dart';
@@ -50,6 +51,7 @@ class SlhTraceViewerDialog extends StatefulWidget {
 
 class _SlhTraceViewerDialogState extends State<SlhTraceViewerDialog> {
   final _pathController = TextEditingController();
+  final Set<TraceEventKind> _onlyKinds = {};
   bool _loading = false;
   TraceMetadataViewData? _result;
   String? _error;
@@ -76,7 +78,10 @@ class _SlhTraceViewerDialogState extends State<SlhTraceViewerDialog> {
       _error = null;
     });
     try {
-      final result = await widget.loader(path);
+      final selected = _onlyKinds.isEmpty
+          ? null
+          : Set<TraceEventKind>.unmodifiable(_onlyKinds);
+      final result = await widget.loader(path, onlyKinds: selected);
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -151,6 +156,36 @@ class _SlhTraceViewerDialogState extends State<SlhTraceViewerDialog> {
                   hintText: '例如 C:\\local\\session.slh-trace',
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                '时间线事件筛选（可选；留空显示全部，摘要始终覆盖全部加载记录）',
+                style: TextStyle(color: colors.inkMuted, fontSize: 11.2),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final entry in _traceKindOptions.entries)
+                    FilterChip(
+                      key: Key('trace-filter-${entry.value}'),
+                      label: Text(entry.value),
+                      selected: _onlyKinds.contains(entry.key),
+                      onSelected: _loading
+                          ? null
+                          : (selected) {
+                              setState(() {
+                                if (selected) {
+                                  _onlyKinds.add(entry.key);
+                                } else {
+                                  _onlyKinds.remove(entry.key);
+                                }
+                                _result = null;
+                              });
+                            },
+                    ),
+                ],
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -199,3 +234,12 @@ class _SlhTraceViewerDialogState extends State<SlhTraceViewerDialog> {
     );
   }
 }
+
+const Map<TraceEventKind, String> _traceKindOptions = {
+  TraceEventKind.modelRequest: 'model_request',
+  TraceEventKind.modelUsage: 'model_usage',
+  TraceEventKind.toolStarted: 'tool_started',
+  TraceEventKind.toolFinished: 'tool_finished',
+  TraceEventKind.compressionDecision: 'compression_decision',
+  TraceEventKind.sessionClosed: 'session_closed',
+};

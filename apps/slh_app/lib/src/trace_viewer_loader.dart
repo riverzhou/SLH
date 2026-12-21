@@ -8,10 +8,13 @@ import 'package:slh_ui/slh_ui.dart';
 /// The app composition root supplies this callback to the UI; the UI itself
 /// never performs file IO. File/format errors propagate to the dialog, which
 /// shows a generic failure without echoing trace content.
-Future<TraceMetadataViewData> loadLocalTraceMetadataView(String path) async {
+Future<TraceMetadataViewData> loadLocalTraceMetadataView(
+  String path, {
+  Set<TraceEventKind>? onlyKinds,
+}) async {
   final records = await readTraceMetadataFile(path);
   return TraceMetadataViewData(
     summary: summarizeTraceMetadata(records),
-    timelineText: renderTraceMetadataReplay(records),
+    timelineText: renderTraceMetadataReplay(records, onlyKinds: onlyKinds),
   );
 }

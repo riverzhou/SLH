@@ -18,8 +18,9 @@ class TraceMetadataViewData {
 /// reader, validates every record, and returns only aggregate metadata plus
 /// already-sanitized timeline text.
 typedef TraceMetadataLoader = Future<TraceMetadataViewData> Function(
-  String path,
-);
+  String path, {
+  Set<TraceEventKind>? onlyKinds,
+});
 
 /// Null in tests/embeddings that do not provide a loader; the entry is hidden.
 final traceMetadataLoaderProvider = Provider<TraceMetadataLoader?>(

@@ -39,6 +39,20 @@ void main() {
       expect(data.summary.providerReportedOutputTokens, 4);
       expect(data.timelineText, contains('model_request'));
       expect(data.timelineText, contains('model_usage'));
+      final filtered = await loadLocalTraceMetadataView(
+        path,
+        onlyKinds: {TraceEventKind.modelUsage},
+      );
+      expect(filtered.summary.recordCount, 2);
+      expect(
+        filtered.timelineText,
+        contains('timeline_filter: kinds=model_usage'),
+      );
+      expect(filtered.timelineText, contains('model_usage'));
+      expect(
+        filtered.timelineText,
+        isNot(contains('profile=profile-for-test')),
+      );
       expect(
         () => loadLocalTraceMetadataView('${root.path}\\missing.slh-trace'),
         throwsA(isA<FileSystemException>()),

@@ -8748,6 +8748,22 @@ flutter analyze
   LH-266。本地提交（未 push/tag）：`464bdaa` —
   `feat: filter trace replay timeline by recorded event kind`；详见
   [lh267 任务卡](tasks/lh267-trace-kind-filter.md#4-提交)。
+### 4.358 LH-268 只读 trace UI 接入事件类型筛选（2026-12-22，仅 UI 接线）
+- `TraceMetadataLoader` 增可选 `onlyKinds:Set<TraceEventKind>?`；Trace 查看器新增
+  六种 FilterChip（key trace-filter-<snake_kind>）、多选/取消，改变清空旧结果，
+  只读加载传选中集合或null；description注明只筛时间线，摘要仍全量。
+- app `loadLocalTraceMetadataView` 增 onlyKinds 并传 `renderTraceMetadataReplay`，
+  仍用原bounded reader；UI不IO/不写/不执行。
+- 扩UI成功test捕获只读筛选集合、error签名；extend settings trace loader签名；
+  extend app loader真trace `onlyKinds:{modelUsage}` summary2/timeline filter line+
+  model_usage且不含model_request profile行（counts仍全）。定向UI6/6、app2/2通过；
+  format/analyze无问题。计数不变仍524/format203/arch105。限制：只读UI筛选，无
+  真实桌面截图/TTY；全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：
+  architecture105 文件0违规、`flutter analyze` 无问题、format203 文件0改；
+  domain93、contracts2、adapters307、UI48、app74，总计 **524** 测试；
+  Windows Release 构建成功（29.5s）。回滚：移除onlyKinds UI签名/FilterChip/
+  loader转发/断言/文档即回LH-267。本地提交见
+  [lh268 任务卡](tasks/lh268-trace-ui-kind-filter.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -51,10 +51,12 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final requested = <String>[];
+      final requestedKinds = <Set<TraceEventKind>?>[];
       await tester.pumpWidget(
         _host(
-          loader: (path) async {
+          loader: (path, {onlyKinds}) async {
             requested.add(path);
+            requestedKinds.add(onlyKinds);
             return const TraceMetadataViewData(
               summary: _summary,
               timelineText: 'timeline:\n<readonly>',
@@ -69,9 +71,14 @@ void main() {
         find.byKey(const Key('trace-viewer-path-field')),
         'C:\\traces\\demo.slh-trace',
       );
+      await tester.tap(find.byKey(const Key('trace-filter-model_usage')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('trace-viewer-load-button')));
       await tester.pumpAndSettle();
       expect(requested, ['C:\\traces\\demo.slh-trace']);
+      expect(requestedKinds, [
+        {TraceEventKind.modelUsage},
+      ]);
       expect(find.byKey(const Key('trace-summary-panel')), findsOneWidget);
       expect(find.text('timeline:\n<readonly>'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -84,7 +91,7 @@ void main() {
       var calls = 0;
       await tester.pumpWidget(
         _host(
-          loader: (path) async {
+          loader: (path, {onlyKinds}) async {
             calls++;
             throw const FormatException('RAW_TRACE_SENTINEL_NOT_ECHOED');
           },

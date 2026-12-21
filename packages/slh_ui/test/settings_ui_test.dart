@@ -247,7 +247,10 @@ void main() {
         ProviderScope(
           overrides: [
             appSettingsBackendProvider.overrideWithValue(backend),
-            traceMetadataLoaderProvider.overrideWithValue((path) async {
+            traceMetadataLoaderProvider.overrideWithValue((
+              path, {
+              onlyKinds,
+            }) async {
               requested.add(path);
               return TraceMetadataViewData(
                 summary: summarizeTraceMetadata(const []),
