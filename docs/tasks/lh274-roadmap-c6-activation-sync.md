@@ -23,4 +23,5 @@
 
 ## 3. 提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`4576514` —
+  `docs: sync C6 approval and verified read milestone in roadmap`；无生产/测试改动。

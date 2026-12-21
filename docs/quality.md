@@ -8844,7 +8844,8 @@ flutter analyze
   InstalledCapabilityActivationService 只激活校验安装声明；明确仍无真实 host
   wiring/注入/权限执行/沙箱；不改生产/测试/基线（仍528/format205/arch106）。
 - 仅docs，保持roadmap CRLF最小diff；未重跑全量门；详见
-  [lh274 任务卡](tasks/lh274-roadmap-c6-activation-sync.md#3-提交)。
+  [lh274 任务卡](tasks/lh274-roadmap-c6-activation-sync.md#3-提交)；本地提交（未 push/tag）：
+  `4576514` — `docs: sync C6 approval and verified read milestone in roadmap`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
