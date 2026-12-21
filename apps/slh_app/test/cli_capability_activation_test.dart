@@ -373,4 +373,55 @@ void main() {
       expect(jsonEncode(bodies.single), isNot(contains('enabled=true')));
     },
   );
+
+  test(
+    'multiple capability ids are approved separately and never partially',
+    () async {
+      final parent = Directory.systemTemp.createTempSync('slh-cli-cap-multi-');
+      final workspace = Directory('${parent.path}${Platform.pathSeparator}work')
+        ..createSync();
+      final storeRoot = Directory(
+        '${parent.path}${Platform.pathSeparator}store',
+      );
+      addTearDown(() => parent.deleteSync(recursive: true));
+      File('${workspace.path}${Platform.pathSeparator}alpha.json')
+          .writeAsStringSync(_manifest());
+      File('${workspace.path}${Platform.pathSeparator}beta.json')
+          .writeAsStringSync(_manifest(id: 'cli.capability.beta'));
+      final store = CapabilityManifestInstallStore(storeRoot);
+      for (final file in ['alpha.json', 'beta.json']) {
+        store.installFromWorkspace(
+          workspaceRoot: workspace.path,
+          relativePath: file,
+        );
+      }
+      final writes = <String>[];
+      final answers = ['y', 'y'];
+      final context = await activateCliCapabilityPromptContext(
+        storePath: storeRoot.path,
+        ids: ['cli.capability.beta', 'cli.capability.alpha'],
+        hasInteractiveApproval: true,
+        readLine: () => answers.removeAt(0),
+        write: writes.add,
+      );
+      expect(context, isNotNull);
+      expect(writes.where((line) => line.contains('能力声明启用审批')).length, 2);
+      expect(context!.render(), contains('cli.capability.alpha@v2'));
+      expect(context.render(), contains('cli.capability.beta@v2'));
+
+      final deniedWrites = <String>[];
+      final deniedAnswers = ['y', 'n'];
+      expect(
+        await activateCliCapabilityPromptContext(
+          storePath: storeRoot.path,
+          ids: ['cli.capability.beta', 'cli.capability.alpha'],
+          hasInteractiveApproval: true,
+          readLine: () => deniedAnswers.removeAt(0),
+          write: deniedWrites.add,
+        ),
+        isNull,
+      );
+      expect(deniedWrites.join('\n'), contains('未获批准或不可启用'));
+    },
+  );
 }

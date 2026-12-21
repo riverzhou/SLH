@@ -9019,6 +9019,18 @@ flutter analyze
   回滚：移除可选参数/专用文案/断言/文档即回LH-285。本地提交（未 push/tag）：
   `e48609f` — `fix: clarify capability declaration approval terminal copy`；详见
   [lh286 任务卡](tasks/lh286-capability-approval-copy.md#4-提交)。
+### 4.377 LH-287 多能力声明逐 id 审批/无部分 context 回归（2026-12-22，仅 test）
+- 扩app `cli_capability_activation_test.dart` +1（app78→**79**、总533→**534**）：
+  真实store安装alpha/beta两manifest；`ids:['beta','alpha']`+readLine `y,y`→
+  context.render含两id@v2且“能力声明启用审批”标题writes恰2次；再以`y,n`→
+  activate返回null且writes含“未获批准或不可启用”，不产生部分context。
+- 仅test，无生产/依赖/权限/存储/执行/网络变化；format207/arch107不变。限制：
+  无真实交互终端子进程/结合模型请求多id/桌面走查；全量（默认env，未设SLH_*
+  gates/server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`
+  无问题、format207文件0改；domain95、contracts2、adapters310、UI48、app79，
+  总计 **534** 测试；Windows Release构建成功（4.5s）。回滚：移除
+  新增test/本记录即回LH-286。本地提交见
+  [lh287 任务卡](tasks/lh287-multi-capability-approval-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
