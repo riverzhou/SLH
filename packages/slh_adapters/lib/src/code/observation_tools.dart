@@ -2367,11 +2367,10 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
       if (rawSelector is! String ||
           rawSelector.isEmpty ||
           rawSelector.length > 200 ||
-          rawSelector.contains('\u0000') ||
-          rawSelector.contains(RegExp(r'[\r\n]'))) {
+          _hasAsciiControl(rawSelector)) {
         throw const _ControlledInputException(
           'selector must be a non-empty single-line string of at most 200 '
-          'characters (no NUL).',
+          'characters (no ASCII control characters).',
         );
       }
       selector = rawSelector;
@@ -2428,8 +2427,7 @@ Future<SlhToolResult> _browserInteract(
     return const SlhToolResult.error('url is required.');
   }
   final trimmedUrl = rawUrl.trim();
-  if (trimmedUrl.length > 2048 ||
-      RegExp(r'[\u0000-\u001F\u007F]').hasMatch(trimmedUrl)) {
+  if (trimmedUrl.length > 2048 || _hasAsciiControl(trimmedUrl)) {
     return const SlhToolResult.error(
       'browser_interact url must be at most 2048 characters without ASCII '
       'control characters.',

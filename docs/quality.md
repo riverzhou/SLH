@@ -5402,6 +5402,25 @@ flutter analyze
   无新依赖/存储。
 - 未验证/限制：未改 value 文本语义/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.162 LH-131 browser_interact selector 拒绝全部 ASCII 控制字符（2026-12-21）
+- 修复（`observation_tools.dart`，R1+0/无 schema/依赖/权限变化）：
+  `_parseBrowserActions` click/fill selector 原仅拒 NUL/CR/LF，tab 等仍可进入；
+  改为 `_hasAsciiControl(rawSelector)`（U+0000..001F/007F）。错误文案保留前缀
+  `selector must be a non-empty single-line string of at most 200 characters`，
+  括号改为 `(no ASCII control characters).`；空/≤200/敏感 selector 拒绝等不变。
+  `_browserInteract` URL 边界也由内联正则改用同一 `_hasAsciiControl`（行为/2048
+  上限不变）。fill text 与 desktop set_value 值语义不改（仅拒 NUL；多行/制表
+  内容可能合法且审批中 redacted）。
+- 既有 validation cases 增 tab click selector `'#inc\t'` 与 newline fill selector
+  `'#inc\n'` 两负例 → isError/single-line、approvals0；原超长/换行 URL、file URL、
+  敏感 selector、screenshot bool/fill 组合 cases保持。定向 validation test passed；
+  无新增测试函数，总测试保持 **349**。
+- 自动化证据（**349 测试**通过：domain48/contracts2/adapters238/UI36/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储。
+- 未验证/限制：未改 fill text/value 内容语义/其他平台/真实模型 A/B；完整 CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -430,6 +430,24 @@ void main() {
         },
         'url must be at most 2048 characters',
       ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'click', 'selector': '#inc\t'},
+          ],
+        },
+        'selector must be a non-empty single-line',
+      ),
+      (
+        {
+          'url': url,
+          'actions': [
+            {'type': 'fill', 'selector': '#inc\n', 'text': 'x'},
+          ],
+        },
+        'selector must be a non-empty single-line',
+      ),
       ({'url': url, 'actions': <Object?>[]}, 'actions must be a list of 1..8'),
       (
         {
