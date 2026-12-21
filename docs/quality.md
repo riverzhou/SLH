@@ -6017,6 +6017,21 @@ flutter analyze
 - 未验证/限制：仅自建WndProc；不支持double-click/drag/修饰键/全局输入/真实光标；
   不保证目标app行为；其它平台/真实模型A/B未做；Windows-first CUA/工程深化待续。
 
+### 4.191 LH-153 后重复 adapters/UI 稳定性验证（2026-12-21）
+- 目的：LH-150～153连续新增桌面raw key/click/type_text与按钮变体后复查套件稳定性。
+- 结果（HEAD `9f5fbed`，生产等同`8a7c803`；compact独立进程）：
+  - adapters run1：`00:49 +253: All tests passed!`
+  - adapters run2：`00:49 +253: All tests passed!`
+  - UI：`00:04 +38: All tests passed!`
+  - 加上LH-153全量首轮（adapters253/UI38）各连续3次通过；临时日志
+    `/tmp/slh_adapters_lh153_stability_1.log`、`_2.log`、
+    `/tmp/slh_ui_lh153_stability_ui.log`未入库。
+- 当前完整基线：**367 tests**（domain49/contracts2/adapters253/UI38/app25）、
+  format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功；
+  本轮无生产/测试变化。
+- 限制：本机Windows重复通过不构成其他平台/无偶发保证；历史偶发timeout限制
+  仍见§4.186/§4.188，不假称CI并发矩阵已验证；完整CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
