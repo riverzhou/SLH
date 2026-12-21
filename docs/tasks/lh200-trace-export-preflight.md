@@ -54,4 +54,5 @@
 - 全量（默认 env）：architecture 90 文件0违规；`flutter analyze` 无问题；格式176
   文件0改；domain87、contracts2、adapters280、UI38、app43，总计 **450** 测试通过；
   Windows Release 构建成功。本轮单次完整通过，无新增时序失败。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`0fb29db` —
+  `fix: preflight trace export targets before gateway work`；随后 docs 收尾提交。

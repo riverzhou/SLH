@@ -7176,7 +7176,8 @@ flutter analyze
   预检后外部仍可能创建目标（TOCTOU），由 close writer 二次拒绝且测试覆盖；非目标
   仍不自动创建目录/空文件/rotation。仍无 UI 回放/会话恢复/工具重演。
 - 回滚：移除 maybeCreate 预检块并恢复/删除对应测试/文档即可回到 LH-199；无 schema/
-  存储/权限/依赖迁移。本地提交见
+  存储/权限/依赖迁移。本地提交（未 push/tag）：`0fb29db` —
+  `fix: preflight trace export targets before gateway work`；详见
   [lh200 任务卡](tasks/lh200-trace-export-preflight.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
