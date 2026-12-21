@@ -39,7 +39,7 @@
 - 全量：**349 测试**通过（domain48/contracts2/adapters238/UI36/app25）、
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.162。
-- 本地提交（未 push/tag）：`<LH131_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`40347e5` —
   `fix: reject control characters in browser selectors`；随后
   `docs: close LH-131 browser selector control batch`。
 
