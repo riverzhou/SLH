@@ -9,7 +9,7 @@ const String traceReplayUsage =
 Super Light Harness · 只读 trace 元数据回放
 
 用法:
-  dart run apps/slh_app/bin/slh_trace.dart [--summary-only|--json] <local-trace-file>
+  dart run apps/slh_app/bin/slh_trace.dart [--summary-only|--json] [--kind <kinds>] <local-trace-file>
   dart run apps/slh_app/bin/slh_trace.dart --version
 
 只读取一个显式本地 UTF-8 JSONL 元数据 trace 文件（≤1 MiB、≤2000 条），
@@ -22,6 +22,10 @@ trace 是不可信数据；坏记录或越界会明确拒绝，错误不回显�
 scope loaded_records；仅 counts、按来源分列 tokens、compression 聚合；不打印
 时间线/不回显 trace 记录字段/不写文件）；与 --summary-only 同用时 JSON 优先。
 --version 打印 slh_trace 版本并退出0（不读取 trace 文件）。
+--kind <kinds> 仅筛选时间线显示：逗号分隔 model_request/model_usage/
+tool_started/tool_finished/compression_decision/session_closed（仅一次，
+不支持空kinds/未知kind）；摘要与校验仍覆盖全部加载记录，不改变输出上限语义；
+与 --summary-only/--json 同用返回64。
 可选输出最多 $maxTraceMetadataReplayChars 字符；超过时只显示前缀时间线并标
 timeline_truncated，摘要计数仍覆盖全部已加载记录。
 空文件会被明确显示为没有元数据记录，不代表完整会话。
@@ -55,15 +59,53 @@ Future<int> runTraceReplayCli(
   }
   var summaryOnly = false;
   var jsonOutput = false;
+  Set<TraceEventKind>? onlyKinds;
   final paths = <String>[];
-  for (final argument in arguments) {
+  for (var index = 0; index < arguments.length; index++) {
+    final argument = arguments[index];
     if (argument == '--summary-only') {
       summaryOnly = true;
     } else if (argument == '--json') {
       jsonOutput = true;
+    } else if (argument == '--kind') {
+      if (onlyKinds != null || index + 1 >= arguments.length) {
+        errors.writeln('Expected exactly one non-empty --kind <kinds>.');
+        errors.writeln('');
+        errors.write(traceReplayUsage);
+        return 64;
+      }
+      final raw = arguments[++index].trim();
+      final names = raw.split(',').map((name) => name.trim()).toList();
+      if (names.isEmpty || names.any((name) => name.isEmpty)) {
+        errors.writeln('Expected comma-separated non-empty trace kinds.');
+        errors.writeln('');
+        errors.write(traceReplayUsage);
+        return 64;
+      }
+      final parsed = <TraceEventKind>{};
+      for (final name in names) {
+        final kind = traceEventKindFromName(name);
+        if (kind == null) {
+          errors.writeln(
+            'Unknown trace kind "$name"; expected model_request, model_usage, '
+            'tool_started, tool_finished, compression_decision, session_closed.',
+          );
+          errors.writeln('');
+          errors.write(traceReplayUsage);
+          return 64;
+        }
+        parsed.add(kind);
+      }
+      onlyKinds = parsed;
     } else {
       paths.add(argument);
     }
+  }
+  if (onlyKinds != null && (summaryOnly || jsonOutput)) {
+    errors.writeln('--kind cannot be combined with --summary-only or --json.');
+    errors.writeln('');
+    errors.write(traceReplayUsage);
+    return 64;
   }
   if (paths.length != 1 ||
       paths.single.isEmpty ||
@@ -78,7 +120,11 @@ Future<int> runTraceReplayCli(
     output.write(
       jsonOutput
           ? renderTraceMetadataSummaryJson(records)
-          : renderTraceMetadataReplay(records, summaryOnly: summaryOnly),
+          : renderTraceMetadataReplay(
+              records,
+              summaryOnly: summaryOnly,
+              onlyKinds: onlyKinds,
+            ),
     );
     return 0;
   } on FileSystemException catch (error) {

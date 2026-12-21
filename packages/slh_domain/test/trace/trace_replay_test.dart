@@ -254,6 +254,53 @@ void main() {
     expect(rendered.length, lessThan(maxTraceMetadataReplayChars));
   });
 
+  test('kind filter limits only timeline while summary covers all records', () {
+    final rendered = renderTraceMetadataReplay(
+      _sample(),
+      onlyKinds: {TraceEventKind.modelUsage, TraceEventKind.toolFinished},
+    );
+    expect(rendered, contains('records: 8'));
+    expect(
+      rendered,
+      contains(
+        'timeline_filter: kinds=model_usage,tool_finished '
+        '(summary counts still cover all 8 loaded records)',
+      ),
+    );
+    final shown = RegExp(
+      r'^\[(\d+)\] ',
+      multiLine: true,
+    ).allMatches(rendered).map((match) => match.group(1)).toList();
+    expect(shown, ['1', '2', '4', '5']);
+    expect(rendered, isNot(contains('profile=cloud-profile')));
+
+    final none = renderTraceMetadataReplay(
+      _sample().take(6),
+      onlyKinds: {TraceEventKind.sessionClosed},
+    );
+    expect(none, contains('records: 6'));
+    expect(none, contains('tool_finished_ok=1 tool_finished_failed=1'));
+    expect(
+      none,
+      contains(
+        'timeline_empty_filtered: true (0 matching of 6 loaded metadata records)',
+      ),
+    );
+    expect(RegExp(r'^\[[0-9]+\] ', multiLine: true).hasMatch(none), isFalse);
+    expect(
+      () => renderTraceMetadataReplay(
+        _sample(),
+        summaryOnly: true,
+        onlyKinds: {TraceEventKind.modelUsage},
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => renderTraceMetadataReplay(_sample(), onlyKinds: <TraceEventKind>{}),
+      throwsArgumentError,
+    );
+  });
+
   test(
     'JSON summary is stable, aggregate-only and keeps token sources apart',
     () {

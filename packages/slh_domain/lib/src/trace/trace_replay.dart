@@ -187,7 +187,16 @@ String renderTraceMetadataSummaryJson(Iterable<TraceRecord> records) =>
 String renderTraceMetadataReplay(
   Iterable<TraceRecord> records, {
   bool summaryOnly = false,
+  Set<TraceEventKind>? onlyKinds,
 }) {
+  if (onlyKinds != null && onlyKinds.isEmpty) {
+    throw ArgumentError.value(onlyKinds, 'onlyKinds', 'must not be empty');
+  }
+  if (summaryOnly && onlyKinds != null) {
+    throw ArgumentError(
+      'onlyKinds cannot be combined with summaryOnly output.',
+    );
+  }
   final bounded = _checkedTraceSequence(records);
   final summary = summarizeTraceMetadata(bounded);
   final buffer = StringBuffer()
@@ -231,9 +240,26 @@ String renderTraceMetadataReplay(
     return buffer.toString();
   }
   buffer.writeln('timeline:');
+  final sortedKinds = onlyKinds == null
+      ? null
+      : (onlyKinds.toList()..sort((a, b) => a.index.compareTo(b.index)));
+  if (sortedKinds != null) {
+    buffer.writeln(
+      'timeline_filter: kinds=${sortedKinds.map(_kindName).join(',')} '
+      '(summary counts still cover all ${bounded.length} loaded records)',
+    );
+  }
+  final timelineRecords = sortedKinds == null
+      ? bounded
+      : bounded.where((record) => sortedKinds.contains(record.kind)).toList();
 
-  if (bounded.isEmpty) {
-    buffer.writeln('timeline_empty: true (no metadata records in this file)');
+  if (timelineRecords.isEmpty) {
+    buffer.writeln(
+      sortedKinds == null
+          ? 'timeline_empty: true (no metadata records in this file)'
+          : 'timeline_empty_filtered: true (0 matching of ${bounded.length} '
+                'loaded metadata records)',
+    );
     return buffer.toString();
   }
 
@@ -241,7 +267,7 @@ String renderTraceMetadataReplay(
   // disappears silently or overruns the output bound.
   const truncationReserve = 180;
   var shown = 0;
-  for (final record in bounded) {
+  for (final record in timelineRecords) {
     final line = _recordTimelineLine(record);
     if (buffer.length + line.length + 1 + truncationReserve >
         maxTraceMetadataReplayChars) {
@@ -250,10 +276,10 @@ String renderTraceMetadataReplay(
     buffer.writeln(line);
     shown++;
   }
-  if (shown < bounded.length) {
+  if (shown < timelineRecords.length) {
     buffer.writeln(
-      'timeline_truncated: true shown=$shown total=${bounded.length} '
-      'omitted=${bounded.length - shown} '
+      'timeline_truncated: true shown=$shown total=${timelineRecords.length} '
+      'omitted=${timelineRecords.length - shown} '
       '(summary counts cover all loaded records)',
     );
   }
@@ -335,6 +361,17 @@ String _kindName(TraceEventKind kind) => switch (kind) {
   TraceEventKind.toolFinished => 'tool_finished',
   TraceEventKind.compressionDecision => 'compression_decision',
   TraceEventKind.sessionClosed => 'session_closed',
+};
+
+/// Parses a timeline filter kind name; returns null for an unsupported name.
+TraceEventKind? traceEventKindFromName(String name) => switch (name) {
+  'model_request' => TraceEventKind.modelRequest,
+  'model_usage' => TraceEventKind.modelUsage,
+  'tool_started' => TraceEventKind.toolStarted,
+  'tool_finished' => TraceEventKind.toolFinished,
+  'compression_decision' => TraceEventKind.compressionDecision,
+  'session_closed' => TraceEventKind.sessionClosed,
+  _ => null,
 };
 
 String _sourceName(TraceTokenSource? source) => switch (source) {

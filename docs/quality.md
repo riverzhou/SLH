@@ -8730,6 +8730,22 @@ flutter analyze
   format203 文件0改；domain92、contracts2、adapters307、UI48、app73，总计
   **522** 测试；Windows Release 构建成功（17.4s）。先前浏览器并发失败为环境/时序
   问题，未弱化任何断言；文档基线更新为522。
+### 4.357 LH-267 slh_trace 只读时间线 --kind 筛选（2026-12-22）
+- domain `renderTraceMetadataReplay` 新增可选 `onlyKinds:Set<TraceEventKind>?`：
+  空set/与summaryOnly同用抛ArgumentError；默认null输出严格不变；摘要覆盖全部
+  加载记录，仅timeline行按enum顺序筛选，新增timeline_filter/timeline_empty_filtered
+  文案；截断只计匹配事件、总摘要仍全部；新增traceEventKindFromName六种。
+- CLI新增 `--kind <comma kinds>`（仅一次、非空项、未知/缺值/与summary-only/json
+  同用64），仅时间线筛选，不写/不重演/不调用模型。
+- domain test +1、app test +1（domain92→**93**、app73→**74**、总522→**524**；
+  format203/arch105不变）：筛选8样本只显indexes1,2,4,5、摘要仍8；无匹配显
+  timeline_empty_filtered0 of6；CLI筛选4记录/zero match及非法64；定向domain
+  8/8、app7/7通过；format/analyze无问题。限制：只筛时间线文本，不筛摘要/JSON/
+  GUI；全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：
+  architecture105 文件0违规、`flutter analyze` 无问题、format203 文件0改；
+  domain93、contracts2、adapters307、UI48、app74，总计 **524** 测试；
+  Windows Release 构建成功（28.1s）。回滚：移除onlyKinds/CLI解析/测试/文档即回
+  LH-266。本地提交见 [lh267 任务卡](tasks/lh267-trace-kind-filter.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

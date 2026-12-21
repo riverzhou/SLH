@@ -276,4 +276,81 @@ void main() {
       expect(badErr.toString(), isNot(contains('RAW_SECRET_SENTINEL')));
     },
   );
+
+  test(
+    '--kind filters timeline only while JSON-incompatible uses exit 64',
+    () async {
+      final target = File(
+        '${temp.path}${Platform.pathSeparator}filter.slh-trace',
+      );
+      await writeNewTraceMetadataFile(target.path, _records());
+      final before = target.readAsBytesSync();
+      final out = StringBuffer();
+      final err = StringBuffer();
+      expect(
+        await runTraceReplayCli(
+          ['--kind', 'model_usage,tool_finished', target.path],
+          out: out,
+          err: err,
+        ),
+        0,
+        reason: err.toString(),
+      );
+      expect(err.toString(), isEmpty);
+      expect(out.toString(), contains('records: 4'));
+      expect(
+        out.toString(),
+        contains(
+          'timeline_filter: kinds=model_usage,tool_finished '
+          '(summary counts still cover all 4 loaded records)',
+        ),
+      );
+      final indexes = RegExp(r'^\[(\d+)\] ', multiLine: true)
+          .allMatches(out.toString())
+          .map((match) => int.parse(match.group(1)!))
+          .toList();
+      expect(indexes, [1, 3]);
+      expect(out.toString(), isNot(contains('[0] ')));
+      expect(out.toString(), isNot(contains('[2] ')));
+      expect(out.toString(), isNot(contains('loopback-profile')));
+
+      final emptyOut = StringBuffer();
+      final emptyErr = StringBuffer();
+      expect(
+        await runTraceReplayCli(
+          [target.path, '--kind', 'session_closed'],
+          out: emptyOut,
+          err: emptyErr,
+        ),
+        0,
+        reason: emptyErr.toString(),
+      );
+      expect(emptyOut.toString(), contains('records: 4'));
+      expect(
+        emptyOut.toString(),
+        contains(
+          'timeline_empty_filtered: true (0 matching of 4 loaded metadata records)',
+        ),
+      );
+      expect(
+        RegExp(r'^\[[0-9]+\] ', multiLine: true).hasMatch(emptyOut.toString()),
+        isFalse,
+      );
+
+      for (final args in [
+        ['--kind', 'unknown', target.path],
+        ['--kind', '', target.path],
+        ['--kind', 'model_usage', '--summary-only', target.path],
+        ['--kind', 'model_usage', '--json', target.path],
+        ['--kind'],
+      ]) {
+        final badOut = StringBuffer();
+        final badErr = StringBuffer();
+        expect(await runTraceReplayCli(args, out: badOut, err: badErr), 64);
+        expect(badOut.toString(), isEmpty);
+        expect(badErr.toString(), isNotEmpty);
+      }
+      expect(target.readAsBytesSync(), orderedEquals(before));
+    },
+  );
 }
