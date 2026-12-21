@@ -9005,6 +9005,19 @@ flutter analyze
   总计 **533** 测试；Windows Release构建成功（6.1s）。本地提交（未 push/tag）：
   `0b17010` — `fix: fail closed when capability dynamic context becomes invalid`；详见
   [lh285 任务卡](tasks/lh285-dynamic-context-error-guard.md#3-提交)。
+### 4.376 LH-286 能力声明审批专用文案（2026-12-22）
+- `promptCliInputApproval` 新增可选heading/note/promptLine（默认逐字不变）；
+  能力helper传专用`能力声明启用审批`/“以上声明尚未启用，也不会自动执行插件代码；
+  批准只创建本次会话的内存租约，拒绝/EOF不会启用。”/`同意启用本次声明`；
+  y/yes/批准/同意判定与拒绝/EOF/cancel保持；仍仅声明型内存租约。
+- 扩capability helper成功断言writes含专用标题/不执行提示/确认语（无新计数，仍
+  app78/总533）；定向cli_input_approval 2 + capability 4均通过；format/analyze
+  无问题。限制：仅文案，无真实交互终端子进程E2E/桌面走查；全量（默认env，未设
+  SLH_* gates/server路径；单次完整通过）：architecture107文件0违规、`flutter
+  analyze`无问题、format207文件0改；domain95、contracts2、adapters310、UI48、
+  app78，总计 **533** 测试；Windows Release构建成功（4.8s）。
+  回滚：移除可选参数/专用文案/断言/文档即回LH-285。本地提交见
+  [lh286 任务卡](tasks/lh286-capability-approval-copy.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -12,18 +12,23 @@ Future<SlhInputApprovalDecision> promptCliInputApproval(
   required String? Function() readLine,
   required void Function(String) write,
   CancelToken? cancel,
+  String heading = '输入审批',
+  String note = '以上输入尚未执行。批准只授权本次调用；拒绝不会发送任何输入。',
+  String promptLine = '输入 y/yes/批准 同意本次调用，其它任意输入或 EOF 拒绝: ',
 }) async {
   if (cancel?.isCancelled ?? false) {
     return const SlhInputApprovalDecision.denied('cancelled');
   }
   String oneLine(String value) => value.replaceAll(RegExp(r'\s+'), ' ').trim();
   try {
-    write('\n[输入审批] ${oneLine(request.toolName)} · ${oneLine(request.target)}');
+    write(
+      '\n[$heading] ${oneLine(request.toolName)} · ${oneLine(request.target)}',
+    );
     for (final action in request.actions) {
       write('  • ${oneLine(action)}');
     }
-    write('以上输入尚未执行。批准只授权本次调用；拒绝不会发送任何输入。');
-    write('输入 y/yes/批准 同意本次调用，其它任意输入或 EOF 拒绝: ');
+    write(note);
+    write(promptLine);
     final line = readLine();
     if (cancel?.isCancelled ?? false) {
       return const SlhInputApprovalDecision.denied('cancelled');

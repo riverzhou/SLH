@@ -53,6 +53,11 @@ Future<CapabilityPromptContext?> activateCliCapabilityPromptContext({
     readLine: readLine,
     write: write,
     cancel: cancel,
+    heading: '能力声明启用审批',
+    note:
+        '以上声明尚未启用，也不会自动执行插件代码；批准只创建本次会话的内存租约，'
+        '拒绝/EOF 不会启用。',
+    promptLine: '输入 y/yes/批准 同意启用本次声明，其它任意输入或 EOF 拒绝: ',
   );
   try {
     broker.setHandler(handler);

@@ -109,6 +109,9 @@ void main() {
     );
     expect(assembled.systemPrompt, startsWith('STABLE_PREFIX_SENTINEL\n\n'));
     expect(writes.join('\n'), contains('capability_activate'));
+    expect(writes.join('\n'), contains('能力声明启用审批'));
+    expect(writes.join('\n'), contains('不会自动执行插件代码'));
+    expect(writes.join('\n'), contains('同意启用本次声明'));
     expect(writes.join('\n'), contains('cli.capability.alpha@v2'));
     expect(writes.join('\n'), contains('in-memory session lease'));
     expect(
