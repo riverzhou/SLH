@@ -2999,11 +2999,10 @@ Future<SlhToolResult> _desktopInteract(
     if (raw is! String ||
         raw.isEmpty ||
         raw.length > 200 ||
-        raw.contains('\u0000') ||
-        raw.contains(RegExp(r'[\r\n]'))) {
+        _hasAsciiControl(raw)) {
       throw _ControlledInputException(
         '$field must be a non-empty single-line string of at most 200 '
-        'characters (no NUL).',
+        'characters (no ASCII control characters).',
       );
     }
     return raw;

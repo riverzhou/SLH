@@ -122,6 +122,10 @@ void main() {
         {'hwnd': 1, 'action': 'invoke', 'name': 'a\nb'},
         'name must be a non-empty single-line',
       ),
+      (
+        {'hwnd': 1, 'action': 'invoke', 'name': 'a\tb'},
+        'name must be a non-empty single-line',
+      ),
     ];
     for (final entry in cases) {
       final result = await tool.call(entry.$1);

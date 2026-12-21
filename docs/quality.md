@@ -5386,6 +5386,22 @@ flutter analyze
 - 未验证/限制：不证明目标/动作语义脱敏；真实敏感值仍由工具层 redaction 及其
   既有测试负责；未做其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.161 LH-130 desktop_interact selector 拒绝全部 ASCII 控制字符（2026-12-21）
+- 修复（`observation_tools.dart`，R1+0/无 schema/依赖/权限变化）：
+  `_desktopInteract.readSelector` 原只拒 NUL/CR/LF，tab 等其它 ASCII 控制字符
+  可进入 selector；改为 `_hasAsciiControl(raw)`（U+0000..001F/007F）。错误文案
+  保留 `$field must be a non-empty single-line string of at most 200 characters`，
+  括号由 `(no NUL).` 改为 `(no ASCII control characters).`；长度1..200/空拒绝/
+  四选一 selector/审批前零动作不变。value set_value 仅拒 NUL 且≤2000 的语义不改
+  （value 在审批中 redacted，多行文本可能合法）。
+- 既有 `desktop_interact validates input before approval` cases 增
+  `name:'a\tb'` 负例 → isError/single-line 错误/approvals0；原 newline case保持。
+  定向 validation test passed；无新增测试函数（测试数保持 **349**）。
+- 自动化证据（**349 测试**通过：domain48/contracts2/adapters238/UI36/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储。
+- 未验证/限制：未改 value 文本语义/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
