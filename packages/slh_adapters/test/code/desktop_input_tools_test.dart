@@ -186,12 +186,16 @@ void main() {
       expect(setValue.text, contains('action: set_value'));
       expect(setValue.text, contains('<redacted: 9 chars>'));
       expect(setValue.text, isNot(contains('UIA hello')));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      final names = win32
-          .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
-          .nodes
-          .map((node) => node.name)
-          .toList();
+      var names = <String>[];
+      for (var attempt = 0; attempt < 100; attempt++) {
+        names = win32
+            .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+            .nodes
+            .map((node) => node.name)
+            .toList();
+        if (names.contains('Edit=UIA hello')) break;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       expect(names, contains('Edit=UIA hello'));
       expect(requests, hasLength(2));
       expect(requests.first.toolName, 'desktop_interact');

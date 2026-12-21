@@ -5094,6 +5094,34 @@ flutter analyze
 - 限制：本机 Windows 10 的重复验证；3次通过不等同无偶发问题/其他平台保证；
   未做真实模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.147 LH-120 浏览器观察截断 UTF-16 代理对安全（2026-12-21）
+- 问题：`_clipObservationText` 直接 `text.substring(0,maxChars)`；
+  `_clipObservationWithNotice` head 也直接 substring；`browser_snapshot` 更有
+  独立的 `cleaned.substring(0,maxChars)`。边界落在 emoji high surrogate 时会
+  拆开代理对，工具输出保留孤立 UTF-16 surrogate。
+- 修复（`observation_tools.dart`，R1+0/无 schema/prompt/依赖变化）：
+  - `_clipObservationText`：长度≤maxChars 原样；maxChars≤0 返回空；否则检查
+    `codeUnitAt(maxChars-1)` 是否在 D800..DBFF（high surrogate），是则 end--，
+    再 substring；不拆代理对（至多少保留1 UTF-16 code unit）；
+  - `_clipObservationWithNotice` head 改用 `_clipObservationText(text,keep)`；
+  - `browser_snapshot` DOM max_chars 分支改用 `_clipObservationText(cleaned,maxChars)`。
+- 新真实测试 `browser observation clipping does not split UTF-16 surrogate pairs`：
+  本地 HTTP 页含2000个 😀（每字符2 code units）；真实 browser_snapshot
+  max_chars=1000..1003；断言非错误、含 truncated at、通过 `_hasUnpairedSurrogate`
+  （检查 high/low surrogate 配对）无孤立 surrogate。首次只修公共 helper 时
+  max_chars=1001 仍失败（证实 snapshot 直接 substring 是独立路径）；修复该处
+  后4个边界全过。
+- 自动化证据（**340 测试**通过：domain47/contracts2/adapters230/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  定向新测试1 passed；无新依赖/存储。
+- 首轮全量 compact adapters 曾捕获既有 desktop 真实 set_value 断言偶发不稳定：
+  固定等待200ms 后读到 `Edit=eUIA hello`（期望 `Edit=UIA hello`）；单测连续6次
+  重跑通过。将该测试改为最多100次×50ms 轮询 `readWin32UiaTree` 直到期望值
+  （最终仍断言 contains `Edit=UIA hello`），生产 SetValue 未改；重跑全量确认。
+- 未验证/限制：仅 observation_tools 的截断 helper/browser_snapshot；其他模块
+  可能存在的直接 substring 截断未全仓审计；未做真实 provider UTF-8 编码端到端/
+  其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -377,7 +377,7 @@ Future<SlhToolResult> _browserSnapshot(
       );
     }
     final shown = cleaned.length > maxChars
-        ? '${cleaned.substring(0, maxChars)}\n… DOM truncated at $maxChars of ${cleaned.length} chars.'
+        ? '${_clipObservationText(cleaned, maxChars)}\n… DOM truncated at $maxChars of ${cleaned.length} chars.'
         : cleaned;
     return SlhToolResult(
       text:
@@ -1201,8 +1201,14 @@ int _boundedObservationInt(
 String _singleLine(String value) =>
     value.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-String _clipObservationText(String text, int maxChars) =>
-    text.length <= maxChars ? text : text.substring(0, maxChars);
+String _clipObservationText(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var end = maxChars;
+  final lastUnit = text.codeUnitAt(end - 1);
+  if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
+  return text.substring(0, end);
+}
 
 String _clipObservationWithNotice(String text, int maxChars, String label) {
   if (text.length <= maxChars) return text;
@@ -1210,7 +1216,7 @@ String _clipObservationWithNotice(String text, int maxChars, String label) {
       '\n… $label output truncated at $maxChars of ${text.length} chars.';
   final keep = maxChars - notice.length;
   if (keep <= 0) return _clipObservationText(text, maxChars);
-  var head = text.substring(0, keep);
+  var head = _clipObservationText(text, keep);
   final newline = head.lastIndexOf('\n');
   if (newline > keep ~/ 2) head = head.substring(0, newline);
   return '$head$notice';

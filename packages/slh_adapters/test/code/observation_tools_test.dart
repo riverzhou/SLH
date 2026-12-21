@@ -5,6 +5,21 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:test/test.dart';
 
+bool _hasUnpairedSurrogate(String text) {
+  for (var i = 0; i < text.length; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      if (i + 1 >= text.length) return true;
+      final next = text.codeUnitAt(i + 1);
+      if (next < 0xDC00 || next > 0xDFFF) return true;
+      i++;
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void main() {
   late Directory workspace;
   setUp(() {
@@ -51,6 +66,39 @@ void main() {
     expect(result.isError, isTrue);
     expect(result.text, contains('http:// or https://'));
   });
+
+  test(
+    'browser observation clipping does not split UTF-16 surrogate pairs',
+    () async {
+      if (resolveBrowserExecutable() == null) return;
+      final html =
+          '<!doctype html><html><head><meta charset="utf-8"><title>Emoji boundary</title></head>'
+          '<body><p>${'😀' * 2000}</p></body></html>';
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response.headers.contentType = ContentType.html;
+        request.response.add(utf8.encode(html));
+        await request.response.close();
+      });
+      final tool = createObservationTools(workspace.path)
+          .firstWhere((tool) => tool.spec.name == 'browser_snapshot');
+      for (final maxChars in [1000, 1001, 1002, 1003]) {
+        final result = await tool.call({
+          'url': 'http://127.0.0.1:${server.port}/',
+          'max_chars': maxChars,
+        });
+        expect(result.isError, isFalse, reason: result.text);
+        expect(result.text, contains('truncated at'));
+        expect(
+          _hasUnpairedSurrogate(result.text),
+          isFalse,
+          reason: 'max_chars=$maxChars produced an unpaired UTF-16 surrogate',
+        );
+      }
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 
   test(
     'browser observation tools reject oversized or control-character URLs',
