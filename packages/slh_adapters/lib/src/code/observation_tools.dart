@@ -2246,7 +2246,8 @@ List<SlhAgentTool> createControlledInputTools(
               'Controlled browser input in one fresh isolated headless '
               'Chrome/Edge page, after explicit per-call user approval. '
               'Requires an explicit http(s) URL and 1..8 ordered actions: '
-              'click(selector), fill(selector,text) (focus, select existing '
+              'click(selector), double_click(selector), fill(selector,text) (focus, '
+              'select existing '
               'text, Input.insertText) or press(key: Enter/Tab/Escape). '
               'Between actions and after each action it checks that the page '
               'stays on the approved origin; cross-origin navigation stops '
@@ -2281,13 +2282,12 @@ List<SlhAgentTool> createControlledInputTools(
                   'properties': {
                     'type': {
                       'type': 'string',
-                      'enum': ['click', 'fill', 'press'],
+                      'enum': ['click', 'double_click', 'fill', 'press'],
                     },
                     'selector': {
                       'type': 'string',
                       'maxLength': 200,
-                      'description':
-                          'CSS selector for click/fill (max 200 chars)',
+                      'description': 'CSS selector for click/double_click/fill (max 200 chars)',
                     },
                     'text': {
                       'type': 'string',
@@ -2694,6 +2694,7 @@ String _boundedApprovalField(String value, int maxChars) =>
 String _describeBrowserAction(_ControlledBrowserAction action) {
   return switch (action.type) {
     'click' => 'click selector=${jsonEncode(action.selector)}',
+    'double_click' => 'double_click selector=${jsonEncode(action.selector)}',
     'fill' =>
       'fill selector=${jsonEncode(action.selector)} '
           'text=${_redactedText(action.text!)}',
@@ -2720,13 +2721,14 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
       map[entry.key as String] = entry.value;
     }
     final type = map['type'];
-    if (type is! String || !const ['click', 'fill', 'press'].contains(type)) {
+    if (type is! String ||
+        !const ['click', 'double_click', 'fill', 'press'].contains(type)) {
       throw const _ControlledInputException(
-        'action.type must be click, fill or press.',
+        'action.type must be click, double_click, fill or press.',
       );
     }
     final allowed = switch (type) {
-      'click' => const {'type', 'selector'},
+      'click' || 'double_click' => const {'type', 'selector'},
       'fill' => const {'type', 'selector', 'text'},
       _ => const {'type', 'key'},
     };
@@ -2740,7 +2742,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
     String? selector;
     String? text;
     String? pressKey;
-    if (type == 'click' || type == 'fill') {
+    if (type == 'click' || type == 'double_click' || type == 'fill') {
       final rawSelector = map['selector'];
       if (rawSelector is! String ||
           rawSelector.isEmpty ||
@@ -3009,6 +3011,43 @@ Future<void> _browserClickSelector(_CdpClient client, String selector) async {
   });
 }
 
+Future<void> _browserDoubleClickSelector(
+  _CdpClient client,
+  String selector,
+) async {
+  final info = await _browserInspectSelector(client, selector);
+  if (info['visible'] != true || info['inViewport'] != true) {
+    throw const _ControlledInputException(
+      'double_click target is not visible in the viewport',
+    );
+  }
+  final x = info['x'];
+  final y = info['y'];
+  if (x is! num || y is! num || !x.isFinite || !y.isFinite) {
+    throw const _ControlledInputException(
+      'double_click target has no finite coordinates',
+    );
+  }
+  for (final clickCount in [1, 2]) {
+    await client.send('Input.dispatchMouseEvent', {
+      'type': 'mousePressed',
+      'x': x,
+      'y': y,
+      'button': 'left',
+      'buttons': 1,
+      'clickCount': clickCount,
+    });
+    await client.send('Input.dispatchMouseEvent', {
+      'type': 'mouseReleased',
+      'x': x,
+      'y': y,
+      'button': 'left',
+      'buttons': 0,
+      'clickCount': clickCount,
+    });
+  }
+}
+
 Future<void> _browserFillSelector(
   _CdpClient client,
   String selector,
@@ -3159,6 +3198,8 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
     switch (action.type) {
       case 'click':
         await _browserClickSelector(client, action.selector!);
+      case 'double_click':
+        await _browserDoubleClickSelector(client, action.selector!);
       case 'fill':
         await _browserFillSelector(client, action.selector!, action.text!);
       case 'press':

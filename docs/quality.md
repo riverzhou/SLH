@@ -6294,6 +6294,22 @@ flutter analyze
 - 限制：测试稳定性加固，不改变生产超时、不降硬断言；不能保证极端高负载/所有OS
   句柄释放/其它平台；历史§4.198/4.199/4.208仍保留；Windows-first CUA待续。
 
+### 4.210 LH-163 browser_interact 新增审批后 double_click(selector)（2026-12-21）
+- 生产：observation_tools description1056→1080 chars（+24≈6 token本地粗估）；
+  schema action.type enum加double_click；parser允许type+selector（≤200/noASCII控制/
+  sensitive pattern拒绝保持）；descriptor加double_click selector；新CDP helper
+  _browserDoubleClickSelector visible/inViewport/finite coords检查后两次
+  Input.dispatchMouseEvent pressed/released clickCount1再2；原动作后180ms同源检查/
+  1..8/timeout/审批/隔离headless保持；无新文件/依赖/存储/网络/JS注入。
+- 测试：真实loopback/headless页面新增#dbl ondblclick写double1计数；既有approval
+  and sends approved actions真实test加double_click#dbl为首动作，共5动作；断言真实
+  页面结果`double 1`、5/5 approval、actions含double_click selector、原click/fill/
+  press/Tab/save/redaction证据保持；定向passed；总测试仍371/format151/arch80。
+- 全量：371 tests通过（domain49/contracts2/adapters257/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅本机headless Chrome/Edge loopback；未验证其它平台/浏览器/真实第三方/复杂
+  pointer events/触屏/三击/拖动/真实模型A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
