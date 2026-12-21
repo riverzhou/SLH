@@ -52,7 +52,7 @@
 - 全量：**366 测试**通过（domain49/contracts2/adapters252/UI38/app25）、
   format150、架构79文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.187。
-- 本地提交（未 push/tag）：`<LH151_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`e0ff9ed` —
   `feat: add approved Windows desktop click message tool`；随后
   `docs: close LH-151 desktop click batch`。
 
