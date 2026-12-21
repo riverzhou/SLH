@@ -6557,6 +6557,20 @@ flutter analyze
   未做前不实现生产代码。本轮纯设计文档，无生产/测试/依赖/schema；不宣称剪贴板已交付。
   当前基线仍372 tests/format151/arch80/Release。目标active。
 
+### 4.236 LH-175 browser_interact 新增 hover(selector)（2026-12-21）
+- 生产：description1273→1290 chars（+17≈4 token本地粗估）；schema type enum/parser/
+  descriptor新增hover；parser错误类型同步；_browserHoverSelector visible/inViewport/
+  finite coords后CDP mouseMoved button none/buttons0/pointerType mouse；无新文件/
+  依赖/存储/网络/接口；format151/arch80不变。
+- 测试：真实loopback页面新增#hov onmouseover写hovered1；既有真实clear/keys/scroll/
+  right_click测试追加hover#hov共7动作，断言真实StaticText hovered1、7/7 actions、
+  审批actions含hover selector，原context1/scroll/keys/clear证据保持；定向passed；
+  无新增test函数总测试仍372/format151/arch80。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅本机headless Chrome/Edge loopback自建按钮；未验证其它浏览器/平台/第三方/
+  CSS悬停菜单/延迟tooltip/触屏/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
