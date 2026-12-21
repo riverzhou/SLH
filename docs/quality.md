@@ -7787,7 +7787,9 @@ flutter analyze
   命名空间；不自动让 runner 产出报告、不执行/改写报告；仅通用 XML fixture+真实
   bash 写文件验证，未跑真实 pytest 落盘兼容；仅 Windows 实测。
 - 回滚：移除 parser/可选 arg/读取接线/测试/文档即回 LH-217；无依赖/schema/存储
-  迁移。本地提交见 [lh218 任务卡](tasks/lh218-run-check-junit-xml.md#4-验证与提交)。
+  迁移。本地提交（未 push/tag）：`ff110e9` —
+  `feat: summarize explicit JUnit XML reports in run_check`；详见
+  [lh218 任务卡](tasks/lh218-run-check-junit-xml.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
