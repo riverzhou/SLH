@@ -121,6 +121,7 @@ final class ChatToolCall {
     required this.status,
     this.detail,
     this.output,
+    this.images = const [],
   });
 
   final String id;
@@ -129,8 +130,13 @@ final class ChatToolCall {
   final ChatToolCallStatus status;
   final String? detail;
   final String? output;
+  final List<MessageImage> images;
 
-  ChatToolCall copyWith({ChatToolCallStatus? status, String? output}) {
+  ChatToolCall copyWith({
+    ChatToolCallStatus? status,
+    String? output,
+    List<MessageImage>? images,
+  }) {
     return ChatToolCall(
       id: id,
       name: name,
@@ -138,6 +144,7 @@ final class ChatToolCall {
       status: status ?? this.status,
       detail: detail,
       output: output ?? this.output,
+      images: images ?? this.images,
     );
   }
 }
@@ -685,6 +692,7 @@ class ChatController extends Notifier<ChatState> {
             :final toolCallId,
             :final failed,
             :final output,
+            :final images,
           ):
             _updateEntry(
               assistantId,
@@ -697,6 +705,7 @@ class ChatController extends Notifier<ChatState> {
                             ? ChatToolCallStatus.failed
                             : ChatToolCallStatus.completed,
                         output: output,
+                        images: images,
                       )
                     else
                       call,

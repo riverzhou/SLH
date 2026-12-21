@@ -599,6 +599,9 @@ void main() {
           events.whereType<ModelToolCallFinished>().single.failed,
           isFalse,
         );
+        final finished = events.whereType<ModelToolCallFinished>().single;
+        expect(finished.images, hasLength(1));
+        expect(finished.images.single.bytes, orderedEquals(image.bytes));
         expect(events.last, isA<ModelCompleted>());
       },
     );
@@ -685,7 +688,10 @@ void main() {
         if (artifact.existsSync()) artifact.deleteSync();
       });
       expect(artifact.readAsBytesSync(), orderedEquals(imageBytes));
-      expect(events.whereType<ModelToolCallFinished>().single.failed, isFalse);
+      final finished = events.whereType<ModelToolCallFinished>().single;
+      expect(finished.failed, isFalse);
+      expect(finished.images, hasLength(1));
+      expect(finished.images.single.bytes, orderedEquals(imageBytes));
     }, timeout: const Timeout(Duration(seconds: 120)));
 
     test(

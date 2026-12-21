@@ -5421,6 +5421,37 @@ flutter analyze
 - 未验证/限制：未改 fill text/value 内容语义/其他平台/真实模型 A/B；完整 CUA/
   工程深化待续。
 
+### 4.163 LH-132 工具返回截图在 UI 展开工具结果中展示（2026-12-21）
+- 数据流：`ToolOutput.structured` host-only → `ModelToolCallFinished.images` →
+  `ChatToolCall.images` → 展开 tool-content 的「工具截图」预览；不新增模型/提示/
+  权限/网络/存储，R1+0。
+- domain `ModelToolCallFinished` 新 `List<MessageImage> images = const []`；
+  equality/hash 含图像 mediaType/name/bytes 内容（`_sameImages`）；toString 带
+  images 数量；旧 const 构造/事件兼容。新 domain test `tool-call finished events
+  compare host-only images by content`（equal/hash相同、不同bytes不等、默认空）
+  passed → domain 48→49。
+- gateway adapter：`SlhToolResult.images` 非空时 `ToolOutput.structured` =
+  `{'images':[{'media_type','bytes','name'}]}`；无图像 null。vendor structured
+  host-facing 不送模型不截断；model-facing ImageBlock 原样保留。
+  `_toolResultImages` 防御解析：Map/images List≤4、media_type String/bytes List、
+  MessageImage.fromBytes校验/规范化、mediaType 一致，畸形项忽略不影响模型流；
+  ToolResultEvent 映射 images 到 ModelToolCallFinished。
+  现有 `_ImageReturningTool` gateway test 与 LH-128 真实 browser screenshot
+  gateway test 增断言 finished.images 数量/bytes（后者 bytes==artifact）passed。
+- UI：ChatToolCall 新 `images`（copyWith保持/可覆盖）；controller 从
+  ModelToolCallFinished(:images) 映射；展开 tool-content 在结果段后显示
+  「工具截图」「工具实际返回 N 张图像」+ Wrap 复用 `_EntryImage`（key
+  `entry-image-tool-<entryId>-<callId>-<index>`，tooltip=image.name）；
+  折叠时隐藏；不改 Image.memory/errorBuilder/主题尺寸。
+- 新 UI widget test `renders validated tool-returned images in the expanded tool
+  result`：发送→开始→展开→finished(images PNG)→preview/key/文本/tooltip 存在→
+  折叠后不存在→close；passed。UI 36→37；新增2 tests，总测试349→**351**。
+- 自动化证据（**351 测试**通过：domain49/contracts2/adapters238/UI37/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：无真实 Windows GUI 手工点验/DPI/长列表视觉回归/放大下载；widget
+  test用真实PNG bytes+真实Image.memory；不覆盖第三方其他图像工具；未做真实模型
+  视觉闭环/A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

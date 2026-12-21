@@ -239,6 +239,7 @@ final class HarnessModelGateway implements ModelGateway {
             :final toolUseId,
             :final isError,
             :final content,
+            :final structured,
           ):
             if (!terminalSent) {
               final wasSubagent = subagentTaskIds.remove(toolUseId);
@@ -248,6 +249,7 @@ final class HarnessModelGateway implements ModelGateway {
                   toolCallId: toolUseId,
                   failed: isError,
                   output: content.trim().isEmpty ? null : content.trim(),
+                  images: _toolResultImages(structured),
                 );
               }
               if (wasSubagent) {
@@ -506,6 +508,33 @@ final class HarnessModelGateway implements ModelGateway {
 }
 
 /// Keeps the vendor HarnessTool type inside `lib/src/harness/`.
+List<MessageImage> _toolResultImages(Object? structured) {
+  if (structured is! Map) return const [];
+  final raw = structured['images'];
+  if (raw is! List || raw.length > MessageImage.maxImagesPerMessage) {
+    return const [];
+  }
+  final images = <MessageImage>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final mediaType = item['media_type'];
+    final bytes = item['bytes'];
+    final name = item['name'];
+    if (mediaType is! String || bytes is! List) continue;
+    try {
+      final image = MessageImage.fromBytes(
+        List<int>.from(bytes),
+        name: name is String ? name : null,
+      );
+      if (image.mediaType != mediaType) continue;
+      images.add(image);
+    } on Object {
+      // Host-display metadata is best-effort; malformed images are ignored.
+    }
+  }
+  return List.unmodifiable(images);
+}
+
 final class _SlhHarnessToolAdapter extends harness.HarnessTool {
   _SlhHarnessToolAdapter(this._tool);
 
@@ -548,6 +577,18 @@ final class _SlhHarnessToolAdapter extends harness.HarnessTool {
               mediaType: image.mediaType,
             ),
         ],
+        structured: result.images.isEmpty
+            ? null
+            : {
+                'images': [
+                  for (final image in result.images)
+                    {
+                      'media_type': image.mediaType,
+                      'bytes': image.bytes,
+                      'name': image.name,
+                    },
+                ],
+              },
         isError: result.isError,
       );
     } on Object catch (error) {

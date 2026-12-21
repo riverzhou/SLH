@@ -1,3 +1,4 @@
+import '../conversation/message_image.dart';
 import '../tokens/usage.dart';
 
 /// Why a model response finished normally.
@@ -186,27 +187,62 @@ final class ModelToolCallFinished extends ModelEvent {
     required this.toolCallId,
     required this.failed,
     this.output,
+    this.images = const [],
   });
 
   final String toolCallId;
   final bool failed;
   final String? output;
 
+  /// Validated tool-returned raster images for host display only.
+  ///
+  /// They are never re-sent by the UI; the model already receives its own
+  /// image blocks through the tool result path.
+  final List<MessageImage> images;
+
   @override
   bool operator ==(Object other) {
     return other is ModelToolCallFinished &&
         other.toolCallId == toolCallId &&
         other.failed == failed &&
-        other.output == output;
+        other.output == output &&
+        _sameImages(other.images, images);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(ModelToolCallFinished, toolCallId, failed, output);
+  int get hashCode => Object.hash(
+    ModelToolCallFinished,
+    toolCallId,
+    failed,
+    output,
+    Object.hashAll(
+      images.map(
+        (image) => Object.hash(image.mediaType, Object.hashAll(image.bytes)),
+      ),
+    ),
+  );
 
   @override
   String toString() =>
-      'ModelToolCallFinished(toolCallId: $toolCallId, failed: $failed)';
+      'ModelToolCallFinished(toolCallId: $toolCallId, failed: $failed, '
+      'images: ${images.length})';
+}
+
+bool _sameImages(List<MessageImage> a, List<MessageImage> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].mediaType != b[i].mediaType || a[i].name != b[i].name) {
+      return false;
+    }
+    final left = a[i].bytes;
+    final right = b[i].bytes;
+    if (left.length != right.length) return false;
+    for (var j = 0; j < left.length; j++) {
+      if (left[j] != right[j]) return false;
+    }
+  }
+  return true;
 }
 
 /// Terminal event for a normally completed response.

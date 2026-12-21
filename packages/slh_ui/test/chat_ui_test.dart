@@ -506,6 +506,61 @@ void main() {
   );
 
   testWidgets(
+    'renders validated tool-returned images in the expanded tool result',
+    (tester) async {
+      final image = MessageImage.fromBytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGO8o6bGwMDAxAAGAA7AASzRwFDwAAAAAElFTkSuQmCC',
+        ),
+        name: 'interact_test.png',
+      );
+      final gateway = ControllableGateway();
+      addTearDown(gateway.closeAll);
+      final container = await _pumpChat(tester, gateway: gateway);
+      await tester.enterText(
+        find.byKey(const Key('composer-input')),
+        'take a screenshot',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer-send')));
+      await tester.pump();
+      final entryId = container.read(chatControllerProvider).entries.last.id;
+      gateway.latest.add(
+        const ModelToolCallStarted(
+          toolCallId: 'call-shot',
+          name: 'browser_interact',
+          label: '受控浏览器输入',
+          detail: '{"screenshot":true}',
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(Key('tool-toggle-$entryId-call-shot')));
+      await tester.pump();
+      gateway.latest.add(
+        ModelToolCallFinished(
+          toolCallId: 'call-shot',
+          failed: false,
+          output: 'screenshot: /tmp/interact_test.png',
+          images: [image],
+        ),
+      );
+      await tester.pump();
+      final preview = find.byKey(
+        ValueKey('entry-image-tool-$entryId-call-shot-0'),
+      );
+      expect(preview, findsOneWidget);
+      expect(find.text('工具截图'), findsOneWidget);
+      expect(find.text('工具实际返回 1 张图像'), findsOneWidget);
+      expect(find.byTooltip('interact_test.png'), findsOneWidget);
+      await tester.tap(find.byKey(Key('tool-toggle-$entryId-call-shot')));
+      await tester.pump();
+      expect(preview, findsNothing);
+      await gateway.latest.close();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
     'renders fenced code with multiple syntax colors alongside Markdown',
     (tester) async {
       final gateway = ControllableGateway();

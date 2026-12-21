@@ -726,6 +726,26 @@ class _ToolCallDisclosureState extends State<_ToolCallDisclosure> {
                       ? colors.warm
                       : null,
                 ),
+                if (call.images.isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  _ToolDetailSection(
+                    label: '工具截图',
+                    text: '工具实际返回 ${call.images.length} 张图像',
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (var index = 0; index < call.images.length; index++)
+                        _EntryImage(
+                          entryId: 'tool-${widget.entryId}-${call.id}',
+                          index: index,
+                          image: call.images[index],
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

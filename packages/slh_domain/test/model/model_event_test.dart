@@ -136,5 +136,77 @@ void main() {
         ),
       );
     });
+
+    test('tool-call finished events compare host-only images by content', () {
+      final first = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+        2,
+        3,
+      ], name: 'shot.png');
+      final second = MessageImage.fromBytes(const [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+        2,
+        3,
+      ], name: 'shot.png');
+      final a = ModelToolCallFinished(
+        toolCallId: 'c1',
+        failed: false,
+        output: 'shot',
+        images: [first],
+      );
+      final b = ModelToolCallFinished(
+        toolCallId: 'c1',
+        failed: false,
+        output: 'shot',
+        images: [second],
+      );
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(
+        a,
+        isNot(
+          ModelToolCallFinished(
+            toolCallId: 'c1',
+            failed: false,
+            output: 'shot',
+            images: [
+              MessageImage.fromBytes(const [
+                0x89,
+                0x50,
+                0x4E,
+                0x47,
+                0x0D,
+                0x0A,
+                0x1A,
+                0x0A,
+                1,
+                2,
+                4,
+              ], name: 'shot.png'),
+            ],
+          ),
+        ),
+      );
+      expect(
+        const ModelToolCallFinished(toolCallId: 'c1', failed: false).images,
+        isEmpty,
+      );
+    });
   });
 }
