@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="3" time="0.001" timestamp="2026-01-01T00:00:00.000000+08:00" hostname="generated-host"><testcase classname="test_sample" name="test_passes" time="0.001" /><testcase classname="test_sample" name="test_fails" time="0.001"><failure message="AssertionError: math mismatch&#10;assert (2 + 2) == 5">def test_fails():
+&gt;       assert 2 + 2 == 5, "math mismatch"
+E       AssertionError: math mismatch
+E       assert (2 + 2) == 5
+
+test_sample.py:6: AssertionError</failure></testcase><testcase classname="test_sample" name="test_skipped" time="0.001"><skipped type="pytest.skip" message="not now"><temp>\test_sample.py:11: not now</skipped></testcase></testsuite></testsuites>

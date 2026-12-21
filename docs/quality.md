@@ -8329,6 +8329,24 @@ flutter analyze
 - 回滚：移除新增断言/本卡即回 LH-241。本地提交（未 push/tag）：`a93458d` —
   `test: cover model-profiles flag in normal profile selection`；详见
   [lh242 任务卡](tasks/lh242-model-profiles-normal-selection-regression.md#3-验证与提交)。
+### 4.333 LH-243 真实 pytest 9.1.1 JUnit XML fixture（2026-12-21）
+- 实测 pytest 9.1.1（Python314）在临时目录生成真实 `--junitxml`（pass/fail/
+  skip 三用例，exit1 `.Fs` 1 failed/1 passed/1 skipped）；XML 853 bytes 包含
+  嵌套 testsuite、failure message `&#10;`/`&gt;`、skipped type/message。
+- 固化 `packages/slh_adapters/test/fixtures/pytest_9_1_1_junit_sample.xml`：
+  仅 time/timestamp/hostname/temp路径/用户名脱敏，结构/计数字段保留807 bytes；
+  `test_failure_parser_test.dart` 新 real-pytest test（adapters302→**303**、
+  总499→**500**）复制 fixture→run_check(junit_xml_path) 真只读路径断言
+  failed1/passed1/skipped1、failed_tests test_sample::test_fails、evidence
+  source=junit_xml/path/framework、bytes不变。定向1/1通过；format184/arch95不变。
+- 无生产/依赖/存储变更；未测 pytest parametrize/errors/collection errors/
+  xfail/多级testsuite变体；fixture脱敏不算原始字节；测试不调用pytest/Python。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
+  adapters303、UI38、app68，总计 **500** 测试；Windows Release 构建成功（6.9s）。
+- 回滚：移除fixture/test/本记录即回 LH-242；无迁移。本地提交（未 push/tag）：
+  `feat-commit-placeholder` — 见紧随的收尾记录；详见
+  [lh243 任务卡](tasks/lh243-real-pytest-junit-validation.md#3-回滚与验证)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -868,4 +868,55 @@ def test_flaky():
     expect(bomEvidence['junit_xml_path'], 'bom.xml');
     expect(bomEvidence['test_summary'], isA<Map<String, Object?>>());
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'run_check reads a real pytest 9.1 JUnit XML fixture read-only',
+    () async {
+      if (resolveBashExecutable() == null) return;
+      final fixture = File('test/fixtures/pytest_9_1_1_junit_sample.xml');
+      expect(fixture.existsSync(), isTrue, reason: fixture.path);
+      final fixtureBytes = fixture.readAsBytesSync();
+      final root = Directory.systemTemp.createTempSync('slh-pytest-junit-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final report = File(p.join(root.path, 'pytest-junit.xml'))
+        ..writeAsBytesSync(fixtureBytes);
+      final tools = _tools(
+        root.path,
+        environment: {
+          'SLH_PROJECT_CHECKS': jsonEncode({
+            'checks': [
+              {'id': 'exit-check', 'kind': 'test', 'command': 'exit 0'},
+            ],
+          }),
+        },
+      );
+      final result = await tools['run_check']!.call({
+        'check_id': 'exit-check',
+        'junit_xml_path': 'pytest-junit.xml',
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains('test_summary: junit-xml failed=1 passed=1 skipped=1'),
+      );
+      expect(result.text, contains('failed_tests:'));
+      expect(result.text, contains('test_sample::test_fails'));
+      expect(
+        result.text,
+        contains('junit_xml: pytest-junit.xml (source: explicit JUnit report)'),
+      );
+      final evidence = _evidence(result.text);
+      expect(evidence['test_summary_source'], 'junit_xml');
+      expect(evidence['junit_xml_path'], 'pytest-junit.xml');
+      final summary = (evidence['test_summary']! as Map)
+          .cast<String, Object?>();
+      expect(summary['framework'], 'junit-xml');
+      expect(summary['failed'], 1);
+      expect(summary['passed'], 1);
+      expect(summary['skipped'], 1);
+      expect(summary['failed_tests'], contains('test_sample::test_fails'));
+      expect(report.readAsBytesSync(), orderedEquals(fixtureBytes));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }
