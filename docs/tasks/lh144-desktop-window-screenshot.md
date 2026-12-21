@@ -70,7 +70,7 @@ false，maxOutputChars4000。
   format148、架构77文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.180；ADR 0010补记用户确认
   的 Windows-first 范围。
-- 本地提交（未 push/tag）：`<LH144_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`0f1a0b8` —
   `feat: add read-only Windows desktop screenshot tool`；随后
   `docs: close LH-144 desktop screenshot batch`。
 
