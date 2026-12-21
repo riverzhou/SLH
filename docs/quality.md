@@ -8264,6 +8264,20 @@ flutter analyze
 - 仅 docs；无生产/测试/依赖/存储变更，基线仍498/adapters302/format184/arch95，
   不重跑全量门。详见
   [lh238 后续调查卡](tasks/lh238-luals-clean-diagnostics-followup.md)。
+### 4.329 LH-239 LuaLS 合法 settings 探针（2026-12-21，仍不接入）
+- LH-238 GitHub release URL 超时后，本轮 GitHub API 可用；取 tag 3.19.4 Windows
+  x64 asset id 873951861 经 API asset+Accept octet-stream 下载（首次超时重试
+  成功，完整4,504,607 bytes zip，仅系统 temp）。custom server settings：
+  Lua.diagnostics.enable=true/workspaceDelay=0/workspaceRate=100；合法 fixture
+  local function add/config table/return。
+- 结果：code_symbols isError=false（9 shown of9，hash正确）；code_diagnostics
+  在30000ms后仍 isError=true `Lua diagnostics failed: Lua language server timed
+  out after 30000ms; the server was stopped.`——settings未提供干净文件首次
+  publish。结论继续不接入 built-in Lua preset，不改适配器等待语义。
+- 临时 zip/解压目录/release JSON/探针 test 已清理；无生产/测试/依赖改动；
+  基线仍498/domain89/contracts2/adapters302/UI38/app67、format184/arch95；
+  仅 docs 不重跑全量门。详见
+  [lh239 设置探针卡](tasks/lh239-luals-settings-probe.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

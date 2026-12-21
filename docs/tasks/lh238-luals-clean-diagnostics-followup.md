@@ -26,6 +26,8 @@
   保留 LH-232/234 的其它语言能力与 guard 不变；测试基线仍498（domain89/
   contracts2/adapters302/UI38/app67）、format184/arch95；仅 docs，不重跑全量门。
 - 回滚：移除本调查卡/quality记录即回 LH-237；无依赖/存储/schema迁移。
+- 后续：LH-239 已通过 GitHub API 成功临时取回 LuaLS 并执行合法 settings 探针，
+  干净文件仍30s超时，继续不接入；详见 `lh239-luals-settings-probe.md`。
 
 ## 3. 验证与提交
 
