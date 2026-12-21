@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as p;
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_adapters/src/platform/win32_desktop.dart' as win32;
 import 'package:slh_domain/slh_domain.dart';
@@ -683,6 +684,30 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test('desktop_screenshot refuses minimized or stale hwnd without retaining artifacts', () async {
+    if (!Platform.isWindows) return;
+    final probe = await _startInputProbe(minimized: true);
+    addTearDown(() => _stopProbe(probe));
+    final hwnd = await probe.hwnd;
+    final screenshot = createObservationTools(workspace.path)
+        .singleWhere((tool) => tool.spec.name == 'desktop_screenshot');
+    final directory = Directory(
+      p.join(Directory.systemTemp.path, 'slh_desktop_screenshots'),
+    );
+    Set<String> existing() => directory.existsSync()
+        ? directory.listSync().map((entry) => entry.path).toSet()
+        : <String>{};
+    final before = existing();
+    final minimized = await screenshot.call({'hwnd': hwnd});
+    expect(minimized.isError, isTrue);
+    expect(minimized.text, contains('minimized'));
+    expect(minimized.text, contains('no capture was performed'));
+    final stale = await screenshot.call({'hwnd': 2147483000});
+    expect(stale.isError, isTrue);
+    expect(stale.text, contains('not a current visible top-level window'));
+    expect(existing().difference(before), isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test(
     'desktop_interact deny and allowlist failures perform no UIA action',
