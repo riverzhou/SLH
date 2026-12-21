@@ -70,6 +70,7 @@ var _dragStartY = 0;
 var _dragMoveX = 0;
 var _dragMoveY = 0;
 var _wheels = 0;
+var _doubleClicks = 0;
 
 void main(List<String> arguments) {
   if (!Platform.isWindows) {
@@ -310,6 +311,15 @@ void main(List<String> arguments) {
       _writeStatus(
         '${msg == 0x0204 ? 'Right' : 'Middle'}Clicked $x,$y $_clicks',
       );
+      return 0;
+    }
+    if (msg == 0x0203) {
+      _doubleClicks++;
+      final x = lParam & 0xFFFF;
+      final y = (lParam >> 16) & 0xFFFF;
+      _buttonDown = true;
+      _dragging = false;
+      _writeStatus('DoubleClicked $x,$y $_doubleClicks');
       return 0;
     }
     if (msg == 0x0102) {

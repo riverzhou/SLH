@@ -76,6 +76,29 @@ bool postWin32ClientButtonClick(int hwnd, int x, int y, String button) {
   return moved != 0 && down != 0 && up != 0;
 }
 
+/// Posts one bounded left-button double-click (down/up/dblclk/up) to a window.
+bool postWin32ClientDoubleClick(int hwnd, int x, int y) {
+  if (!Platform.isWindows) {
+    throw StateError('Windows mouse input is Windows-only.');
+  }
+  if (x < 0 || y < 0 || x > 0xFFFF || y > 0xFFFF) {
+    throw ArgumentError('Client coordinates are outside message range.');
+  }
+  final user32 = DynamicLibrary.open('user32.dll');
+  final post = user32
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
+        int Function(Pointer<Void>, int, int, int)
+      >('PostMessageW');
+  final window = Pointer<Void>.fromAddress(hwnd);
+  final point = (y << 16) | (x & 0xFFFF);
+  return post(window, 0x0200, 0, point) != 0 &&
+      post(window, 0x0201, 1, point) != 0 &&
+      post(window, 0x0202, 0, point) != 0 &&
+      post(window, 0x0203, 1, point) != 0 &&
+      post(window, 0x0202, 0, point) != 0;
+}
+
 /// Posts one bounded left-button drag from client start to end.
 bool postWin32ClientLeftDrag(int hwnd, int fromX, int fromY, int toX, int toY) {
   if (!Platform.isWindows) {

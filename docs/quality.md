@@ -6182,6 +6182,22 @@ flutter analyze
 - 该检查只证明本次快照无匹配遗留probe，不代替对所有平台/外部程序的资源审计；
   工作树干净，目标保持active，不标记整体完成。
 
+### 4.202 LH-157 desktop_click 可选 left double_click（2026-12-21）
+- 生产：win32_desktop_mouse.dart新postWin32ClientDoubleClick PostMessageW move/
+  left-down/up/left-dblclk0x0203/up到显式hwnd；0..65535/WinOnly。observation_tools
+  desktop_click schema optional boolean double_click默认false；runtime boolean校验/
+  double仅left，right/middle+true preapproval error；double actions left double-click
+  at client，成功输出double_click:true；single保持；无新工具/文件/factory/app gate/
+  依赖/存储/网络；format151/arch80不变。
+- 测试扩展既有desktop_click真实test：right double preapproval error/requests仍4；
+  approved left double(170,160)→success double_click true；fixture WM_LBUTTONDBLCLK
+  0x0203写DoubleClicked170,1601；requests5 actions含left double-click路径；原
+  left/right/middle证据保持；定向passed。无新增test函数，总测试仍370
+  （domain49/contracts2/adapters256/UI38/app25）、format151/arch80/analyze/Release通过。
+- 未验证/限制：仅自建WndProc；未验证真实第三方app/Windows双击时序/系统按键/
+  三击/拖动/自定义class/高DPI/其它平台/真实模型A/B；不保证app行为；Windows-first
+  CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

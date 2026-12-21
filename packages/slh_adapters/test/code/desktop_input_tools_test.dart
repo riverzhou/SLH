@@ -1005,6 +1005,40 @@ void main() {
         requests[3].actions.join('\n'),
         contains('middle click at client (160, 150)'),
       );
+      final invalidDouble = await clickTool.call({
+        'hwnd': hwnd,
+        'x': 100,
+        'y': 100,
+        'button': 'right',
+        'double_click': true,
+      });
+      expect(invalidDouble.isError, isTrue);
+      expect(invalidDouble.text, contains('only supported for the left'));
+      expect(requests, hasLength(4));
+      final doubled = await clickTool.call({
+        'hwnd': hwnd,
+        'x': 170,
+        'y': 160,
+        'double_click': true,
+      });
+      expect(doubled.isError, isFalse, reason: doubled.text);
+      expect(doubled.text, contains('double_click: true'));
+      var names = <String>[];
+      for (var attempt = 0; attempt < 100; attempt++) {
+        names = win32
+            .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+            .nodes
+            .map((node) => node.name)
+            .toList();
+        if (names.contains('DoubleClicked 170,160 1')) break;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(names, contains('DoubleClicked 170,160 1'));
+      expect(requests, hasLength(5));
+      expect(
+        requests.last.actions.join('\n'),
+        contains('left double-click at client (170, 160)'),
+      );
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
