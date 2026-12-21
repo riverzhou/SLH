@@ -45,6 +45,11 @@
   全量门；本轮新增domain tests 3项均已单独通过。
 - 本地提交（未 push/tag）：`aba1fc7` —
   `feat: add approval-gated in-memory capability activation leases`；随后 docs 收尾提交。
+- 复测：round73 隔离 concurrent headless screenshot test 1s 1/1通过，随后默认 env
+  完整全量门单次通过：architecture105 文件0违规、`flutter analyze` 无问题、
+  format203 文件0改；domain92、contracts2、adapters307、UI48、app73，总计
+  **522** 测试；Windows Release 成功（17.4s）。先前失败为环境/时序问题，未弱化
+  断言；基线更新为522。
 
 ## 4. 提交
 

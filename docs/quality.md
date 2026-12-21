@@ -8725,6 +8725,11 @@ flutter analyze
   domain文件/导出/测试/本卡/ADR追加/quality即回LH-265。本地提交（未 push/tag）：
   `aba1fc7` — `feat: add approval-gated in-memory capability activation leases`；
   详见 [lh266 任务卡](tasks/lh266-capability-activation-lease.md#4-提交)。
+- 复测（LH-266 round73）：隔离并发 headless 截图 test 1s 1/1通过；随后默认 env
+  完整全量门单次通过：architecture105 文件0违规、`flutter analyze` 无问题、
+  format203 文件0改；domain92、contracts2、adapters307、UI48、app73，总计
+  **522** 测试；Windows Release 构建成功（17.4s）。先前浏览器并发失败为环境/时序
+  问题，未弱化任何断言；文档基线更新为522。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
