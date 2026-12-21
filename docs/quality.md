@@ -8817,7 +8817,8 @@ flutter analyze
   gates/server路径；单次完整通过）：architecture105 文件0违规、`flutter analyze`
   无问题、format203 文件0改；domain95、contracts2、adapters307、UI48、app74，
   总计 **526** 测试；Windows Release构建成功（46.9s）。回滚：移除
-  readInstalledManifest方法/断言/文档即回LH-271。本地提交见
+  readInstalledManifest方法/断言/文档即回LH-271。本地提交（未 push/tag）：`8c0bdb6` —
+  `feat: read validated installed capability manifest content`；详见
   [lh272 任务卡](tasks/lh272-read-installed-manifest.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
