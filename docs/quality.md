@@ -8026,7 +8026,9 @@ flutter analyze
 - 限制：仅摘要/时间线两模式（无 JSON/filter/replay），仍完整读/校验文件，
   不宣称降低读/校验成本；重复 flag 幂等；仅 Windows 实测。
 - 回滚：移除 summaryOnly 分支/flag/接线/测试/文档即回 LH-226；无依赖/schema/
-  存储迁移。本地提交见 [lh227 任务卡](tasks/lh227-trace-summary-only.md#4-验证与提交)。
+  存储迁移。本地提交（未 push/tag）：`3dffcf0` —
+  `feat: add summary-only read-only trace replay option`；详见
+  [lh227 任务卡](tasks/lh227-trace-summary-only.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
