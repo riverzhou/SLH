@@ -8185,7 +8185,9 @@ flutter analyze
   `flutter analyze` 无问题、format184 文件0改；domain89、contracts2、adapters301、
   UI38、app67，总计 **497** 测试；Windows Release 构建成功（50.0s）。
 - 回滚：还原 Bash installHint/测试增强/文档即回 LH-232；无依赖/schema/存储迁移。
-  本地提交见 [lh233 任务卡](tasks/lh233-bash-preset-shellcheck-diagnostics.md#4-验证与提交)。
+  本地提交（未 push/tag）：`e288a9c` —
+  `test: verify Bash LSP diagnostics require shellcheck`；详见
+  [lh233 任务卡](tasks/lh233-bash-preset-shellcheck-diagnostics.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
