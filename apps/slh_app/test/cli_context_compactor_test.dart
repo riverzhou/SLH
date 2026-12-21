@@ -305,6 +305,66 @@ void main() {
   });
 
   test(
+    'provider resolves flag > env > profile with app-compatible aliases',
+    () {
+      expect(
+        cliEffectiveProvider(
+          explicitFlag: null,
+          environmentValue: null,
+          profileDefault: null,
+        ),
+        'openai',
+      );
+      expect(
+        cliEffectiveProvider(
+          explicitFlag: null,
+          environmentValue: null,
+          profileDefault: 'anthropic',
+        ),
+        'anthropic',
+      );
+      expect(
+        cliEffectiveProvider(
+          explicitFlag: null,
+          environmentValue: 'openai-responses',
+          profileDefault: 'anthropic',
+        ),
+        'openai',
+      );
+      expect(
+        cliEffectiveProvider(
+          explicitFlag: null,
+          environmentValue: 'anthropic-messages',
+          profileDefault: 'openai',
+        ),
+        'anthropic',
+      );
+      expect(
+        cliEffectiveProvider(
+          explicitFlag: ' OpenAI_Responses ',
+          environmentValue: 'anthropic',
+          profileDefault: 'anthropic',
+        ),
+        'openai',
+      );
+      expect(
+        () => cliEffectiveProvider(
+          explicitFlag: null,
+          environmentValue: 'gemini',
+          profileDefault: 'openai',
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('未知 provider "gemini"'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
     'CLI budget rejects no-prompt-room combinations with FormatException',
     () {
       for (final maxOutput in [100, 101]) {

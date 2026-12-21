@@ -186,6 +186,29 @@ int cliEffectiveIntOption({
   return parsed;
 }
 
+/// Resolves provider aliases with precedence explicit flag > env > profile.
+String cliEffectiveProvider({
+  required String? explicitFlag,
+  required String? environmentValue,
+  required String? profileDefault,
+}) {
+  final String raw;
+  if (explicitFlag != null) {
+    raw = explicitFlag;
+  } else {
+    final env = environmentValue?.trim();
+    raw = env == null || env.isEmpty ? (profileDefault ?? 'openai') : env;
+  }
+  final normalized = raw.trim().toLowerCase();
+  return switch (normalized) {
+    'openai' || 'openai-responses' || 'openai_responses' => 'openai',
+    'anthropic' || 'anthropic-messages' => 'anthropic',
+    _ => throw FormatException(
+      '未知 provider "$normalized"；只能是 openai 或 anthropic。',
+    ),
+  };
+}
+
 bool? _optionalFlag(String? raw) {
   final value = raw?.trim().toLowerCase();
   if (value == null || value.isEmpty) return null;

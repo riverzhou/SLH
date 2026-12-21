@@ -7590,6 +7590,38 @@ flutter analyze
   依赖/schema。本地提交（未 push/tag）：`71cb858` —
   `feat: support file_names in trusted custom language servers`；详见
   [lh211 任务卡](tasks/lh211-custom-lsp-file-names.md#4-验证与提交)。
+### 4.303 LH-212 CLI legacy SLH_PROVIDER 环境变量（2026-12-21）
+- 缺口：README 声明的 legacy `SLH_PROVIDER` 只在 app bootstrap 生效，CLI 仅认
+  `--provider`。生产：`cli_context_compactor.dart` 新 `cliEffectiveProvider`
+  （显式 flag 非 null 优先 > 非空 env > profile.gateway > 'openai'；trim+lower；
+  接受 app 同款 openai/openai-responses/openai_responses→openai、
+  anthropic/anthropic-messages→anthropic；其他值抛 FormatException 含
+  未知 provider "<normalized>"）。
+- `slh_chat.dart` 在 profile 加载后、预算/图片/workspace/gateway 前解析 provider：
+  非法 `SLH_PROVIDER` 输出 `provider 配置错误: ...` 退64、不回显 secret/不启动
+  网络；`--provider` 解析复用 helper 接受别名；有效 provider 继续决定
+  gateway/baseUrlEnv/keyOptional；`--help`/docs/config 同步。无新 provider/协议/
+  模型路由/依赖/prompt/权限/存储。
+- 测试：`cli_context_compactor_test.dart` 9→10：fallback openai；profile
+  anthropic；env openai-responses 覆盖 profile anthropic；env anthropic-messages
+  覆盖 profile openai；flag `' OpenAI_Responses '` 胜 env anthropic；env gemini
+  抛 FormatException 含未知 provider。app57→58，总471→**472**；format180/arch92
+  不变。
+- 真实 loopback（cloud profile + `SLH_BASE_URL=127.0.0.1:<port>/v1` + fake-key；
+  mock server同时支持 OpenAI Responses 与 Anthropic Messages SSE）：
+  `SLH_PROVIDER=anthropic` → `/v1/messages`、anthropic header true、stdout
+  ANTHROPIC_ANSWER；同 env 再加 `--provider openai` → `/v1/responses`、
+  anthropic header false、stdout OPENAI_ANSWER（flag 胜 env）；
+  `SLH_PROVIDER=gemini` → exit64、stdout空、stderr `provider 配置错误: 未知
+  provider "gemini"；只能是 openai 或 anthropic。`、请求数不增。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters287、UI38、app58，总计 **472** 测试；Windows Release 构建成功（4.5s）。
+- 限制：仅接入 SLH_PROVIDER，不声称全部 legacy app env 已覆盖；别名与 app 一致
+  不含 anthropic_messages 下划线变体；非法 env 在 CLI fail-closed（app 为未配置）；
+  真实 probe 用 loopback mock SSE 验证协议路由，不等于真实模型质量；仅 Windows。
+- 回滚：移除 helper/两处接入/测试/help 文档即回 LH-211；无 schema/存储/依赖迁移。
+  本地提交见 [lh212 任务卡](tasks/lh212-cli-provider-env.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

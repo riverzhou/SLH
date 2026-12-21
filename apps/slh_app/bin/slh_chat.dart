@@ -83,6 +83,8 @@ Super Light Harness · 最小流式命令行
   SLH_REASONING_EFFORT 显式覆盖 profile 默认（显式命令行 flag 又覆盖这些 env）
   SLH_CONTEXT_WINDOW / SLH_MAX_OUTPUT_TOKENS / SLH_SYSTEM_PROMPT（flag > env >
   profile 默认；预算 env 非法/low 时 fail-closed，system env 作为稳定提示覆盖）
+  SLH_PROVIDER=openai|anthropic（兼容 openai-responses/openai_responses/
+  anthropic-messages 别名；显式 --provider 优先，其次 env，再 profile gateway）
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -142,6 +144,17 @@ Future<int> _run(List<String> arguments) async {
       return 64;
     }
   }
+  final String provider;
+  try {
+    provider = cliEffectiveProvider(
+      explicitFlag: options.providerExplicit ? options.provider : null,
+      environmentValue: _env('SLH_PROVIDER'),
+      profileDefault: profile?.gateway,
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('provider 配置错误: ${error.message}');
+    return 64;
+  }
   final int contextWindow;
   final int maxOutputTokens;
   try {
@@ -185,9 +198,6 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
-  final provider = options.providerExplicit
-      ? options.provider
-      : (profile?.gateway ?? 'openai');
   final baseUrl =
       options.baseUrl ??
       _env('SLH_BASE_URL') ??
@@ -881,14 +891,11 @@ final class _Options {
 
       switch (name) {
         case 'provider':
-          final raw = takeValue().trim().toLowerCase();
-          provider = switch (raw) {
-            'openai' || 'openai-responses' => 'openai',
-            'anthropic' => 'anthropic',
-            _ => throw FormatException(
-              '未知 provider "$raw"；只能是 openai 或 anthropic。',
-            ),
-          };
+          provider = cliEffectiveProvider(
+            explicitFlag: takeValue(),
+            environmentValue: null,
+            profileDefault: null,
+          );
           providerExplicit = true;
         case 'model':
           model = takeValue();
