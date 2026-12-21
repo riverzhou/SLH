@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-243）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-246）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -288,7 +288,9 @@
   （profiles 按id，id/display_name/gateway/model/prompt_profile/images）单行JSON；
   单独 --json 报64，沿用相同公开字段/省略规则。LH-241 增 `--model-profiles <path>`
   （flag > SLH_MODEL_PROFILES > prompt资产旁；显式空/缺失fail-closed），
-  list-profiles 与正常profile选择共用。
+  list-profiles 与正常profile选择共用。LH-246 以真实 loopback HttpServer
+  验证显式 --model-profiles 的临时 profile.model sentinel 被 /v1/responses 请求接收，
+  输出 mock 文本且 fake key 不泄露（新增1 test）。
 - **LH-228 `--version`**：新 cli_version.dart `slhCliVersion`（测试校验与 pubspec
   version 一致）；slh_chat/slh_trace 打印各自名称+版本并退出0，在资产/密钥/
   网络读取前短路；不写文件/不联网，3 app tests。
@@ -405,7 +407,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-243 后）：500 测试（domain 89/contracts 2/adapters 303/UI 38/app 68）、
+最近基线（2026-12-21 LH-246 后）：501 测试（domain 89/contracts 2/adapters 303/UI 38/app 69）、
 格式 184 文件、架构 95 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

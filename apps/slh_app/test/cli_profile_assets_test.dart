@@ -469,4 +469,125 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test('--model-profiles drives a real loopback profile request', () async {
+    final root = Directory.systemTemp.createTempSync('slh-model-profiles-e2e-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <Map<String, Object?>>[];
+    final events = <Map<String, Object?>>[
+      {
+        'type': 'response.created',
+        'response': {'id': 'resp_model_profiles_e2e'},
+      },
+      {
+        'type': 'response.output_item.added',
+        'output_index': 0,
+        'item': {
+          'type': 'message',
+          'role': 'assistant',
+          'content': <Object?>[],
+        },
+      },
+      {
+        'type': 'response.output_text.delta',
+        'output_index': 0,
+        'delta': 'Hello model profiles e2e',
+      },
+      {
+        'type': 'response.output_item.done',
+        'output_index': 0,
+        'item': {
+          'type': 'message',
+          'role': 'assistant',
+          'content': [
+            {'type': 'output_text', 'text': 'Hello model profiles e2e'},
+          ],
+        },
+      },
+      {
+        'type': 'response.completed',
+        'response': {
+          'id': 'resp_model_profiles_e2e',
+          'status': 'completed',
+          'usage': {
+            'input_tokens': 11,
+            'output_tokens': 4,
+            'input_tokens_details': {'cached_tokens': 0},
+          },
+        },
+      },
+    ];
+    final sse = [
+      for (final event in events)
+        'event: ${event['type']}\ndata: ${jsonEncode(event)}\n\n',
+    ].join();
+    server.listen((request) async {
+      final body = await utf8.decoder.bind(request).join();
+      requests.add((jsonDecode(body) as Map).cast<String, Object?>());
+      request.response.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'text/event-stream',
+      );
+      request.response.write(sse);
+      await request.response.close();
+    });
+
+    final profiles = (jsonDecode(
+      File('assets/model_profiles.json').readAsStringSync(),
+    ) as Map).cast<String, Object?>();
+    final rewritten = <String, Object?>{
+      ...profiles,
+      'profiles': [
+        for (final raw in profiles['profiles']! as List<Object?>)
+          if (raw is Map && raw['id'] == 'local-qwen4-35b-a3b-strata')
+            {...raw.cast<String, Object?>(), 'model': 'explicit-profile-model'}
+          else
+            raw,
+      ],
+    };
+    final profileFile = File(
+      '${root.path}${Platform.pathSeparator}model_profiles.json',
+    )..writeAsStringSync(jsonEncode(rewritten));
+    final result = await Process.run(
+      _cliDartExecutable(),
+      [
+        'run',
+        'bin/slh_chat.dart',
+        '--profile',
+        'local-qwen4-35b-a3b-strata',
+        '--model-profiles',
+        profileFile.path,
+        '--prompt-assets',
+        'assets/prompts/prompt_profiles.json',
+        '--context-window',
+        '4096',
+        '--max-output-tokens',
+        '32',
+        'hello from loopback test',
+      ],
+      workingDirectory: Directory.current.path,
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+      environment: {
+        'SLH_MODEL_PROFILES': 'missing-env-model-profiles.json',
+        'SLH_STRATA_BASE_URL': 'http://127.0.0.1:${server.port}/v1',
+        'SLH_STRATA_API_KEY': 'fake-loopback-profile-key',
+        'SLH_SUMMARY': '0',
+      },
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout as String, contains('Hello model profiles e2e'));
+    expect(
+      result.stdout as String,
+      isNot(contains('fake-loopback-profile-key')),
+    );
+    expect(
+      result.stderr as String,
+      isNot(contains('fake-loopback-profile-key')),
+    );
+    expect(requests, hasLength(1));
+    expect(requests.single['model'], 'explicit-profile-model');
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

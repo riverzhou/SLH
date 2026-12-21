@@ -8369,6 +8369,25 @@ flutter analyze
 - 回滚：移除新增等号/空值断言/本卡即回 LH-244。本地提交（未 push/tag）：
   `d9a7ee3` — `test: cover model-profiles equals and empty argument boundaries`；
   详见 [lh245 任务卡](tasks/lh245-model-profiles-parse-boundaries.md#3-验证与提交)。
+### 4.336 LH-246 --model-profiles 真实 loopback profile 请求 E2E（2026-12-21，仅 test）
+- 新 app test：在 Flutter test 内启 `HttpServer` loopback mock（Responses SSE
+  返回 `Hello model profiles e2e`、usage11/4）；复制真实 assets/model_profiles.json
+  到 temp，仅把 local-qwen4-35b-a3b-strata.model 改为 sentinel
+  `explicit-profile-model`，以 `--profile ... --model-profiles <temp>
+  --prompt-assets ... --context-window 4096 --max-output-tokens 32` 启动真实
+  bundled dart CLI 子进程；env 的 SLH_MODEL_PROFILES 指向缺失文件，SLH_STRATA_BASE_URL
+  指向本地 mock，fake key 仅进程 env。
+- 断言 exit0/stdout含 `Hello model profiles e2e`/stdout+stderr无fake key/
+  mock 收到的唯一请求 JSON `model == explicit-profile-model`：证明正常 profile
+  分支真实加载显式 --model-profiles 并以其中model发请求，不是仅解析错误路径。
+  定向 test1/1通过约2s；无生产/依赖改动；app68→**69**、总500→**501**；
+  format184/arch95不变。http server/temp file仅test teardown清理。
+- 限制：仅单轮loopback mock，未连真实Qwen/云端/视觉/thinking，未测多轮；仅Windows。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
+  adapters303、UI38、app69，总计 **501** 测试；Windows Release 构建成功（5.5s）。
+- 回滚：移除新增test/本卡即回 LH-245。本地提交（未 push/tag）：见紧随的收尾
+  记录；详见 [lh246 任务卡](tasks/lh246-model-profiles-loopback-e2e.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
