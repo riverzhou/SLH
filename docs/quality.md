@@ -5218,6 +5218,29 @@ flutter analyze
   nonce）；未做其他运行产物全面命名审计/跨进程压力/其他平台/真实模型 A/B；
   完整 CUA/工程深化待续。
 
+### 4.152 LH-125 browser_interact 截图失败/超时临时 artifact 清理（2026-12-21）
+- 问题：LH-119 `screenshot:true` 在抓图已写临时 PNG 后，若外层超时/异常导致
+  browser_interact 返回失败，原实现可能留下未引用的 orphan artifact。
+- 修复（`observation_tools.dart`，R1+0/无 schema/prompt/依赖）：
+  - `_runApprovedBrowserInteract` 新增可选 `onScreenshotSaved(String path)`；
+    `_captureInteractScreenshot` 成功写文件并验证后立即调用回调登记 path；
+  - `_browserInteract` 批准后 try 前：approvalFailed=false、pendingScreenshot；
+    recordScreenshot：已标记失败（晚到抓图）立即删自身 path，否则登记；
+    markFailed：failed=true，清 pending 并删已登记 artifact（容错忽略删除错误）；
+    TimeoutException/_ControlledInputException/_CdpError/Object 每个返回错误前
+    markFailed；成功返回不清理，artifact 与 result.images 保留；
+    外层 Future.timeout 已返回后内层若完成则回调见 failed=true 直接删自身 path。
+  - 只删本次登记 unique path；不扫描/不删其他 artifacts。
+- 原真实 `browser_interact captures an approved screenshot without fill actions`
+  重跑 passed（成功 artifact 文件=images 字节仍存在）；测试函数数量不变344。
+- 未构造确定性失败/超时竞态注入用例，状态路径由代码审计覆盖；未宣称实际
+  复现 orphan。
+- 自动化证据（**344 测试**通过：domain47/contracts2/adapters234/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储；定向真实成功截图测试 passed。
+- 未验证/限制：无真实故障注入/超时后晚到确定测试；未改其他 artifact/平台/
+  真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

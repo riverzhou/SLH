@@ -2480,6 +2480,32 @@ Future<SlhToolResult> _browserInteract(
     );
   }
   _HeadlessBrowser? browser;
+  var approvalFailed = false;
+  String? pendingScreenshot;
+  void deleteScreenshotArtifact(String path) {
+    try {
+      final file = File(path);
+      if (file.existsSync()) file.deleteSync();
+    } on Object {
+      // A failed/timed-out call must not report or rely on this artifact.
+    }
+  }
+
+  void recordScreenshot(String path) {
+    if (approvalFailed) {
+      deleteScreenshotArtifact(path);
+    } else {
+      pendingScreenshot = path;
+    }
+  }
+
+  void markFailed() {
+    approvalFailed = true;
+    final path = pendingScreenshot;
+    pendingScreenshot = null;
+    if (path != null) deleteScreenshotArtifact(path);
+  }
+
   try {
     final deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
     browser = await _launchHeadlessBrowser(root, browserPath);
@@ -2495,18 +2521,23 @@ Future<SlhToolResult> _browserInteract(
       uri,
       actions,
       screenshot: screenshot,
+      onScreenshotSaved: recordScreenshot,
     ).timeout(remaining);
   } on TimeoutException {
+    markFailed();
     return SlhToolResult.error(
       'browser_interact timed out after ${timeoutMs}ms; the temporary browser '
       'was closed. Some actions may have completed before the timeout; '
       're-observe the page instead of assuming success.',
     );
   } on _ControlledInputException catch (e) {
+    markFailed();
     return SlhToolResult.error('browser_interact failed: ${e.message}');
   } on _CdpError catch (e) {
+    markFailed();
     return SlhToolResult.error('browser_interact failed: ${e.message}');
   } on Object catch (e) {
+    markFailed();
     return SlhToolResult.error(
       'browser_interact failed: ${e.runtimeType}; the temporary browser was '
       'closed.',
@@ -2721,6 +2752,7 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
   Uri approvedUri,
   List<_ControlledBrowserAction> actions, {
   bool screenshot = false,
+  void Function(String path)? onScreenshotSaved,
 }) async {
   final loaded = Completer<void>();
   client.onEvent('Page.loadEventFired', (_) {
@@ -2829,6 +2861,7 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
   if (screenshot) {
     try {
       shot = await _captureInteractScreenshot(client);
+      onScreenshotSaved?.call(shot.path);
     } on _ControlledInputException {
       rethrow;
     } on Object {
