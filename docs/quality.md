@@ -7824,6 +7824,25 @@ flutter analyze
   schema 迁移。本地提交（未 push/tag）：`22ff37e` —
   `feat: summarize JaCoCo XML coverage reports read-only`；详见
   [lh219 任务卡](tasks/lh219-jacoco-xml-coverage.md#4-验证与提交)。
+### 4.311 LH-220 真实 UIA 测试异步树等待预算（2026-12-21）
+- 证据：LH-214 全量门首次 adapters 运行真实
+  `desktop_interact performs real approved UIA expand and collapse without value`
+  Expand success 后5s轮询未见 `Dropdown open`，隔离1s过、随后全量过；LH-219
+  首次全量门真实 `desktop_send_key supports approved editing and navigation
+  keys` PageDown success 后5s未见 `Key PageDown 7`，隔离1s过、随后02:36 +294
+  全量过。均为跨进程 UIA 最终状态传播的偶发等待超时。
+- test-only：desktop_input_tools_test.dart 新增 `_uiaTreeConvergenceAttempts=200`
+  与注释，13个 `attempt<100` 的真实 UIA 树/选中状态最终轮询统一改为200次
+  ×50ms（最多10s）；未改10次 probe 初始化循环、生产代码、批准/重验/动作/
+  expectations、skip 或重试业务调用。超时仍严格失败。
+- 定向：dart format/dart analyze test 文件无问题；此前两个偶发真实用例
+  （expand/collapse 与 desktop_send_key）分别1s通过。全量（默认 env，未设
+  SLH_* gates/server 路径；单次完整通过，未复现 UIA 偶发）：architecture93
+  文件0违规、`flutter analyze` 无问题、format181 文件0改；domain87、contracts2、
+  adapters294、UI38、app59，总计 **480** 测试；Windows Release 构建成功（33.4s）。
+- 限制：只减轻高负载主机下 UIA 树发布延迟，若状态持续不更新仍10s真实失败；
+  不保证永不偶发；仅 Windows 实测。回滚：恢复13处 `attempt<100`/移除常量注释
+  即回 LH-219；无生产/依赖/schema/存储迁移。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

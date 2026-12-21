@@ -11,6 +11,11 @@ import 'package:slh_adapters/src/platform/win32_desktop.dart' as win32;
 import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
 
+/// Windows UIA cross-process tree updates can lag under a loaded suite. These
+/// real-input tests poll up to 10s (200 x 50ms) for the expected final tree
+/// state while keeping every assertion strict; they never skip a missing change.
+const int _uiaTreeConvergenceAttempts = 200;
+
 final DynamicLibrary _user32 = DynamicLibrary.open('user32.dll');
 int _showWindow(int hwnd, int command) {
   return _user32.lookupFunction<
@@ -319,7 +324,7 @@ void main() {
       expect(setValue.text, contains('<redacted: 9 chars>'));
       expect(setValue.text, isNot(contains('UIA hello')));
       var names = <String>[];
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < _uiaTreeConvergenceAttempts; attempt++) {
         names = win32
             .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
             .nodes
@@ -390,7 +395,11 @@ void main() {
         expect(toggled.text, contains('UIA returned success'));
         expect(toggled.text, isNot(contains('value=')));
         var names = <String>[];
-        for (var attempt = 0; attempt < 100; attempt++) {
+        for (
+          var attempt = 0;
+          attempt < _uiaTreeConvergenceAttempts;
+          attempt++
+        ) {
           names = win32
               .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
               .nodes
@@ -454,7 +463,7 @@ void main() {
       expect(selected.text, contains('UIA returned success'));
       expect(selected.text, isNot(contains('value=')));
       var names = <String>[];
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < _uiaTreeConvergenceAttempts; attempt++) {
         names = win32
             .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
             .nodes
@@ -522,7 +531,11 @@ void main() {
       final expectedName = entry.$2;
       if (expectedName != null) {
         var names = <String>[];
-        for (var attempt = 0; attempt < 100; attempt++) {
+        for (
+          var attempt = 0;
+          attempt < _uiaTreeConvergenceAttempts;
+          attempt++
+        ) {
           names = win32
               .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
               .nodes
@@ -598,7 +611,11 @@ void main() {
         expect(result.text, contains('UIA returned success'));
         expect(result.text, isNot(contains('value=')));
         var selected = -1;
-        for (var attempt = 0; attempt < 100; attempt++) {
+        for (
+          var attempt = 0;
+          attempt < _uiaTreeConvergenceAttempts;
+          attempt++
+        ) {
           selected = _listSelectedCount(hwnd);
           if (selected == entry.$3) break;
           await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -782,7 +799,11 @@ void main() {
         expect(result.isError, isFalse, reason: result.text);
         expect(result.text, contains('direction: ${entry.$1}'));
         var names = <String>[];
-        for (var attempt = 0; attempt < 100; attempt++) {
+        for (
+          var attempt = 0;
+          attempt < _uiaTreeConvergenceAttempts;
+          attempt++
+        ) {
           names = win32
               .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
               .nodes
@@ -856,7 +877,7 @@ void main() {
         contains('left drag from client (100, 100) to (160, 140)'),
       );
       var names = <String>[];
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < _uiaTreeConvergenceAttempts; attempt++) {
         names = win32
             .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
             .nodes
@@ -914,7 +935,7 @@ void main() {
       expect(actions, contains('<redacted: 3 chars>'));
       expect(actions, isNot(contains('Az9')));
       var names = <String>[];
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < _uiaTreeConvergenceAttempts; attempt++) {
         names = win32
             .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
             .nodes
@@ -976,7 +997,11 @@ void main() {
         expect(result.isError, isFalse, reason: result.text);
         expect(result.text, contains('client: (${entry.$1}, ${entry.$2})'));
         var names = <String>[];
-        for (var attempt = 0; attempt < 100; attempt++) {
+        for (
+          var attempt = 0;
+          attempt < _uiaTreeConvergenceAttempts;
+          attempt++
+        ) {
           names = win32
               .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
               .nodes
@@ -1017,7 +1042,11 @@ void main() {
         expect(result.isError, isFalse, reason: result.text);
         expect(result.text, contains('button: ${entry.$1}'));
         var names = <String>[];
-        for (var attempt = 0; attempt < 100; attempt++) {
+        for (
+          var attempt = 0;
+          attempt < _uiaTreeConvergenceAttempts;
+          attempt++
+        ) {
           names = win32
               .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
               .nodes
@@ -1056,7 +1085,7 @@ void main() {
       expect(doubled.isError, isFalse, reason: doubled.text);
       expect(doubled.text, contains('double_click: true'));
       var names = <String>[];
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < _uiaTreeConvergenceAttempts; attempt++) {
         names = win32
             .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
             .nodes
@@ -1116,7 +1145,11 @@ void main() {
         expect(result.text, contains('key: $key'));
         final expectedStatus = key == 'Space' ? 'Typed   1' : 'Key $key $count';
         var names = <String>[];
-        for (var attempt = 0; attempt < 100; attempt++) {
+        for (
+          var attempt = 0;
+          attempt < _uiaTreeConvergenceAttempts;
+          attempt++
+        ) {
           names = win32
               .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
               .nodes
@@ -1172,7 +1205,7 @@ void main() {
       expect(result.isError, isFalse, reason: result.text);
       expect(result.text, contains('key: ${entry.$1}'));
       var names = <String>[];
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < _uiaTreeConvergenceAttempts; attempt++) {
         names = win32
             .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
             .nodes
