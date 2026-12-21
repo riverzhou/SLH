@@ -34,6 +34,31 @@ final class OptInTraceCapture {
         'Trace metadata export is currently verified on Windows only.',
       );
     }
+    try {
+      if (FileSystemEntity.typeSync(path, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        throw ArgumentError.value(
+          exportPath,
+          'SLH_TRACE_EXPORT_PATH',
+          'Export destination must not already exist.',
+        );
+      }
+      final parent = File(path).parent;
+      if (FileSystemEntity.typeSync(parent.path, followLinks: true) !=
+          FileSystemEntityType.directory) {
+        throw ArgumentError.value(
+          exportPath,
+          'SLH_TRACE_EXPORT_PATH',
+          'Export parent directory must already exist.',
+        );
+      }
+    } on FileSystemException {
+      throw ArgumentError.value(
+        exportPath,
+        'SLH_TRACE_EXPORT_PATH',
+        'Export destination could not be checked.',
+      );
+    }
     return OptInTraceCapture._(
       path,
       TraceMetadataRecorder(

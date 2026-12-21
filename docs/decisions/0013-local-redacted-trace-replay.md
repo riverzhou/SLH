@@ -100,6 +100,9 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   gateway 创建前退出64，普通/代码/交互 CLI 结束 finally 先关原始 gateway 再导出，
   关/导出失败不吞（提示并置结果1）；默认无包装/文件。CLI无profile解析使用明确
   `cli-legacy-profile`，仍无rotation/分片/聊天UI回放/会话恢复，目标active。
+- LH-200在 `OptInTraceCapture.maybeCreate` 创建期预检目标 notFound/父目录 directory，
+  失败抛受控ArgumentError（不回显内容/不写盘）；CLI在gateway前退出64，UI返回null；
+  预检后的外部竞态仍由writer close二次拒绝，不覆盖。无依赖/schema/权限/默认行为变化。
 
 ## 结论
 

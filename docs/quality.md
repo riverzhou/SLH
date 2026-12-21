@@ -7149,6 +7149,35 @@ flutter analyze
 - 回滚：删除新 helper/test/调用/文档即可恢复 LH-198；无 schema/存储/权限迁移。
   本地提交（未 push/tag）：`3b315f9` — `feat: wire explicit trace capture into chat CLI`；
   详见 [lh199 任务卡](tasks/lh199-cli-trace-capture.md#4-验证与提交)。
+### 4.291 LH-200 trace 捕获创建前预检导出目标（2026-12-21）
+- 生产：`apps/slh_app/lib/src/trace_capture.dart` 的
+  `OptInTraceCapture.maybeCreate` 在既有 enabled/path/Windows 检查后增加预检：
+  `FileSystemEntity.typeSync(path, followLinks:false)` 必须为 notFound，否则抛受控
+  `ArgumentError('Export destination must not already exist.')`；`File(path).parent`
+  以 followLinks:true 必须是 directory，否则抛受控
+  `ArgumentError('Export parent directory must already exist.')`；探测自身
+  FileSystemException 转为受控 ArgumentError，不回显内容/不写盘/不建目录/不删文件。
+  既有调用方自动受益：CLI 在创建 gateway 前退出64；UI bootstrap 返回 null 且不包装。
+  close writer 的第二次 notFound/exclusive temp/rename 防线不变，无新依赖/prompt/tool。
+- 测试：`trace_capture_test.dart` 6→8 tests：新增 preflight 测试覆盖已存在文件
+  （USER DATA 不变）、缺失父目录（不自动创建）、目录目标；新增 bootstrap 已有目标
+  返回 null 且原文件/目录不变；原 existing-destination 测试改为先创建 capture、再让
+  目标在 close 前出现，仍抛 FormatException、原数据不变/无 temp。cli_trace_capture_test
+  4→5：已有目标在 `fromEnvironment` 创建期即拒绝且原内容/目录不变；late target 在
+  `closeAndExport` 仍拒绝不吞。app 40→43，总计 447→**450**。
+- 手动真实 CLI：已有 `existing.slh-trace`（含 USER DATA）+ 不可达 loopback base-url
+  执行 `SLH_TRACE_CAPTURE=1 SLH_TRACE_EXPORT_PATH=<existing> dart run slh_chat.dart ...`；
+  退出64、stdout空、stderr `trace 配置错误: Export destination must not already exist.`，
+  stdout/stderr 无网络错误，原文件 sha256 未变。证明拒绝发生在 gateway/模型请求前。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture90
+  文件0违规、`flutter analyze` 无问题、format176 文件0改；domain87、contracts2、
+  adapters280、UI38、app43，总计 **450**；Windows Release 构建成功。
+- 限制：仅 Windows；预检只验证目标不存在+父目录现存，不验证 ACL/磁盘空间/实际可写；
+  预检后外部仍可能创建目标（TOCTOU），由 close writer 二次拒绝且测试覆盖；非目标
+  仍不自动创建目录/空文件/rotation。仍无 UI 回放/会话恢复/工具重演。
+- 回滚：移除 maybeCreate 预检块并恢复/删除对应测试/文档即可回到 LH-199；无 schema/
+  存储/权限/依赖迁移。本地提交见
+  [lh200 任务卡](tasks/lh200-trace-export-preflight.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -135,17 +135,37 @@ void main() {
     },
   );
 
+  test('CLI capture preflights an existing target before wrapping', () {
+    final path = '${temp.path}${Platform.pathSeparator}existing.slh-trace';
+    File(path).writeAsStringSync('USER DATA');
+    expect(
+      () => CliTraceCapture.fromEnvironment({
+        'SLH_TRACE_CAPTURE': 'true',
+        'SLH_TRACE_EXPORT_PATH': path,
+      }, promptProfileId: 'legacy-prompt'),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message,
+          'message',
+          contains('must not already exist'),
+        ),
+      ),
+    );
+    expect(File(path).readAsStringSync(), 'USER DATA');
+    expect(temp.listSync().map((entity) => entity.path).toList(), [path]);
+  });
+
   test(
-    'CLI export refuses an existing target without swallowing failure',
+    'CLI close still refuses a target that appears after capture preflight',
     () async {
-      final path = '${temp.path}${Platform.pathSeparator}existing.slh-trace';
-      File(path).writeAsStringSync('USER DATA');
+      final path = '${temp.path}${Platform.pathSeparator}appeared.slh-trace';
       final capture = CliTraceCapture.fromEnvironment({
         'SLH_TRACE_CAPTURE': 'true',
         'SLH_TRACE_EXPORT_PATH': path,
       }, promptProfileId: 'legacy-prompt')!;
       final inner = _FakeGateway(const []);
       await capture.wrap(inner).stream(_prompt(), null).toList();
+      File(path).writeAsStringSync('USER DATA');
 
       await expectLater(
         capture.closeAndExport(inner),

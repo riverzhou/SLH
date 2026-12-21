@@ -121,8 +121,64 @@ void main() {
     },
   );
 
+  test('capture creation preflights absent target and existing parent', () {
+    final root = Directory.systemTemp.createTempSync(
+      'slh-app-trace-preflight-',
+    );
+    addTearDown(() => root.deleteSync(recursive: true));
+    final existing = File(
+      '${root.path}${Platform.pathSeparator}existing.slh-trace',
+    )..writeAsStringSync('USER DATA');
+    expect(
+      () => OptInTraceCapture.maybeCreate(
+        enabled: true,
+        exportPath: existing.path,
+        profileId: 'profile',
+        promptProfileId: 'prompt',
+      ),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message,
+          'message',
+          contains('must not already exist'),
+        ),
+      ),
+    );
+    expect(existing.readAsStringSync(), 'USER DATA');
+
+    final missingParent =
+        '${root.path}${Platform.pathSeparator}missing'
+        '${Platform.pathSeparator}new.slh-trace';
+    expect(
+      () => OptInTraceCapture.maybeCreate(
+        enabled: true,
+        exportPath: missingParent,
+        profileId: 'profile',
+        promptProfileId: 'prompt',
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      Directory('${root.path}${Platform.pathSeparator}missing').existsSync(),
+      isFalse,
+    );
+
+    final directory = Directory(
+      '${root.path}${Platform.pathSeparator}directory.slh-trace',
+    )..createSync();
+    expect(
+      () => OptInTraceCapture.maybeCreate(
+        enabled: true,
+        exportPath: directory.path,
+        profileId: 'profile',
+        promptProfileId: 'prompt',
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test(
-    'export refuses an existing destination without replacing its data',
+    'export still refuses a destination that appears after capture preflight',
     () async {
       final root = Directory.systemTemp.createTempSync(
         'slh-app-trace-existing-',
@@ -130,7 +186,6 @@ void main() {
       addTearDown(() => root.deleteSync(recursive: true));
       final exportPath =
           '${root.path}${Platform.pathSeparator}existing.slh-trace';
-      File(exportPath).writeAsStringSync('USER DATA');
       final capture = OptInTraceCapture.maybeCreate(
         enabled: true,
         exportPath: exportPath,
@@ -141,6 +196,7 @@ void main() {
           .wrap(_FakeGateway(const []))
           .stream(_prompt(), null)
           .toList();
+      File(exportPath).writeAsStringSync('USER DATA');
       await expectLater(
         capture.exportOnClose(),
         throwsA(isA<FormatException>()),
@@ -194,6 +250,31 @@ void main() {
     };
     expect(chatConnectionFromEnvironment(env), isNull);
   });
+
+  test(
+    'chat bootstrap returns null when a trace destination already exists',
+    () async {
+      final root = Directory.systemTemp.createTempSync(
+        'slh-bootstrap-trace-exists-',
+      );
+      addTearDown(() => root.deleteSync(recursive: true));
+      final existing = File(
+        '${root.path}${Platform.pathSeparator}existing.slh-trace',
+      )..writeAsStringSync('USER DATA');
+      final env = <String, String>{
+        'SLH_PROVIDER': 'openai',
+        'SLH_MODEL': 'test-model',
+        'SLH_BASE_URL': 'http://127.0.0.1:8080/v1',
+        'SLH_TRACE_CAPTURE': '1',
+        'SLH_TRACE_EXPORT_PATH': existing.path,
+      };
+      expect(chatConnectionFromEnvironment(env), isNull);
+      expect(existing.readAsStringSync(), 'USER DATA');
+      expect(root.listSync().map((entity) => entity.path).toList(), [
+        existing.path,
+      ]);
+    },
+  );
 
   test(
     'a real local Responses stream is exported as metadata only on close',
