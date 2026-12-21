@@ -6750,6 +6750,12 @@ flutter analyze
   零诊断正常session；未验证真实PHP项目/composer/hover错误/编辑/命名/平台/模型；
   外部许可/工具不随包/vendor，不宣称所有语言完备；目标active。
 
+### 4.254 LH-183 默认环境（无外部server env）完整复验（2026-12-21）
+- unset web/YAML/C#/Bash/PHP七个可选SLH_* server path后完整门：format151/架构80/
+  analyze通过；domain49、contracts2、adapters`00:54 +262`、UI`00:04 +38`、app
+  `00:02 +25`、Windows Release成功；日志`/tmp/slh_adapters_lh183_default.log`未入库。
+- 外部server缺失时真实PHP等测试skip/不注入；与挂载temp真实servers全量通过互补；
+  计数376/fmt151/arch80。不宣称所有语言完备，目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
