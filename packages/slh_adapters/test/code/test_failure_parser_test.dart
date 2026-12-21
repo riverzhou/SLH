@@ -788,4 +788,84 @@ def test_flaky():
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test('run_check JUnit XML path boundaries do not read outside or invent summaries', () async {
+    if (resolveBashExecutable() == null) return;
+    final base = Directory.systemTemp.createTempSync('slh-junit-boundary-');
+    addTearDown(() => base.deleteSync(recursive: true));
+    final workspace = Directory(p.join(base.path, 'workspace'))
+      ..createSync(recursive: true);
+    final outside = File(p.join(base.path, 'outside.xml'))
+      ..writeAsStringSync(
+        '<testsuite><testcase classname="secret" name="outside"/></testsuite>',
+      );
+    File(p.join(workspace.path, 'malformed.xml'))
+        .writeAsStringSync('<testsuite><testcase name="broken">');
+    File(p.join(workspace.path, 'large.xml')).writeAsStringSync(
+      String.fromCharCodes(List.filled(maxJUnitXmlReportBytes + 1, 0x78)),
+    );
+    File(p.join(workspace.path, 'bom.xml')).writeAsStringSync(
+      '\ufeff<testsuite><testcase classname="c" name="ok"/></testsuite>',
+    );
+    final tools = _tools(
+      workspace.path,
+      environment: {
+        'SLH_PROJECT_CHECKS': jsonEncode({
+          'checks': [
+            {'id': 'exit-check', 'kind': 'test', 'command': 'exit 0'},
+          ],
+        }),
+      },
+    );
+
+    final traversal = await tools['run_check']!.call({
+      'check_id': 'exit-check',
+      'junit_xml_path': '../outside.xml',
+    });
+    expect(traversal.isError, isFalse, reason: traversal.text);
+    expect(traversal.text, contains('junit_xml: unavailable'));
+    expect(traversal.text, isNot(contains('secret')));
+    expect(traversal.text, isNot(contains('test_summary:')));
+    final traversalEvidence = _evidence(traversal.text);
+    expect(
+      traversalEvidence['junit_xml_error'],
+      contains('outside the workspace'),
+    );
+    expect(traversalEvidence.containsKey('test_summary_source'), isFalse);
+    expect(outside.readAsStringSync(), contains('secret'));
+
+    final large = await tools['run_check']!.call({
+      'check_id': 'exit-check',
+      'junit_xml_path': 'large.xml',
+    });
+    expect(large.isError, isFalse, reason: large.text);
+    expect(large.text, contains('JUnit XML report is too large'));
+    final largeEvidence = _evidence(large.text);
+    expect(largeEvidence['junit_xml_error'], contains('too large'));
+    expect(largeEvidence.containsKey('test_summary_source'), isFalse);
+
+    final malformed = await tools['run_check']!.call({
+      'check_id': 'exit-check',
+      'junit_xml_path': 'malformed.xml',
+    });
+    expect(malformed.isError, isFalse, reason: malformed.text);
+    expect(malformed.text, contains('Invalid JUnit XML report'));
+    final malformedEvidence = _evidence(malformed.text);
+    expect(malformedEvidence.containsKey('test_summary_source'), isFalse);
+    expect(malformedEvidence.containsKey('test_summary'), isFalse);
+
+    final bom = await tools['run_check']!.call({
+      'check_id': 'exit-check',
+      'junit_xml_path': 'bom.xml',
+    });
+    expect(bom.isError, isFalse, reason: bom.text);
+    expect(
+      bom.text,
+      contains('test_summary: junit-xml failed=0 passed=1 skipped=0'),
+    );
+    final bomEvidence = _evidence(bom.text);
+    expect(bomEvidence['test_summary_source'], 'junit_xml');
+    expect(bomEvidence['junit_xml_path'], 'bom.xml');
+    expect(bomEvidence['test_summary'], isA<Map<String, Object?>>());
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

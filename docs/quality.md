@@ -7904,6 +7904,27 @@ flutter analyze
   存储/schema 迁移。本地提交（未 push/tag）：`e73261c` —
   `feat: summarize Clover XML coverage reports read-only`；详见
   [lh222 任务卡](tasks/lh222-clover-xml-coverage.md#4-验证与提交)。
+### 4.314 LH-223 run_check JUnit XML 路径边界回归（2026-12-21，仅 test）
+- 测试：test_failure_parser_test.dart +1（adapters297→298，总483→**484**）：
+  temp base/workspace 上真实 bash run_check custom exit0 check：
+  1) junit_xml_path '../outside.xml'（workspace 外有效 testsuite/testcase
+     classname=secret）→ isError=false、输出 `junit_xml: unavailable`、不含
+     `secret`/`test_summary:`；evidence junit_xml_error 含 `outside the workspace`、
+     无 test_summary_source；外部文件仍含 secret（不修改/不进摘要）。
+  2) large.xml=1MiB+1 → unavailable `JUnit XML report is too large`，evidence
+     junit_xml_error 含 too large、无 source。
+  3) malformed.xml `<testsuite><testcase name="broken">` → unavailable 含
+     `Invalid JUnit XML report`，evidence 无 test_summary/source。
+  4) bom.xml 以 U+FEFF 开头 single testcase → isError=false、
+     `test_summary: junit-xml failed=0 passed=1 skipped=0`，evidence source
+     junit_xml/path bom.xml/test_summary map。
+- 无生产代码改动；既有 integration 回归重跑通过。未覆盖 symlink race/声明与
+  实际大小的并发攻击等（既有 containment/二次长度检查保留）；仅 Windows。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture94
+  文件0违规、`flutter analyze` 无问题、format182 文件0改；domain87、contracts2、
+  adapters298、UI38、app59，总计 **484** 测试；Windows Release 构建成功（21.5s）。
+- 回滚：移除该 test/文档即回 LH-222；无依赖/schema/存储迁移。本地提交见
+  [lh223 任务卡](tasks/lh223-run-check-junit-boundaries.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
