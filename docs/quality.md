@@ -8159,6 +8159,33 @@ flutter analyze
   497（domain89/contracts2/adapters301/UI38/app67），format184/arch95；仅文档。
 - 回滚/后续：移除本调查卡/quality段即回 LH-231；详
   [lh232 任务卡](tasks/lh232-lua-language-server-investigation.md)。
+### 4.324 LH-233 Bash/Shell preset 的 shellcheck 诊断验证（2026-12-21）
+- 核实 registry 早已有 built-in `bash`/displayName Bash/Shell preset（command
+  bash-language-server、args start、.sh/.bash→shellscript、
+  SLH_BASH_LANGUAGE_SERVER_PATH），不新增第二条；一度误加重复 preset/test 已
+  移除，不计为成品。
+- 临时工具：npm 安装 bash-language-server 5.8.1（MIT，36 packages）与官方
+  shellcheck 0.12.0 Windows zip（GPLv3，仅系统 temp、ignore-scripts、未入
+  repo/依赖、已清理）。无 shellcheck 时 bashls 符号成功但坏 `if true then`
+  脚本也显示 No diagnostics matched（false clean）；让 test 进程实际 PATH 前置
+  shellcheck 目录后，坏 fixture 返回4真实诊断 SC1073/SC1010/SC1050/SC1072
+  （约864ms），合法 fixture0诊断（约870ms）；shellcheck CLI独立佐证。
+- 生产：现有 Bash preset installHint 追加 shellcheck 依赖及官方 releases URL
+  （command/args/languageIds/env名不变）。测试：原 Bash test 改名并加 shellcheck
+  条件（缺任一依赖提前返回），保留合法 symbols/0诊断/源hash断言，追加写坏
+  脚本后的真实诊断断言（server Bash/Shell、SC1073/SC1010/SC1050/SC1072）。
+  定向带临时 PATH/SLH_BASH_LANGUAGE_SERVER_PATH/SHELLCHECK_PATH：3s 1/1通过。
+  无新测试文件/计数变化（仍497/adapters301/domain89/UI38/app67、
+  format184/arch95）；临时 bashls/shellcheck/release JSON/探针 test 已清理。
+- 限制：shellcheck 是 bashls diagnostics 外部依赖，缺失可能 false-clean；本轮
+  只更新安装提示/测试，不加运行时探测/gate/自动安装；只测单合法/坏 .sh
+  fixture 的 symbols+diagnostics，不声称全部 Bash 语法/能力；仅 Windows。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过；无 bashls/
+  shellcheck PATH/env 时该条件真实 test 提前返回）：architecture95 文件0违规、
+  `flutter analyze` 无问题、format184 文件0改；domain89、contracts2、adapters301、
+  UI38、app67，总计 **497** 测试；Windows Release 构建成功（50.0s）。
+- 回滚：还原 Bash installHint/测试增强/文档即回 LH-232；无依赖/schema/存储迁移。
+  本地提交见 [lh233 任务卡](tasks/lh233-bash-preset-shellcheck-diagnostics.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

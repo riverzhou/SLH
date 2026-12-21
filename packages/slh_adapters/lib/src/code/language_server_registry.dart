@@ -816,7 +816,9 @@ const List<_BuiltinPreset> _builtinPresets = [
     languageIds: {'.sh': 'shellscript', '.bash': 'shellscript'},
     pathEnvironmentKey: 'SLH_BASH_LANGUAGE_SERVER_PATH',
     installHint:
-        'Install bash-language-server (npm i -g bash-language-server).',
+        'Install bash-language-server (npm i -g bash-language-server) and '
+        'shellcheck (https://github.com/koalaman/shellcheck/releases) so '
+        'diagnostics work.',
   ),
   _BuiltinPreset(
     id: 'php',

@@ -532,12 +532,13 @@ pub fn helper(value: i32) -> i32 {
   );
 
   test(
-    'Bash built-in uses real bash-language-server for symbols and diagnostics',
+    'Bash built-in uses real bash-language-server and shellcheck diagnostics',
     () async {
       if (!_presetAvailable(
-        'bash-language-server',
-        'SLH_BASH_LANGUAGE_SERVER_PATH',
-      )) {
+            'bash-language-server',
+            'SLH_BASH_LANGUAGE_SERVER_PATH',
+          ) ||
+          !_presetAvailable('shellcheck', 'SHELLCHECK_PATH')) {
         return;
       }
       final root = _fixture({
@@ -574,6 +575,22 @@ pub fn helper(value: i32) -> i32 {
         contains('server: Bash/Shell (bash-language-server)'),
       );
       expect(source.readAsStringSync(), contains('greet world'));
+
+      source.writeAsStringSync('''
+#!/usr/bin/env bash
+if true then
+  echo "missing fi"
+''');
+      final bad = await tools['code_diagnostics']!.call({
+        'paths': ['greet.sh'],
+        'timeout_ms': 30000,
+      });
+      expect(bad.isError, isFalse, reason: bad.text);
+      expect(bad.text, contains('server: Bash/Shell (bash-language-server)'));
+      expect(bad.text, contains('ERROR greet.sh:2:1 [SC1073]'));
+      expect(bad.text, contains('WARNING greet.sh:2:9 [SC1010]'));
+      expect(bad.text, contains('ERROR greet.sh:4:1 [SC1050]'));
+      expect(bad.text, contains('ERROR greet.sh:4:1 [SC1072]'));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
