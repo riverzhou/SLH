@@ -9093,6 +9093,10 @@ flutter analyze
   完成。差距：非对外完整产品（无安装器/签名/图标/发布渠道/全平台；无tool模板/
   执行；无真实交互终端子进程E2E；未人工UI走查）；详见
   [v1.0-rc-acceptance.md](releases/v1.0-rc-acceptance.md)。
+### 4.383 v1 RC 发布说明草稿（2026-12-22 Round 98，docs）
+- 新增 [v1.0-rc-notes.md](releases/v1.0-rc-notes.md)（DRAFT）：范围/运行方式/
+  G1-G2证据与hash/G3待人工/已知限制/回滚；未宣称完成或可发布。
+- 仅docs；无生产/测试/依赖/基线变化；未重跑全量门（沿用Round97真实G1通过）。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
