@@ -46,7 +46,7 @@
 - 全量：**348 测试**通过（domain47/contracts2/adapters238/UI36/app25）、
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.158。
-- 本地提交（未 push/tag）：`<LH128_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`aa5e2db` —
   `test: verify approved screenshot reaches next model turn`；随后
   `docs: close LH-128 screenshot gateway integration batch`。
 
