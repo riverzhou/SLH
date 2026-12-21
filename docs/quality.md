@@ -5870,6 +5870,19 @@ flutter analyze
   负top/受保护/硬件加速窗口；其它平台/真实模型A/B未做；Windows-first CUA/
   工程深化待续。
 
+### 4.184 LH-148 ScrollPattern 探针调查（未实现，代码已回滚；2026-12-21）
+- Windows-first 尝试给 desktop_interact 加 scroll_down/scroll_up
+  （UIA_ScrollPatternId10003，ScrollPattern.Scroll slot3，LargeIncrement3/
+  LargeDecrement0/NoAmount2），fixture ListBox增加额外30项、尝试真实滚动验证。
+- 结果：真实 Win32 multiselect LISTBOX 的 UIA 代理不暴露 ScrollPattern：
+  desktop_interact error `Matched UIA element does not expose ScrollPattern
+  (HRESULT 0x00000000); no action was performed.` 未弱化fail-closed/未提交
+  未验证动作。
+- 全部实验改动使用git restore恢复到已全绿HEAD e9ae31e（LH-147）；新增仅此
+  investigation task card与本节记录。没有生产/测试/依赖变化，363 tests/format148/
+  架构77基线不变；本轮未重跑全量。后续需另找支持控件/设计后再实现，不宣称已支持scroll。
+- 完整记录：docs/tasks/lh148-scroll-pattern-probe-investigation.md。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
