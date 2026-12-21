@@ -9016,7 +9016,8 @@ flutter analyze
   SLH_* gates/server路径；单次完整通过）：architecture107文件0违规、`flutter
   analyze`无问题、format207文件0改；domain95、contracts2、adapters310、UI48、
   app78，总计 **533** 测试；Windows Release构建成功（4.8s）。
-  回滚：移除可选参数/专用文案/断言/文档即回LH-285。本地提交见
+  回滚：移除可选参数/专用文案/断言/文档即回LH-285。本地提交（未 push/tag）：
+  `e48609f` — `fix: clarify capability declaration approval terminal copy`；详见
   [lh286 任务卡](tasks/lh286-capability-approval-copy.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
