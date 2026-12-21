@@ -8558,8 +8558,9 @@ flutter analyze
   文件0违规、`flutter analyze` 无问题、format191 文件0改；domain89、contracts2、
   adapters305、UI44、app70，总计 **510** 测试；Windows Release 构建成功（44.6s）。
 - 回滚：移除stage/staged工具/状态/测试/文档/ADR注记即回
-  LH-255/256（保留Accepted变更以外的只读基线）。本地提交见
-  [lh257 任务卡](tasks/lh257-session-staged-capabilities.md)。
+  LH-255/256（保留Accepted变更以外的只读基线）。本地提交（未 push/tag）：
+  `0d60e86` — `feat: stage validated capability manifests for the session only`；
+  详见 [lh257 任务卡](tasks/lh257-session-staged-capabilities.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

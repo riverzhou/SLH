@@ -40,4 +40,5 @@
 
 ## 4. 提交
 
-（待 docs commit 后填入 hash。）
+- 本地提交（未 push/tag）：`0d60e86` —
+  `feat: stage validated capability manifests for the session only`；随后 docs 收尾提交。
