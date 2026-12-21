@@ -508,7 +508,10 @@ Future<SlhToolResult> _browserScreenshot(
     '',
   );
   final screenshot = File(
-    p.join(screenshotDir.path, 'screenshot_${stamp}_$pid.png'),
+    p.join(
+      screenshotDir.path,
+      'screenshot_${stamp}_${pid}_${Random.secure().nextInt(0x100000000)}.png',
+    ),
   );
   var keepArtifact = false;
   Process? process;
@@ -651,7 +654,10 @@ Future<SlhToolResult> _browserElementScreenshot({
     '',
   );
   final screenshot = File(
-    p.join(screenshotDir.path, 'screenshot_element_${stamp}_$pid.png'),
+    p.join(
+      screenshotDir.path,
+      'screenshot_element_${stamp}_${pid}_${Random.secure().nextInt(0x100000000)}.png',
+    ),
   );
   var keepArtifact = false;
   _HeadlessBrowser? browser;
@@ -849,7 +855,10 @@ Future<SlhToolResult> _browserFullPageScreenshot({
     '',
   );
   final screenshot = File(
-    p.join(screenshotDir.path, 'screenshot_full_${stamp}_$pid.png'),
+    p.join(
+      screenshotDir.path,
+      'screenshot_full_${stamp}_${pid}_${Random.secure().nextInt(0x100000000)}.png',
+    ),
   );
   var keepArtifact = false;
   _HeadlessBrowser? browser;

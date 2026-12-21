@@ -5196,6 +5196,28 @@ flutter analyze
 - 未验证/限制：quality helper 未行为测试；未做真实 provider UTF-8 编码端到端/
   其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.151 LH-124 只读浏览器截图 artifact 文件名并发唯一化（2026-12-21）
+- 问题：只读 `browser_screenshot` 三条保存路径原文件名为
+  `screenshot[_element|_full]_<utc stamp>_<pid>.png`，仅时间+pid；与先前
+  LH-103/105/106/107 同类，并发同微秒可能互相覆盖。
+- 修复（`observation_tools.dart`，R1+0/无 schema/prompt/依赖变化）：
+  normal → `screenshot_<stamp>_<pid>_<Random.secure 32bit>.png`；
+  element → `screenshot_element_<...>_<nonce>.png`；
+  full_page → `screenshot_full_<...>_<nonce>.png`；其他目录/校验/大小/清理/
+  输出与保留 artifact 逻辑不变；复用已 import dart:math。
+- 新真实测试 `concurrent browser screenshots retain distinct artifacts`：
+  本地 HTTP 页、真实 browser_screenshot，`Future.wait` 4 个并发 normal 截图
+  (360x240，url ?i=0..3)；每个非错误、screenshot 输出路径存在、basename 匹配
+  `^screenshot_.+_\d+_\d+\.png$`、四路径集合长度4；addTearDown 清理4个临时文件。
+  定向 passed；原 normal/full_page/element/PNG预算等测试保持。
+- 自动化证据（**344 测试**通过：domain47/contracts2/adapters234/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储；旧命名稳定复现受时钟分辨率影响，未声称真实复现旧竞态，
+  按命名审计+并发唯一性属性测试加固。
+- 未验证/限制：仅 browser_screenshot 三路径（interact screenshot LH-119 已有
+  nonce）；未做其他运行产物全面命名审计/跨进程压力/其他平台/真实模型 A/B；
+  完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:path/path.dart' as p;
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:test/test.dart';
 
@@ -479,6 +480,53 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 60)),
   );
+
+  test('concurrent browser screenshots retain distinct artifacts', () async {
+    if (resolveBrowserExecutable() == null) return;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(
+        '<!doctype html><html><body style="background:#0ea5e9">'
+        '<h1>Concurrent screenshots</h1></body></html>',
+      );
+      await request.response.close();
+    });
+    final tool = createObservationTools(workspace.path)
+        .firstWhere((tool) => tool.spec.name == 'browser_screenshot');
+    final results = await Future.wait([
+      for (var i = 0; i < 4; i++)
+        tool.call({
+          'url': 'http://127.0.0.1:${server.port}/?i=$i',
+          'width': 360,
+          'height': 240,
+        }),
+    ]);
+    final paths = <String>[];
+    addTearDown(() {
+      for (final path in paths) {
+        final file = File(path);
+        if (file.existsSync()) file.deleteSync();
+      }
+    });
+    for (final result in results) {
+      expect(result.isError, isFalse, reason: result.text);
+      final match = RegExp(
+        r'^screenshot: (.+)$',
+        multiLine: true,
+      ).firstMatch(result.text);
+      expect(match, isNotNull, reason: result.text);
+      final path = match!.group(1)!.trim();
+      expect(File(path).existsSync(), isTrue, reason: path);
+      expect(
+        p.basename(path),
+        matches(RegExp(r'^screenshot_.+_\d+_\d+\.png$')),
+      );
+      paths.add(path);
+    }
+    expect(paths.toSet(), hasLength(4));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test('desktop_list_windows is read-only and works or reports truthful availability', () async {
     final tools = createObservationTools(workspace.path);
