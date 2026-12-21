@@ -289,4 +289,68 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+
+  test(
+    '--model-profiles overrides env and missing explicit path fails closed',
+    () async {
+      final explicit = await Process.run(
+        _cliDartExecutable(),
+        [
+          'run',
+          'bin/slh_chat.dart',
+          '--list-profiles',
+          '--model-profiles',
+          'assets/model_profiles.json',
+        ],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_MODEL_PROFILES': 'missing-env-model-profiles.json',
+          'SLH_API_KEY': 'fake-model-profiles-key',
+        },
+      );
+      expect(
+        explicit.exitCode,
+        0,
+        reason: '${explicit.stdout}\n${explicit.stderr}',
+      );
+      expect(explicit.stdout as String, contains('profiles: 2'));
+      expect(explicit.stderr as String, isEmpty);
+      expect(
+        explicit.stdout as String,
+        isNot(contains('fake-model-profiles-key')),
+      );
+
+      final missing = await Process.run(
+        _cliDartExecutable(),
+        [
+          'run',
+          'bin/slh_chat.dart',
+          '--model-profiles',
+          'missing-explicit-model-profiles.json',
+          '--list-profiles',
+        ],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_MODEL_PROFILES': 'assets/model_profiles.json',
+          'SLH_API_KEY': 'fake-model-profiles-key',
+        },
+      );
+      expect(missing.exitCode, 64);
+      expect((missing.stdout as String).trim(), isEmpty);
+      expect(missing.stderr as String, contains('profile 配置错误:'));
+      expect(
+        missing.stderr as String,
+        contains('Model profile registry file does not exist.'),
+      );
+      expect(
+        missing.stderr as String,
+        isNot(contains('fake-model-profiles-key')),
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 }

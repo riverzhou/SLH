@@ -8287,6 +8287,28 @@ flutter analyze
   Bash guard 的 dummy 缺 shellcheck/all_languages 断言在默认套件执行。无生产/
   测试/依赖改动；与LH-234基线一致，后续文档/审计/LuaLS调查无回归。详见
   [lh240 快照卡](tasks/lh240-head-full-gate-snapshot.md)。
+### 4.331 LH-241 slh_chat --model-profiles 显式资产路径（2026-12-21）
+- 生产：slh_chat.dart `_Options` 新 modelProfilesPath，usage 增
+  `--model-profiles <path>`（优先 SLH_MODEL_PROFILES，默认 prompt资产旁）；
+  parser trim/空值抛 `--model-profiles 不能为空。`；listProfiles 分支与正常
+  profile选择分支均改为 explicitPath: options.modelProfilesPath ??
+  _env('SLH_MODEL_PROFILES')。`--list-profiles` 说明同步；不改 prompt-assets/
+  默认 resolver/秘密边界；无新依赖/权限/存储/prompt。
+- 测试：cli_profile_assets_test.dart +1（app67→**68**、总498→**499**）：
+  real bundled dart subprocess
+  1) `--list-profiles --model-profiles assets/model_profiles.json` 带缺失
+     env `SLH_MODEL_PROFILES`+fake key → exit0/profiles2/stderr空/无fake key；
+  2) `--model-profiles missing-explicit-model-profiles.json --list-profiles`
+     带有效 env+fake key → exit64/stdout空/stderr profile配置错误+
+     Model profile registry file does not exist./无fake key。flag优先env且
+     显式缺失fail-closed。定向该文件6/6通过；format184/arch95不变。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
+  adapters302、UI38、app68，总计 **499** 测试；Windows Release 构建成功（4.3s）。
+- 限制：仅显式模型profile资产路径，无环境展开/目录选择；仍须CLI用户显式
+  提供/受信env；只覆盖list/profiles两条解析点；仅 Windows实测。
+- 回滚：移除flag/字段/两处接线/测试/文档即回 LH-240；无依赖/schema/存储迁移。
+  本地提交见 [lh241 任务卡](tasks/lh241-cli-model-profiles-flag.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

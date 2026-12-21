@@ -40,7 +40,7 @@ Super Light Harness · 最小流式命令行
   --profile <id>        选择 model_profiles 中已注册的 profile
                          （优先于 SLH_PROFILE；未知 profile 会 fail-closed）
   --list-profiles       只列出已注册 profile 的公开信息并退出（不请求模型、
-                         不读取 API key；用 --prompt-assets/SLH_MODEL_PROFILES 定位资产）
+                         不读取 API key；用 --prompt-assets/--model-profiles（或 env）定位资产）
   --json                仅与 --list-profiles 合用：输出固定 schema 的 JSON 列表
                          （slh.cli.model_profiles.v1；仅公开字段、无密钥/endpoint）
   --context-window <N>  模型最大上下文窗口，默认 1000000；只预留 --max-output-tokens
@@ -59,6 +59,8 @@ Super Light Harness · 最小流式命令行
   --bash-path <path>    bash.exe/路径（SLH_BASH_PATH）；Windows 必须 MSYS2/Git Bash
   --browser-path <path> headless Chrome/Edge 路径（SLH_BROWSER_PATH）
   --prompt-assets <path> prompt profile JSON（默认 apps/slh_app/assets/prompts/...）
+  --model-profiles <path> model profile registry JSON（优先于 SLH_MODEL_PROFILES；
+                          默认在 prompt 资产旁）
   --version             打印 CLI 版本并退出（不读取资产/密钥、不请求模型）
   -h, --help            显示帮助
 
@@ -126,7 +128,7 @@ Future<int> _run(List<String> arguments) async {
       );
       final profilesFile = resolveCliModelProfilesFile(
         promptRegistryFile,
-        explicitPath: _env('SLH_MODEL_PROFILES'),
+        explicitPath: options.modelProfilesPath ?? _env('SLH_MODEL_PROFILES'),
       );
       final profiles = ModelProfileRegistry.parse(
         profilesFile.readAsStringSync(),
@@ -158,7 +160,7 @@ Future<int> _run(List<String> arguments) async {
       );
       final profilesFile = resolveCliModelProfilesFile(
         promptRegistryFile,
-        explicitPath: _env('SLH_MODEL_PROFILES'),
+        explicitPath: options.modelProfilesPath ?? _env('SLH_MODEL_PROFILES'),
       );
       final profiles = ModelProfileRegistry.parse(
         profilesFile.readAsStringSync(),
@@ -842,6 +844,7 @@ final class _Options {
     required this.bashPath,
     required this.browserPath,
     required this.promptAssetPath,
+    required this.modelProfilesPath,
     required this.prompt,
     required this.help,
     required this.listProfiles,
@@ -869,6 +872,7 @@ final class _Options {
   final String? bashPath;
   final String? browserPath;
   final String? promptAssetPath;
+  final String? modelProfilesPath;
   final String? prompt;
   final bool help;
   final bool listProfiles;
@@ -896,6 +900,7 @@ final class _Options {
     String? bashPath;
     String? browserPath;
     String? promptAssetPath;
+    String? modelProfilesPath;
     var help = false;
     var listProfiles = false;
     var version = false;
@@ -1006,6 +1011,11 @@ final class _Options {
           if (promptAssetPath.isEmpty) {
             throw const FormatException('--prompt-assets 不能为空。');
           }
+        case 'model-profiles':
+          modelProfilesPath = takeValue().trim();
+          if (modelProfilesPath.isEmpty) {
+            throw const FormatException('--model-profiles 不能为空。');
+          }
         case 'context-window':
           contextWindow = _parsePositiveInt(name, takeValue());
         case 'max-output-tokens':
@@ -1051,6 +1061,7 @@ final class _Options {
       bashPath: bashPath,
       browserPath: browserPath,
       promptAssetPath: promptAssetPath,
+      modelProfilesPath: modelProfilesPath,
       prompt: promptParts.isEmpty ? null : promptParts.join(' '),
       help: help,
       listProfiles: listProfiles,
