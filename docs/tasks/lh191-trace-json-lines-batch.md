@@ -33,5 +33,5 @@
 - 挂载temp真实servers、manifest/trace gates未设：domain`+82`、contracts`+2`、
   adapters`01:35 +266`、UI`00:06 +38`、app`00:07 +26`、format161、架构83 0违规、
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH191_FEAT_HASH>` —
+- 本地提交（未push/tag）：`1ba5983` —
   `feat: add bounded monotonic trace JSON lines decoder`；随后docs收尾。
