@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-21 LH-253 后）：**509 个测试通过**（domain 89、contracts 2、
-adapters 304、UI 44、app 70）、格式 191 文件、`flutter analyze` 无问题、架构 99 文件 0 违规、
+最近一次全量验证（2026-12-22 LH-257 后）：**510 个测试通过**（domain 89、contracts 2、
+adapters 305、UI 44、app 70）、格式 191 文件、`flutter analyze` 无问题、架构 99 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -2378,6 +2378,15 @@ limitation），明确NOT installed/enabled/executed。单文件audit行为不�
 formatter）；无安装/启用/执行/自动扫描/存储/新依赖；ADR0012仍Proposed仅追加注记。
 新增1 adapters test，adapters303→304、总508→509；format191/arch99不变，Release
 31.8s。详见 docs/tasks/lh253-capability-manifest-catalog.md 与 quality §4.343。
+
+**LH-257 补充（2026-12-22，ADR0014 首切片：会话内 staged capability）**：
+用户接受 ADR0014 后实现：同 capabilityManifestRead 门控新增
+capability_manifest_stage(path)/capability_manifest_staged({})；_Workspace 会话内存
+仅暂存已校验声明（max8、dup id拒绝、新实例清空），默认 enabled=false/
+injected=false/persist=false；列出id@vN/kind/file/sha256，无raw，无写盘/注入/
+执行/联网。新增1 adapters test，适配器304→305、总509→510；format191/arch99
+不变，Release44.6s。真实安装/启用/执行/隔离仍未实现。详见
+docs/tasks/lh257-session-staged-capabilities.md 与 quality §4.347。
 
 ### C6. 可选能力宿主与插件
 

@@ -647,6 +647,56 @@ List<SlhAgentTool> _readOnlyTools(
         ),
         run: (input) => workspace.auditCapabilityManifestCatalog(input),
       ),
+    if (capabilityManifestRead)
+      _CallbackTool(
+        spec: const SlhToolSpec(
+          name: 'capability_manifest_stage',
+          description:
+              'Stage ONE validated workspace-local capability manifest '
+              'declaration in this session only (untrusted; max 64 KiB). '
+              'Does not write a file, install persistently, enable, execute '
+              'or inject any plugin/prompt/tool. Requires explicit capability '
+              'manifest process gate.',
+          displayName: '暂存能力清单声明',
+          readOnly: true,
+          maxOutputChars: 8000,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'path': {
+                'type': 'string',
+                'description':
+                    'Existing workspace-contained manifest JSON path',
+              },
+            },
+            'required': ['path'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => workspace.stageCapabilityManifest(input),
+      ),
+    if (capabilityManifestRead)
+      _CallbackTool(
+        spec: const SlhToolSpec(
+          name: 'capability_manifest_staged',
+          description:
+              'List capability manifest declarations staged in this session '
+              'only (untrusted metadata: id, version, kind, file and sha256). '
+              'All entries remain disabled; never executes, installs or '
+              'injects plugins/prompts/tools. Requires explicit capability '
+              'manifest process gate.',
+          displayName: '查看已暂存能力清单',
+          readOnly: true,
+          maxOutputChars: 8000,
+          inputSchema: {
+            'type': 'object',
+            'properties': <String, Object?>{},
+            'required': <String>[],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => workspace.listStagedCapabilityManifests(input),
+      ),
   ];
 }
 
@@ -2876,6 +2926,11 @@ final class _Workspace {
 
   /// First-edit originals for session-scoped safe undo. Null means new file.
   final Map<String, List<int>?> _originals = {};
+  final Map<
+    String,
+    ({CapabilityManifest manifest, String relativePath, String hash})
+  >
+  _stagedCapabilities = {};
   final Map<String, _BashJob> _bashJobs = {};
   int _nextBashJobId = 1;
   static const int _maxRetainedBashJobs = 16;
@@ -3209,6 +3264,79 @@ final class _Workspace {
     } on FormatException {
       return _fail('Capability manifest is not valid UTF-8 text.');
     }
+  }
+
+  Future<SlhToolResult> stageCapabilityManifest(
+    Map<String, Object?> input,
+  ) async {
+    try {
+      final raw = input['path'];
+      if (raw is! String || raw.trim().isEmpty) {
+        throw const _WorkspaceError('path is required.');
+      }
+      final file = File(_canonicalExisting(raw));
+      if (!file.existsSync()) throw _WorkspaceError('Not a file: $raw');
+      if (file.lengthSync() > 65536) {
+        return _fail('Capability manifest exceeds the 64 KiB bound.');
+      }
+      final bytes = file.readAsBytesSync();
+      final CapabilityManifest manifest;
+      try {
+        manifest = decodeCapabilityManifestJson(utf8.decode(bytes));
+      } on FormatException catch (error) {
+        return _fail('Capability manifest rejected: ${error.message}');
+      }
+      if (_stagedCapabilities.containsKey(manifest.id)) {
+        return _fail(
+          'Capability manifest id is already staged in this session.',
+        );
+      }
+      if (_stagedCapabilities.length >= 8) {
+        return _fail('Session staged capability limit of 8 reached.');
+      }
+      final hash = sha256.convert(bytes).toString();
+      final relativePath = _relative(file.path);
+      _stagedCapabilities[manifest.id] = (
+        manifest: manifest,
+        relativePath: relativePath,
+        hash: hash,
+      );
+      return SlhToolResult(
+        text:
+            'Capability manifest staged in this session only (untrusted declaration; NOT persistently installed, enabled or executed):\n'
+            'file: $relativePath sha256:$hash\n'
+            'id: ${manifest.id} version: ${manifest.version} kind: ${manifest.kind.name}\n'
+            'staged: ${_stagedCapabilities.length} of 8; persist=false; enabled=false; injected=false.',
+      );
+    } on _WorkspaceError catch (error) {
+      return _fail(error.message);
+    } on FileSystemException {
+      return _fail('Capability manifest could not be read safely.');
+    } on FormatException {
+      return _fail('Capability manifest is not valid UTF-8 text.');
+    }
+  }
+
+  Future<SlhToolResult> listStagedCapabilityManifests(
+    Map<String, Object?> input,
+  ) async {
+    final entries = _stagedCapabilities.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final out = StringBuffer()
+      ..writeln(
+        'Session-staged capability declarations (untrusted; disabled; '
+        'NOT persistently installed or executed):',
+      )
+      ..writeln('staged: ${entries.length} of 8');
+    for (final entry in entries) {
+      final value = entry.value;
+      out.writeln(
+        '- ${value.manifest.id}@v${value.manifest.version} '
+        'kind=${value.manifest.kind.name} file=${value.relativePath} '
+        'sha256:${value.hash} enabled=false injected=false',
+      );
+    }
+    return SlhToolResult(text: out.toString().trimRight());
   }
 
   Future<SlhToolResult> readFile(Map<String, Object?> input) async {

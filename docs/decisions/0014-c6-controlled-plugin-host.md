@@ -1,9 +1,9 @@
-# ADR 0014：C6 受控插件宿主（Proposed，尚未实现）
+# ADR 0014：C6 受控插件宿主（Accepted，分片实现中）
 
-> 日期：2026-12-21。状态：**Proposed**。本 ADR 只提出真实安装/启用/执行前的
-> 安全边界；在用户明确接受本 ADR 前，不新增安装、启用、执行、网络下载或
-> 权限扩大的生产工具。现有能力仅有 domain manifest 校验与只读
-> `capability_manifest_audit`/`capability_manifest_catalog`（ADR0012）。
+> 日期：2026-12-21。状态：**Accepted（2026-12-22 用户回复“按你的建议走”，
+> 接受本 ADR 首版边界；分片实现中，尚未完成真实执行/安装）。** 在实现真实
+> 安装/启用/执行前仍须遵守下述分段边界/验收；现有只读 domain manifest 校验与
+> `capability_manifest_audit`/`capability_manifest_catalog`（ADR0012）继续有效。
 
 ## 背景与目标
 
@@ -58,3 +58,14 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
 
 记录受控 C6 宿主的 Proposed 边界与未决安全选择；ADR0012 仍为 Proposed 的
 只读审计约束。等待用户接受/修订本 ADR 前，不实现安装/启用/执行。
+
+## 已实现的首个安全切片（LH-257，2026-12-22）
+
+- 用户接受首版边界后，先在既有 `capabilityManifestRead` 门控下新增
+  `capability_manifest_stage` / `capability_manifest_staged`：仅把一份通过
+  严格校验的 workspace manifest 暂存在当前 `_Workspace` 会话内存，默认
+  enabled=false、injected=false、persist=false，列出 id/version/kind/相对
+  路径/sha256；每个会话最多 8 个，重复 id/重复读取拒绝，新工具实例清空。
+- 仍不写任何文件（无持久安装）、不注入 prompt/tool、不启用/执行插件、不
+  联网/新依赖/新权限；只是真实宿主前的会话内声明暂存。无 gate 时所有新工具
+  不出现；ADR 其余安装/启用/隔离/审批边界仍需后续分片实现与验收。

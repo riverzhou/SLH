@@ -59,6 +59,19 @@ void main() {
         createCodingWorkspaceTools(root.path).map((tool) => tool.spec.name),
         isNot(contains('capability_manifest_catalog')),
       );
+      for (final name in [
+        'capability_manifest_stage',
+        'capability_manifest_staged',
+      ]) {
+        expect(
+          createReadOnlyWorkspaceTools(root.path).map((tool) => tool.spec.name),
+          isNot(contains(name)),
+        );
+        expect(
+          createCodingWorkspaceTools(root.path).map((tool) => tool.spec.name),
+          isNot(contains(name)),
+        );
+      }
     },
   );
 
@@ -252,6 +265,79 @@ void main() {
       expect(duplicateId.isError, isTrue);
       expect(duplicateId.text, contains('duplicate manifest id'));
       expect(duplicateId.text, isNot(contains('RAW_PROMPT_SENTINEL')));
+    },
+  );
+
+  test(
+    'capability manifest staging is session-only, disabled and fail-closed',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-manifest-stage-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final manifest = File(p.join(root.path, 'alpha.json'))
+        ..writeAsStringSync(_validJson());
+      final hash = sha256.convert(manifest.readAsBytesSync()).toString();
+      final tools = {
+        for (final tool in createCodingWorkspaceTools(
+          root.path,
+          environment: const {},
+          capabilityManifestRead: true,
+        ))
+          tool.spec.name: tool,
+      };
+      final stage = tools['capability_manifest_stage']!;
+      final staged = tools['capability_manifest_staged']!;
+      expect(stage.spec.readOnly, isTrue);
+      expect(staged.spec.readOnly, isTrue);
+      expect(
+        (await staged.call(<String, Object?>{})).text,
+        contains('staged: 0 of 8'),
+      );
+
+      final added = await stage.call({'path': 'alpha.json'});
+      expect(added.isError, isFalse, reason: added.text);
+      expect(added.text, contains('staged in this session only'));
+      expect(
+        added.text,
+        contains('NOT persistently installed, enabled or executed'),
+      );
+      expect(added.text, contains('sha256:$hash'));
+      expect(
+        added.text,
+        contains('persist=false; enabled=false; injected=false'),
+      );
+      final listed = await staged.call(<String, Object?>{});
+      expect(listed.isError, isFalse, reason: listed.text);
+      expect(listed.text, contains('staged: 1 of 8'));
+      expect(listed.text, contains('audit.sample@v3 kind=custom'));
+      expect(listed.text, contains('file=alpha.json'));
+      expect(listed.text, contains('sha256:$hash'));
+      expect(listed.text, contains('enabled=false injected=false'));
+      expect(listed.text, isNot(contains('RAW_PROMPT_SENTINEL')));
+      expect(listed.text, isNot(contains('RAW_EVIDENCE_SENTINEL')));
+      expect(listed.text, isNot(contains('RAW_LIMITATION_SENTINEL')));
+
+      final duplicate = await stage.call({'path': 'alpha.json'});
+      expect(duplicate.isError, isTrue);
+      expect(duplicate.text, contains('already staged'));
+      File(p.join(root.path, 'bad.json')).writeAsStringSync('{"unknown":1}');
+      final rejected = await stage.call({'path': 'bad.json'});
+      expect(rejected.isError, isTrue);
+      expect(rejected.text, contains('Capability manifest rejected:'));
+
+      final freshTools = {
+        for (final tool in createCodingWorkspaceTools(
+          root.path,
+          environment: const {},
+          capabilityManifestRead: true,
+        ))
+          tool.spec.name: tool,
+      };
+      expect(
+        (await freshTools['capability_manifest_staged']!.call(
+          <String, Object?>{},
+        )).text,
+        contains('staged: 0 of 8'),
+      );
     },
   );
 }

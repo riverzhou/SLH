@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-253）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-257）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -246,7 +246,10 @@
   不安装/启用/执行/写文件；不是完整插件宿主。LH-253 同门控新增只读
   capability_manifest_catalog：显式 paths 1..8 个manifest，canonical containment/
   每份≤64KiB/严格decoder/重复拒绝、排序摘要+sha256、无raw/无install/enable/execute；
-  ADR0012仍Proposed，仅追加注记。
+  ADR0012仍Proposed，仅追加注记。LH-257（用户接受ADR0014首切片）同门控新增
+  capability_manifest_stage/staged：仅当前_Workspace内存暂存已校验声明（≤8、
+  重复id拒绝、新实例清空），enabled=false/injected=false/persist=false；
+  无写盘/持久安装/执行/注入。
 - **C5 R4 输出截断（LH-202）**：`HarnessModelGateway` 将 `toolOutputPolicyProvider`
   同时传入普通 `_SlhHarnessToolAdapter`；policy enabled 时在真实 code tool 返回后
   用 `ToolOutputTruncator` 清洗/头尾截断文本（≤maxCharacters、保留头尾与截断标记），
@@ -413,14 +416,14 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-253 后）：509 测试（domain 89/contracts 2/adapters 304/UI 44/app 70）、
+最近基线（2026-12-22 LH-257 后）：510 测试（domain 89/contracts 2/adapters 305/UI 44/app 70）、
 格式 191 文件、架构 99 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 - adapters 含真实 LSP/浏览器/桌面测试，`packages/slh_adapters/dart_test.yaml` 固定
   `concurrency: 2` 与基础 `timeout: 60s`，避免默认高并发下已知偶发超时；不要无
   证据提高默认并发或删/弱化测试。默认 `(cd packages/slh_adapters && dart test)` 已
-  验证 304 通过（若再偶发失败，保留原文、逐项复跑并调查，不能掩盖）。
+  验证 305 通过（若再偶发失败，保留原文、逐项复跑并调查，不能掩盖）。
   LH-220：`desktop_input_tools_test.dart` 的 13 个真实 UIA 最终状态轮询由
   100×50ms 提高到 200×50ms（`_uiaTreeConvergenceAttempts=200`，最多10s）；
   生产逻辑/批准/重验/动作/严格断言不变，超时仍真实失败。

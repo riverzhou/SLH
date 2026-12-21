@@ -8542,6 +8542,24 @@ flutter analyze
   手动按同步骤走查；仍等待 ADR0014 确认，不执行插件。仅 docs，无生产/测试/
   依赖改动；沿用 LH-254 509/format191/arch99 基线，不重跑全量门。详见
   [lh256 受阻卡](tasks/lh256-trace-viewer-desktop-walkthrough-blocked.md)。
+### 4.347 LH-257 ADR0014 首切片：会话内 staged capability 声明（2026-12-22）
+- 用户回复“按你的建议走”接受 ADR0014 首版边界后：同 `capabilityManifestRead`
+  门控新增 `capability_manifest_stage(path)` / `capability_manifest_staged({})`。
+  _Workspace 会话内存 Map 仅暂存已 canonical/≤64KiB/strict UTF8/manifest decoder
+  校验的声明，最多8个、重复 id 拒绝、新工具实例清空；stage 返回 session-only/
+  NOT persistently installed/enabled/executed/sha256/persist=false/enabled=false/
+  injected=false；staged 按 id 排序列 id@vN/kind/file/sha256，无 raw prompt/
+  evidence/limitation；无 gate 不注入；无写盘/联网/新依赖/权限/启用/执行。
+- 测试：默认gate断言补两新工具缺失；新+1 adapters test（adapters304→**305**、
+  总509→**510**）验 stage/list/重复id/invalid不写入/新实例清空/无raw；
+  定向该文件6/6通过，format/analyze无问题；format191/arch99不变。
+  ADR0014 更新 Accepted（分片实现中）+实现注记；真实安装/启用/执行/隔离等仍待做。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture99
+  文件0违规、`flutter analyze` 无问题、format191 文件0改；domain89、contracts2、
+  adapters305、UI44、app70，总计 **510** 测试；Windows Release 构建成功（44.6s）。
+- 回滚：移除stage/staged工具/状态/测试/文档/ADR注记即回
+  LH-255/256（保留Accepted变更以外的只读基线）。本地提交见
+  [lh257 任务卡](tasks/lh257-session-staged-capabilities.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
