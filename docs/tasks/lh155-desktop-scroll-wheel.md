@@ -46,7 +46,7 @@
 - 全量：**369 测试**通过（domain49/contracts2/adapters255/UI38/app25）、
   format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.193/本卡。
-- 本地提交（未 push/tag）：`<LH155_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`b5769ba` —
   `feat: add approved Windows desktop scroll wheel tool`；随后
   `docs: close LH-155 desktop scroll wheel batch`。
 
