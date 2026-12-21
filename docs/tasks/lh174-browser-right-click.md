@@ -35,7 +35,7 @@
 - 全量：**372测试**通过（domain49/contracts2/adapters258/UI38/app25）、format151、
   架构80文件0违规、flutter analyze无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.231/本卡。
-- 本地提交（未push/tag）：`<LH174_FEAT_HASH>` —
+- 本地提交（未push/tag）：`0354f2a` —
   `feat: add controlled browser right click action`；随后
   `docs: close LH-174 browser right click batch`。
 
