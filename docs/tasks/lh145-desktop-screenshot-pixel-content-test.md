@@ -31,7 +31,7 @@ test `desktop_screenshot PNG carries varied opaque pixels from the real window`�
 - 全量：**361 测试**通过（domain49/contracts2/adapters247/UI38/app25）、
   format148、架构77文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.181。
-- 本地提交（未 push/tag）：`<LH145_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`552007b` —
   `test: verify desktop screenshot decodes real varied pixels`；随后
   `docs: close LH-145 desktop screenshot pixel regression batch`。
 
