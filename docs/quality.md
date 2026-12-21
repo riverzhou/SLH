@@ -8859,6 +8859,13 @@ flutter analyze
   本地提交（未 push/tag）：`797f4dd` —
   `test: cover installed activation lease reuse and revocation`；详见
   [lh275 任务卡](tasks/lh275-activation-service-lifecycle-test.md#3-提交)。
+### 4.366 LH-276 C6 真实宿主前用户决策门（2026-12-22，docs/阻塞）
+- ADR0014 首版边界已接受，但真实宿主仍需用户确认：插件能力（声明型仅 prompt/tool
+  或子进程/FFI/网络）、隔离实现/失败清理、签名/来源认证、持久化/备份/隐私与
+  Windows 实测验收。无此确认不继续真实执行/prompt/tool注入/host wiring；
+  现有禁用声明/纯domain租约/可信读取/审批服务切片保留。
+- 仅 docs；基线沿用 LH-275 **528** tests/format205/arch106；阻塞恢复条件与待决策
+  问题记录于 [lh276 决策门](tasks/lh276-c6-user-decision-gate.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
