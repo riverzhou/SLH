@@ -117,3 +117,12 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   输出 schema slh.capabilities.v1 + operation + declaration（同一公开元数据
   enabled=false/executed=false）；uninstall 输出 operation/id/removed=true。
   错误仍stderr纯文本、退出码不变；仍仅禁用声明管理，无启用/执行/注入/联网。
+
+## 声明列表只读 UI（LH-264，2026-12-22）
+
+- `slh_ui` 新 `CapabilityDeclarationSummary`/loader provider 与
+  `SlhCapabilityDeclarationsDialog`/Button；settings dialog 仅在 app 注入 loader
+  时显示入口，显式 store 路径→只读元数据列表（enabled=false/executed=false）；
+  UI不IO。app loader 用 `CapabilityManifestInstallStore.listInstalled()` 映射
+  UI摘要并在 main 两个 ProviderScope 注入。无安装/升级/卸载/启用/执行/注入；
+  未做真实桌面截图/TTY走查。

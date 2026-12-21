@@ -8667,6 +8667,22 @@ flutter analyze
   移除新JSON分支/断言/文档即回LH-262。本地提交（未 push/tag）：`2b27e3d` —
   `feat: return JSON results for all capability declarations commands`；详见
   [lh263 任务卡](tasks/lh263-capability-cli-json-all.md#4-提交)。
+### 4.354 LH-264 设置对话框只读能力声明查看器（2026-12-22）
+- UI新增 `capability_declaration_loader.dart`/`capability_declaration_dialog.dart`
+  （导出slh_ui.dart）：Summary仅公开声明元数据、Loader provider默认null、
+  Button/Dialog显式store路径→只读列出id/version/kind/sha256/stored_file_name/
+  enabled=false/executed=false；空路径/loader错误安全不回声；无IO/安装/升级/
+  卸载/启用/执行/上传；settings_dialog仅在loader非null显示入口。
+- app新 `capability_declaration_loader.dart` 调 store.listInstalled映射UI摘要，
+  main两个ProviderScope注入。新UI tests+3（隐藏/360宽成功metadata/空与错误
+  无回显）与新app test+1（真实temp store→摘要/不存在空）通过；无新依赖/权限。
+- 限制：只读列表，无UI写操作/启用/执行；无真实桌面截图/TTY走查；仅Windows。
+  全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture104
+  文件0违规、`flutter analyze` 无问题、format201 文件0改；domain89、contracts2、
+  adapters307、UI47、app73，总计 **518** 测试；Windows Release 构建成功（48.6s）。
+  回滚：移除UI loader/dialog/导出/settings挂载/app loader/main override/tests/
+  文档即回LH-263。本地提交见
+  [lh264 任务卡](tasks/lh264-capability-declaration-viewer-ui.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

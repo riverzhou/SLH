@@ -6,6 +6,8 @@ import '../settings/app_settings.dart';
 import '../theme/slh_theme.dart';
 import '../trace/trace_metadata_loader.dart';
 import '../trace/trace_viewer_dialog.dart';
+import '../capabilities/capability_declaration_loader.dart';
+import '../capabilities/capability_declaration_dialog.dart';
 
 class SlhAppSettingsButton extends ConsumerWidget {
   const SlhAppSettingsButton({super.key});
@@ -213,6 +215,10 @@ class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
               if (ref.watch(traceMetadataLoaderProvider) != null) ...[
                 const SizedBox(height: 10),
                 const SlhTraceViewerButton(),
+              ],
+              if (ref.watch(capabilityDeclarationLoaderProvider) != null) ...[
+                const SizedBox(height: 8),
+                const SlhCapabilityDeclarationsButton(),
               ],
               const SizedBox(height: 16),
               Text(

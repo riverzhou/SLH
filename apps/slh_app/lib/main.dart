@@ -13,6 +13,7 @@ import 'src/model_profiles.dart';
 import 'src/prompt_assets.dart';
 import 'src/secret_vault.dart';
 import 'src/trace_viewer_loader.dart';
+import 'src/capability_declaration_loader.dart';
 
 Future<void> main({bool enablePersistence = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +54,9 @@ Future<void> main({bool enablePersistence = true}) async {
             traceMetadataLoaderProvider.overrideWithValue(
               loadLocalTraceMetadataView,
             ),
+            capabilityDeclarationLoaderProvider.overrideWithValue(
+              loadInstalledCapabilityDeclarations,
+            ),
           ],
           child: const SlhApp(),
         ),
@@ -78,6 +82,9 @@ Future<void> main({bool enablePersistence = true}) async {
         ),
         traceMetadataLoaderProvider.overrideWithValue(
           loadLocalTraceMetadataView,
+        ),
+        capabilityDeclarationLoaderProvider.overrideWithValue(
+          loadInstalledCapabilityDeclarations,
         ),
       ],
       child: const SlhApp(),

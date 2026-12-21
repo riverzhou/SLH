@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-22 LH-261 后）：**514 个测试通过**（domain 89、contracts 2、
-adapters 307、UI 44、app 72）、格式 196 文件、`flutter analyze` 无问题、架构 101 文件 0 违规、
+最近一次全量验证（2026-12-22 LH-264 后）：**518 个测试通过**（domain 89、contracts 2、
+adapters 307、UI 47、app 73）、格式 201 文件、`flutter analyze` 无问题、架构 104 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -2407,6 +2407,16 @@ docs/tasks/lh258-persistent-manifest-install-store.md 与 quality §4.348。
 +2（app70→72、总512→514）；format193→196、arch100→101，Release5.7s。限制：
 仅声明管理CLI，无UI/交互审批/真实启用/隔离；无真实TTY走查。详见
 docs/tasks/lh261-capability-manifest-cli.md 与 quality §4.351。
+
+**LH-264 补充（2026-12-22，只读能力声明 UI）**：
+UI新 CapabilityDeclarationSummary/Loader provider（默认null）与
+SlhCapabilityDeclarationsDialog/Button；settings dialog仅loader注入时显示入口；
+显式store目录→只读列出id/version/kind/sha256/stored_name/enabled=false/
+executed=false；空路径/loader错误安全，无IO/安装/升级/卸载/启用/执行。
+app新 capability_declaration_loader 调 store.listInstalled→UI摘要，main两分支
+注入；新UI tests+3、app test+1，总514→518（UI47/app73）、format201/arch104、
+Release48.6s。限制：只读列表，无真实桌面截图/TTY走查。详见
+docs/tasks/lh264-capability-declaration-viewer-ui.md 与 quality §4.354。
 
 ### C6. 可选能力宿主与插件
 
