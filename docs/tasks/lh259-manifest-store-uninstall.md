@@ -29,7 +29,8 @@
   1/1通过、随后默认完整全量门重跑单次通过：architecture100 文件0违规、
   `flutter analyze` 无问题、format193 文件0改；domain89、contracts2、adapters307、
   UI44、app70，总计 **512** 测试；Windows Release 成立（4.6s）。未弱化断言。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`29e063b` —
+  `feat: allow safe uninstall of an installed manifest declaration`；随后 docs 收尾提交。
 
 ## 3. 提交
 

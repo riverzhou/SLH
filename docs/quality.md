@@ -8595,8 +8595,9 @@ flutter analyze
   原失败、单测隔离重跑通过、默认完整全量门重跑单次通过：architecture100
   文件0违规、`flutter analyze` 无问题、format193 文件0改；domain89、contracts2、
   adapters307、UI44、app70，总计 **512** 测试；Windows Release 构建成功（4.6s）。
-  回滚：移除uninstall/新增断言/本卡/ADR追加/quality即回LH-258。本地提交见
-  [lh259 任务卡](tasks/lh259-manifest-store-uninstall.md#3-提交)。
+  回滚：移除uninstall/新增断言/本卡/ADR追加/quality即回LH-258。本地提交
+  （未 push/tag）：`29e063b` — `feat: allow safe uninstall of an installed manifest declaration`；
+  详见 [lh259 任务卡](tasks/lh259-manifest-store-uninstall.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
