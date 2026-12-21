@@ -7057,6 +7057,19 @@ flutter analyze
   返回null且不创建wrapped连接（覆盖修复的关闭/无效配置路径，不直接校验close次数）。
 - app29→31，total431→433；format169/arch87；目标app tests和Windows Release
   再次通过；未改变生产代码/依赖/schema，未新增实际trace请求端到端或UI回放。
+### 4.288 LH-197 真实本地 Responses 流→trace 文件端到端测试（2026-12-21）
+- app `trace_capture_test.dart`新增真实loopback HttpServer返回OpenAI Responses SSE
+  (response.created/output item/text delta/item.done/response.completed usage11+4)。
+  经真实chatConnectionFromEnvironment显式trace配置构造实际gateway；
+  connection.gateway.stream(AssembledPrompt含user message)收到ModelCompleted，
+  usage promptTokens11/completionTokens4；请求路径/v1/responses；connection.close后
+  reader确认records kinds=modelRequest,modelUsage,sessionClosed、usage providerReported、
+  数值11/4；导出文本不含delta/completed原始文本Hello trace e2e。
+- 初次失败为fixture prompt仅stablePrefix无user message，实际ModelFailed
+  `The harness gateway needs at least one user message.`；补上user Message后通过，
+  没有放宽断言/伪造完成事件。app tests31→32，total433→434，format169/arch87。
+- 该证据覆盖本机loopback真实gateway解析+metadata导出；不等于真实云provider/模型质量/
+  大规模压力/UI回放/rotation证据，目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

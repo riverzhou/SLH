@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,9 @@ final class _FakeGateway implements ModelGateway {
 
 AssembledPrompt _prompt() => AssembledPrompt(
   stablePrefix: 'stable prefix',
+  messages: [
+    Message(id: 'user-1', role: MessageRole.user, content: 'Say hello'),
+  ],
   budget: Budget(contextWindow: 100, maxOutputTokens: 10),
   promptTokens: TokenCount.localEstimate(5),
 );
@@ -190,4 +194,100 @@ void main() {
     };
     expect(chatConnectionFromEnvironment(env), isNull);
   });
+
+  test(
+    'a real local Responses stream is exported as metadata only on close',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-trace-e2e-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requestedPaths = <String>[];
+      server.listen((request) async {
+        requestedPaths.add(request.uri.path);
+        await request.drain<void>();
+        request.response.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'text/event-stream',
+        );
+        for (final event in _openAiTextEvents()) {
+          request.response.write(event);
+        }
+        await request.response.close();
+      });
+      final exportPath = '${root.path}${Platform.pathSeparator}model.slh-trace';
+      final connection = chatConnectionFromEnvironment({
+        'SLH_PROVIDER': 'openai',
+        'SLH_MODEL': 'test-model',
+        'SLH_BASE_URL': 'http://127.0.0.1:${server.port}/v1',
+        'SLH_TRACE_CAPTURE': '1',
+        'SLH_TRACE_EXPORT_PATH': exportPath,
+      });
+      expect(connection, isNotNull);
+      final events = await connection!.gateway.stream(_prompt(), null).toList();
+      expect(events.whereType<ModelCompleted>(), hasLength(1));
+      final completed = events.whereType<ModelCompleted>().single;
+      expect(completed.usage?.promptTokens.value, 11);
+      expect(completed.usage?.completionTokens.value, 4);
+      expect(requestedPaths, ['/v1/responses']);
+      await connection.close();
+      final records = await readTraceMetadataFile(exportPath);
+      expect(records.map((record) => record.kind), [
+        TraceEventKind.modelRequest,
+        TraceEventKind.modelUsage,
+        TraceEventKind.sessionClosed,
+      ]);
+      expect(records[1].inputTokens, 11);
+      expect(records[1].outputTokens, 4);
+      expect(records[1].tokenSource, TraceTokenSource.providerReported);
+      final text = File(exportPath).readAsStringSync();
+      expect(text, isNot(contains('Hello trace e2e')));
+    },
+  );
+}
+
+List<String> _openAiTextEvents() {
+  final events = <Map<String, Object?>>[
+    {
+      'type': 'response.created',
+      'response': {'id': 'resp_trace_test'},
+    },
+    {
+      'type': 'response.output_item.added',
+      'output_index': 0,
+      'item': {'type': 'message', 'role': 'assistant', 'content': <Object?>[]},
+    },
+    {
+      'type': 'response.output_text.delta',
+      'output_index': 0,
+      'delta': 'Hello trace e2e',
+    },
+    {
+      'type': 'response.output_item.done',
+      'output_index': 0,
+      'item': {
+        'type': 'message',
+        'role': 'assistant',
+        'content': [
+          {'type': 'output_text', 'text': 'Hello trace e2e'},
+        ],
+      },
+    },
+    {
+      'type': 'response.completed',
+      'response': {
+        'id': 'resp_trace_test',
+        'status': 'completed',
+        'usage': {
+          'input_tokens': 11,
+          'output_tokens': 4,
+          'input_tokens_details': {'cached_tokens': 3},
+        },
+      },
+    },
+  ];
+  return [
+    for (final event in events)
+      'event: ${event['type']}\ndata: ${jsonEncode(event)}\n\n',
+  ];
 }
