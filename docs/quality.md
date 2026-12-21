@@ -6398,6 +6398,15 @@ flutter analyze
   当前372 tests/format151/arch80/Release（§4.216）。纯文档无生产/测试/依赖变化；
   历史高负载timeout风险保留，不把稳定性加固当整体CUA完成或永久稳定保证。
 
+### 4.218 LH-168 observation/preset真实测试清理窗口加固（2026-12-21，测试）
+- 测试/文档：observation_tools_test tearDown retry10→60×100ms，direct async closure
+  重试60；multi_language_preset_servers_test _deleteWithRetry30→60×100ms；不改生产
+  timeout/断言/依赖；format151/arch80不变。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅失败路径多等几秒，不降断言；不能保证OS永不拒绝/极端高负载/其它平台；
+  历史§4.198等真实高负载timeout保留；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

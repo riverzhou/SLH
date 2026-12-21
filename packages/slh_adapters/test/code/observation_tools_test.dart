@@ -27,7 +27,7 @@ void main() {
     workspace = Directory.systemTemp.createTempSync('slh-observe-');
   });
   tearDown(() async {
-    for (var attempt = 0; attempt < 10; attempt++) {
+    for (var attempt = 0; attempt < 60; attempt++) {
       try {
         if (workspace.existsSync()) workspace.deleteSync(recursive: true);
         return;
@@ -491,8 +491,15 @@ void main() {
     final workspace = Directory.systemTemp.createTempSync(
       'slh-screenshot-selector-',
     );
-    addTearDown(() {
-      if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+    addTearDown(() async {
+      for (var attempt = 0; attempt < 60; attempt++) {
+        try {
+          if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
     });
     final tools = createObservationTools(workspace.path);
     final screenshot = tools.singleWhere(

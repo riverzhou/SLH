@@ -38,7 +38,7 @@ String _hash(File file) => sha256.convert(file.readAsBytesSync()).toString();
 
 Future<void> _deleteWithRetry(Directory root) async {
   FileSystemException? lastError;
-  for (var attempt = 0; attempt < 30; attempt++) {
+  for (var attempt = 0; attempt < 60; attempt++) {
     try {
       if (root.existsSync()) root.deleteSync(recursive: true);
       return;
