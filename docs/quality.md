@@ -8632,7 +8632,8 @@ flutter analyze
   SLH_* gates/server 路径；单次完整通过）：architecture101 文件0违规、
   `flutter analyze` 无问题、format196 文件0改；domain89、contracts2、adapters307、
   UI44、app72，总计 **514** 测试；Windows Release 构建成功（5.7s）。回滚：
-  移除新bin/CLI/测试/本卡/ADR追加/quality即回LH-260。本地提交见
+  移除新bin/CLI/测试/本卡/ADR追加/quality即回LH-260。本地提交（未 push/tag）：
+  `a0133f0` — `feat: add local capability declaration management CLI`；详见
   [lh261 任务卡](tasks/lh261-capability-manifest-cli.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
