@@ -79,6 +79,8 @@ Super Light Harness · 最小流式命令行
   阈值可用 SLH_SUMMARY_THRESHOLD（0..1]、保留消息数 SLH_SUMMARY_KEEP（1..1000））
   SLH_TOOL_TRUNC=1|0（未设时沿用可用的 profile strategyDefaults，否则默认关；
   上限可用 SLH_TOOL_MAX_CHARS=8000（256..24000））
+  SLH_THINKING / SLH_SUBAGENTS / SLH_ALLOW_PRIVATE_HTTP=0|1 与
+  SLH_REASONING_EFFORT 显式覆盖 profile 默认（显式命令行 flag 又覆盖这些 env）
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -267,13 +269,26 @@ Future<int> _run(List<String> arguments) async {
 
   final ModelGateway gateway;
   final ModelGateway rawGateway;
-  final enableSubagents =
-      options.enableSubagents || (profile?.subagentsEnabled ?? false);
-  final allowPrivateHttp =
-      options.allowPrivateHttp || (profile?.allowPrivateHttp ?? false);
-  final enableThinking =
-      options.enableThinking || (profile?.thinkingEnabled ?? false);
-  final reasoningEffort = options.reasoningEffort ?? profile?.reasoningEffort;
+  final enableSubagents = cliEffectiveSwitch(
+    explicitFlag: options.enableSubagents,
+    environmentValue: _env('SLH_SUBAGENTS'),
+    profileDefault: profile?.subagentsEnabled ?? false,
+  );
+  final allowPrivateHttp = cliEffectiveSwitch(
+    explicitFlag: options.allowPrivateHttp,
+    environmentValue: _env('SLH_ALLOW_PRIVATE_HTTP'),
+    profileDefault: profile?.allowPrivateHttp ?? false,
+  );
+  final enableThinking = cliEffectiveSwitch(
+    explicitFlag: options.enableThinking,
+    environmentValue: _env('SLH_THINKING'),
+    profileDefault: profile?.thinkingEnabled ?? false,
+  );
+  final reasoningEffort = cliEffectiveReasoningEffort(
+    explicitFlag: options.reasoningEffort,
+    environmentValue: _env('SLH_REASONING_EFFORT'),
+    profileDefault: profile?.reasoningEffort,
+  );
   try {
     rawGateway = _createGateway(
       provider: provider,

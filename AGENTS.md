@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-206）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-207）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -209,7 +209,7 @@
   `SLH_TOOL_TRUNC=1`+`SLH_TOOL_MAX_CHARS=256..24000`（默认8000，非法创建 gateway
   前退出64）；默认 CLI 无 provider。UI 既有默认策略因此终于覆盖代码工具；无新依赖/
   prompt/schema。
-- **C5 CLI profile（LH-206）**：`slh_chat.dart` 仅在显式 `SLH_PROFILE` 时加载
+- **C5 CLI profile（LH-206/207）**：`slh_chat.dart` 仅在显式 `SLH_PROFILE` 时加载
   model_profiles/prompt 资产（`SLH_MODEL_PROFILES` 或 prompt 资产旁默认），按 profile
   解析 gateway/model/baseUrlEnv/credentialEnv/contextWindow/maxOutputTokens/
   thinkingEnabled/reasoningEffort/allowPrivateHttp/subagentsEnabled/promptProfile/
@@ -217,9 +217,12 @@
   不静默公网/legacy prompt。显式 CLI flag 覆盖 provider/model/base-url/context/
   maxOutput/thinking/reasoning；key 优先级 `--api-key-env` > SLH_API_KEY > profile
   credentialEnv > provider env；无 profile 时 legacy 行为不变。CLI 不读 UI settings/
-  DPAPI；无 `--no-*` flag（需关闭 profile 默认时暂走 legacy；summary/tool 可显式
-  env=0）。真实 loopback 验证 profile model/prompt/thinking 请求字段与未知/缺
-  endpoint 早拒绝。
+  DPAPI；无 `--no-*` flag。LH-207 以 `cliEffectiveSwitch`/
+  `cliEffectiveReasoningEffort` 实现显式 flag > 显式 env > profile 默认：
+  `SLH_THINKING`/`SLH_SUBAGENTS`/`SLH_ALLOW_PRIVATE_HTTP` 可 env=0 关闭 profile
+  默认，`SLH_REASONING_EFFORT` 按 app 的 max/xhigh→xhigh、off/none→none 归一；
+  真实请求体验证 thinking/env0/flag/max。真实 loopback 验证 profile model/prompt/
+  thinking 请求字段与未知/缺 endpoint 早拒绝。
 - **C5 CLI 预算（LH-204）**：`cliBudget` 将 `Budget` 的 ArgumentError 转为受控
   FormatException；`slh_chat.dart` 在 `--help` 后、图片/workspace/trace/gateway 前
   校验，错误输出 `预算配置错误` 并退出64；合法预算语义不变，无新依赖/prompt/tool。
@@ -325,7 +328,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-206 后）：466 测试（domain 87/contracts 2/adapters 284/UI 38/app 55）、
+最近基线（2026-12-21 LH-207 后）：467 测试（domain 87/contracts 2/adapters 284/UI 38/app 56）、
 格式 180 文件、架构 92 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

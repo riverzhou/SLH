@@ -174,6 +174,85 @@ void main() {
   });
 
   test(
+    'env overrides profile switches and reasoning effort has flag priority',
+    () {
+      expect(
+        cliEffectiveSwitch(
+          explicitFlag: false,
+          environmentValue: null,
+          profileDefault: true,
+        ),
+        isTrue,
+      );
+      expect(
+        cliEffectiveSwitch(
+          explicitFlag: false,
+          environmentValue: '0',
+          profileDefault: true,
+        ),
+        isFalse,
+      );
+      expect(
+        cliEffectiveSwitch(
+          explicitFlag: false,
+          environmentValue: 'yes',
+          profileDefault: false,
+        ),
+        isTrue,
+      );
+      expect(
+        cliEffectiveSwitch(
+          explicitFlag: true,
+          environmentValue: '0',
+          profileDefault: false,
+        ),
+        isTrue,
+      );
+
+      expect(
+        cliEffectiveReasoningEffort(
+          explicitFlag: null,
+          environmentValue: null,
+          profileDefault: 'xhigh',
+        ),
+        'xhigh',
+      );
+      expect(
+        cliEffectiveReasoningEffort(
+          explicitFlag: null,
+          environmentValue: 'MAX',
+          profileDefault: 'low',
+        ),
+        'xhigh',
+      );
+      expect(
+        cliEffectiveReasoningEffort(
+          explicitFlag: null,
+          environmentValue: 'off',
+          profileDefault: 'xhigh',
+        ),
+        'none',
+      );
+      expect(
+        cliEffectiveReasoningEffort(
+          explicitFlag: 'Low',
+          environmentValue: 'none',
+          profileDefault: 'xhigh',
+        ),
+        'low',
+      );
+      expect(
+        cliEffectiveReasoningEffort(
+          explicitFlag: null,
+          environmentValue: '   ',
+          profileDefault: null,
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test(
     'CLI budget rejects no-prompt-room combinations with FormatException',
     () {
       for (final maxOutput in [100, 101]) {

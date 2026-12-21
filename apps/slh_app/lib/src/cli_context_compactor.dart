@@ -133,6 +133,38 @@ ToolOutputTruncationPolicy? cliToolTruncationPolicyFromEnvironment(
   return ToolOutputTruncationPolicy(enabled: true, maxCharacters: max);
 }
 
+/// Resolves a CLI boolean whose precedence is explicit flag > env > profile.
+bool cliEffectiveSwitch({
+  required bool explicitFlag,
+  required String? environmentValue,
+  required bool profileDefault,
+}) {
+  if (explicitFlag) return true;
+  return _optionalFlag(environmentValue) ?? profileDefault;
+}
+
+/// Normalizes the CLI reasoning effort using the same mapping as the app.
+///
+/// Precedence is explicit flag > `SLH_REASONING_EFFORT` > profile default.
+String? cliEffectiveReasoningEffort({
+  required String? explicitFlag,
+  required String? environmentValue,
+  required String? profileDefault,
+}) {
+  final env = environmentValue?.trim();
+  final raw =
+      explicitFlag ??
+      (env == null || env.isEmpty ? null : env) ??
+      profileDefault;
+  final normalized = raw?.trim().toLowerCase();
+  if (normalized == null || normalized.isEmpty) return null;
+  return switch (normalized) {
+    'off' || 'none' => 'none',
+    'max' || 'xhigh' => 'xhigh',
+    final other => other,
+  };
+}
+
 bool? _optionalFlag(String? raw) {
   final value = raw?.trim().toLowerCase();
   if (value == null || value.isEmpty) return null;

@@ -7418,6 +7418,42 @@ flutter analyze
   fallback/测试/文档即可回 LH-205；无 schema/存储/权限迁移。本地提交（未 push/tag）：
   `3efadad` — `feat: support explicit model profiles in CLI`；详见
   [lh206 任务卡](tasks/lh206-cli-slh-profile.md#4-验证与提交)。
+### 4.298 LH-207 CLI profile 开关显式 env/flag 覆盖（2026-12-21）
+- 生产：`cli_context_compactor.dart` 新增 `cliEffectiveSwitch`（显式 flag >
+  env truthy/0-false > profile default）与 `cliEffectiveReasoningEffort`
+  （flag > 非空 `SLH_REASONING_EFFORT` > profile；trim+lower，off/none→none、
+  max/xhigh→xhigh，与 app 一致）。`slh_chat.dart` 用它们解析
+  `SLH_THINKING`→enableThinking、`SLH_SUBAGENTS`→enableSubagents、
+  `SLH_ALLOW_PRIVATE_HTTP`→allowPrivateHttp、`SLH_REASONING_EFFORT`→reasoning；
+  原有 `--thinking`/`--subagents`/`--allow-private-http`/`--reasoning-effort`
+  flag 优先；`--help` 与 docs/config 同步。无 profile 时 legacy 默认不变；无
+  negative flags；无新依赖/schema/prompt/存储。
+- 测试：`cli_context_compactor_test.dart` 7→8：switch 的 profile真→env0关、
+  profile假→env yes开、显式 flag 覆盖 env0；reasoning 默认 xhigh、env MAX→xhigh、
+  env off→none、显式 flag Low 获胜、空白环境值不覆盖。app55→56，总466→**467**；
+  format180/arch92 不变。
+- 真实 loopback CLI（清理 legacy env，同一 server 四次，`SLH_PROFILE=
+  cloud-deepseek-v4.1-flash`+`SLH_CLOUD_BASE_URL=127.0.0.1:<port>/v1`）：
+  1) profile 默认请求体 reasoning `{'summary':'auto'}`；
+  2) `SLH_THINKING=0` 时请求体 reasoning 缺失；
+  3) `SLH_THINKING=0 --thinking` 时 reasoning 恢复 `{'summary':'auto'}`；
+  4) `SLH_REASONING_EFFORT=max` 时 reasoning `{'effort':'xhigh','summary':'auto'}`；
+  四次 model 均为 deepseek-v4.1-flash、stdout ANSWER/usage9+3。首次小脚本把
+  `--thinking` 当作 env 前缀误用导致 `env: '--thinking'` 退出127；修正命令结构后
+  通过，未改生产代码/断言。
+- 全量（默认 env，未设 SLH_* gates/server 路径）：architecture92 文件0违规、
+  `flutter analyze` 无问题、format180 文件0改；domain87、contracts2、UI38、
+  app56（各单次通过）、Windows Release 成功。adapters 首次默认命令（包级
+  concurrency2）出现 `Go built-in uses real gopls for navigation, symbols,
+  completion, diagnostics and actions` 定义请求 20s timeout；隔离复跑通过（49s），
+  随后默认完整复跑 **03:17 +284 passed**。总计 **467** 测试。该超时与原代码改动
+  无直接交集，如实保留而不改断言/工具超时。
+- 限制：`SLH_SUBAGENTS`/`SLH_ALLOW_PRIVATE_HTTP` 仅纯函数覆盖矩阵验证，未做真实
+  公网/私网路由组合（loopback 下 subagents 仍按既有安全规则强制关闭）；
+  `SLH_THINKING`/`SLH_REASONING_EFFORT` 由真实请求体验证。仍无 `--no-*` flag，
+  CLI 未接入 `SLH_CONTEXT_WINDOW` 等其余 app env；无负向/跨平台实测。
+- 回滚：移除两个 helper/调用/测试/帮助文档即可回 LH-206；无 schema/存储/依赖迁移。
+  本地提交见 [lh207 任务卡](tasks/lh207-cli-profile-switch-overrides.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
