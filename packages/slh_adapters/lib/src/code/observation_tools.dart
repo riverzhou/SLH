@@ -449,11 +449,11 @@ Future<SlhToolResult> _browserScreenshot(
   if (rawSelector != null) {
     if (rawSelector is! String ||
         rawSelector.trim().isEmpty ||
-        rawSelector.contains('\u0000') ||
+        _hasAsciiControl(rawSelector) ||
         rawSelector.length > 200) {
       return SlhToolResult.error(
         'selector must be a non-empty CSS selector of at most 200 characters '
-        'without NUL.',
+        'without ASCII control characters.',
       );
     }
     selector = rawSelector.trim();

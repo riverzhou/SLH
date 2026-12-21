@@ -481,6 +481,31 @@ void main() {
     timeout: const Timeout(Duration(seconds: 60)),
   );
 
+  test('browser_screenshot rejects ASCII control characters in selector before launch', () async {
+    final workspace = Directory.systemTemp.createTempSync(
+      'slh-screenshot-selector-',
+    );
+    addTearDown(() {
+      if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+    });
+    final tools = createObservationTools(workspace.path);
+    final screenshot = tools.singleWhere(
+      (tool) => tool.spec.name == 'browser_screenshot',
+    );
+    for (final selector in ['#box\t', '#box\n', '#box\r']) {
+      final result = await screenshot.call({
+        'url': 'http://127.0.0.1:9/',
+        'selector': selector,
+      });
+      expect(result.isError, isTrue, reason: result.text);
+      expect(
+        result.text,
+        contains('selector must be a non-empty CSS selector'),
+      );
+      expect(result.text, contains('without ASCII control characters'));
+    }
+  });
+
   test('concurrent browser screenshots retain distinct artifacts', () async {
     if (resolveBrowserExecutable() == null) return;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

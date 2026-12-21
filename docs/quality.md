@@ -5601,6 +5601,27 @@ flutter analyze
 - 未验证/限制：不验证像素数据 CRC/完整解码/恶意浏览器/异常CDP；helper test
   不注入假浏览器；未做其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.173 LH-138 只读 browser_screenshot selector 统一拒绝全部 ASCII 控制字符（2026-12-21）
+- 修复（`observation_tools.dart`，R1+0/无 schema/prompt/权限/依赖）：
+  `_browserScreenshot` 可选 selector 原仅 `contains('\u0000')`；改为
+  `_hasAsciiControl(rawSelector)`（U+0000..001F/007F）；仍要求 String、trim非空、
+  ≤200；错误文案 `selector must be a non-empty CSS selector of at most 200
+  characters without ASCII control characters.`；普通 selector/非法CSS交由CDP
+  诊断/full_page互斥/URL/输出/截图格式/清理不变；与LH-130 desktop、LH-131
+  browser_interact单行合同统一；fill text/set_value内容语义不改。
+- `observation_tools_test.dart` 新 test
+  `browser_screenshot rejects ASCII control characters in selector before launch`：
+  `createObservationTools(workspace.path)`，browser_screenshot.call URL
+  http://127.0.0.1:9/ + selector `#box\t`/`#box\n`/`#box\r`（不启动浏览器）；均
+  isError、含 non-empty CSS selector 与 without ASCII control characters；定向
+  passed。
+- 新增1 test：adapters240→**241**，总测试354→**355**（domain49/contracts2/
+  UI38/app25）；format147、架构76不变。
+- 自动化证据（**355 测试**通过：domain49/contracts2/adapters241/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：未改普通 selector/异常CSS/其他观察工具输入；未做其他平台/真实
+  模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
