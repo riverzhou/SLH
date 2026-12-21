@@ -8681,7 +8681,8 @@ flutter analyze
   文件0违规、`flutter analyze` 无问题、format201 文件0改；domain89、contracts2、
   adapters307、UI47、app73，总计 **518** 测试；Windows Release 构建成功（48.6s）。
   回滚：移除UI loader/dialog/导出/settings挂载/app loader/main override/tests/
-  文档即回LH-263。本地提交见
+  文档即回LH-263。本地提交（未 push/tag）：`8a6819a` —
+  `feat: show installed capability declarations read-only in settings`；详见
   [lh264 任务卡](tasks/lh264-capability-declaration-viewer-ui.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
