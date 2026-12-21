@@ -8762,7 +8762,8 @@ flutter analyze
   architecture105 文件0违规、`flutter analyze` 无问题、format203 文件0改；
   domain93、contracts2、adapters307、UI48、app74，总计 **524** 测试；
   Windows Release 构建成功（29.5s）。回滚：移除onlyKinds UI签名/FilterChip/
-  loader转发/断言/文档即回LH-267。本地提交见
+  loader转发/断言/文档即回LH-267。本地提交（未 push/tag）：`7d4c281` —
+  `feat: filter trace viewer timeline by event kind`；详见
   [lh268 任务卡](tasks/lh268-trace-ui-kind-filter.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
