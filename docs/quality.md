@@ -6839,6 +6839,12 @@ flutter analyze
   不创建inputApprovalBroker。定向cli file +6 passed；全app25→26 passed；
   format155/arch81/analyze/Windows Release成功。
 - 无生产变化；总计数393→394；仍无app bootstrap独立工具面断言/UI/真实安装。
+### 4.264 LH-187 默认环境完整复验（2026-12-21）
+- unset七个server env与SLH_CAPABILITY_MANIFEST_READ后：format155/架构81/analyze
+  通过；domain`+62`、contracts`+2`、adapters`00:53 +266`、UI`00:04 +38`、app
+  `00:02 +26`、Windows Release成功；日志未入库。
+- 默认无audit工具注入、无外部servers时真实preset tests skip；挂载temp servers门
+  §4.262与CLI gate §4.263互补；counts394/format155/arch81；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
