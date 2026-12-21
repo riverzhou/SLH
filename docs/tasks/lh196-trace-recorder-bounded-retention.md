@@ -33,5 +33,5 @@
 - 全量（temp真实servers env，trace/manifest gates未设）：domain`+82`/
   contracts`+2`/adapters`00:54 +280`/UI`00:04 +38`/app`00:02 +29`、format169/
   arch87 0违规/analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH196_FEAT_HASH>` —
+- 本地提交（未push/tag）：`4e9a0d8` —
   `fix: bound trace recorder retained metadata`；随后docs收尾。
