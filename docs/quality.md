@@ -6443,6 +6443,18 @@ flutter analyze
   format151/arch80/Release（§4.221）。纯文档无生产/测试/依赖变化；高负载风险保留，
   不宣称整体CUA完成。
 
+### 4.223 LH-171 browser_interact press 增加 PageUp/PageDown（2026-12-21）
+- 生产：description1230→1239 chars（+9≈2 token本地粗估）；press.key enum/parser新增
+  PageUp/PageDown；_browserPressKey映射key/code同名 vk33/34 text null；无新文件/
+  依赖/存储/网络/接口；format151/arch80不变。
+- 测试：既有真实fill-empty/clear test加PageDown在Space后，真实onkeydown输出
+  StaticText Space,PageDown、4/4 actions、审批actions含press key=PageDown，原清除/
+  脱敏证据保持；定向passed；无新增test函数总测试仍372/format151/arch80。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅本机headless Chrome/Edge loopback自建页；未验证其它浏览器/平台/第三方/
+  IME/组合键/系统键/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

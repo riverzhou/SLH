@@ -160,18 +160,20 @@ void main() {
       'actions': [
         {'type': 'click', 'selector': '#keyfocus'},
         {'type': 'press', 'key': 'Space'},
+        {'type': 'press', 'key': 'PageDown'},
         {'type': 'fill', 'selector': '#name', 'text': ''},
       ],
     });
     expect(result.isError, isFalse, reason: result.text);
-    expect(result.text, contains('3/3 actions'));
-    expect(result.text, contains('StaticText "Space"'));
+    expect(result.text, contains('4/4 actions'));
+    expect(result.text, contains('StaticText "Space,PageDown"'));
     expect(result.text, contains('value:'));
     expect(result.text, isNot(contains('value:old')));
     expect(requests, hasLength(1));
     final actions = requests.single.actions.join('\n');
     expect(actions, contains('click selector="#keyfocus"'));
     expect(actions, contains('press key=Space'));
+    expect(actions, contains('press key=PageDown'));
     expect(actions, contains('fill selector="#name" text=<redacted: 0 chars>'));
   }, timeout: const Timeout(Duration(seconds: 120)));
 
