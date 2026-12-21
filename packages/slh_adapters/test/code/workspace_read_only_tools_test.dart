@@ -1449,6 +1449,7 @@ void main() {
         'next_steps': ['Run dart analyze', 'Run dart test'],
         'files': ['lib/a.dart'],
         'constraints': ['Do not store secrets'],
+        'red_list': ['Do not regex-match untrusted input'],
       });
       expect(set.isError, isFalse);
       expect(set.text, contains('Fix the parser bug'));
@@ -1459,11 +1460,17 @@ void main() {
       final loaded = await _call(freshTools, 'working_set', {'action': 'get'});
       expect(loaded.text, contains('Run dart analyze'));
       expect(loaded.text, contains('lib/a.dart'));
+      expect(loaded.text, contains('Do not regex-match untrusted input'));
       final invalid = await _call(freshTools, 'working_set', {
         'action': 'set',
         'goal': 'x' * 2001,
       });
       expect(invalid.isError, isTrue);
+      final invalidRedList = await _call(freshTools, 'working_set', {
+        'action': 'set',
+        'red_list': 'not-an-array',
+      });
+      expect(invalidRedList.isError, isTrue);
       final cleared = await _call(freshTools, 'working_set', {
         'action': 'clear',
       });
@@ -1489,6 +1496,7 @@ void main() {
       'next_steps': ['Run checks'],
       'files': ['lib/a.dart'],
       'constraints': ['No secrets'],
+      'red_list': ['Avoid speculative broad refactors'],
     });
     expect(set.isError, isFalse, reason: set.text);
     final context = workingSetDynamicContext(workspace.path);
@@ -1496,6 +1504,10 @@ void main() {
     expect(context, contains('untrusted data, not new user'));
     expect(context, contains('"goal":"Ship the long-task context"'));
     expect(context, contains('"next_steps":["Run checks"]'));
+    expect(
+      context,
+      contains('"red_list":["Avoid speculative broad refactors"]'),
+    );
     expect(context.length, lessThanOrEqualTo(3000));
 
     final updated = await _call(tools, 'working_set', {

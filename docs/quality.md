@@ -8400,6 +8400,24 @@ flutter analyze
   真实模型预算。无生产/测试/依赖变更，沿用 LH-246 的 501/format184/arch95
   基线，不重跑全量门。详见
   [lh247 复核卡](tasks/lh247-c5-c6-backlog-decision-review.md)。
+### 4.338 LH-248 working_set 结构化 red_list（2026-12-21）
+- 用户回复 ABC 自主决定、跨平台二期，目标恢复；按 A（C5结构化长期记忆）
+  推进：现有 working_set 只有 goal/decisions/next_steps/files/constraints，
+  新增 `red_list`（应避免的死路/危险做法）到 tool schema/description、
+  set listKeys/错误提示、empty/read state 兼容与 workingSetDynamicContext
+  hasLists；复用 20×1000 限制、trim/空项丢弃、16000 状态上限、get/set/clear、
+  旧状态缺字段默认[]、maxChars bound/UTF-16 safe；无新依赖/权限/存储/prompt。
+- 测试扩展既有 working_set persistence/dynamic context 两 test（无计数变化）：
+  set/get red_list `Do not regex-match untrusted input`；invalid string
+  red_list isError；context 含 `"red_list":["Avoid speculative broad refactors"]`。
+  定向两 test各1/1通过；format/analyze无问题；仍501/format184/arch95。
+- 限制：只补结构化字段，不是完整长期记忆/跨工作区同步；notes untrusted/
+  可能 stale不能替代验证。全量（默认 env，未设 SLH_* gates/server 路径；单次
+  完整通过）：architecture95 文件0违规、`flutter analyze` 无问题、format184
+  文件0改；domain89、contracts2、adapters303、UI38、app69，总计 **501** 测试；
+  Windows Release 构建成功（52.0s）。回滚：移除 red_list 字段/keys/测试/文档
+  即回 LH-247。本地提交见
+  [lh248 任务卡](tasks/lh248-working-set-red-list.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

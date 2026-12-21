@@ -2340,6 +2340,14 @@ exit0、stdout含mock文本、stdout/stderr无fake key、mock请求JSON.model==s
 app68→69、总500→501；format184/arch95不变。详见
 docs/tasks/lh246-model-profiles-loopback-e2e.md 与 quality §4.336。
 
+**LH-248 补充（2026-12-21，working_set red_list）**：
+用户授权 ABC 自主决定后，恢复目标先做 A（C5结构化长期记忆）：现有
+working_set goal/decisions/next_steps/files/constraints 之外新增 red_list
+（已知死路/危险做法），同样 max20×1000/状态16000字节上限、get/set/clear、
+旧状态缺字段默认[]、动态上下文 untrusted/maxChars/UTF-16安全；无新依赖/
+权限/存储/prompt。扩展原 persistence/dynamic context tests；计数仍501。
+详见 docs/tasks/lh248-working-set-red-list.md 与 quality §4.338。
+
 ### C6. 可选能力宿主与插件
 
 MCP、ACP、后台任务、长期 memory、轨迹/插件市场等仍是**已登记的候选**，不是承诺。
