@@ -41,4 +41,5 @@
 
 ## 4. 提交
 
-（待本轮 commit 后填入 hash。）
+- 首片提交（未 push/tag）：`a4341a0` —
+  `feat: add local workflow skill prompt plugins`；随后 docs 收尾提交。
