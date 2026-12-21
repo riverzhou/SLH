@@ -7294,7 +7294,8 @@ flutter analyze
   慢主机/更高负载下永不超时；目前默认配置单次完整通过。若再失败仍需保留日志、
   隔离复跑并调查；不能通过删测试/弱化断言掩盖。回滚：删除
   `packages/slh_adapters/dart_test.yaml` 即回到默认并发；无数据/schema 迁移。
-  本地提交见 [lh203 任务卡](tasks/lh203-stabilize-adapter-test-concurrency.md#4-验证与提交)。
+  本地提交（未 push/tag）：`5a397ab` — `test: stabilize adapter suite concurrency`；
+  详见 [lh203 任务卡](tasks/lh203-stabilize-adapter-test-concurrency.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

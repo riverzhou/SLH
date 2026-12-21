@@ -41,4 +41,5 @@
   总计保持 **458** 测试，format178/arch91 不变。
 - 不把这次通过宣称为永久稳定；配置只针对已观察的真实外部工具并发争用，若再失败
   必须按原日志调查/隔离复跑，不删断言。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`5a397ab` — `test: stabilize adapter suite concurrency`；
+  随后 docs 收尾提交。
