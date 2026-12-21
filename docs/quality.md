@@ -7453,7 +7453,9 @@ flutter analyze
   `SLH_THINKING`/`SLH_REASONING_EFFORT` 由真实请求体验证。仍无 `--no-*` flag，
   CLI 未接入 `SLH_CONTEXT_WINDOW` 等其余 app env；无负向/跨平台实测。
 - 回滚：移除两个 helper/调用/测试/帮助文档即可回 LH-206；无 schema/存储/依赖迁移。
-  本地提交见 [lh207 任务卡](tasks/lh207-cli-profile-switch-overrides.md#4-验证与提交)。
+  本地提交（未 push/tag）：`6c8f4c0` —
+  `feat: honor CLI env overrides for profile switches`；详见
+  [lh207 任务卡](tasks/lh207-cli-profile-switch-overrides.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

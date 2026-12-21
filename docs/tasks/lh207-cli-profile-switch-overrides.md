@@ -61,4 +61,5 @@
   `flutter analyze` 无问题、format180 文件0改；domain87、contracts2、UI38、app56、
   Windows Release 通过；adapters 第一次默认完整运行出现一个 gopls 20s 内部超时，
   隔离复跑通过（49s），随后默认完整复跑 03:17 **+284 passed**。总计 **467**。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`6c8f4c0` —
+  `feat: honor CLI env overrides for profile switches`；随后 docs 收尾提交。
