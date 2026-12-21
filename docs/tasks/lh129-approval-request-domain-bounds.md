@@ -49,7 +49,7 @@
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.160；同时修正 AGENTS
   归档版本说明（归档仅至 LH-127）。
-- 本地提交（未 push/tag）：`<LH129_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`9dd22a9` —
   `fix: enforce bounded approval request display fields`；随后
   `docs: close LH-129 approval request domain bounds batch`。
 
