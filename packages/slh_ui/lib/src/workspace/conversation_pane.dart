@@ -9,12 +9,14 @@ import 'package:slh_domain/slh_domain.dart';
 import '../chat/chat_connection.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_image_picker.dart';
+import '../settings/app_settings.dart';
 import '../theme/slh_theme.dart';
 import '../theme/theme_toggle_button.dart';
 import 'conversation_message.dart';
 import 'metrics_format.dart';
 import 'settings_dialog.dart';
 import 'workspace_primitives.dart';
+import 'workspace_switcher_dialog.dart';
 
 const _conversationMaxWidth = 1080.0;
 
@@ -231,6 +233,7 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                       .read(chatControllerProvider.notifier)
                       .respondInputApproval(false),
                 ),
+              _ConversationAccessBar(isStreaming: state.isStreaming),
               _ConversationComposer(
                 connection: connection,
                 isStreaming: state.isStreaming,
@@ -259,6 +262,117 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Composer-adjacent workspace and access controls. The app settings state is
+/// the single source of truth; changing either entry rebuilds the real
+/// connection through [AppSettingsBackend] and never fabricates capability.
+class _ConversationAccessBar extends ConsumerWidget {
+  const _ConversationAccessBar({required this.isStreaming});
+
+  final bool isStreaming;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = SlhColors.of(context);
+    final settings = ref.watch(appSettingsProvider);
+    final accessLabel = settings.codeEditEnabled ? '编辑 + bash' : '只读分析';
+    final workspaceLabel = workspaceDisplayLabel(settings.workspaceRoot);
+    return Container(
+      key: const Key('conversation-access-bar'),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.fromLTRB(18, 5, 18, 2),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _conversationMaxWidth),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('composer-workspace-button'),
+                  onPressed: isStreaming
+                      ? null
+                      : () => showWorkspaceSwitcherDialog(context),
+                  icon: const Icon(Icons.folder_outlined, size: 16),
+                  label: Text(
+                    settings.workspaceRoot.isEmpty
+                        ? '打开工作区'
+                        : '工作区：$workspaceLabel',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ),
+            PopupMenuButton<String>(
+              key: const Key('composer-permission-menu'),
+              enabled: !isStreaming,
+              tooltip: '切换当前工作区权限',
+              onSelected: (value) async {
+                final notifier = ref.read(appSettingsProvider.notifier);
+                if (value == 'read') {
+                  await notifier.saveCodeToolSettings(
+                    editEnabled: false,
+                    observeEnabled: false,
+                  );
+                } else {
+                  await notifier.saveCodeToolSettings(
+                    editEnabled: true,
+                    observeEnabled: settings.codeObserveEnabled,
+                  );
+                }
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'read', child: Text('只读分析（不能写/执行）')),
+                PopupMenuItem(value: 'edit', child: Text('允许编辑与 bash（显式同意）')),
+              ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.canvas,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: colors.line),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      settings.codeEditEnabled
+                          ? Icons.shield_outlined
+                          : Icons.visibility_outlined,
+                      size: 15,
+                      color: settings.codeEditEnabled
+                          ? colors.warm
+                          : colors.inkMuted,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      accessLabel,
+                      style: TextStyle(
+                        color: colors.ink,
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: 16,
+                      color: colors.inkMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

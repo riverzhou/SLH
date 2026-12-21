@@ -453,7 +453,9 @@ class ChatController extends Notifier<ChatState> {
     _activeSessionId = null;
     _sessionsLoaded = false;
     _saveQueue = Future<void>.value();
-    final persistent = store != null && workspaceRoot.isNotEmpty;
+    // Local sessions are useful even when no code workspace is open: the
+    // empty workspace root is simply another independent session bucket.
+    final persistent = store != null;
     if (persistent) {
       unawaited(_restoreSessions(_sessionGeneration, store, workspaceRoot));
     }
@@ -675,7 +677,7 @@ class ChatController extends Notifier<ChatState> {
 
   void _persistWorkspace() {
     final store = _sessionStore;
-    if (store == null || _sessionWorkspaceRoot.isEmpty || !_sessionsLoaded) {
+    if (store == null || !_sessionsLoaded) {
       return;
     }
     final generation = _sessionGeneration;

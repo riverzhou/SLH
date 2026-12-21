@@ -270,4 +270,42 @@ void main() {
       expect(store.workspaces.containsKey(r'D:\repo-b'), true);
     },
   );
+
+  test(
+    'empty workspace (pure chat) still saves and restores sessions',
+    () async {
+      final store = _MemorySessionStore();
+      final gateway = ScriptedGateway([
+        [ModelTextDelta('ok'), ModelCompleted(finishReason: FinishReason.stop)],
+      ]);
+      final container = _container(
+        connection: testConnection(gateway),
+        store: store,
+        workspaceRoot: '',
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+      await _settle();
+      expect(
+        container.read(chatControllerProvider).sessionPersistenceAttached,
+        true,
+      );
+      await notifier.send('pure chat question');
+      await _settle();
+      final saved = store.workspaces['']!;
+      expect(saved.sessions.single.title, 'pure chat question');
+      expect(saved.sessions.single.history, hasLength(2));
+
+      final restoredContainer = _container(
+        connection: testConnection(gateway),
+        store: store,
+        workspaceRoot: '',
+      );
+      restoredContainer.read(chatControllerProvider);
+      await _settle();
+      expect(
+        restoredContainer.read(chatControllerProvider).entries.first.text,
+        'pure chat question',
+      );
+    },
+  );
 }

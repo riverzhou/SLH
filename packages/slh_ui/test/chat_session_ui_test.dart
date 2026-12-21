@@ -46,7 +46,14 @@ final class _Settings implements AppSettingsBackend {
   Future<AppSettingsState> saveCodeToolSettings({
     required bool editEnabled,
     required bool observeEnabled,
-  }) async => _same();
+  }) async {
+    _state = _state.copyWith(
+      codeEditEnabled: editEnabled,
+      codeObserveEnabled: observeEnabled,
+    );
+    return _state;
+  }
+
   @override
   Future<AppSettingsState> saveWorkspaceRoot(String root) async {
     final next = root.trim();
@@ -156,5 +163,30 @@ void main() {
       'b question',
     );
     expect(find.byKey(const Key('session-row-b-1')), findsOneWidget);
+    expect(find.byKey(const Key('conversation-access-bar')), findsOneWidget);
+    expect(find.byKey(const Key('composer-workspace-button')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('composer-permission-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('允许编辑与 bash（显式同意）'));
+    await tester.pumpAndSettle();
+    expect(settings.initialState.codeEditEnabled, true);
+    expect(find.text('编辑 + bash'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('new-session-button')));
+    await tester.pumpAndSettle();
+    container = ProviderScope.containerOf(
+      tester.element(find.byType(SlhWorkspaceShell)),
+    );
+    expect(container.read(chatControllerProvider).sessions, hasLength(2));
+    expect(
+      container.read(chatControllerProvider).activeSessionId,
+      isNot('b-1'),
+    );
+    expect(store.data[workspaceB]!.sessions, hasLength(2));
+
+    await tester.tap(find.byKey(const Key('session-delete-b-1')));
+    await tester.pumpAndSettle();
+    expect(container.read(chatControllerProvider).sessions, hasLength(1));
+    expect(store.data[workspaceB]!.sessions, hasLength(1));
   });
 }

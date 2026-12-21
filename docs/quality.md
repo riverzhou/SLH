@@ -9123,6 +9123,18 @@ flutter analyze
   重启/切换验收待做；未push/tag。详见
   [LH-292 任务卡](tasks/lh292-usable-v1-workspaces-sessions.md)；实现提交
   （未 push/tag）：`e37379a` — `feat: persist chat sessions and switch remembered workspaces`。
+### 4.386 LH-293 可用 v1 工作区/会话闭环验证（2026-12-22）
+- 修复无workspace仍回退内存：store注入即持久化，空workspaceRoot=纯聊天独立桶；
+  新增回归。输入区上方加入当前工作区/切换入口与只读分析/允许编辑+bash权限下拉
+  （复用saveCodeToolSettings）；widget补新会话/删除会话真实点击断言。
+- 真实Windows/CUA验收：重建后纯聊天自动写chat_sessions.json，种子会话
+  `重启恢复验证`(SESSION_SMOKE_SEED→种子回复)重启后UI恢复；切到D:\GitHub\slh重启
+  显示独立新会话不串历史；通过真实对话框关闭工作区恢复纯聊天、点最近工作区slh
+  切回。键盘输入仍因FOREGROUND_DENIED不可用，种子由文件写入，发送保存链路由
+  controller/file-store测试覆盖；无原生目录选择器/删除确认，图片/usage等不持久化。
+- 最终全量门ALL_PASS：arch110文件0违规、analyze无问题、format213文件0改、domain95/
+  contracts2/adapters310/UI53/app81=**541**测试、Windows Release8.8s成功。
+  之前一次arch是VirtualAlloc环境瞬时失败，重跑arch+最终整单全绿。未push/tag。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
