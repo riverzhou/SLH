@@ -9,10 +9,38 @@ import 'package:test/test.dart';
 Map<String, SlhAgentTool> _tools(
   String root, {
   Map<String, String>? environment,
-}) => {
-  for (final tool in createCodingWorkspaceTools(root, environment: environment))
-    tool.spec.name: tool,
-};
+}) {
+  return {
+    for (final tool in createCodingWorkspaceTools(
+      root,
+      environment: environment,
+    ))
+      tool.spec.name: _TestTimeoutTool(tool),
+  };
+}
+
+/// Real gopls cold requests can exceed the production 20s default under CI
+/// load. Individual tests that assert timeout behaviour still pass an explicit
+/// `timeout_ms`; only calls that omit it gain the schema's allowed 60s budget.
+final class _TestTimeoutTool implements SlhAgentTool {
+  const _TestTimeoutTool(this._inner);
+
+  final SlhAgentTool _inner;
+
+  @override
+  SlhToolSpec get spec => _inner.spec;
+
+  @override
+  Future<SlhToolResult> call(Map<String, Object?> input) {
+    final properties = _inner.spec.inputSchema['properties'];
+    if (input.containsKey('timeout_ms') ||
+        properties is! Map ||
+        !properties.containsKey('timeout_ms')) {
+      return _inner.call(input);
+    }
+    return _inner.call({...input, 'timeout_ms': 60000});
+  }
+}
 
 bool _commandAvailable(String command) {
   try {

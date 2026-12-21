@@ -7456,6 +7456,28 @@ flutter analyze
   本地提交（未 push/tag）：`6c8f4c0` —
   `feat: honor CLI env overrides for profile switches`；详见
   [lh207 任务卡](tasks/lh207-cli-profile-switch-overrides.md#4-验证与提交)。
+### 4.299 LH-208 真实 gopls 测试调用合理超时预算（2026-12-21）
+- 证据：近期 gopls 偶发超时均位于 `multi_language_lsp_test.dart`（LH-198 Go
+  format/rename 20s、LH-202 workspace symbols 14.7s、LH-207 Go built-in definition
+  20s）；这些真实调用未传 `timeout_ms`，采用生产默认20s，而 language tools schema
+  允许到60s。隔离复跑通过、默认完整套件有时通过，属于冷启动/负载超时。
+- 测试侧变更（无生产代码）：该文件 `_tools` 返回值统一经 `_TestTimeoutTool` 包装；
+  spec/name 原样转发，仅当 input 未含 `timeout_ms` 且 inputSchema.properties 声明
+  该字段时，复制 input 补 `timeout_ms: 60000` 后调用 inner；其他工具/显式传入
+  `timeout_ms` 的调用原样。没有自动重试、skip、断言修改或生产默认20s/上界60s 变更。
+- 定向：`dart format`（测试文件0改）/`dart analyze` 无问题；真实 `Go built-in uses
+  real gopls for navigation, symbols, completion, diagnostics and actions` 15s 通过；
+  `waiting for LSP diagnostics is bounded by timeout` 1s 通过（显式低 timeout
+  拒绝用例不受包装影响）。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过，LH-207 的偶发
+  gopls timeout 未复现）：architecture92 文件0违规、`flutter analyze` 无问题、
+  format180 文件0改；domain87、contracts2、adapters284（默认 `dart test` 包级配置
+  01:52 +284）、UI38、app56，总计 **467**；Windows Release 构建成功。
+- 限制：test-only 预算只缓解冷启动负载；真实 gopls 持续超过60s 仍会按真实失败
+  暴露，不保证任意主机不超时；未改变 production LSP timeout/默认值，也未对
+  timeout 拒绝行为做生产层改动；仅 Windows 实测。回滚：恢复 `_tools` 直接返回
+  原始工具并删除 `_TestTimeoutTool` 即回 LH-207；无依赖/schema/存储迁移。本地
+  提交见 [lh208 任务卡](tasks/lh208-real-lsp-test-timeout-budget.md#2-验证)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
