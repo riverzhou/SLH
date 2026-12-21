@@ -357,6 +357,39 @@ void main() {
     timeout: const Timeout(Duration(seconds: 60)),
   );
 
+  test(
+    'browser_interact checks browser availability before approval',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      var approvals = 0;
+      broker.setHandler((request, cancel) async {
+        approvals++;
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserPath:
+            '${workspace.path}${Platform.pathSeparator}missing-browser.exe',
+      ).single;
+      final result = await tool.call({
+        'url': 'http://127.0.0.1:9/',
+        'actions': [
+          {'type': 'press', 'key': 'Tab'},
+        ],
+      });
+      expect(result.isError, isTrue);
+      expect(
+        result.text,
+        contains(
+          'No Chrome/Edge executable was found for controlled browser input',
+        ),
+      );
+      expect(result.text, contains('no approval or input was requested'));
+      expect(approvals, 0);
+    },
+  );
+
   test('browser_interact validates plan and refuses sensitive actions before approval', () async {
     final broker = SlhInputApprovalBroker();
     var approvals = 0;

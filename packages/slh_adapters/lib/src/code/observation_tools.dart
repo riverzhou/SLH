@@ -2462,6 +2462,12 @@ Future<SlhToolResult> _browserInteract(
   }
   final rawTimeout = input['timeout_ms'];
   final timeoutMs = rawTimeout is int ? rawTimeout.clamp(1000, 30000) : 20000;
+  if (resolveBrowserExecutable(override: browserPath) == null) {
+    return const SlhToolResult.error(
+      'No Chrome/Edge executable was found for controlled browser input. '
+      'Install one or set SLH_BROWSER_PATH; no approval or input was requested.',
+    );
+  }
   final request = SlhInputApprovalRequest(
     toolName: 'browser_interact',
     target: _singleLine(uri.toString()),

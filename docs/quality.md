@@ -5266,6 +5266,27 @@ flutter analyze
   内容或真实超时晚到网络竞态；未做其他 artifact/平台/真实模型 A/B；完整 CUA/
   工程深化待续。
 
+### 4.154 LH-127 browser_interact 审批前浏览器可用性预检（2026-12-21）
+- 问题：无 Chrome/Edge 时 browser_interact 原仍先展示审批，批准后才在
+  `_launchHeadlessBrowser` 报缺浏览器，浪费审批且提示不前置。
+- 修复（`observation_tools.dart`，R1+0/无 schema/prompt/依赖变化）：在 URL/
+  actions/screenshot/timeout 参数校验之后、构造/请求审批之前调用
+  `resolveBrowserExecutable(override: browserPath)==null` → error
+  `No Chrome/Edge executable was found for controlled browser input. Install one
+  or set SLH_BROWSER_PATH; no approval or input was requested.`。复用只读工具
+  同一可信 resolver；不接受工作区路径/命令；有浏览器时审批/执行不变；拒绝/
+  取消/无审批面仍零启动；无新权限。
+- 新测试 `browser_interact checks browser availability before approval`：
+  `createControlledInputTools(browserPath: workspace/missing-browser.exe)`；
+  broker 计数 handler；call URL+press Tab → isError、含缺浏览器与 no approval
+  or input was requested、approvals=0；不依赖本机浏览器。原真实首次审批
+  click/fill/press/save 测试重跑 passed。
+- 自动化证据（**347 测试**通过：domain47/contracts2/adapters237/UI36/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）：
+  新增1 test；无新依赖/存储。
+- 未验证/限制：仅以不存在 browserPath 模拟无浏览器；未测真实 OS 缺浏览器/
+  权限拒绝/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
