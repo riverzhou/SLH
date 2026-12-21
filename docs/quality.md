@@ -8932,7 +8932,8 @@ flutter analyze
   server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`无问题、
   format207文件0改；domain95、contracts2、adapters310、UI48、app76，总计 **531**
   测试；Windows Release构建成功（4.4s）。回滚：移除
-  helper/test/文档即回LH-279。本地提交见
+  helper/test/文档即回LH-279。本地提交（未 push/tag）：`6d61b54` —
+  `feat: add CLI terminal approval helper for capability declarations`；详见
   [lh280 任务卡](tasks/lh280-cli-capability-approval-helper.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 

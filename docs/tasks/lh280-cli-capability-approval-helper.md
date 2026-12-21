@@ -35,7 +35,8 @@
 - 全量（默认env，未设SLH_* gates/server路径；单次完整通过）：architecture107
   文件0违规、`flutter analyze`无问题、format207文件0改；domain95、contracts2、
   adapters310、UI48、app76，总计 **531** 测试；Windows Release成功（4.4s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`6d61b54` —
+  `feat: add CLI terminal approval helper for capability declarations`；随后 docs 收尾提交。
 
 ## 4. 提交
 
