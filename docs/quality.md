@@ -6532,6 +6532,15 @@ flutter analyze
   arch80/Release（§4.231）。纯文档，无生产/测试/依赖变化；不宣称整体CUA完成或
   永久稳定。
 
+### 4.233 LH-174 后重复 adapters 稳定性验证（2026-12-21）
+- HEAD `601377e`（生产等同`0354f2a`；无生产变化），right_click新增后的额外默认
+  并行完整adapters：`01:11 +258: All tests passed!`；日志
+  `/tmp/slh_adapters_lh174_stability.log`未入库。
+- 连同LH-174首轮`00:55 +258`及UI/app/Windows Release，当前运行时配置连续两次
+  完整通过；基线372 tests/format151/arch80。
+- 限制：机器高负载偶发timeout风险仍见历史§4.198等；不假称永久稳定/跨平台/真实
+  模型已验收；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
