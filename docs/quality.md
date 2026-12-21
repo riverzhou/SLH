@@ -9121,7 +9121,8 @@ flutter analyze
   文件0改、domain95/contracts2/adapters310/UI52/app81=**540**测试、Windows Release
   45.1s成功。限制：无原生目录选择器/删除确认、图片/usage/耗时未持久化、真实桌面
   重启/切换验收待做；未push/tag。详见
-  [LH-292 任务卡](tasks/lh292-usable-v1-workspaces-sessions.md)。
+  [LH-292 任务卡](tasks/lh292-usable-v1-workspaces-sessions.md)；实现提交
+  （未 push/tag）：`e37379a` — `feat: persist chat sessions and switch remembered workspaces`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
