@@ -7275,6 +7275,26 @@ flutter analyze
   无 schema/存储/权限迁移。本地提交（未 push/tag）：`5703a35` —
   `fix: apply live tool-output truncation to code tools`；详见
   [lh202 任务卡](tasks/lh202-live-code-tool-output-truncation.md#4-验证与提交)。
+### 4.294 LH-203 adapters 真实工具测试并发稳定配置（2026-12-21）
+- 证据回顾（见 §4.289/§4.293）：LH-198 首次默认高并发整批 adapters 出现
+  project_checks 30s timeout + gopls rename 20s timeout；LH-202 首次整批出现
+  project_checks 30s timeout + gopls workspace symbols 14.7s timeout，第二次默认
+  并发又出现 browser 并发截图20s timeout。每项隔离复跑均通过（3s/8s、5s/2s、
+  10s），随后 `dart test -j 2` 完整 282 通过。未改任何测试代码/断言/跳过。
+- 变更：仅新增 `packages/slh_adapters/dart_test.yaml`：
+  `concurrency: 2`、top-level `timeout: 60s`。前者限制并发真实外部工具的 suite
+  数，后者只给未显式指定 timeout 的测试更多基础余量；已有显式 Timeout 的测试和
+  工具内部请求/子进程超时不变。生产 Dart/依赖/prompt/tool 均无变更。
+- 验证：新配置下直接运行默认文档命令 `cd packages/slh_adapters && dart test`
+  （无 `-j`/无环境变量覆盖）**03:32 +282 All tests passed**。同时复跑
+  architecture 91 文件0违规、`flutter analyze` 无问题、format178 文件0改、
+  domain87、contracts2、UI38、app49 各通过、Windows Release 构建成功；全量计数
+  保持 **458**（domain87/contracts2/adapters282/UI38/app49），format178/arch91。
+- 限制：这是对已观察资源争用失败的包级并发缓解，不证明根因已彻底修复或在任意
+  慢主机/更高负载下永不超时；目前默认配置单次完整通过。若再失败仍需保留日志、
+  隔离复跑并调查；不能通过删测试/弱化断言掩盖。回滚：删除
+  `packages/slh_adapters/dart_test.yaml` 即回到默认并发；无数据/schema 迁移。
+  本地提交见 [lh203 任务卡](tasks/lh203-stabilize-adapter-test-concurrency.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

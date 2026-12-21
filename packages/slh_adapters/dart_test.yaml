@@ -1,0 +1,6 @@
+# This suite starts several real language servers and headless browsers. At the
+# default CPU-sized concurrency those independent tools repeatedly exceeded
+# their real-operation/test timeouts on the Windows development host. Keep
+# parallelism for fast tests but cap it so the real-tool checks can finish.
+concurrency: 2
+timeout: 60s
