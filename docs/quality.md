@@ -6378,6 +6378,21 @@ flutter analyze
 - 限制：仅本机headless Chrome/Edge loopback自建input；未验证其它浏览器/平台/第三方/
   React受控/contenteditable/IME/change/真实模型A/B；Windows-first CUA待续。
 
+### 4.216 LH-167 code_navigation真实LSP fixture清理重试（2026-12-21，测试）
+- 测试/文档：code_navigation_test 12处direct root teardown改_deleteTempTree最多60×
+  100ms retry FileSystemException；normal first success无延迟；原nested retry20保持；
+  不改真实LSP请求/断言/生产；format151/arch80不变。
+- 定向Dart LSP signatureHelp真实test `00:03 +1 passed`；flutter analyze无问题；
+  无新增test函数，总测试仍372（domain49/contracts2/adapters258/UI38/app25）。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 全量执行观察：首次并行完整adapters在机器负载下出现Go type hierarchy20s、
+  rust-analyzer diagnostics30s、browser screenshots20s超时；未修改相关生产timeout/
+  断言，默认并行完整adapters重试 `01:38 +258: All tests passed!`，UI38/app25/
+  Windows Release随后通过。保留高负载偶发timeout限制，不假称永久稳定。
+- 限制：仅Windows本机targeted/full；仅减少失败路径清理噪声，不能保证极端资源耗尽
+  或所有平台不再timeout；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

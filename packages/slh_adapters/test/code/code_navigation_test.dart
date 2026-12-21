@@ -40,7 +40,7 @@ void main() {
     () async {
       if (resolveDartExecutable() == null) return;
       final root = _fixture();
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       final tools = _tools(root.path);
       final nav = File(p.join(root.path, 'lib', 'nav.dart'));
       final hash = sha256.convert(nav.readAsBytesSync()).toString();
@@ -107,7 +107,7 @@ void main() {
     () async {
       if (resolveDartExecutable() == null) return;
       final root = Directory.systemTemp.createTempSync('slh-impl-navigation-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
         'name: slh_impl_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
       );
@@ -203,7 +203,7 @@ void main() {
       final gopls = Process.runSync('gopls', ['version']);
       if (gopls.exitCode != 0) return;
       final root = Directory.systemTemp.createTempSync('slh-typede-f-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod'))
           .writeAsStringSync('module slh_typede_f\n\ngo 1.23\n');
       final source = File(p.join(root.path, 'main.go'));
@@ -257,7 +257,7 @@ func main() {
     () async {
       if (resolveDartExecutable() == null) return;
       final root = Directory.systemTemp.createTempSync('slh-signature-help-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
         'name: slh_signature_fixture\n'
         'environment:\n  sdk: ">=3.14.0 <4.0.0"\n',
@@ -339,7 +339,7 @@ void main() {
       final gopls = Process.runSync('gopls', ['version']);
       if (gopls.exitCode != 0) return;
       final root = Directory.systemTemp.createTempSync('slh-callhierarchy-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod'))
           .writeAsStringSync('module slh_callhierarchy\n\ngo 1.23\n');
       final source = File(p.join(root.path, 'main.go'));
@@ -474,7 +474,7 @@ func main() {
       final gopls = Process.runSync('gopls', ['version']);
       if (gopls.exitCode != 0) return;
       final root = Directory.systemTemp.createTempSync('slh-typehierarchy-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod'))
           .writeAsStringSync('module slh_typehierarchy\n\ngo 1.23\n');
       final source = File(p.join(root.path, 'main.go'));
@@ -595,7 +595,7 @@ func main() {
       final gopls = Process.runSync('gopls', ['version']);
       if (gopls.exitCode != 0) return;
       final root = Directory.systemTemp.createTempSync('slh-selectionrange-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod'))
           .writeAsStringSync('module slh_selectionrange\n\ngo 1.23\n');
       final source = File(p.join(root.path, 'main.go'));
@@ -685,7 +685,7 @@ func main() {
       final gopls = Process.runSync('gopls', ['version']);
       if (gopls.exitCode != 0) return;
       final root = Directory.systemTemp.createTempSync('slh-foldingrange-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod'))
           .writeAsStringSync('module slh_foldingrange\n\ngo 1.23\n');
       final source = File(p.join(root.path, 'main.go'));
@@ -774,7 +774,7 @@ func main() {
       final gopls = Process.runSync('gopls', ['version']);
       if (gopls.exitCode != 0) return;
       final root = Directory.systemTemp.createTempSync('slh-inlayhints-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod'))
           .writeAsStringSync('module slh_inlayhints\n\ngo 1.23\n');
       final source = File(p.join(root.path, 'main.go'));
@@ -872,7 +872,7 @@ func main() {
     () async {
       if (resolveDartExecutable() == null) return;
       final root = Directory.systemTemp.createTempSync('slh-highlights-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
         'name: slh_highlight_fixture\n'
         'environment:\n  sdk: ">=3.14.0 <4.0.0"\n',
@@ -972,7 +972,7 @@ void main() {
   test('code_references uses real Dart LSP, filters declarations and respects wire bounds', () async {
     if (resolveDartExecutable() == null) return;
     final root = _fixture();
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     final tools = _tools(root.path);
 
     final references = await tools['code_references']!.call({
@@ -1022,7 +1022,7 @@ void main() {
     'navigation tools validate input/availability and stay edit-only',
     () async {
       final root = _fixture();
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       final readonly = createReadOnlyWorkspaceTools(root.path);
       expect(
         readonly.map((tool) => tool.spec.name),
@@ -1198,4 +1198,19 @@ void main() {
     expect(timedOut.text, contains('timed out after 1000ms'));
     expect(stopwatch.elapsedMilliseconds, lessThan(6000));
   }, timeout: const Timeout(Duration(seconds: 30)));
+}
+
+/// Retries cleanup briefly when a just-failed real LSP assertion left a child
+/// holding the fixture directory open; normal passes delete on first attempt.
+Future<void> _deleteTempTree(Directory root) async {
+  for (var attempt = 0; attempt < 60; attempt++) {
+    if (!root.existsSync()) return;
+    try {
+      root.deleteSync(recursive: true);
+      return;
+    } on FileSystemException {
+      if (attempt == 59) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
 }
