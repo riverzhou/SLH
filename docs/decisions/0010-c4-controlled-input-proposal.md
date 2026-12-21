@@ -140,3 +140,9 @@ LH-95/LH-96 任务卡与 quality。ADR 0010 不再是阻塞项。
   本地粗估）+ bool schema 约33 token；真实 headless click+screenshot 测试与
   pre-approval 非 bool/fill 拒绝测试见 quality §4.145；移除该可选参数/抓图
   路径恢复 LH-118。ADR 增补不扩大用户已确认 C（AB 都授权）范围之外的能力。
+- **后续接缝验证（LH-128/132）**：真实审批 browser screenshot PNG 经 gateway
+  注入下一轮 fake model 请求的 ToolResultBlock ImageBlock；另经 host-only
+  `ToolOutput.structured`→`ModelToolCallFinished.images`→`ChatToolCall.images`
+  在展开工具结果中真实 Image.memory 预览（widget test；不重发模型/不写盘/
+  畸形 host metadata 忽略）。仅证明事件/请求/预览接缝，不宣称真实视觉模型
+  质量或真实 GUI 手工验收；证据 quality §4.158/§4.163，无新权限/依赖。

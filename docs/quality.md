@@ -5466,6 +5466,16 @@ flutter analyze
   本轮无生产/测试变化。
 - 限制：本机 Windows 重复通过不构成其他平台/无偶发保证；完整 CUA/工程深化待续。
 
+### 4.165 C4 验收索引同步到 LH-132（2026-12-21，文档）
+- `docs/tasks/c4-controlled-input-acceptance-status.md` 刷新到 LH-132：
+  browser_interact 行加入 LH-128 fake model ImageBlock 接缝、LH-131 selector
+  边界、LH-132 host-only structured→事件→UI 展开真实 Image.memory widget 预览；
+  desktop_interact 行加入 LH-127 availability（browser）/LH-130 selector controls；
+  验收门模型/UI 条注明“已证明 fake model 请求快照/UI widget 预览，不宣称真实
+  视觉模型理解或真实 GUI 手工验收”。ADR 0010 §7 增后续接缝验证记录。
+- 纯文档刷新，不新增授权/代码/依赖；当前完整门基线仍为 351 tests
+  （domain49/contracts2/adapters238/UI37/app25，见 §4.163）。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

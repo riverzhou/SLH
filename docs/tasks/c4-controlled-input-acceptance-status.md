@@ -1,4 +1,4 @@
-# C4 受控输入验收状态与未决边界（截至 LH-127，2026-12-21）
+# C4 受控输入验收状态与未决边界（截至 LH-132，2026-12-21）
 
 此文档是 ADR 0010 与 roadmap C4 的**现状索引**，不是新增授权或完成声明。
 逐轮实现/证据细节见对应 LH 任务卡与 quality §4.121 起；全局基线以 README/
@@ -9,8 +9,8 @@ AGENTS/roadmap/quality 实际验证段为准。
 | 能力 | 授权/入口 | 已证实 | 未证实/不宣称 |
 |---|---|---|---|
 | 逐调用审批 seam | ADR 0010；domain `SlhInputApprovalBroker`、UI inline panel、CLI 交互 prompt | LH-95…114：无 surface/拒绝/取消/异常/dispose/重叠 fail-closed；pending dispose/cancel 后迟到批准拒绝；handler clear/replace 后旧批准拒绝；UI new session 清理/无 cancel-token/旧 stream 所有权/过期 completer 清理；真实 CLI prompt 单测 | 系统级沙箱/恶意本地脚本；非交互 prompt 暴露；进程电断；真实 OS 原生 UI 全链路端到端 |
-| browser_interact（切片 A） | `edit`+`observe`+`SLH_BROWSER_INTERACT=1`；每调用一次审批；v11 prompt | LH-95…119/124/125/127：隔离 headless；click/fill/press（Enter/Tab/Escape，≤8 actions，文本≤2000）；密码/支付/上传下载/敏感字段拒绝；跨域停止；超时/清理；成功 fill 原文在 URL/title/AX 输出脱敏；option `screenshot:true` 仅无 fill click/press 计划，审批后 PNG≤16MiB/≤16384px、附 MessageImage、失败/超时清 artifact；无浏览器 preflight 零审批 | 不连接用户 profile/浏览器；仅 http(s)；无原始坐标键鼠；无登录态持久；未做真实模型视觉闭环；Linux/macOS 行为未在平台质量门验证；无密码/支付/验证码/上传下载/剪贴板/任意 JS |
-| desktop_interact（切片 B） | Windows only；`SLH_DESKTOP_INTERACT=1`+`SLH_DESKTOP_ALLOWLIST`；每调用一次审批 | LH-96…118/127：显式 top-level hwnd + allowlist + 精确唯一 UIA selector；Invoke/ValuePattern.SetValue；密码/只读/禁用/offscreen/歧义/预算截断/非 Windows fail-closed；最小化审批前/批准后/平台边界保护；批准后标题/位置/进程变化重验（最小化/标题有真实探针测试）；真实 Win32 长标题有界审批；真实 UIA offscreen scrollbar 按钮拒绝；屏幕风格探针敏感控件真实测试 | 仅 Windows；只有 Invoke/SetValue，无 Toggle/Selection/Scroll/Expand 等更多 pattern；无原始键鼠坐标；未操作真实第三方应用全链路；无桌面截图；其他平台未实现 |
+| browser_interact（切片 A） | `edit`+`observe`+`SLH_BROWSER_INTERACT=1`；每调用一次审批；v11 prompt | LH-95…132：隔离 headless；click/fill/press（Enter/Tab/Escape，≤8 actions，文本≤2000）；密码/支付/上传下载/敏感字段拒绝；跨域停止；超时/清理；成功 fill 原文在 URL/title/AX 输出脱敏；option `screenshot:true` 仅无 fill click/press 计划，审批后 PNG≤16MiB/≤16384px、附 MessageImage、失败/超时清 artifact；无浏览器 preflight 零审批；LH-128 fake model 下一轮 ToolResultBlock 含 ImageBlock；LH-132 host-only structured→事件→UI 展开工具结果真实 Image.memory 预览（widget test）；selector/域请求边界 | 不连接用户 profile/浏览器；仅 http(s)；无原始坐标键鼠；无登录态持久；未做真实模型视觉闭环；未手工点验真实 Windows GUI/DPI/长列表；Linux/macOS 行为未在平台质量门验证；无密码/支付/验证码/上传下载/剪贴板/任意 JS |
+| desktop_interact（切片 B） | Windows only；`SLH_DESKTOP_INTERACT=1`+`SLH_DESKTOP_ALLOWLIST`；每调用一次审批 | LH-96…130：显式 top-level hwnd + allowlist + 精确唯一 UIA selector（tab等ASCII控制字符pre-approval拒绝）；Invoke/ValuePattern.SetValue；密码/只读/禁用/offscreen/歧义/预算截断/非 Windows fail-closed；最小化审批前/批准后/平台边界保护；批准后标题/位置/进程变化重验（最小化/标题有真实探针测试）；真实 Win32 长标题有界审批；真实 UIA offscreen scrollbar 按钮拒绝；屏幕风格探针敏感控件真实测试 | 仅 Windows；只有 Invoke/SetValue，无 Toggle/Selection/Scroll/Expand 等更多 pattern；无原始键鼠坐标；未操作真实第三方应用全链路；无桌面截图；其他平台未实现 |
 
 ## 2. ADR 0010 验收门对照（截至本轮）
 
@@ -25,8 +25,11 @@ AGENTS/roadmap/quality 实际验证段为准。
   测试；敏感字段拒绝；值/填充 redaction；无 workspace 写入。无真实敏感页面
   截图语义审核、无真实第三方登录态验证。
 - **模型/工具事件、UI 与 CLI 审批交互测试、prompt 成本/回滚**：UI/CLI/domain
-  tests + R1 描述/资产记录已有；LH-119 description 831→1056 chars；未做本轮
-  新模型质量 A/B。
+  tests + R1 描述/资产记录已有；LH-119 description 831→1056 chars；LH-128
+  fake model 请求快照证明 gateway 将真实审批截图放入 ToolResultBlock
+  ImageBlock（不宣称真实视觉模型理解）；LH-132 host-only structured→事件→
+  UI 展开工具结果真实 Image.memory 预览的 widget test（不宣称真实 GUI 手工
+  点验）；未做本轮新模型质量 A/B。
 - **Windows 真机仅证明 Windows；macOS/Linux 另需对应实测**：仍成立；
   desktop_interact 仅 Windows；browser_interact 未做 macOS/Linux 实测；不得
   将 Windows 通过当跨平台验收。
