@@ -47,7 +47,7 @@
 - 全量：**368 测试**通过（domain49/contracts2/adapters254/UI38/app25）、
   format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.192/本卡。
-- 本地提交（未 push/tag）：`<LH154_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`44288a9` —
   `feat: add approved Windows desktop drag tool`；随后
   `docs: close LH-154 desktop drag batch`。
 
