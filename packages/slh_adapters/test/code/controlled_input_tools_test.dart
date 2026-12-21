@@ -22,7 +22,7 @@ String _controlledPage(String otherOrigin) =>
 <button id="inc" onclick="document.getElementById('out').textContent='clicked '+(++window.n)">Increment</button>
 <button id="dbl" ondblclick="document.getElementById('dblout').textContent='double '+(++window.d)">Double</button>
 <p id="dblout">not doubled</p>
-<input id="keyfocus" aria-label="Key focus" onkeydown="window.keys=window.keys||[];window.keys.push(event.key);document.getElementById('keyout').textContent=window.keys.join(',')">
+<input id="keyfocus" aria-label="Key focus" onkeydown="window.keys=window.keys||[];window.keys.push(event.key===' '?'Space':event.key);document.getElementById('keyout').textContent=window.keys.join(',')">
 <p id="keyout">no key</p>
 <div id="scrollbox" style="height:60px;overflow:auto" onscroll="document.getElementById('scrollout').textContent='scroll '+this.scrollTop"><div style="height:240px">Scrolly</div></div>
 <p id="scrollout">scroll 0</p>
@@ -158,18 +158,21 @@ void main() {
     final result = await tool.call({
       'url': 'http://127.0.0.1:${server.port}/',
       'actions': [
+        {'type': 'click', 'selector': '#keyfocus'},
+        {'type': 'press', 'key': 'Space'},
         {'type': 'fill', 'selector': '#name', 'text': ''},
       ],
     });
     expect(result.isError, isFalse, reason: result.text);
-    expect(result.text, contains('1/1 actions'));
+    expect(result.text, contains('3/3 actions'));
+    expect(result.text, contains('StaticText "Space"'));
     expect(result.text, contains('value:'));
     expect(result.text, isNot(contains('value:old')));
     expect(requests, hasLength(1));
-    expect(
-      requests.single.actions.join('\n'),
-      contains('fill selector="#name" text=<redacted: 0 chars>'),
-    );
+    final actions = requests.single.actions.join('\n');
+    expect(actions, contains('click selector="#keyfocus"'));
+    expect(actions, contains('press key=Space'));
+    expect(actions, contains('fill selector="#name" text=<redacted: 0 chars>'));
   }, timeout: const Timeout(Duration(seconds: 120)));
 
   test(

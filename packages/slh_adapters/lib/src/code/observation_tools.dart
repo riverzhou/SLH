@@ -2249,7 +2249,7 @@ List<SlhAgentTool> createControlledInputTools(
               'click(selector), double_click(selector), fill(selector,text) (focus, '
               'select existing; empty text clears via Backspace), '
               'press(key: Enter/Tab/Escape/Backspace/Delete/'
-              'Left/Right/Up/Down/Home/End) or scroll_down/scroll_up(selector) one '
+              'Left/Right/Up/Down/Home/End/Space) or scroll_down/scroll_up(selector) one '
               'mouse-wheel notch at the visible in-viewport target. '
               'Between actions and after each action it checks that the page '
               'stays on the approved origin; cross-origin navigation stops '
@@ -2319,6 +2319,7 @@ List<SlhAgentTool> createControlledInputTools(
                         'Down',
                         'Home',
                         'End',
+                        'Space',
                       ],
                     },
                   },
@@ -2827,6 +2828,7 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
             'Down',
             'Home',
             'End',
+            'Space',
           ].contains(rawKey)) {
         throw const _ControlledInputException(
           'press key must be Enter, Tab or Escape.',
@@ -3235,6 +3237,7 @@ Future<void> _browserPressKey(_CdpClient client, String key) async {
     'Down' => (key: 'ArrowDown', code: 'ArrowDown', virtualKey: 40, text: null),
     'Home' => (key: 'Home', code: 'Home', virtualKey: 36, text: null),
     'End' => (key: 'End', code: 'End', virtualKey: 35, text: null),
+    'Space' => (key: ' ', code: 'Space', virtualKey: 32, text: ' '),
     _ => (key: 'Escape', code: 'Escape', virtualKey: 27, text: null),
   };
   await client.send('Input.dispatchKeyEvent', {

@@ -6425,6 +6425,19 @@ flutter analyze
 - 限制：仅自建Win32 fixture；未验证真实app/焦点控件/Space滚动或按钮激活/IME/
   组合键/全局/其它平台/真实模型A/B；Windows-first CUA待续。
 
+### 4.221 LH-170 browser_interact press 增加 Space（2026-12-21）
+- 生产：description1224→1230 chars（+6≈2 token本地粗估）；press.key enum/parser
+  新增Space；_browserPressKey映射CDP key' '/codeSpace/vk32/text' '；其它保持；
+  无新文件/依赖/存储/网络/接口；format151/arch80不变。
+- 测试：真实loopback页面onkeydown将空格日志规范为Space；既有真实fill-empty/
+  clear真实test增click#keyfocus→Space→fill空三动作，断言真实StaticText"Space"、
+  3/3 actions、审批actions含Space与fill redacted0，原value空证据保持；相邻真实
+  double/Right/Backspace/scroll/fill Ada重跑passed；无新增test函数总测试仍372。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅本机headless Chrome/Edge loopback自建页；未验证其它浏览器/平台/第三方/
+  IME/组合键/系统键/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
