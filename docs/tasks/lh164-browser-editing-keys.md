@@ -38,7 +38,7 @@
 - 全量：**371测试**通过（domain49/contracts2/adapters257/UI38/app25）、format151、
   架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.211/本卡。
-- 本地提交（未push/tag）：`<LH164_FEAT_HASH>` —
+- 本地提交（未push/tag）：`9b45dbe` —
   `feat: extend controlled browser press keys`；随后
   `docs: close LH-164 browser editing keys batch`。
 
