@@ -554,6 +554,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   LH-229 `slh_trace --json` 输出固定 schema 的聚合 JSON（counts/token来源sums/compression；无时间线/记录字段/原文），完整校验与退出码不变；见 §4.320。
   LH-230 新增 built-in TOML preset（.toml→toml，taplo lsp --no-auto-config stdio，SLH_TOML_LANGUAGE_SERVER_PATH）；临时真实 0.10.0 验证 symbols/合法0诊断/坏 TOML 真实 ERROR；见 §4.321。
   LH-231 `slh_chat --list-profiles --json` 固定 schema `slh.cli.model_profiles.v1` 按 id 输出公开字段；单独 --json/坏资产退64；见 §4.322。
+  LH-232 LuaLS 3.19.4 调查：真实 symbols 9/9 可用，但合法无诊断文件 diagnostics 两次30s timeout（坏文件真实 ERROR）；不接入内置 preset；见 §4.323。
   **C6只读manifest审计用法**：先显式确认本地声明可信边界，再以
   `SLH_CODE_MODE=edit SLH_OBSERVE=1 SLH_CAPABILITY_MANIFEST_READ=1`（或对应
   edit+observe opt-in）启用 `capability_manifest_audit(path)`；路径必须在当前

@@ -8143,6 +8143,22 @@ flutter analyze
   本地提交（未 push/tag）：`9fc67f6` —
   `feat: add JSON output for CLI profile listing`；详见
   [lh231 任务卡](tasks/lh231-list-profiles-json.md#4-验证与提交)。
+### 4.323 LH-232 LuaLS 3.19.4 真实 LSP 调查（2026-12-21，不接入）
+- 临时官方 LuaLS 3.19.4 win32-x64 zip（4,504,607 bytes；LICENSE MIT；
+  bin/lua-language-server.exe --version 3.19.4）仅系统 temp 获取/探针；临时 zip/
+  解压目录/release JSON/探针 test 已全部清理。未改生产/测试/依赖/prompt/权限。
+- 真实 custom SLH_LSP_SERVERS（.lua→lua，args[]）探针：合法 Lua fixture
+  `local function add`/config table/return → code_symbols isError=false，9 shown
+  of9 symbols（Function add/Constant a,b/Object config/String name/Number count/
+  Object return/Variable add/config，hash不变）。合法文件 code_diagnostics 在
+  两次独立运行均30s超时（isError=true，Lua language server timed out after
+  30000ms）；改坏缺end后823ms真实6 ERROR（[miss-end]、[keyword]等）。说明干净
+  无诊断文件首次 publish 不符合当前适配器等待契约。
+- 决策：不加入 built-in preset（符号可用但常见0诊断文件会超时/假失败）；不新增
+  宽松超时/首次publish语义。需要等 LuaLS 更新/明确设置后重新验证。测试基线仍
+  497（domain89/contracts2/adapters301/UI38/app67），format184/arch95；仅文档。
+- 回滚/后续：移除本调查卡/quality段即回 LH-231；详
+  [lh232 任务卡](tasks/lh232-lua-language-server-investigation.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
