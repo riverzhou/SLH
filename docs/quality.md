@@ -6326,6 +6326,15 @@ flutter analyze
 - 限制：仅headless Chrome/Edge loopback自建页；未验证其它浏览器/平台/第三方/IME/
   组合键/系统键/完整键盘语义/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.212 LH-164 后重复 adapters 稳定性验证（2026-12-21）
+- HEAD `cf2234c`（生产等同`9b45dbe`；无生产变化）。LH-163/164真实浏览器双击+
+  扩展键、LH-161/162 teardown加固后的额外默认并行完整adapters：
+  `00:52 +257: All tests passed!`；日志`/tmp/slh_adapters_lh164_stability.log`未入库。
+- 连同LH-164全量首轮`01:10 +257`、UI38/app25/Windows Release成功，当前代码在
+  该两次运行中均全绿；当前基线371 tests/format151/arch80。
+- 限制：历史高负载偶发timeout（§4.198/4.199/4.208/4.209）仍未消失；一次重复
+  成功不表示永久稳定或其他平台/真实第三方/真实模型已验收；目标保持active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
