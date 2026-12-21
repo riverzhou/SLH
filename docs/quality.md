@@ -6966,6 +6966,12 @@ flutter analyze
   UI`00:04 +38`/app`00:02 +26`、format165/架构85文件0违规/analyze/Windows Release
   成功；日志未入库。限制仅Windows验证，非跨平台/非崩溃恢复/非ACL/非模型事件
   capture/非replay UI；目标active。
+### 4.278 LH-193 默认环境完整复验（2026-12-21）
+- unset七个server env与manifest/trace gates后：format165/架构85/analyze通过；
+  domain`+82`、contracts`+2`、adapters`01:02 +274`、UI`00:04 +38`、app`00:02 +26`、
+  Windows Release成功；日志未入库。
+- writer仅显式library primitive非模型tool，默认无采集/自动写/replay；与挂载temp
+  servers门§4.277互补；total422/format165/arch85；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
