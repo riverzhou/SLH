@@ -141,6 +141,29 @@ void main() {
     },
   );
 
+  test(
+    'probe teardown terminates the real fixture process and window',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      var stopped = false;
+      addTearDown(() async {
+        if (!stopped) await _stopProbe(probe);
+      });
+      final hwnd = await probe.hwnd;
+      expect(win32.isCurrentTopLevelWindow(hwnd), isTrue);
+      await _stopProbe(probe);
+      stopped = true;
+      final exitCode = await probe.process.exitCode.timeout(
+        const Duration(seconds: 5),
+      );
+      expect(exitCode, isNotNull);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(win32.isCurrentTopLevelWindow(hwnd), isFalse);
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('desktop_interact validates input before approval', () async {
     final broker = SlhInputApprovalBroker();
     var approvals = 0;
@@ -1653,7 +1676,20 @@ Future<_Probe> _startInputProbe({bool minimized = false}) async {
 }
 
 Future<void> _stopProbe(_Probe probe) async {
-  probe.process.kill();
+  if (Platform.isWindows) {
+    try {
+      await Process.run('taskkill.exe', [
+        '/PID',
+        '${probe.process.pid}',
+        '/T',
+        '/F',
+      ]).timeout(const Duration(seconds: 5));
+    } on Object {
+      // The process may already have exited; exitCode below is authoritative.
+    }
+  } else {
+    probe.process.kill();
+  }
   await probe.process.exitCode.timeout(
     const Duration(seconds: 5),
     onTimeout: () => -1,

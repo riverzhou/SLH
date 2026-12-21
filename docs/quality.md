@@ -6223,6 +6223,20 @@ flutter analyze
 - 限制：仅自建WndProc；未验证真实app/横向滚动/Shift滚轮/速度/高DPI/多显示器/
   其它平台/真实模型A/B；不保证app行为；Windows-first CUA/工程深化待续。
 
+### 4.205 LH-160 Windows 真实probe teardown进程树清理加固（2026-12-21，测试）
+- 测试/文档：desktop_input_tools_test `_stopProbe` Windows改Process.run taskkill.exe
+  `/PID pid /T /F` timeout5s（异常/已退出忽略）+exitCode.timeout(5s)/delay100ms；
+  非Windows process.kill fallback；只清本次start PID树，防round96/97失败路径遗留
+  dartvm probe。
+- 新真实Windows test `probe teardown terminates the real fixture process and window`：
+  start→hwnd currentTopLevel true→_stopProbe→exitCode非空→300ms后currentTopLevel
+  false；teardown防重复；定向passed；相邻真实toggle UIA重跑passed。
+  新增1 test：adapters256→**257**，总测试370→**371**；format151/arch80不变。
+- 全量：371 tests通过（domain49/contracts2/adapters257/UI38/app25）、format151、
+  架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
+- 限制：仅自建Windows fixture；其它平台fallback未实测；不能保证OS拒绝taskkill或
+  极端资源耗尽；不声称timeout根因彻底消除；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
