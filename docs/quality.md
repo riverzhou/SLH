@@ -6926,6 +6926,15 @@ flutter analyze
   UI`00:06 +38`/app`00:07 +26`、format161/架构83文件0违规/analyze/Windows Release
   成功；日志未入库。限制仍无流式文件读取/写盘/权限/清理/capture gate/replay UI/
   真实模型事件/签名；ADR0013仍Proposed；目标active。
+### 4.274 LH-191 默认环境复验与瞬时失败重试（2026-12-21）
+- unset七个server env与manifest/trace gates后format161/架构83/analyze通过；
+  domain`+82`/contracts`+2`通过。
+- adapters首次在project_checks_test run_check hanging Node检查未捕获`hang-start`
+  （高负载下超时转后台早于子进程输出），随后rust-analyzer preset definition 30s
+  timeout；`+110 -2`附近失败。均已记录已知资源/时序类瞬时风险，无相关生产变化。
+- 重试完整adapters：`02:33 +266: All tests passed!`（retry log）；随后UI`00:09 +38`、
+  app`00:02 +26`、Windows Release成功。total414/format161/arch83；不称永久稳定，
+  目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
