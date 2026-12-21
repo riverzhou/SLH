@@ -5,6 +5,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/cli_capability_activation.dart';
 
+String _cliDartExecutable() {
+  final sep = Platform.pathSeparator;
+  final name = Platform.isWindows ? 'dart.exe' : 'dart';
+  final cacheDir = File(Platform.resolvedExecutable)
+      .parent
+      .parent
+      .parent
+      .parent;
+  final candidates = <File>[
+    File('${cacheDir.path}${sep}dart-sdk${sep}bin$sep$name'),
+  ];
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null) {
+    candidates.add(
+      File('$flutterRoot${sep}bin${sep}cache${sep}dart-sdk${sep}bin$sep$name'),
+    );
+  }
+  for (final candidate in candidates) {
+    if (candidate.existsSync()) return candidate.path;
+  }
+  return 'dart';
+}
+
 String _manifest({String id = 'cli.capability.alpha'}) => jsonEncode({
   'id': id,
   'display_name': 'CLI capability sample',
@@ -57,6 +80,17 @@ void main() {
     expect(context, isNotNull);
     expect(context!.render(), contains('cli.capability.alpha@v2'));
     expect(context.render(), contains('RAW_PROMPT_SENTINEL'));
+    expect(composeCliDynamicContextProviders(), isNull);
+    final combined = composeCliDynamicContextProviders(
+      workingSet: () => '  WS_CONTEXT  ',
+      capability: context,
+    );
+    expect(combined!(), 'WS_CONTEXT\n\n${context.render()}');
+    final onlyCapability = composeCliDynamicContextProviders(
+      workingSet: () => '   ',
+      capability: context,
+    );
+    expect(onlyCapability!(), context.render());
     expect(writes.join('\n'), contains('capability_activate'));
     expect(writes.join('\n'), contains('cli.capability.alpha@v2'));
     expect(writes.join('\n'), contains('in-memory session lease'));
@@ -142,6 +176,58 @@ void main() {
         ),
         throwsA(isA<FormatException>()),
       );
+    },
+  );
+
+  test(
+    'slh_chat validates capability flags before any model request',
+    () async {
+      final parent = Directory.systemTemp.createTempSync('slh-cli-cap-flags-');
+      final workspace = Directory('${parent.path}${Platform.pathSeparator}work')
+        ..createSync();
+      final store = Directory('${parent.path}${Platform.pathSeparator}store')
+        ..createSync();
+      addTearDown(() => parent.deleteSync(recursive: true));
+      for (final args in [
+        ['--capability-id', 'cli.capability.alpha'],
+        ['--capability-store', store.path],
+        ['--capability-store=', '--capability-id', 'x'],
+      ]) {
+        final result = await Process.run(
+          _cliDartExecutable(),
+          ['run', 'bin/slh_chat.dart', ...args],
+          workingDirectory: Directory.current.path,
+          stdoutEncoding: utf8,
+          stderrEncoding: utf8,
+        );
+        expect(result.exitCode, 64);
+        expect(result.stdout as String, isEmpty);
+        expect(result.stderr as String, isNotEmpty);
+      }
+      final noTerminal = await Process.run(
+        _cliDartExecutable(),
+        [
+          'run',
+          'bin/slh_chat.dart',
+          '--model',
+          'fake-model',
+          '--base-url',
+          'http://127.0.0.1:9/v1',
+          '--workspace',
+          workspace.path,
+          '--capability-store',
+          store.path,
+          '--capability-id',
+          'cli.capability.alpha',
+          'hello',
+        ],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      );
+      expect(noTerminal.exitCode, 64);
+      expect(noTerminal.stdout as String, isEmpty);
+      expect(noTerminal.stderr as String, contains('需要交互终端批准'));
     },
   );
 }

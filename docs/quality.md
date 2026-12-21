@@ -8935,6 +8935,23 @@ flutter analyze
   helper/test/文档即回LH-279。本地提交（未 push/tag）：`6d61b54` —
   `feat: add CLI terminal approval helper for capability declarations`；详见
   [lh280 任务卡](tasks/lh280-cli-capability-approval-helper.md#4-提交)。
+### 4.371 LH-281 slh_chat 能力声明 flags 与动态上下文接线（2026-12-22）
+- `slh_chat.dart` 新 `--capability-store`/可重复`--capability-id`（同用、1..8）；
+  在gateway/网络前 `activateCliCapabilityPromptContext`要求交互终端逐id审批，
+  denied/Format/FileSystem/无终端→stderr提示退出64；成功后
+  `composeCliDynamicContextProviders`把workingSet与CapabilityPromptContext.render
+  按空行连接给HarnessPromptAssembler.dynamicContextProvider；默认无flags旧行为。
+  仅声明型prompt片段，无执行/工具注入/子进程/FFI/网络。
+- 扩app test +1（app76→**77**、总531→**532**）：bundled Dart子进程验证仅id/
+  仅store/空store退64 stdout空；workspace+store+fake loopback model但无交互终端
+  的单条prompt模式退64于“需要交互终端批准”；既有helper测试验证compose组合/
+  仅cap/两者空null。定向3/3通过；format/analyze无问题。限制：无真实交互终端/
+  Windows桌面模型请求走查；全量（默认env，未设SLH_* gates/server路径；单次完整
+  通过）：architecture107文件0违规、`flutter analyze`无问题、format207文件0改；
+  domain95、contracts2、adapters310、UI48、app77，总计 **532** 测试；Windows
+  Release构建成功（7.4s）。回滚：移除flags/接线/测试/文档即回
+  LH-280。本地提交见
+  [lh281 任务卡](tasks/lh281-cli-capability-flags-wiring.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

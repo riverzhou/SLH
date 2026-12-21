@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-22 LH-280 后）：**531 个测试通过**（domain 95、contracts 2、
-adapters 310、UI 48、app 76）、格式 207 文件、`flutter analyze` 无问题、架构 107 文件 0 违规、
+最近一次全量验证（2026-12-22 LH-281 后）：**532 个测试通过**（domain 95、contracts 2、
+adapters 310、UI 48、app 77）、格式 207 文件、`flutter analyze` 无问题、架构 107 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 

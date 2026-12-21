@@ -41,6 +41,16 @@
   context；无终端/非法参数FormatException；独立broker用完dispose。仍仅声明型
   prompt片段provider；尚未接 slh_chat flags/dynamicContextProvider/模型请求。
 
+### slh_chat 能力声明 flags 接线（LH-281，2026-12-22）
+
+- `slh_chat` 新 `--capability-store <dir>`+重复 `--capability-id <id>`（必须同用，
+  1..8个）；在gateway/网络前调用 `activateCliCapabilityPromptContext`要求交互
+  终端逐id审批，拒绝/失败/无终端退64不创建gateway；批准后
+  `composeCliDynamicContextProviders` 将workingSet与
+  `CapabilityPromptContext.render` 合为dynamicContextProvider交HarnessPromptAssembler
+  （stable prefix不变）；默认无flags时旧行为不变。仍声明型prompt片段，无执行/
+  工具注入/子进程/FFI/网络。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的

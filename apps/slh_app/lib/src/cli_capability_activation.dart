@@ -71,3 +71,23 @@ Future<CapabilityPromptContext?> activateCliCapabilityPromptContext({
     broker.dispose();
   }
 }
+
+/// Combines optional working-set and approved-capability dynamic providers.
+///
+/// Returns null when neither source exists so the assembler keeps its original
+/// no-dynamic-provider behavior. Both non-empty values are joined with a blank
+/// line; the stable instructions prefix is never modified here.
+String Function()? composeCliDynamicContextProviders({
+  String Function()? workingSet,
+  CapabilityPromptContext? capability,
+}) {
+  if (workingSet == null && capability == null) return null;
+  return () {
+    final parts = <String>[];
+    final workingSetText = workingSet?.call().trim() ?? '';
+    if (workingSetText.isNotEmpty) parts.add(workingSetText);
+    final capabilityText = capability?.render().trim() ?? '';
+    if (capabilityText.isNotEmpty) parts.add(capabilityText);
+    return parts.join('\n\n');
+  };
+}

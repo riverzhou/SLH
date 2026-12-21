@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_app/src/cli_capability_activation.dart';
 import 'package:slh_app/src/cli_code_session.dart';
 import 'package:slh_app/src/cli_context_compactor.dart';
 import 'package:slh_app/src/cli_image_loader.dart';
@@ -61,6 +62,9 @@ Super Light Harness · 最小流式命令行
   --prompt-assets <path> prompt profile JSON（默认 apps/slh_app/assets/prompts/...）
   --model-profiles <path> model profile registry JSON（优先于 SLH_MODEL_PROFILES；
                           默认在 prompt 资产旁）
+  --capability-store <path> 显式能力声明 store 目录（必须与 --capability-id 同用）
+  --capability-id <id>  只读启用一个已安装声明（可重复1..8；需交互终端逐个批准；
+                        仅声明型 prompt 片段进入动态上下文，不执行代码/工具）
   --version             打印 CLI 版本并退出（不读取资产/密钥、不请求模型）
   -h, --help            显示帮助
 
@@ -303,6 +307,30 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
+  CapabilityPromptContext? capabilityPromptContext;
+  final capabilityStore = options.capabilityStore;
+  if (capabilityStore != null) {
+    try {
+      capabilityPromptContext = await activateCliCapabilityPromptContext(
+        storePath: capabilityStore,
+        ids: options.capabilityIds,
+        hasInteractiveApproval: options.prompt == null && stdin.hasTerminal,
+        readLine: () => stdin.readLineSync(encoding: utf8),
+        write: (line) => stderr.writeln(line),
+      );
+    } on FormatException catch (error) {
+      stderr.writeln('能力声明配置错误: ${error.message}');
+      return 64;
+    } on FileSystemException catch (error) {
+      stderr.writeln('能力声明配置错误: ${error.message}');
+      return 64;
+    }
+    if (capabilityPromptContext == null) {
+      stderr.writeln('能力声明启用未获批准或失败，退出。');
+      return 64;
+    }
+  }
+
   final CliTraceCapture? traceCapture;
   try {
     traceCapture = CliTraceCapture.fromEnvironment(
@@ -413,6 +441,10 @@ Future<int> _run(List<String> arguments) async {
         traceCapture?.wrapContextManager(contextManager) ?? contextManager;
   }
 
+  final dynamicContextProvider = composeCliDynamicContextProviders(
+    workingSet: codeSession?.workingSetContextProvider,
+    capability: capabilityPromptContext,
+  );
   final session = _ChatSession(
     gateway: gateway,
     systemPrompt: systemPrompt,
@@ -420,7 +452,7 @@ Future<int> _run(List<String> arguments) async {
     contextCompactor: contextManager == null
         ? null
         : CliContextCompactor(contextManager),
-    dynamicContextProvider: codeSession?.workingSetContextProvider,
+    dynamicContextProvider: dynamicContextProvider,
     approvalBroker: codeSession?.inputApprovalBroker,
     outSink: stdout,
     errSink: stderr,
@@ -845,6 +877,8 @@ final class _Options {
     required this.browserPath,
     required this.promptAssetPath,
     required this.modelProfilesPath,
+    required this.capabilityStore,
+    required this.capabilityIds,
     required this.prompt,
     required this.help,
     required this.listProfiles,
@@ -873,6 +907,8 @@ final class _Options {
   final String? browserPath;
   final String? promptAssetPath;
   final String? modelProfilesPath;
+  final String? capabilityStore;
+  final List<String> capabilityIds;
   final String? prompt;
   final bool help;
   final bool listProfiles;
@@ -901,6 +937,8 @@ final class _Options {
     String? browserPath;
     String? promptAssetPath;
     String? modelProfilesPath;
+    String? capabilityStore;
+    final capabilityIds = <String>[];
     var help = false;
     var listProfiles = false;
     var version = false;
@@ -1016,6 +1054,17 @@ final class _Options {
           if (modelProfilesPath.isEmpty) {
             throw const FormatException('--model-profiles 不能为空。');
           }
+        case 'capability-store':
+          capabilityStore = takeValue().trim();
+          if (capabilityStore.isEmpty) {
+            throw const FormatException('--capability-store 不能为空。');
+          }
+        case 'capability-id':
+          final id = takeValue().trim();
+          if (id.isEmpty) {
+            throw const FormatException('--capability-id 不能为空。');
+          }
+          capabilityIds.add(id);
         case 'context-window':
           contextWindow = _parsePositiveInt(name, takeValue());
         case 'max-output-tokens':
@@ -1040,6 +1089,14 @@ final class _Options {
     if (jsonOutput && !listProfiles && !help) {
       throw const FormatException('--json 仅可与 --list-profiles 一起使用。');
     }
+    if ((capabilityStore == null) != capabilityIds.isEmpty) {
+      throw const FormatException(
+        '--capability-store 与 --capability-id 必须同时提供。',
+      );
+    }
+    if (capabilityIds.length > 8) {
+      throw const FormatException('--capability-id 最多 8 个。');
+    }
     return _Options(
       provider: provider,
       providerExplicit: providerExplicit,
@@ -1062,6 +1119,8 @@ final class _Options {
       browserPath: browserPath,
       promptAssetPath: promptAssetPath,
       modelProfilesPath: modelProfilesPath,
+      capabilityStore: capabilityStore,
+      capabilityIds: List.unmodifiable(capabilityIds),
       prompt: promptParts.isEmpty ? null : promptParts.join(' '),
       help: help,
       listProfiles: listProfiles,
