@@ -8789,7 +8789,8 @@ flutter analyze
   SLH_* gates/server 路径；单次完整通过）：architecture105 文件0违规、
   `flutter analyze` 无问题、format203 文件0改；domain94、contracts2、adapters307、
   UI48、app74，总计 **525** 测试；Windows Release 构建成功（27.6s）。回滚：
-  移除scope字段/参数/分支/测试/文档即回LH-269。本地提交见
+  移除scope字段/参数/分支/测试/文档即回LH-269。本地提交（未 push/tag）：`04f98f5` —
+  `feat: support task-scoped approval-gated capability leases`；详见
   [lh270 任务卡](tasks/lh270-capability-activation-task-scope.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
