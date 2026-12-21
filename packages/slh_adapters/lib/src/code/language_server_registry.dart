@@ -720,6 +720,16 @@ const List<_BuiltinPreset> _builtinPresets = [
     pathEnvironmentKey: 'SLH_CSHARP_LS_PATH',
     installHint: 'Install csharp-ls (dotnet tool install -g csharp-ls).',
   ),
+  _BuiltinPreset(
+    id: 'yaml',
+    displayName: 'YAML',
+    command: 'yaml-language-server',
+    args: ['--stdio'],
+    languageIds: {'.yaml': 'yaml', '.yml': 'yaml'},
+    pathEnvironmentKey: 'SLH_YAML_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install yaml-language-server (npm i -g yaml-language-server).',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {

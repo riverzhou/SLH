@@ -15,6 +15,7 @@ Directory _fixture() {
     'name: slh_hover_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
   );
   Directory(p.join(root.path, 'lib')).createSync();
+  File(p.join(root.path, 'notes.unknown')).writeAsStringSync('plain text\n');
   File(p.join(root.path, 'lib', 'model.dart')).writeAsStringSync('''
 /// A widget model used for tests.
 class WidgetModel {
@@ -144,10 +145,10 @@ void main() {
       'column': 1,
     }, 'outside the workspace');
     await expectError({
-      'path': 'pubspec.yaml',
+      'path': 'notes.unknown',
       'line': 1,
       'column': 1,
-    }, 'No language server is configured for ".yaml" files');
+    }, 'No language server is configured for ".unknown" files');
 
     final noDart = _tools(
       root.path,

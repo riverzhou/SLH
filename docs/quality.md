@@ -6687,6 +6687,17 @@ flutter analyze
   format151/arch80/Release。调查记录docs/tasks/lh180-yaml-preset-deferred.md。
   后续恢复先系统审计旧availability夹具再接入，不把试验称已交付。目标暂停。
 
+### 4.248 LH-180 YAML preset收口（2026-12-21，Round209恢复）
+- 恢复YAML preset试验并修复老测试契约：code_hover/code_symbols/code_format/
+  code_completion_rename/code_navigation五处的unknown反例增加notes.unknown文件并
+  改为断言`No language server is configured for ".unknown" files`；未删/skip/放宽
+  断言。真实JSON/CSS/HTML/YAML preset test断言YAML outline/Array items/file sha/
+  YAML诊断空session。
+- 全量（temp外部web+C#+YAML servers env）：**374 tests**通过（domain49/contracts2/
+  adapters`01:45 +260`/UI`00:12 +38`/app`00:02 +25`）、format151、架构80文件0违规、
+  flutter analyze/Windows Release成功；日志未入库。初次挂载YAML导致旧availability
+  反例失败已查明并改用.unknown，未弱化断言；不把临时外部工具随包或宣称所有语言完备。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

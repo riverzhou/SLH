@@ -16,6 +16,7 @@ Directory _fixture() {
     'name: slh_navigation_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
   );
   Directory(p.join(root.path, 'lib')).createSync();
+  File(p.join(root.path, 'notes.unknown')).writeAsStringSync('plain text\n');
   File(p.join(root.path, 'lib', 'nav.dart')).writeAsStringSync('''
 class Greeter {
   final String name;
@@ -1114,14 +1115,14 @@ void main() {
         expect(dir.isError, isTrue);
         expect(dir.text, contains('Not a file'));
         final nonDart = await tools[name]!.call({
-          'path': 'pubspec.yaml',
+          'path': 'notes.unknown',
           'line': 1,
           'column': 1,
         });
         expect(nonDart.isError, isTrue);
         expect(
           nonDart.text,
-          contains('No language server is configured for ".yaml" files'),
+          contains('No language server is configured for ".unknown" files'),
         );
         final noPath = await tools[name]!.call({'line': 1, 'column': 1});
         expect(noPath.isError, isTrue);

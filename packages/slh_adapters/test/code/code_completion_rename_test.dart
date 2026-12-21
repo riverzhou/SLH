@@ -16,6 +16,7 @@ Directory _fixture() {
     'name: slh_completion_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
   );
   Directory(p.join(root.path, 'lib')).createSync();
+  File(p.join(root.path, 'notes.unknown')).writeAsStringSync('plain text\n');
   File(p.join(root.path, 'lib', 'complete.dart')).writeAsStringSync('''
 class Greeter {
   String greet(String who) => 'Hello \$who';
@@ -179,7 +180,7 @@ void main() {
       expect(dir.isError, isTrue);
       expect(dir.text, contains('Not a file'));
       final nonDart = await tools[name]!.call({
-        'path': 'pubspec.yaml',
+        'path': 'notes.unknown',
         'line': 1,
         'column': 1,
         if (name == 'code_rename_preview') 'new_name': 'renamed',
@@ -187,7 +188,7 @@ void main() {
       expect(nonDart.isError, isTrue);
       expect(
         nonDart.text,
-        contains('No language server is configured for ".yaml" files'),
+        contains('No language server is configured for ".unknown" files'),
       );
       final noLine = await tools[name]!.call({
         'path': 'lib/complete.dart',

@@ -397,7 +397,7 @@ pub fn helper(value: i32) -> i32 {
     expect(workspaceSymbols.text, contains('path=src/main.rs'));
   }, timeout: const Timeout(Duration(seconds: 180)));
 
-  test('JSON, CSS and HTML built-ins use real language servers for symbols and diagnostics', () async {
+  test('JSON, CSS, HTML and YAML built-ins use real language servers for symbols and diagnostics', () async {
     if (!_presetAvailable(
           'vscode-json-language-server',
           'SLH_JSON_LANGUAGE_SERVER_PATH',
@@ -409,6 +409,10 @@ pub fn helper(value: i32) -> i32 {
         !_presetAvailable(
           'vscode-html-language-server',
           'SLH_HTML_LANGUAGE_SERVER_PATH',
+        ) ||
+        !_presetAvailable(
+          'yaml-language-server',
+          'SLH_YAML_LANGUAGE_SERVER_PATH',
         )) {
       return;
     }
@@ -416,6 +420,7 @@ pub fn helper(value: i32) -> i32 {
       'data.json': '{\n  "name": "probe",\n  "count": 2\n}\n',
       'style.css': '.button {\n  color: red;\n  font-weight: bold;\n}\n',
       'index.html': '<!doctype html><html><body><button id="go">Go</button></body></html>\n',
+      'config.yaml': 'name: probe\ncount: 2\nitems:\n  - alpha\n  - beta\n',
     });
     addTearDown(() => _deleteWithRetry(root));
     final tools = _tools(root.path);
@@ -437,6 +442,12 @@ pub fn helper(value: i32) -> i32 {
         outline: 'HTML symbol outline',
         declaration: 'Field button#go',
         diagnostics: 'HTML language server diagnostics',
+      ),
+      (
+        path: 'config.yaml',
+        outline: 'YAML symbol outline',
+        declaration: 'Array items',
+        diagnostics: 'YAML language server diagnostics',
       ),
     ];
     for (final fixture in fixtures) {

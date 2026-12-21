@@ -17,6 +17,7 @@ Directory _fixture() {
     'name: slh_symbols_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
   );
   Directory(p.join(root.path, 'lib')).createSync();
+  File(p.join(root.path, 'notes.unknown')).writeAsStringSync('plain text\n');
   File(p.join(root.path, 'lib', 'sample.dart')).writeAsStringSync('''
 class Greeter {
   final String name;
@@ -133,12 +134,12 @@ void main() {
       expect(directory.isError, isTrue);
       expect(directory.text, contains('Not a file'));
       final notDart = await tools['code_symbols']!.call({
-        'path': 'pubspec.yaml',
+        'path': 'notes.unknown',
       });
       expect(notDart.isError, isTrue);
       expect(
         notDart.text,
-        contains('No language server is configured for ".yaml" files'),
+        contains('No language server is configured for ".unknown" files'),
       );
 
       final noDart = _tools(
