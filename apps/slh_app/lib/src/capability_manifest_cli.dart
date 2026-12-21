@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:slh_adapters/slh_adapters.dart';
@@ -7,7 +8,7 @@ const String capabilityManifestCliUsage = '''
 Super Light Harness · 能力清单声明存储
 
 用法:
-  dart run apps/slh_app/bin/slh_capabilities.dart --store <directory> list
+  dart run apps/slh_app/bin/slh_capabilities.dart --store <directory> [--json] list
   dart run apps/slh_app/bin/slh_capabilities.dart --store <directory> install <workspace> <relative-manifest-path>
   dart run apps/slh_app/bin/slh_capabilities.dart --store <directory> upgrade <workspace> <relative-manifest-path>
   dart run apps/slh_app/bin/slh_capabilities.dart --store <directory> uninstall <manifest-id>
@@ -17,7 +18,9 @@ Super Light Harness · 能力清单声明存储
 tool、不联网、不读取密钥）。install/upgrade 的源路径必须在显式 workspace 内且
 满足 ≤64KiB 严格 manifest 校验；upgrade 仅接受严格更高的 version。
 stdout 仅输出声明元数据摘要（id/version/kind/sha256），不回显 raw prompt/
-evidence/limitation。
+evidence/limitation。--json 仅与 list 同用，输出 schema slh.capabilities.v1
+（declarations 按 id：id/version/kind/sha256/stored_file_name/enabled=false/
+executed=false）；其它命令加 --json 返回 64。
 
 退出码:
   0  成功（含 --help/--version、list）
@@ -47,6 +50,7 @@ Future<int> runCapabilityManifestCli(
     return 0;
   }
   String? storePath;
+  var jsonOutput = false;
   final rest = <String>[];
   for (var index = 0; index < arguments.length; index++) {
     final argument = arguments[index];
@@ -62,6 +66,8 @@ Future<int> runCapabilityManifestCli(
         errors.writeln('Expected exactly one non-empty --store <directory>.');
         return 64;
       }
+    } else if (argument == '--json') {
+      jsonOutput = true;
     } else {
       rest.add(argument);
     }
@@ -79,6 +85,10 @@ Future<int> runCapabilityManifestCli(
     return 64;
   }
   final command = rest.first;
+  if (jsonOutput && command != 'list') {
+    errors.writeln('--json 仅可与 list 一起使用。');
+    return 64;
+  }
   final store = CapabilityManifestInstallStore(Directory(storePath));
   try {
     if (command == 'list') {
@@ -87,6 +97,26 @@ Future<int> runCapabilityManifestCli(
         return 64;
       }
       final records = store.listInstalled();
+      if (jsonOutput) {
+        output.writeln(
+          jsonEncode({
+            'schema': 'slh.capabilities.v1',
+            'declarations': [
+              for (final record in records)
+                {
+                  'id': record.id,
+                  'version': record.version,
+                  'kind': record.kind.name,
+                  'sha256': record.sha256Hex,
+                  'stored_file_name': record.storedFileName,
+                  'enabled': false,
+                  'executed': false,
+                },
+            ],
+          }),
+        );
+        return 0;
+      }
       output.writeln(
         'Installed capability declarations (disabled; not executed): '
         '${records.length}',

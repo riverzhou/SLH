@@ -102,3 +102,11 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   副本（复用 install/uninstall/upgrade store 校验）；--help/--version，退出码
   0/64/65/66；仅元数据输出无 raw，无模型/工具/网络/secret读取/执行。无默认
   store 路径，操作者直接运行 CLI；尚未接 app UI/模型工具或真实启用审批/隔离。
+
+## CLI 机器可读列表（LH-262，2026-12-22）
+
+- `slh_capabilities --store <dir> --json list` 输出单行固定 schema
+  `slh.capabilities.v1`：`declarations` 仅 id/version/kind/sha256/
+  stored_file_name/enabled=false/executed=false，无 raw 内容/绝对路径/密钥；
+  `--json` 仅可与 list 同用（其它命令64）；仍是禁用声明管理，无启用/执行/
+  注入/联网/新依赖权限。

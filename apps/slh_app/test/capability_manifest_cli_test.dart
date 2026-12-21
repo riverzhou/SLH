@@ -102,6 +102,44 @@ void main() {
       );
       expect(out.toString(), contains('cli.plugin.alpha version=2'));
       out.clear();
+      expect(
+        await runCapabilityManifestCli(
+          ['--store', store, '--json', 'list'],
+          out: out,
+          err: err,
+        ),
+        0,
+      );
+      final payload = (jsonDecode(out.toString()) as Map)
+          .cast<String, Object?>();
+      expect(payload['schema'], 'slh.capabilities.v1');
+      final declarations = [
+        for (final item in payload['declarations']! as List)
+          (item as Map<Object?, Object?>).cast<String, Object?>(),
+      ];
+      expect(declarations, hasLength(1));
+      expect(declarations.single['id'], 'cli.plugin.alpha');
+      expect(declarations.single['version'], 2);
+      expect(declarations.single['enabled'], isFalse);
+      expect(declarations.single['executed'], isFalse);
+      expect(out.toString(), isNot(contains('RAW_PROMPT_SENTINEL')));
+      out.clear();
+      expect(
+        await runCapabilityManifestCli(
+          [
+            '--store',
+            store,
+            'install',
+            workspace.path,
+            'manifest.json',
+            '--json',
+          ],
+          out: out,
+          err: err,
+        ),
+        64,
+      );
+      out.clear();
       File('${workspace.path}${Platform.pathSeparator}manifest-v3.json')
           .writeAsStringSync(_validJson(version: 3));
       expect(
