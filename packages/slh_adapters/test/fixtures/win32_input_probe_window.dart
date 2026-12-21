@@ -48,6 +48,7 @@ late Pointer<Void> _status;
 late Pointer<Void> _edit;
 late Pointer<Void> _select;
 late Pointer<Void> _combo;
+late Pointer<Void> _list;
 late _CreateWindowExWDart _createWindowEx;
 late int Function(Pointer<Void>, Pointer<Uint16>) _setWindowText;
 late String Function(Pointer<Void>) _getWindowText;
@@ -215,6 +216,15 @@ void main(List<String> arguments) {
     }
   }
   _sendMessage(_combo, 0x014E, 0, 0);
+  _list = _child(window, 'LISTBOX', '', 350, 310, 95, 140, 113, 0x00210008);
+  for (final item in ['Probe Alpha', 'Probe Beta', 'Probe Gamma']) {
+    final label = _utf16(item);
+    try {
+      _sendMessage(_list, 0x0180, 0, label.address);
+    } finally {
+      calloc.free(label);
+    }
+  }
   _child(window, 'SCROLLBAR', '', 450, 70, 20, 120, 109, 1);
 
   final wndProc = NativeCallable<_WndProcNative>.isolateLocal((
@@ -252,6 +262,11 @@ void main(List<String> arguments) {
       }
       if (id == 112 && (notification == 7 || notification == 8)) {
         _postMessage(hwnd, 0x8001, 0, 0);
+        return 0;
+      }
+      if (id == 113 && notification == 1) {
+        final count = _sendMessage(_list, 0x0190, 0, 0);
+        _writeStatus('List selected $count');
         return 0;
       }
     }

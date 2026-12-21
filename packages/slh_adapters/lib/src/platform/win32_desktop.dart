@@ -359,9 +359,10 @@ Win32UiaLookup findWin32UiaTargets(
 ///
 /// [action] is `invoke` (IUIAutomationInvokePattern.Invoke), `set_value`
 /// (IUIAutomationValuePattern.SetValue), `toggle`
-/// (IUIAutomationTogglePattern.Toggle), `select`
-/// (IUIAutomationSelectionItemPattern.Select), `expand` or `collapse`
-/// (IUIAutomationExpandCollapsePattern.Expand/Collapse). No raw keyboard/mouse input, focus
+/// (IUIAutomationTogglePattern.Toggle), `select`/`add_to_selection`/
+/// `remove_from_selection` (IUIAutomationSelectionItemPattern methods),
+/// `expand` or `collapse` (IUIAutomationExpandCollapsePattern.Expand/Collapse).
+/// No raw keyboard/mouse input, focus
 /// activation or coordinate injection is performed. Ambiguous/missing or
 /// truncated matches, disabled/offscreen elements, password fields, read-only
 /// value fields and unsupported patterns fail closed. Returns the target
@@ -381,11 +382,13 @@ Win32UiaTarget performWin32UiaAction(
       action != 'set_value' &&
       action != 'toggle' &&
       action != 'select' &&
+      action != 'add_to_selection' &&
+      action != 'remove_from_selection' &&
       action != 'expand' &&
       action != 'collapse') {
     throw const Win32ObservationException(
       'Desktop input action must be invoke, set_value, toggle, select, '
-      'expand or collapse.',
+      'add_to_selection, remove_from_selection, expand or collapse.',
     );
   }
   if (action == 'set_value' && value == null) {
@@ -398,10 +401,11 @@ Win32UiaTarget performWin32UiaAction(
       'Desktop toggle does not accept a value.',
     );
   }
-  if (action == 'select' && value != null) {
-    throw const Win32ObservationException(
-      'Desktop select does not accept a value.',
-    );
+  if ((action == 'select' ||
+          action == 'add_to_selection' ||
+          action == 'remove_from_selection') &&
+      value != null) {
+    throw Win32ObservationException('Desktop $action does not accept a value.');
   }
   if ((action == 'expand' || action == 'collapse') && value != null) {
     throw Win32ObservationException('Desktop $action does not accept a value.');
@@ -522,7 +526,9 @@ Win32UiaTarget performWin32UiaAction(
       } finally {
         _releaseObject(pattern);
       }
-    } else if (action == 'select') {
+    } else if (action == 'select' ||
+        action == 'add_to_selection' ||
+        action == 'remove_from_selection') {
       final patternId = 10010; // UIA_SelectionItemPatternId
       final pattern = session.getPattern(
         element,
@@ -530,10 +536,21 @@ Win32UiaTarget performWin32UiaAction(
         'SelectionItemPattern',
       );
       try {
-        final hr = _comSlot(pattern, 3)
+        final slot = switch (action) {
+          'select' => 3,
+          'add_to_selection' => 4,
+          _ => 5,
+        };
+        final label = switch (action) {
+          'select' => 'IUIAutomationSelectionItemPattern.Select',
+          'add_to_selection' =>
+            'IUIAutomationSelectionItemPattern.AddToSelection',
+          _ => 'IUIAutomationSelectionItemPattern.RemoveFromSelection',
+        };
+        final hr = _comSlot(pattern, slot)
             .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
             .asFunction<int Function(Pointer<Void>)>()(pattern);
-        _checkHr(hr, 'IUIAutomationSelectionItemPattern.Select');
+        _checkHr(hr, label);
       } finally {
         _releaseObject(pattern);
       }

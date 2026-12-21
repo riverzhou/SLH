@@ -5757,6 +5757,36 @@ flutter analyze
 - 未验证/后续：桌面截图/Scroll/原始坐标/其它平台/真实模型A/B；Windows-first CUA/
   工程深化待续。
 
+### 4.179 LH-143 Windows desktop_interact 新增多选 AddToSelection／RemoveFromSelection（2026-12-21）
+- 生产（无新工具/依赖/存储/网络/公共导出）：
+  - `win32_desktop.dart`：允许 `add_to_selection`/`remove_from_selection`；
+    带value拒绝 `Desktop $action does not accept a value.`；select/add/remove 共用
+    patternId10010 `SelectionItemPattern`，slot switch select3/add4/remove5，
+    label分别 Select/AddToSelection/RemoveFromSelection；_checkHr/finally Release；
+    其余唯一匹配/disabled/offscreen/最小化/预算/审批/20s isolate保持；旧动作不变。
+  - `observation_tools.dart`：desktop schema enum增2动作；description当前
+    **1135 chars（约284 token本地粗估；1095→1135 +40≈10 token；仅gate+allowlist
+    注入，默认关闭）**；参数校验带value审批前拒绝；审批actions/输出实际action、
+    无value；窗口重验/异常不重试保持。
+- 测试：fixture新增真实 Win32 multiselect LISTBOX `_list`（automation_id113，
+  LBS_MULTIPLESEL(0x0008)|WS_VSCROLL(0x00200000)|WS_TABSTOP，位置(350,310,95,140)）；
+  SendMessageW LB_ADDSTRING(0x0180)正确lParam字符串指针插入Probe Alpha/Beta/Gamma；
+  WndProc id113 LBN_SELCHANGE 用LB_GETSELCOUNT写状态（核对并修正曾误用0x0192
+  LB_SETTABSTOPS→正确0x0190 LB_GETSELCOUNT）。
+  新 test helper `_listSelectedCount(hwnd)` 用user32 FindWindowExW 查LISTBOX子hwnd+
+  SendMessageW LB_GETSELCOUNT 读取真实选择数（避免依赖异步父通知）。
+  新真实 Windows test `desktop_interact performs real approved UIA multiselect
+  add and remove`：两动作带value pre-approval error/requests空；审批 add Beta→
+  实测count1；add Gamma→count2；remove Beta→count1；每次result success/action正确/
+  UIA returned success/无value=；requests3；first/last actions含add/remove及名称、
+  全部无value=。定向passed。原validation cases文案更新至8动作并加两动作带value
+  负例。新增1 test：adapters244→**245**，总测试358→**359**；format147、架构76不变。
+- 自动化证据（**359 测试**通过：domain49/contracts2/adapters245/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：只在标准Win32 multiselect ListBox探针验证；不保证所有第三方控件
+  暴露多选/支持AddToSelection；缺失/不支持即fail-closed；未做桌面截图/Scroll/
+  原始坐标/其它平台/真实模型A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -28,6 +28,39 @@ void _setWindowText(int hwnd, String text) {
   }
 }
 
+int _listSelectedCount(int hwnd) {
+  final className = 'LISTBOX'.toNativeUtf16();
+  try {
+    final list =
+        _user32.lookupFunction<
+          Pointer<Void> Function(
+            Pointer<Void>,
+            Pointer<Void>,
+            Pointer<Uint16>,
+            Pointer<Uint16>,
+          ),
+          Pointer<Void> Function(
+            Pointer<Void>,
+            Pointer<Void>,
+            Pointer<Uint16>,
+            Pointer<Uint16>,
+          )
+        >('FindWindowExW')(
+          Pointer<Void>.fromAddress(hwnd),
+          nullptr,
+          className.cast<Uint16>(),
+          nullptr,
+        );
+    if (list == nullptr) return -1;
+    return _user32.lookupFunction<
+      IntPtr Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
+      int Function(Pointer<Void>, int, int, int)
+    >('SendMessageW')(list, 0x0190, 0, 0);
+  } finally {
+    calloc.free(className);
+  }
+}
+
 bool _hasUnpairedSurrogate(String text) {
   for (var i = 0; i < text.length; i++) {
     final unit = text.codeUnitAt(i);
@@ -103,7 +136,8 @@ void main() {
       ({'hwnd': 0, 'action': 'invoke', 'name': 'x'}, 'positive integer'),
       (
         {'hwnd': 1, 'action': 'click', 'name': 'x'},
-        'action must be "invoke", "set_value", "toggle", "select", "expand" or '
+        'action must be "invoke", "set_value", "toggle", "select", '
+            '"add_to_selection", "remove_from_selection", "expand" or '
             '"collapse"',
       ),
       ({'hwnd': 1, 'action': 'invoke'}, 'Provide at least one exact selector'),
@@ -130,6 +164,19 @@ void main() {
       (
         {'hwnd': 1, 'action': 'collapse', 'name': 'x', 'value': 'nope'},
         'collapse does not accept a value',
+      ),
+      (
+        {'hwnd': 1, 'action': 'add_to_selection', 'name': 'x', 'value': 'nope'},
+        'add_to_selection does not accept a value',
+      ),
+      (
+        {
+          'hwnd': 1,
+          'action': 'remove_from_selection',
+          'name': 'x',
+          'value': 'nope',
+        },
+        'remove_from_selection does not accept a value',
       ),
       (
         {'hwnd': 1, 'action': 'set_value', 'name': 'x', 'value': 'a\u0000b'},
@@ -448,6 +495,81 @@ void main() {
     expect(secondActions, contains('automation_id="112"'));
     expect(secondActions, isNot(contains('value=')));
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test(
+    'desktop_interact performs real approved UIA multiselect add and remove',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).single;
+
+      for (final action in ['add_to_selection', 'remove_from_selection']) {
+        final invalid = await tool.call({
+          'hwnd': hwnd,
+          'name': 'Probe Beta',
+          'control_type': 'ListItem',
+          'action': action,
+          'value': 'forbidden',
+        });
+        expect(invalid.isError, isTrue);
+        expect(invalid.text, contains('$action does not accept a value'));
+      }
+      expect(requests, isEmpty);
+
+      for (final entry in [
+        ('add_to_selection', 'Probe Beta', 1),
+        ('add_to_selection', 'Probe Gamma', 2),
+        ('remove_from_selection', 'Probe Beta', 1),
+      ]) {
+        final result = await tool.call({
+          'hwnd': hwnd,
+          'name': entry.$2,
+          'control_type': 'ListItem',
+          'action': entry.$1,
+        });
+        expect(result.isError, isFalse, reason: result.text);
+        expect(result.text, contains('action: ${entry.$1}'));
+        expect(result.text, contains('UIA returned success'));
+        expect(result.text, isNot(contains('value=')));
+        var selected = -1;
+        for (var attempt = 0; attempt < 100; attempt++) {
+          selected = _listSelectedCount(hwnd);
+          if (selected == entry.$3) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(selected, entry.$3);
+      }
+      expect(requests, hasLength(3));
+      expect(requests.first.actions.join('\n'), contains('add_to_selection'));
+      expect(requests.first.actions.join('\n'), contains('Probe Beta'));
+      expect(
+        requests.last.actions.join('\n'),
+        contains('remove_from_selection'),
+      );
+      expect(requests.last.actions.join('\n'), contains('Probe Beta'));
+      for (final request in requests) {
+        expect(request.actions.join('\n'), isNot(contains('value=')));
+      }
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
 
   test(
     'desktop_interact deny and allowlist failures perform no UIA action',
