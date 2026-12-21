@@ -51,7 +51,7 @@
 - 全量：**342 测试**通过（domain47/contracts2/adapters232/UI36/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.149。
-- 本地提交（未 push/tag）：`<LH122_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`5b02b6e` —
   `fix: keep remaining truncation paths surrogate-safe`；随后
   `docs: close LH-122 remaining truncation safety batch`。
 
