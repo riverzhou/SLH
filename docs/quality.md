@@ -8115,8 +8115,9 @@ flutter analyze
 - 限制：单 pyproject 风格 fixture 的 symbols+diagnostics，不含 hover/completion/
   format/rename/全部语法/schema/远端 schema 行为；--no-auto-config 只关自动配置
   搜索不是网络沙箱；需用户安装 taplo 或设置 env；仅 Windows 实测。
-- 回滚：移除 preset/真实测试/文档即回 LH-229；无依赖/schema/存储迁移。本地提交见
-  [lh230 任务卡](tasks/lh230-toml-taplo-preset.md#4-验证与提交)。
+- 回滚：移除 preset/真实测试/文档即回 LH-229；无依赖/schema/存储迁移。本地提交
+  （未 push/tag）：`3827eca` — `feat: add TOML built-in preset for taplo LSP`；
+  详见 [lh230 任务卡](tasks/lh230-toml-taplo-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

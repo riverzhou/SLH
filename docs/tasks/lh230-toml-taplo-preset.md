@@ -60,4 +60,5 @@
   该条件真实 test 沿用既有约定提前返回）：architecture95 文件0违规、
   `flutter analyze` 无问题、format184 文件0改；domain89、contracts2、adapters301、
   UI38、app66，总计 **496** 测试；Windows Release 成功（29.4s）。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`3827eca` —
+  `feat: add TOML built-in preset for taplo LSP`；随后 docs 收尾提交。
