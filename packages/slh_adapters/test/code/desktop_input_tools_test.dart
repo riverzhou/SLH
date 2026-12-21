@@ -708,6 +708,64 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test('desktop_send_key sends approved Enter and Tab to the allowlisted window only', () async {
+    if (!Platform.isWindows) return;
+    final probe = await _startInputProbe();
+    addTearDown(() => _stopProbe(probe));
+    final hwnd = await probe.hwnd;
+    final row = win32.listWin32Windows().firstWhere(
+      (entry) => entry.hwnd == hwnd,
+    );
+    final broker = SlhInputApprovalBroker();
+    final requests = <SlhInputApprovalRequest>[];
+    broker.setHandler((request, cancel) async {
+      requests.add(request);
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tools = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+      browserInteract: false,
+      desktopInteract: true,
+      desktopRawKeys: true,
+      desktopProcessAllowlist: {row.processName.toLowerCase()},
+    );
+    expect(tools.map((tool) => tool.spec.name).toSet(), {
+      'desktop_interact',
+      'desktop_send_key',
+    });
+    final keyTool = tools.singleWhere(
+      (tool) => tool.spec.name == 'desktop_send_key',
+    );
+    final invalid = await keyTool.call({'hwnd': hwnd, 'key': 'F5'});
+    expect(invalid.isError, isTrue);
+    expect(invalid.text, contains('Enter, Tab or Escape'));
+    expect(requests, isEmpty);
+
+    for (final entry in [('Enter', 'Key Enter 1'), ('Tab', 'Key Tab 2')]) {
+      final result = await keyTool.call({'hwnd': hwnd, 'key': entry.$1});
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('key: ${entry.$1}'));
+      var names = <String>[];
+      for (var attempt = 0; attempt < 100; attempt++) {
+        names = win32
+            .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+            .nodes
+            .map((node) => node.name)
+            .toList();
+        if (names.contains(entry.$2)) break;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(names, contains(entry.$2));
+    }
+    expect(requests, hasLength(2));
+    expect(requests.first.toolName, 'desktop_send_key');
+    expect(requests.first.actions.join('\n'), contains('press key Enter'));
+    expect(requests.last.actions.join('\n'), contains('press key Tab'));
+    expect(requests.first.target, contains('hwnd $hwnd'));
+    expect(requests.first.target, contains(row.processName));
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
   test(
     'concurrent desktop screenshots retain four distinct temp artifacts',
     () async {

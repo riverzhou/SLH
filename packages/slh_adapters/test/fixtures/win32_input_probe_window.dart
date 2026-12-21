@@ -59,6 +59,7 @@ late int _previousProc;
 var _invocations = 0;
 var _toggles = 0;
 var _selections = 0;
+var _keyPresses = 0;
 
 void main(List<String> arguments) {
   if (!Platform.isWindows) {
@@ -236,6 +237,17 @@ void main(List<String> arguments) {
     if (msg == 0x8001) {
       final open = _sendMessage(_combo, 0x0157, 0, 0) != 0;
       _writeStatus('Dropdown ${open ? 'open' : 'closed'}');
+      return 0;
+    }
+    if (msg == 0x0100) {
+      _keyPresses++;
+      final key = switch (wParam) {
+        0x0D => 'Enter',
+        0x09 => 'Tab',
+        0x1B => 'Escape',
+        _ => 'Other',
+      };
+      _writeStatus('Key $key $_keyPresses');
       return 0;
     }
     if (msg == 0x0111) {

@@ -94,6 +94,7 @@ ChatConnection? chatConnectionFromEnvironment(
               browserInteract: browserInteract,
               desktopInteract: desktopInteract,
               desktopProcessAllowlist: desktopAllowlist,
+              desktopRawKeys: desktopInteract,
             ),
         ];
         promptAsset = promptAssets?.byId(

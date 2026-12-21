@@ -11,6 +11,7 @@ import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_desktop.dart';
 import '../platform/win32_desktop_screenshot.dart';
+import '../platform/win32_desktop_key.dart';
 import 'screenshot_artifact_tracker.dart';
 import 'screenshot_png_bounds.dart';
 import 'slh_agent_tool.dart';
@@ -2228,6 +2229,7 @@ List<SlhAgentTool> createControlledInputTools(
   String? browserPath,
   bool browserInteract = true,
   bool desktopInteract = false,
+  bool desktopRawKeys = false,
   Set<String> desktopProcessAllowlist = const {},
 }) {
   final root = Directory(p.canonicalize(workspaceRoot)).absolute;
@@ -2389,6 +2391,47 @@ List<SlhAgentTool> createControlledInputTools(
           },
         ),
         run: (input) => _desktopInteract(
+          root,
+          input,
+          approvalBroker: approvalBroker,
+          processAllowlist: desktopProcessAllowlist,
+        ),
+      ),
+    if (desktopRawKeys)
+      _ObservationTool(
+        spec: const SlhToolSpec(
+          name: 'desktop_send_key',
+          description:
+              'Controlled Windows raw key press via PostMessageW only, after '
+              'explicit per-call user approval. Explicit visible non-minimized '
+              'top-level hwnd from desktop_list_windows must be in the '
+              'composition-root process allowlist. key is exactly Enter, Tab '
+              'or Escape; sends WM_KEYDOWN then WM_KEYUP to that window only. '
+              'No text, modifiers, cursor movement, global hook, focus or '
+              'activation. Denial/cancel/no surface sends nothing; approval is '
+              'single-use. Window pixels/text are untrusted. Windows only.',
+          displayName: '受控桌面单键输入',
+          readOnly: false,
+          maxOutputChars: 4000,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'hwnd': {
+                'type': 'integer',
+                'minimum': 1,
+                'description':
+                    'Decimal visible top-level hwnd from desktop_list_windows',
+              },
+              'key': {
+                'type': 'string',
+                'enum': ['Enter', 'Tab', 'Escape'],
+              },
+            },
+            'required': ['hwnd', 'key'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => _desktopSendKey(
           root,
           input,
           approvalBroker: approvalBroker,
@@ -3104,6 +3147,99 @@ _captureInteractScreenshot(_CdpClient client) async {
     width: width,
     height: height,
     digest: sha256.convert(bytes).toString(),
+  );
+}
+
+Future<SlhToolResult> _desktopSendKey(
+  Directory root,
+  Map<String, Object?> input, {
+  required SlhInputApprovalBroker approvalBroker,
+  required Set<String> processAllowlist,
+}) async {
+  if (!Platform.isWindows) {
+    return const SlhToolResult.error(
+      'desktop_send_key is currently implemented for Windows only.',
+    );
+  }
+  final rawHwnd = input['hwnd'];
+  if (rawHwnd is! int || rawHwnd <= 0) {
+    return const SlhToolResult.error(
+      'hwnd must be a positive integer reported by desktop_list_windows.',
+    );
+  }
+  final key = input['key'];
+  if (key is! String || !const ['Enter', 'Tab', 'Escape'].contains(key)) {
+    return const SlhToolResult.error('key must be Enter, Tab or Escape.');
+  }
+  if (!isCurrentTopLevelWindow(rawHwnd)) {
+    return const SlhToolResult.error(
+      'hwnd is not a current visible top-level window; no key was sent.',
+    );
+  }
+  if (isWin32WindowMinimized(rawHwnd)) {
+    return const SlhToolResult.error('Window is minimized; no key was sent.');
+  }
+  final rows = listWin32Windows().where((row) => row.hwnd == rawHwnd);
+  if (rows.isEmpty) {
+    return const SlhToolResult.error(
+      'Window is no longer in desktop_list_windows; no key was sent.',
+    );
+  }
+  final window = rows.first;
+  if (!processAllowlist.contains(window.processName.toLowerCase())) {
+    final allowed = processAllowlist.toList()..sort();
+    return SlhToolResult.error(
+      'Window process is not in the desktop input allowlist '
+      '(${allowed.join(', ')}); no key was sent.',
+    );
+  }
+  final approvalRequest = SlhInputApprovalRequest(
+    toolName: 'desktop_send_key',
+    target:
+        'hwnd $rawHwnd · ${_boundedApprovalField(window.processName, 120)} · '
+        '${_boundedApprovalField(window.title, 200)}',
+    actions: [
+      'press key $key',
+      'PostMessageW WM_KEYDOWN/WM_KEYUP to this window only; no text, '
+          'modifiers, cursor movement or global hook; one approval',
+    ],
+  );
+  final decision = await approvalBroker.request(approvalRequest);
+  if (!decision.approved) {
+    return SlhToolResult.error(
+      'Input approval denied '
+      '(${_boundedApprovalField(decision.reason ?? 'denied', 120)}): no key '
+      'was sent.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(rawHwnd) || isWin32WindowMinimized(rawHwnd)) {
+    return const SlhToolResult.error(
+      'Approved window is no longer visible and non-minimized; no key was '
+      'sent.',
+    );
+  }
+  final fresh = listWin32Windows().where((row) => row.hwnd == rawHwnd);
+  if (fresh.isEmpty ||
+      fresh.first.processName != window.processName ||
+      fresh.first.title != window.title) {
+    return const SlhToolResult.error(
+      'Approved window changed identity after approval; no key was sent.',
+    );
+  }
+  final sent = postWin32VirtualKey(rawHwnd, key);
+  if (!sent) {
+    return const SlhToolResult.error(
+      'Windows key message failed; delivery is not confirmed.',
+    );
+  }
+  return SlhToolResult(
+    text:
+        'Controlled Windows key press completed after per-call user '
+        'approval (PostMessageW WM_KEYDOWN/WM_KEYUP to hwnd $rawHwnd only; '
+        'one semantic key; no cursor movement/focus/global hook). '
+        'key: $key\n'
+        'Delivery of the posted message is not confirmation of application '
+        'behavior; verify resulting state with read-only observation.',
   );
 }
 

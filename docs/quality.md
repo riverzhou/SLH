@@ -5896,6 +5896,43 @@ flutter analyze
 - 未验证/限制：仅单机并发4次自建probe；未跨进程/长时间压力/真实第三方/高DPI/
   多屏/其它平台/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.186 LH-150 Windows desktop_send_key 审批后 Enter/Tab/Escape 单键输入（2026-12-21）
+- 生产（用户确认Windows-first raw keys方向；R1有界，仅desktopInteract gate+有效
+  allowlist时app暴露）：
+  - 新 platform/win32_desktop_key.dart（arch77→78；format148→149）：
+    postWin32VirtualKey(hwnd,key)仅Enter13/Tab9/Escape27；PostMessageW WM_KEYDOWN
+    0x0100(lParam1) + WM_KEYUP0x0101(lParam0xC0000001)到显式hwnd；失败false；
+    Windows-only；无文本/修饰/坐标/全局hook/焦点/激活。
+  - observation_tools createControlledInputTools新desktopRawKeys=false参数；true
+    才追加 desktop_send_key；description **489 chars≈123 token本地粗估**；
+    schema hwnd integer min1 + key enum Enter/Tab/Escape required、
+    additionalProperties false、maxOutputChars4000、readOnly=false；
+    `_desktopSendKey`校验Windows/hwnd/key/currentTopLevel/nonminimized/allowlist；
+    逐调用SlhInputApprovalRequest(toolName desktop_send_key,target bounded hwnd+
+    process/title,actions press key+PostMessage only/one approval)；denied/no
+    surface零消息；批准后重验current/minimized/window title/process；调用失败
+    error delivery未确认；成功文案明确投递post不代表应用行为、需read-only观察。
+  - chat_bootstrap/cli_code_session只在既有desktopInteract gate开时传
+    desktopRawKeys:true；默认关闭不暴露；未改prompt资产/其它工具schema。
+- 测试：fixture WndProc处理WM_KEYDOWN0x0100：_keyPresses++并写
+  Key Enter/Tab/Escape N状态。新真实Windows test
+  `desktop_send_key sends approved Enter and Tab to the allowlisted window only`：
+  broker approved计数；desktopRawKeys:true factory含desktop_interact+
+  desktop_send_key；F5无效key pre-approval error/requests空；真实Enter→UIA tree
+  Key Enter1；真实Tab→Key Tab2（累计）；requests2 toolName desktop_send_key/
+  actions含press key Enter/Tab/target含hwnd+process；定向passed。新增1 test：
+  adapters250→**251**，总测试364→**365**；format149、架构78。
+- 自动化证据（**365 测试**通过：domain49/contracts2/adapters251/UI38/app25；
+  format149、架构78文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 全量执行观察：首次并行完整adapters因机器负载出现 project_checks real
+  pass/fail evidence test 30s TimeoutException；该test单独重跑3s passed，随后
+  默认并行完整adapters `01:28 +251: All tests passed!`；UI38/app25/build随后
+  通过。未修改该区域，如实保留偶发限制；继续避免假称永不稳定。
+- 未验证/限制：仅在自建WndProc验证；未验证真实第三方/焦点子控件/键盘布局/
+  Enter默认按钮/Tab导航/IME/模态窗口；不支持文本/组合键/鼠标坐标/全局输入；
+  不保证目标应用行为，仅post消息证据；未做跨平台/真实模型A/B；Windows-first CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
