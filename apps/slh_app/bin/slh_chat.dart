@@ -41,6 +41,8 @@ Super Light Harness · 最小流式命令行
                          （优先于 SLH_PROFILE；未知 profile 会 fail-closed）
   --list-profiles       只列出已注册 profile 的公开信息并退出（不请求模型、
                          不读取 API key；用 --prompt-assets/SLH_MODEL_PROFILES 定位资产）
+  --json                仅与 --list-profiles 合用：输出固定 schema 的 JSON 列表
+                         （slh.cli.model_profiles.v1；仅公开字段、无密钥/endpoint）
   --context-window <N>  模型最大上下文窗口，默认 1000000；只预留 --max-output-tokens
   --max-output-tokens <N> 输出预留，默认 1024
   --image <path>        给单条 prompt 附加图片（可重复，最多 4 张）；
@@ -129,7 +131,11 @@ Future<int> _run(List<String> arguments) async {
       final profiles = ModelProfileRegistry.parse(
         profilesFile.readAsStringSync(),
       );
-      stdout.write(renderCliModelProfileList(profiles));
+      stdout.write(
+        options.jsonOutput
+            ? renderCliModelProfileListJson(profiles)
+            : renderCliModelProfileList(profiles),
+      );
       return 0;
     } on FileSystemException catch (error) {
       stderr.writeln('profile 配置错误: ${error.message}');
@@ -840,6 +846,7 @@ final class _Options {
     required this.help,
     required this.listProfiles,
     required this.version,
+    required this.jsonOutput,
   });
 
   final String provider;
@@ -866,6 +873,7 @@ final class _Options {
   final bool help;
   final bool listProfiles;
   final bool version;
+  final bool jsonOutput;
 
   static _Options parse(List<String> arguments) {
     var provider = 'openai';
@@ -891,6 +899,7 @@ final class _Options {
     var help = false;
     var listProfiles = false;
     var version = false;
+    var jsonOutput = false;
     final promptParts = <String>[];
 
     for (var index = 0; index < arguments.length; index += 1) {
@@ -905,6 +914,10 @@ final class _Options {
       }
       if (argument == '--version') {
         version = true;
+        continue;
+      }
+      if (argument == '--json') {
+        jsonOutput = true;
         continue;
       }
       if (argument == '--subagents') {
@@ -1014,6 +1027,9 @@ final class _Options {
     if (systemPrompt != null && systemPrompt.trim().isEmpty) {
       throw const FormatException('--system 不能为空。');
     }
+    if (jsonOutput && !listProfiles && !help) {
+      throw const FormatException('--json 仅可与 --list-profiles 一起使用。');
+    }
     return _Options(
       provider: provider,
       providerExplicit: providerExplicit,
@@ -1039,6 +1055,7 @@ final class _Options {
       help: help,
       listProfiles: listProfiles,
       version: version,
+      jsonOutput: jsonOutput,
     );
   }
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'model_profiles.dart';
@@ -62,6 +63,22 @@ String renderCliModelProfileList(ModelProfileRegistry registry) {
   }
   out.writeln('profiles: ${ordered.length}');
   return out.toString();
+}
+
+/// Renders the same public profile metadata as sorted, aggregate JSON.
+///
+/// Fields use the same control-character flattening and length caps as the
+/// text list. Endpoint/credential environment names and secret values are
+/// omitted; no model, key or network lookup is performed.
+String renderCliModelProfileListJson(ModelProfileRegistry registry) {
+  final ordered = registry.profiles.values.toList()
+    ..sort((a, b) => a.id.compareTo(b.id));
+  return '${jsonEncode({
+    'schema': 'slh.cli.model_profiles.v1',
+    'profiles': [
+      for (final profile in ordered) {'id': _cliProfileField(profile.id, 96), 'display_name': _cliProfileField(profile.displayName), 'gateway': _cliProfileField(profile.gateway, 32), 'model': _cliProfileField(profile.model), 'prompt_profile': _cliProfileField(profile.promptProfile, 96), 'images': profile.supportsImages},
+    ],
+  })}\n';
 }
 
 String _cliProfileField(String raw, [int maxLength = 160]) {

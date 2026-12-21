@@ -8118,6 +8118,29 @@ flutter analyze
 - 回滚：移除 preset/真实测试/文档即回 LH-229；无依赖/schema/存储迁移。本地提交
   （未 push/tag）：`3827eca` — `feat: add TOML built-in preset for taplo LSP`；
   详见 [lh230 任务卡](tasks/lh230-toml-taplo-preset.md#4-验证与提交)。
+### 4.322 LH-231 slh_chat --list-profiles --json（2026-12-21）
+- 生产：cli_profile_assets.dart 新 renderCliModelProfileListJson（dart:convert
+  标准库）单行 JSON+`\n`：top schema slh.cli.model_profiles.v1/profiles 按 id；
+  固定字段 id/display_name/gateway/model/prompt_profile/images(bool)，复用同一
+  _cliProfileField 去控制字符/折叠空白/trim/长度cap；不输出 endpoint/credential
+  env名或密钥/endpoint值；不读key/不模型/不网络。slh_chat 新 jsonOutput flag；
+  usage 增 --json 仅与 --list-profiles 合用；单独--json在选项校验抛
+  `--json 仅可与 --list-profiles 一起使用。`退64（--help仍优先显示帮助）；
+  listProfiles 分支按 flag 选 JSON/文本。无新依赖/协议/权限/存储/prompt。
+- 测试：扩展 renderer 既有 test（单行 JSON/omit env名/schema+profiles2/alpha
+  字段精确/zeta display_name扁平化+imagesfalse+长model裁剪）；新 app test：
+  real bundled dart subprocess `--list-profiles --json` 带未知 SLH_PROFILE、
+  localhost:1 URL、fake key；exit0/单行JSON/schema/profiles按id两真实ids/
+  local images true/gateway openai/prompt cloud_strong.v1、无fake key/env名；
+  bare `--json` exit64/stdout空/stderr提示且无fake key。app66→**67**、
+  总496→**497**；format184/arch95 不变。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
+  adapters301、UI38、app67，总计 **497** 测试；Windows Release 构建成功（4.5s）。
+- 限制：固定公开字段（不导出endpoint/budget/thinking/策略）；--json不匹配
+  --list-profiles 时拒绝；不改 profile registry 安全/资产解析；仅Windows实测。
+- 回滚：移除JSON renderer/flag/usage/测试/文档即回 LH-230；无依赖/schema/存储迁移。
+  本地提交见 [lh231 任务卡](tasks/lh231-list-profiles-json.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

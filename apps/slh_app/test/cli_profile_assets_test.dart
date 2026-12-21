@@ -147,6 +147,31 @@ void main() {
     expect(output, isNot(contains('PUBLIC_ENDPOINT_ENV_DO_NOT_PRINT')));
     expect(output, isNot(contains('SECRET_CREDENTIAL_ENV_DO_NOT_PRINT')));
     expect(lines[2].length, lessThan(300));
+
+    final renderedJson = renderCliModelProfileListJson(registry);
+    expect(renderedJson.endsWith('\n'), isTrue);
+    expect(renderedJson.trimRight().split('\n'), hasLength(1));
+    expect(renderedJson, isNot(contains('PUBLIC_ENDPOINT_ENV_DO_NOT_PRINT')));
+    expect(renderedJson, isNot(contains('SECRET_CREDENTIAL_ENV_DO_NOT_PRINT')));
+    final decoded = jsonDecode(renderedJson) as Map<String, Object?>;
+    expect(decoded['schema'], 'slh.cli.model_profiles.v1');
+    final profiles = decoded['profiles']! as List<Object?>;
+    expect(profiles, hasLength(2));
+    final first = profiles[0]! as Map<String, Object?>;
+    final second = profiles[1]! as Map<String, Object?>;
+    expect(first, {
+      'id': 'alpha',
+      'display_name': 'Alpha',
+      'gateway': 'openai',
+      'model': 'a-model',
+      'prompt_profile': 'p.v1',
+      'images': true,
+    });
+    expect(second['id'], 'zeta');
+    expect(second['display_name'], 'Zeta Injected');
+    expect(second['images'], false);
+    expect((second['model']! as String).endsWith('…'), isTrue);
+    expect((second['model']! as String).length, lessThan(300));
   });
 
   test(
@@ -206,6 +231,61 @@ void main() {
         missing.stderr as String,
         isNot(contains('fake-listing-only-key')),
       );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'slh_chat --list-profiles --json is public-only; bare --json exits 64',
+    () async {
+      final listed = await Process.run(
+        _cliDartExecutable(),
+        ['run', 'bin/slh_chat.dart', '--list-profiles', '--json'],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {
+          'SLH_PROFILE': 'definitely-unknown-profile',
+          'SLH_CLOUD_BASE_URL': 'http://127.0.0.1:1',
+          'SLH_STRATA_BASE_URL': 'http://127.0.0.1:1',
+          'SLH_API_KEY': 'fake-listing-only-key',
+        },
+      );
+      expect(listed.exitCode, 0, reason: '${listed.stdout}\n${listed.stderr}');
+      final rendered = listed.stdout as String;
+      expect(rendered.endsWith('\n'), isTrue);
+      expect(rendered.trimRight().split('\n'), hasLength(1));
+      expect(rendered, isNot(contains('fake-listing-only-key')));
+      expect(rendered, isNot(contains('SLH_CLOUD_BASE_URL')));
+      final decoded = jsonDecode(rendered) as Map<String, Object?>;
+      expect(decoded['schema'], 'slh.cli.model_profiles.v1');
+      final profiles = decoded['profiles']! as List<Object?>;
+      expect(profiles, hasLength(2));
+      final ids = [
+        for (final profile in profiles)
+          (profile! as Map<String, Object?>)['id'],
+      ];
+      expect(ids, ['cloud-deepseek-v4.1-flash', 'local-qwen4-35b-a3b-strata']);
+      final local = profiles[1]! as Map<String, Object?>;
+      expect(local['images'], isTrue);
+      expect(local['gateway'], 'openai');
+      expect(local['prompt_profile'], 'cloud_strong.v1');
+
+      final bare = await Process.run(
+        _cliDartExecutable(),
+        ['run', 'bin/slh_chat.dart', '--json'],
+        workingDirectory: Directory.current.path,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+        environment: {'SLH_API_KEY': 'fake-listing-only-key'},
+      );
+      expect(bare.exitCode, 64);
+      expect((bare.stdout as String).trim(), isEmpty);
+      expect(
+        bare.stderr as String,
+        contains('--json 仅可与 --list-profiles 一起使用。'),
+      );
+      expect(bare.stderr as String, isNot(contains('fake-listing-only-key')));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
