@@ -51,4 +51,5 @@
   app58、Windows Release（28.9s）通过。adapters 首次完整运行一个真实 UIA
   expand/collapse 用例 Expand 后未读到 `Dropdown open` 失败；隔离复跑通过（1s），
   随后默认完整复跑 **02:57 +289 passed**。总计 **474** 测试。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`7fab35f` — `feat: add Svelte language server preset`；
+  随后 docs 收尾提交。

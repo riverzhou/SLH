@@ -7684,7 +7684,8 @@ flutter analyze
   写法在该版本产生两条真实 deprecation 警告，不宣称零诊断；未验证 Svelte5
   runes/TypeScript/preprocess/完整构建/svelte.config/跨平台；不自动安装。
 - 回滚：删除 svelte preset/测试/文档即回 LH-213；无依赖/schema/存储迁移。本地
-  提交见 [lh214 任务卡](tasks/lh214-svelte-lsp-preset.md#4-验证与提交)。
+  提交（未 push/tag）：`7fab35f` — `feat: add Svelte language server preset`；
+  详见 [lh214 任务卡](tasks/lh214-svelte-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
