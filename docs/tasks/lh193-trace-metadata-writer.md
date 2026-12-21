@@ -38,5 +38,5 @@
 - 挂载temp真实servers、manifest/trace gates未设：domain`+82`/contracts`+2`/
   adapters`01:00 +274`/UI`00:04 +38`/app`00:02 +26`、format165/架构85 0违规/
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH193_FEAT_HASH>` —
+- 本地提交（未push/tag）：`c939be7` —
   `feat: add Windows-first new-file trace metadata writer`；随后docs收尾。
