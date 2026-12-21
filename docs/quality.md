@@ -5515,6 +5515,29 @@ flutter analyze
 - 未验证/限制：未做 microbenchmark/内存峰值测量，不声称具体 MiB/延迟收益；
   未改真实模型视觉闭环/其他平台；完整 CUA/工程深化待续。
 
+### 4.168 LH-135 浏览器只读/受控截图统一正尺寸与≤16384px 边界（2026-12-21）
+- 修复（新内部 `screenshot_png_bounds.dart` + `observation_tools.dart`，R1+0/
+  无 schema/prompt/权限/依赖）：
+  - `maxScreenshotDimension=16384`；`hasBoundedPngDimensions(List<int> bytes)`：
+    len<24 false；大端 IHDR width(16..19)/height(20..23)；>0且≤16384；不检查
+    signature/IHDR type（caller 原 `_hasPngSignatureAndHeader` 先做）；未公共导出。
+  - browser_screenshot normal/element/full_page 三只读路径在 signature/16MiB
+    校验后、sha/输出/keepArtifact前新增维度检查；失败 error
+    `Headless browser screenshot dimensions must be positive and at most 16384px
+    per axis; no artifact was retained.`；keepArtifact仍false，finally删除临时。
+  - `_captureInteractScreenshot` 由内联 width/height检查改为 helper，错误文案
+    `screenshot dimensions must be positive and at most 16384px per axis; no
+    artifact was retained`；width/height tuple/文件清理/审批行为不变。
+- 新 `screenshot_png_bounds_test.dart` 1 test：
+  1x1 & 16384x16384 accepted；0x1/1x0/16385x1/1x16385/0x7FFFFFFFx1 rejected；
+  <24 bytes rejected；定向 passed。真实浏览器 screenshot/interact 在完整套件
+  回归。新增1 test：adapters238→**239**，总测试352→**353**；新源码文件
+  arch75→76、新测试文件 format145→147。
+- 自动化证据（**353 测试**通过：domain49/contracts2/adapters239/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：helper 边界测试不注入假浏览器；真实正常截图仅覆盖常规尺寸；
+  未做异常 CDP/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

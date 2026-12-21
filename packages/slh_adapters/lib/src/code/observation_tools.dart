@@ -10,6 +10,7 @@ import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_desktop.dart';
 import 'screenshot_artifact_tracker.dart';
+import 'screenshot_png_bounds.dart';
 import 'slh_agent_tool.dart';
 
 /// Stage C4 read-only observation tools.
@@ -586,6 +587,12 @@ Future<SlhToolResult> _browserScreenshot(
         'limit; no artifact was retained.',
       );
     }
+    if (!hasBoundedPngDimensions(bytes)) {
+      return const SlhToolResult.error(
+        'Headless browser screenshot dimensions must be positive and at most '
+        '16384px per axis; no artifact was retained.',
+      );
+    }
     final pixelWidth = _pngUint32(bytes, 16);
     final pixelHeight = _pngUint32(bytes, 20);
     final digest = sha256.convert(bytes).toString();
@@ -785,6 +792,12 @@ Future<SlhToolResult> _browserElementScreenshot({
       );
     }
     keepArtifact = true;
+    if (!hasBoundedPngDimensions(bytes)) {
+      return const SlhToolResult.error(
+        'Headless browser screenshot dimensions must be positive and at most '
+        '16384px per axis; no artifact was retained.',
+      );
+    }
     final pixelWidth = _pngUint32(bytes, 16);
     final pixelHeight = _pngUint32(bytes, 20);
     final digest = sha256.convert(bytes).toString();
@@ -941,6 +954,12 @@ Future<SlhToolResult> _browserFullPageScreenshot({
       );
     }
     keepArtifact = true;
+    if (!hasBoundedPngDimensions(bytes)) {
+      return const SlhToolResult.error(
+        'Headless browser screenshot dimensions must be positive and at most '
+        '16384px per axis; no artifact was retained.',
+      );
+    }
     final pixelWidth = _pngUint32(bytes, 16);
     final pixelHeight = _pngUint32(bytes, 20);
     final digest = sha256.convert(bytes).toString();
@@ -2928,10 +2947,10 @@ _captureInteractScreenshot(_CdpClient client) async {
   }
   final width = _pngUint32(bytes, 16);
   final height = _pngUint32(bytes, 20);
-  if (width <= 0 || height <= 0 || width > 16384 || height > 16384) {
+  if (!hasBoundedPngDimensions(bytes)) {
     throw const _ControlledInputException(
-      'screenshot dimensions exceeded the 16384px per-axis limit; no artifact '
-      'was retained',
+      'screenshot dimensions must be positive and at most 16384px per axis; '
+      'no artifact was retained',
     );
   }
   final directory = Directory(
