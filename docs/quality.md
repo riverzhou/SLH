@@ -6162,6 +6162,19 @@ flutter analyze
   资源允许时重跑全量；若再发生thread/exit-1073741502/no views等变化，保留原始
   证据并调查测试资源并发/隔离，不降门槛、不杀用户进程。
 
+### 4.200 Round98 stale probe清理后完整门恢复通过（2026-12-21）
+- HEAD `009c857`（无生产变化；清理由round97完成，不触碰用户外部进程）。
+- 重新运行完整门：
+  - format151文件0变更；架构80文件0违规；`flutter analyze`无问题；
+  - domain`00:00 +49`、contracts`00:00 +2`、adapters`00:49 +256`全部通过；
+  - UI`00:04 +38`、app`00:02 +25`全部通过；
+  - Windows Release `√ Built build\windows\x64\runner\Release\slh_app.exe`（4.2s）。
+- 日志：`/tmp/slh_adapters_round98_full.log`未入库。
+- 结论：清理经核对的遗留SLH probe后，在资源允许时默认完整门恢复全绿；
+  round96/97失败仍保留为真实不稳定/资源耗尽证据，不抹掉历史或宣称永久稳定。
+  当前基线370 tests/format151/arch80/Release；未验证第三方app/高DPI/多显示器/
+  跨平台/真实模型A/B，完整CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
