@@ -7399,9 +7399,11 @@ flutter analyze
 - 真实 loopback CLI（清理 legacy provider/model/base/key/summary/tool env，仅
   `SLH_PROFILE=cloud-deepseek-v4.1-flash` + `SLH_CLOUD_BASE_URL=127.0.0.1:<port>/v1`）：
   exit0，stdout PROFILE_ANSWER + usage9/3；server 观察到 `/v1/responses`、
-  model=`deepseek-v4.1-flash`、`reasoning.summary=auto`、
-  `instructions_len=28`（cloud_strong.v1 prompt），证明 profile 的 model/endpoint/
-  prompt/thinking 实际生效。同 server：未知 profile 退出64，stderr
+  model=`deepseek-v4.1-flash`、`reasoning.summary=auto`、instructions_len=28；
+  **更正（LH-209）**：cloud_strong.v1 与 legacy 默认同文，长度28本身不具判别性，
+  不能据此证明 profile prompt 加载；LH-209 用自定义 prompt 资产
+  `PROFILE_PROMPT_SENTINEL` 的真实请求 instructions 精确匹配后才确认该路径（§4.300）。
+  model/endpoint/thinking 的 profile 证据仍成立。同 server：未知 profile 退出64，stderr
   `profile 配置错误: SLH_PROFILE is not registered.`、stdout空、请求数不增；local
   profile 缺 `SLH_STRATA_BASE_URL` 退出64并指明缺失 env name、请求数不增。
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
@@ -7480,6 +7482,43 @@ flutter analyze
   提交（未 push/tag）：`e65d27c` —
   `test: give slow real LSP calls a bounded test budget`；详见
   [lh208 任务卡](tasks/lh208-real-lsp-test-timeout-budget.md#2-验证)。
+### 4.300 LH-209 CLI legacy 预算/系统提示环境变量补齐（2026-12-21）
+- 缺口：README 声明的 `SLH_CONTEXT_WINDOW`/`SLH_MAX_OUTPUT_TOKENS`/
+  `SLH_SYSTEM_PROMPT` 先前只在 app bootstrap 生效，CLI 忽略。
+- 生产：`cli_context_compactor.dart` 新 `cliEffectiveIntOption`（flag > 非空 env >
+  fallback；非整数/低于 minimum 的 env 抛 FormatException 并含 env 名）。CLI 按
+  `--context-window` > SLH_CONTEXT_WINDOW > profile.contextWindow > 1000000、
+  `--max-output-tokens` > SLH_MAX_OUTPUT_TOKENS > profile.maxOutputTokens > 1024
+  解析；非法 env 在图片/workspace/gateway 前输出 `预算配置错误` 退64，再走
+  cliBudget。`systemPromptOverride = --system > SLH_SYSTEM_PROMPT`，传入
+  buildCliCodeSession（code prompt base 可覆盖且保留 workspace instructions）；
+  普通模式优先级 override > profile prompt stableInstructions > 默认。`--help`/
+  docs/config 同步。无新依赖/资产/prompt 字面量/存储。
+- 测试：`cli_context_compactor_test.dart` 8→9：flag321胜env999；env333胜
+  fallback1024；空白env用fallback；abc/1.5/-1/0（min1）抛 FormatException 且
+  消息含 SLH_CONTEXT_WINDOW。app56→57，总467→**468**；format180/arch92 不变。
+- 真实 loopback CLI（cloud profile+loopback baseUrl）：`SLH_MAX_OUTPUT_TOKENS=333`
+  请求体 max_output_tokens=333；显式 `--max-output-tokens 222` 胜 env 得222；
+  `SLH_SYSTEM_PROMPT=ENV_SYSTEM_SENTINEL` 请求 instructions 精确匹配；再
+  `--system FLAG_SYSTEM_SENTINEL` 得 FLAG sentinel。`SLH_CONTEXT_WINDOW=abc`
+  退64并输出受控错误；`SLH_CONTEXT_WINDOW=100 SLH_MAX_OUTPUT_TOKENS=100` 退64
+  leave no prompt budget；两次非法 env 的 stdout空、server 请求数未增加。
+- 证据更正：LH-206 探针曾以 `instructions_len=28` 声称证明 cloud_strong profile
+  prompt，但该文本与 legacy 默认同文，不具判别性。本轮改用临时 prompt 资产
+  `cloud_strong.v1.stableInstructions=PROFILE_PROMPT_SENTINEL` + 同结构
+  model_profiles，让真实 CLI 带 SLH_PROFILE/--prompt-assets 请求；server 观察到
+  instructions 精确为 sentinel，确认 profile prompt 路径真实加载。已修正 §4.297/
+  LH-206 任务卡对应措辞，未改变生产结论（model/baseUrl/thinking 证据仍成立）。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters284（默认 `dart test` 通过）、UI38、app57，总计 **468**；Windows
+  Release 构建成功。
+- 限制：仅补这三个 CLI env；其他 app env/CLI flag 不在本轮；非法 env 在 CLI
+  fail-closed，与 app 的静默 fallback 更严格（文档明确）；`SLH_SYSTEM_PROMPT`
+  code mode 替换 code prompt base 但保留 workspace instructions；仅 Windows 实测。
+- 回滚：移除 helper/三个 env 接入/systemPromptOverride 与测试/文档即可回 LH-208；
+  无 schema/存储/依赖迁移。本地提交见
+  [lh209 任务卡](tasks/lh209-cli-env-budget-system-prompt.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

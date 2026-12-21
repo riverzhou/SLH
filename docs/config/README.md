@@ -95,6 +95,8 @@ SLH_PROFILE=cloud-deepseek-v4.1-flash dart run apps/slh_app/bin/slh_chat.dart '�
 # 可选 SLH_MODEL_PROFILES 指定 model_profiles.json（默认在 prompt 资产旁查找）
 # 显式 SLH_THINKING/SLH_SUBAGENTS/SLH_ALLOW_PRIVATE_HTTP=0 可关闭 profile 默认，
 # SLH_REASONING_EFFORT 可按 app 相同规则覆盖；显式 CLI flag 优先于这些 env。
+# CLI 也支持 SLH_CONTEXT_WINDOW / SLH_MAX_OUTPUT_TOKENS / SLH_SYSTEM_PROMPT
+# （flag > env > profile 默认；非法预算 env 在创建 gateway 前退出64）。
 ```
 
 桌面应用也可在界面右上角"模型与密钥设置"对话框中快速选择 profile、输入 endpoint/API key（key 只写、不回显）并持久保存；主题、策略阈值同样写入本机 `settings.json`。Windows 密钥用 DPAPI 加密保险箱（其他平台暂显示安全存储不可用，请用环境变量）。`SLH_PROFILE` 未设置且未在 UI 选过 profile 时走下方 legacy 环境变量；设置后缺失 URL/未知 profile/提示资产版本

@@ -252,6 +252,58 @@ void main() {
     },
   );
 
+  test('integer env options use flag > env > profile/default priority', () {
+    expect(
+      cliEffectiveIntOption(
+        explicitFlag: 321,
+        environmentValue: '999',
+        fallback: 1024,
+        minimum: 0,
+        envName: 'SLH_MAX_OUTPUT_TOKENS',
+      ),
+      321,
+    );
+    expect(
+      cliEffectiveIntOption(
+        explicitFlag: null,
+        environmentValue: '333',
+        fallback: 1024,
+        minimum: 0,
+        envName: 'SLH_MAX_OUTPUT_TOKENS',
+      ),
+      333,
+    );
+    expect(
+      cliEffectiveIntOption(
+        explicitFlag: null,
+        environmentValue: '   ',
+        fallback: 262144,
+        minimum: 1,
+        envName: 'SLH_CONTEXT_WINDOW',
+      ),
+      262144,
+    );
+    for (final value in ['abc', '1.5', '-1', '0']) {
+      expect(
+        () => cliEffectiveIntOption(
+          explicitFlag: null,
+          environmentValue: value,
+          fallback: 1000,
+          minimum: 1,
+          envName: 'SLH_CONTEXT_WINDOW',
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('SLH_CONTEXT_WINDOW'),
+          ),
+        ),
+        reason: 'value=$value',
+      );
+    }
+  });
+
   test(
     'CLI budget rejects no-prompt-room combinations with FormatException',
     () {

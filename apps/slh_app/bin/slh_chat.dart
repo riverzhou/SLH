@@ -81,6 +81,8 @@ Super Light Harness · 最小流式命令行
   上限可用 SLH_TOOL_MAX_CHARS=8000（256..24000））
   SLH_THINKING / SLH_SUBAGENTS / SLH_ALLOW_PRIVATE_HTTP=0|1 与
   SLH_REASONING_EFFORT 显式覆盖 profile 默认（显式命令行 flag 又覆盖这些 env）
+  SLH_CONTEXT_WINDOW / SLH_MAX_OUTPUT_TOKENS / SLH_SYSTEM_PROMPT（flag > env >
+  profile 默认；预算 env 非法/low 时 fail-closed，system env 作为稳定提示覆盖）
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -140,10 +142,27 @@ Future<int> _run(List<String> arguments) async {
       return 64;
     }
   }
-  final contextWindow =
-      options.contextWindow ?? profile?.contextWindow ?? 1000000;
-  final maxOutputTokens =
-      options.maxOutputTokens ?? profile?.maxOutputTokens ?? 1024;
+  final int contextWindow;
+  final int maxOutputTokens;
+  try {
+    contextWindow = cliEffectiveIntOption(
+      explicitFlag: options.contextWindow,
+      environmentValue: _env('SLH_CONTEXT_WINDOW'),
+      fallback: profile?.contextWindow ?? 1000000,
+      minimum: 1,
+      envName: 'SLH_CONTEXT_WINDOW',
+    );
+    maxOutputTokens = cliEffectiveIntOption(
+      explicitFlag: options.maxOutputTokens,
+      environmentValue: _env('SLH_MAX_OUTPUT_TOKENS'),
+      fallback: profile?.maxOutputTokens ?? 1024,
+      minimum: 0,
+      envName: 'SLH_MAX_OUTPUT_TOKENS',
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('预算配置错误: ${error.message}');
+    return 64;
+  }
   final Budget budget;
   try {
     budget = cliBudget(
@@ -204,6 +223,8 @@ Future<int> _run(List<String> arguments) async {
   }
 
   final workspace = options.workspace ?? _env('SLH_WORKSPACE');
+  final systemPromptOverride =
+      options.systemPrompt ?? _env('SLH_SYSTEM_PROMPT');
   final CliCodeSession? codeSession;
   try {
     codeSession = buildCliCodeSession(
@@ -220,7 +241,7 @@ Future<int> _run(List<String> arguments) async {
       desktopInteract: _envFlag('SLH_DESKTOP_INTERACT'),
       desktopAllowlist: _env('SLH_DESKTOP_ALLOWLIST'),
       hasInteractiveApproval: options.prompt == null && stdin.hasTerminal,
-      systemOverride: options.systemPrompt,
+      systemOverride: systemPromptOverride,
       promptAssetPath: options.promptAssetPath ?? _env('SLH_PROMPT_ASSETS'),
     );
   } on FormatException catch (error) {
@@ -314,7 +335,7 @@ Future<int> _run(List<String> arguments) async {
 
   final systemPrompt =
       codeSession?.systemPrompt ??
-      options.systemPrompt ??
+      systemPromptOverride ??
       profilePrompt?.stableInstructions ??
       _defaultSystemPrompt;
   ContextManager? contextManager;

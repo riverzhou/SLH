@@ -55,9 +55,10 @@
   endpoint env）：`SLH_PROFILE=cloud-deepseek-v4.1-flash`、
   `SLH_CLOUD_BASE_URL=http://127.0.0.1:<port>/v1` 运行真实 `slh_chat.dart`；
   exit0、stdout PROFILE_ANSWER/usage9+3；server 记录 `/v1/responses`、
-  model=`deepseek-v4.1-flash`、reasoning.summary=auto、instructions_len=28
-  （即 cloud_strong.v1 prompt，不是 legacy system），证明 model/endpoint/prompt/
-  thinking 的 profile 解析实际生效。
+  model=`deepseek-v4.1-flash`、reasoning.summary=auto、instructions_len=28。
+  更正（LH-209）：cloud_strong.v1 与 legacy 默认同文，长度28不具判别性；后续用
+  自定义 prompt 资产 sentinel 的真实请求确认 profile prompt 路径，见 LH-209/quality
+  §4.300；model/endpoint/thinking 的解析证据仍成立。
 - 同 loopback server 下 `SLH_PROFILE=not-a-registered-profile` 退出64、stdout空、
   stderr `profile 配置错误: SLH_PROFILE is not registered.`、server 请求数不增；
   `SLH_PROFILE=local-qwen4-35b-a3b-strata` 缺 `SLH_STRATA_BASE_URL` 时退出64、

@@ -165,6 +165,27 @@ String? cliEffectiveReasoningEffort({
   };
 }
 
+/// Resolves an integer CLI option with precedence explicit flag > env > default.
+///
+/// Empty env is treated as absent; a non-integer or below-[minimum] value throws
+/// [FormatException] naming the env variable so the CLI can fail closed.
+int cliEffectiveIntOption({
+  required int? explicitFlag,
+  required String? environmentValue,
+  required int fallback,
+  required int minimum,
+  required String envName,
+}) {
+  if (explicitFlag != null) return explicitFlag;
+  final raw = environmentValue?.trim();
+  if (raw == null || raw.isEmpty) return fallback;
+  final parsed = int.tryParse(raw);
+  if (parsed == null || parsed < minimum) {
+    throw FormatException('$envName must be an integer >= $minimum.');
+  }
+  return parsed;
+}
+
 bool? _optionalFlag(String? raw) {
   final value = raw?.trim().toLowerCase();
   if (value == null || value.isEmpty) return null;
