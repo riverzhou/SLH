@@ -5582,6 +5582,25 @@ flutter analyze
   本轮无生产/测试变化。
 - 限制：本机 Windows 重复通过不构成其他平台/无偶发保证；完整 CUA/工程深化待续。
 
+### 4.172 LH-137 浏览器截图校验 IHDR chunk CRC32（2026-12-21）
+- 修复（`screenshot_png_bounds.dart`，R1+0/无新文件/schema/依赖/权限）：
+  `hasValidPngIhdrHeader` 在 signature/length13/type IHDR 后校验 IHDR CRC：
+  私有 `_pngCrcTable`（256项，多项式0xEDB88320）+ `_pngCrc32(bytes,12,29)`
+  覆盖 type4 bytes+IHDR data13 bytes，比较 big-endian bytes29..32；仍不验证
+  像素数据 CRC/完整 image decode（下游 Image decoder/MessageImage）；四调用
+  路径/错误文案/artifact清理/尺寸边界不变；无新导出/依赖。
+- 既有 header test fixture 33-byte append IHDR data `[8,6,0,0,0]` + CRC
+  `1f 15 c4 89`（Python zlib.crc32=0x1F15C489）；原 truncation/length12/typeX/
+  signature0 negative保持；新 wrongCrc 末字节 XOR1 → false。
+- 定向 `screenshot_png_bounds_test.dart`+`observation_tools_test.dart`+
+  `controlled_input_tools_test.dart` **25 tests passed**（真实浏览器 PNG CRC
+  通过）；无新增测试函数，总测试保持 **354**（adapters240/domain49/contracts2/
+  UI38/app25）；format147、架构76不变。
+- 自动化证据（**354 测试**通过：domain49/contracts2/adapters240/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：不验证像素数据 CRC/完整解码/恶意浏览器/异常CDP；helper test
+  不注入假浏览器；未做其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
