@@ -6143,6 +6143,25 @@ flutter analyze
   `01:18 +256`成功。当前基线声明370 tests/format151/arch80，但最新复验暴露
   Windows高负载/并发资源不稳定，后续优先调查隔离/超时/清理，不假称稳定全绿。
 
+### 4.199 Round97 清理本会话遗留probe并复查资源耗尽（2026-12-21）
+- 按照完整命令行/创建时间核对，终止本会话早期遗留的明确SLH探针进程树：
+  - cmd PID16768（`.local/probe_tool.dart`）及其dart/dartvm PID792/20744；
+  - cmd PID16524（`tool/_tmp_inspect_probe.dart`）及子PID23900/18168/23976/24140
+    （含fixture标题`SLH inspect`）。只杀已核对的这些树，未杀DSH/browsermcp或
+    用户其它进程；随后这些PID均不存在。
+- 清理后运行完整门：format151/架构80/analyze通过，domain49/contracts2通过；
+  adapters并行时Dart/analyzer子进程报OS线程创建错误
+  `Could not start thread DartWorker: 22 (设备不识别此命令)` / ReadFile线程失败，
+  导致code_actions/code_rename_apply/code_format等真实Dart LSP测试失败；未修改
+  这些生产区域，不假称修好。失败发生在约00:03且不是Assertion mismatch而是VM
+  无法创建线程，符合机器资源耗尽表现。
+- 随后只读进程快照：系统共283进程，存在外部高内存任务（如djxl.exe WorkingSet
+  ~8GB及用户的DSH/浏览器等）；这些不是本会话可清理对象，未触碰。本会话此前
+  遗留probe清理是必要卫生，但未使当前机器立刻恢复绿色；round97没有全绿声明。
+- 最近可复核绿色仍是round93重试/round94额外runs（见§4.198）。下一步应在
+  资源允许时重跑全量；若再发生thread/exit-1073741502/no views等变化，保留原始
+  证据并调查测试资源并发/隔离，不降门槛、不杀用户进程。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
