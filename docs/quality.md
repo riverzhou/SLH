@@ -9068,6 +9068,15 @@ flutter analyze
   FFI/网络，不能自行实现。建议C6于此收束或另行授权新ADR范围；详见
   [lh290 决策门](tasks/lh290-tool-template-decision-gate.md)；本地提交（未 push/tag）：
   `baf6a6d` — `docs: record tool template decision gate after prompt path completion`。
+### 4.381 LH-291 v1 内部候选版收尾闭路设计（2026-12-22，docs）
+- 新增 [v1-closure-loop.md](v1-closure-loop.md)：v1=Windows-first 内部候选版
+  （Internal RC），冻结已有C1–C5+C6声明型prompt片段能力；不含tool模板/代码执行/
+  跨平台/发布工程。闭路G0范围冻结→G1同一HEAD全量门（534/format207/arch107）→
+  G2 CLI/制品哈希/loopback冒烟→G3用户10分钟桌面手动冒烟（Computer Use此前超时）
+  →G4 P0/P1最多2轮小修→G5验收记录+本地commit停止；P2/P3仅入已知限制/backlog。
+- 仅docs设计，不改生产/测试/基线；未重跑全量门。范围/手动冒烟是否接受/仅本地
+  commit不push-tag等待用户确认；详见 [LH-291 任务卡](tasks/lh291-v1-closure-loop-design.md)
+  与[收尾闭路](v1-closure-loop.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
