@@ -6412,6 +6412,19 @@ flutter analyze
   产品能力；当前372 tests/format151/arch80/Release（§4.218）。纯文档无生产/测试/
   依赖变化；历史高负载timeout风险仍保留，不宣称整体CUA完成或永久稳定。
 
+### 4.220 LH-169 desktop_send_key 增加 Space（2026-12-21）
+- 生产：win32_desktop_key mapping新增Space0x20；observation_tools desktop_send_key
+  description/enum/校验新增Space；原审批/allowlist/重验/无modifiers保持；无新文件/
+  依赖/存储/网络/接口；format151/arch80不变。
+- 测试：fixture WM_KEYDOWN映射0x20→Space；旧editing/navigation真实test加Space为
+  第5键，真实WM_KEYDOWN Key Space后TranslateMessage产生printable WM_CHAR，所以
+  状态Typed空格1；requests5 last actions含press key Space；原四键保持；定向passed；
+  无新test函数总测试仍372/format151/arch80。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅自建Win32 fixture；未验证真实app/焦点控件/Space滚动或按钮激活/IME/
+  组合键/全局/其它平台/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

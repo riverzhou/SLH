@@ -265,6 +265,7 @@ void main(List<String> arguments) {
         0x28 => 'Down',
         0x24 => 'Home',
         0x23 => 'End',
+        0x20 => 'Space',
         _ => 'Other',
       };
       _writeStatus('Key $key $_keyPresses');

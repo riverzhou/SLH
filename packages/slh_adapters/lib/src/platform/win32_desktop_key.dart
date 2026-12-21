@@ -13,6 +13,7 @@ bool postWin32VirtualKey(int hwnd, String key) {
     'Enter' => 0x0D,
     'Tab' => 0x09,
     'Escape' => 0x1B,
+    'Space' => 0x20,
     'Backspace' => 0x08,
     'Delete' => 0x2E,
     'Left' => 0x25,
