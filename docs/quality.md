@@ -8345,7 +8345,7 @@ flutter analyze
   文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
   adapters303、UI38、app68，总计 **500** 测试；Windows Release 构建成功（6.9s）。
 - 回滚：移除fixture/test/本记录即回 LH-242；无迁移。本地提交（未 push/tag）：
-  `feat-commit-placeholder` — 见紧随的收尾记录；详见
+  `623eac0` — `test: validate run_check with a real pytest JUnit report`；详见
   [lh243 任务卡](tasks/lh243-real-pytest-junit-validation.md#3-回滚与验证)。
 ## 5. 安全与持久化检查（后续步骤）
 
