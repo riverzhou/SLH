@@ -6641,6 +6641,22 @@ flutter analyze
 - 限制：本机外部temp工具仍存在但未在默认进程中挂载，未测试无工具干净机器CI矩阵/
   其它语言/平台；目标active。
 
+### 4.244 LH-178 C# csharp-ls 真实语言服务器预设（2026-12-21）
+- 生产：language_server_registry新增csharp preset(.cs:csharp, command csharp-ls,
+  args[], env SLH_CSHARP_LS_PATH, displayName C#)；通用LSP工具契约/预算/清理复用；
+  无新仓库依赖/锁文件/网络调用；format151/arch80不变。
+- 测试：新真实test `C# built-in uses real csharp-ls for symbols, diagnostics and hover`
+  fixture probe.csproj net11.0+Counter.cs；symbols断言C# outline/Class Counter/
+  Method Add(..)/file sha，hover at5:30断言C# hover/32-bit integer doc，diagnostics
+  断言C# server/no diagnostics，fixture未改；外部csharp-ls0.30.0仅dotnet tool
+  --tool-path系统temp slh-ls-tools-dotnet（非repo），目标env指向temp exe，真实passed
+  00:07；缺server时skip/不注入。
+- 全量（四类新外部server env挂载）：**374测试**通过（domain49/contracts2/
+  adapters260/UI38/app25）、format151/架构80文件0违规/flutter analyze/Windows
+  Release成功。
+- 限制：仅Windows本机temp csharp-ls0.30.0/.NET11；未验证其它平台/版本/真实大型
+  solution/NuGet还原/错误诊断/重命名/格式化/真实模型；不宣称所有语言完备；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

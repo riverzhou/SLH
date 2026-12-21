@@ -463,6 +463,62 @@ pub fn helper(value: i32) -> i32 {
     }
   }, timeout: const Timeout(Duration(seconds: 120)));
 
+  test(
+    'C# built-in uses real csharp-ls for symbols, diagnostics and hover',
+    () async {
+      if (!_presetAvailable('csharp-ls', 'SLH_CSHARP_LS_PATH')) return;
+      final root = _fixture({
+        'probe.csproj':
+            '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
+            '<OutputType>Library</OutputType>'
+            '<TargetFramework>net11.0</TargetFramework>'
+            '<Nullable>enable</Nullable>'
+            '</PropertyGroup></Project>\n',
+        'Counter.cs':
+            'namespace Probe;\n\npublic class Counter\n{\n'
+            '    public int Add(int a, int b) => a + b;\n'
+            '}\n',
+      });
+      addTearDown(() => _deleteWithRetry(root));
+      final tools = _tools(root.path);
+      final source = File(p.join(root.path, 'Counter.cs'));
+      final hash = _hash(source);
+      final symbols = await tools['code_symbols']!.call({
+        'path': 'Counter.cs',
+        'timeout_ms': 30000,
+      });
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(symbols.text, contains('C# symbol outline'));
+      expect(symbols.text, contains('Class Counter container=Probe'));
+      expect(
+        symbols.text,
+        contains(
+          'Method Add(int a, int b) detail=int Counter.Add(int a, int b)',
+        ),
+      );
+      expect(symbols.text, contains('file sha256: $hash'));
+      final hover = await tools['code_hover']!.call({
+        'path': 'Counter.cs',
+        'line': 5,
+        'column': 30,
+        'timeout_ms': 30000,
+      });
+      expect(hover.isError, isFalse, reason: hover.text);
+      expect(hover.text, contains('C# hover'));
+      expect(hover.text, contains('Represents a 32-bit signed integer.'));
+      final diagnostics = await tools['code_diagnostics']!.call({
+        'paths': ['Counter.cs'],
+        'timeout_ms': 30000,
+      });
+      expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+      expect(diagnostics.text, contains('C# language server diagnostics'));
+      expect(diagnostics.text, contains('No diagnostics matched.'));
+      expect(diagnostics.text, contains('server: C# (csharp-ls)'));
+      expect(source.readAsStringSync(), contains('public class Counter'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('all_languages diagnostics groups Go and Python in one call', () async {
     if (!_presetAvailable('gopls', 'SLH_GOPLS_PATH') ||
         !_presetAvailable('pyright-langserver', 'SLH_PYRIGHT_PATH')) {

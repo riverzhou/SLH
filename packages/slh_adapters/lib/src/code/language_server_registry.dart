@@ -711,6 +711,15 @@ const List<_BuiltinPreset> _builtinPresets = [
         'Install vscode-langservers-extracted (npm i -g '
         'vscode-langservers-extracted).',
   ),
+  _BuiltinPreset(
+    id: 'csharp',
+    displayName: 'C#',
+    command: 'csharp-ls',
+    args: [],
+    languageIds: {'.cs': 'csharp'},
+    pathEnvironmentKey: 'SLH_CSHARP_LS_PATH',
+    installHint: 'Install csharp-ls (dotnet tool install -g csharp-ls).',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {
