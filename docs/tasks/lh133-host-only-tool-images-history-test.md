@@ -38,7 +38,7 @@
 - 全量：**352 测试**通过（domain49/contracts2/adapters238/UI38/app25）、
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.166。
-- 本地提交（未 push/tag）：`<LH133_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`d0e01cb` —
   `test: keep host-only tool images out of later prompt history`；随后
   `docs: close LH-133 host-only tool image history regression batch`。
 
