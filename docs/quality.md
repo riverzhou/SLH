@@ -8902,6 +8902,20 @@ flutter analyze
   回滚：移除renderer/常量/断言/文档即回LH-277。本地提交（未 push/tag）：`ff78770` —
   `feat: render bounded optional capability contribution context`；详见
   [lh278 任务卡](tasks/lh278-capability-contribution-render.md#4-提交)。
+### 4.369 LH-279 已批准能力动态上下文读取器（2026-12-22）
+- adapters新 `CapabilityPromptContext({service,leases})`：leases unmodifiable
+  map；`render()`空→''，按id排序逐项planPromptContributionForLease（gate/store
+  重验）并渲染，撤销/失效/超限单项跳过，合并总长>12000→''整体，全无active→''，
+  tamper FormatException传播；仅dynamic-context provider，未改assembler/模型请求/
+  CLI/app wiring/执行/窗口。
+- 扩既有service test（无新计数，仍adapters310/总529）：context.render()等有效
+  plan文本、空leases空、revoke后空。定向3/3通过；format/analyze无问题。限制：
+  仅库provider，无真实模型请求证据/桌面走查；全量（默认env，未设SLH_* gates/
+  server路径；单次完整通过）：architecture106文件0违规、`flutter analyze`无问题、
+  format205文件0改；domain95、contracts2、adapters310、UI48、app74，总计 **529**
+  测试；Windows Release构建成功（16.7s）。回滚：移除class/
+  测试/文档即回LH-278。本地提交见
+  [lh279 任务卡](tasks/lh279-capability-prompt-context.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

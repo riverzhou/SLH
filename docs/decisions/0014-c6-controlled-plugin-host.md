@@ -25,6 +25,14 @@
   非法maxChars→ArgumentError；无IO/执行/网络/模型请求/assembler注入，仍需未来
   独立host wiring与逐次审批验收。
 
+### 已批准能力动态上下文读取器（LH-279，2026-12-22）
+
+- adapters 新 `CapabilityPromptContext({service,leases})`：不可变 id→lease map，
+  `render()` 每次重新 gate.store 校验，跳过撤销/失效/超限单项，合并总字符
+  >12000整体返回''，空/无active→''，tamper抛FormatException；可作
+  HarnessPromptAssembler.dynamicContextProvider，但目前无 assembler/app/CLI/
+  模型请求 wiring，仍仅声明型动态文本 provider。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的

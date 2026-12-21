@@ -127,3 +127,40 @@ String renderCapabilityPromptContribution(
   if (rendered.length > maxChars) return '';
   return rendered;
 }
+
+/// Callable dynamic-context provider for explicitly approved declarations.
+///
+/// The composition root may pass [render] to
+/// `HarnessPromptAssembler.dynamicContextProvider`; this class never modifies
+/// the byte-stable prompt prefix or performs model requests itself. Every call
+/// revalidates each lease against the gate and re-reads its installed manifest,
+/// skips revoked/missing/changed declarations, propagates tampered-record
+/// errors, and returns '' when the combined block would exceed the bound.
+final class CapabilityPromptContext {
+  CapabilityPromptContext({
+    required this.service,
+    required Map<String, CapabilityActivationLease> leases,
+  }) : leases = Map.unmodifiable(leases);
+
+  final InstalledCapabilityActivationService service;
+  final Map<String, CapabilityActivationLease> leases;
+
+  String render() {
+    if (leases.isEmpty) return '';
+    final ids = leases.keys.toList()..sort();
+    final blocks = <String>[];
+    for (final id in ids) {
+      final plan = service.planPromptContributionForLease(
+        id: id,
+        lease: leases[id]!,
+      );
+      if (plan == null) continue;
+      final block = renderCapabilityPromptContribution(plan);
+      if (block.isNotEmpty) blocks.add(block);
+    }
+    if (blocks.isEmpty) return '';
+    final combined = blocks.join('\n\n');
+    if (combined.length > maxCapabilityPromptContributionChars) return '';
+    return combined;
+  }
+}

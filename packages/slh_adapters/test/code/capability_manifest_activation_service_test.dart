@@ -6,8 +6,8 @@ import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_domain/slh_domain.dart';
 import 'package:test/test.dart';
 
-String _validJson() => jsonEncode({
-  'id': 'vendor.plugin.alpha',
+String _validJson({String id = 'vendor.plugin.alpha'}) => jsonEncode({
+  'id': id,
   'display_name': 'Installed activation sample',
   'version': 2,
   'kind': 'custom',
@@ -122,6 +122,15 @@ void main() {
       () => renderCapabilityPromptContribution(plan, maxChars: 0),
       throwsArgumentError,
     );
+    final context = CapabilityPromptContext(
+      service: service,
+      leases: {'vendor.plugin.alpha': renewed},
+    );
+    expect(context.render(), rendered);
+    expect(
+      CapabilityPromptContext(service: service, leases: const {}).render(),
+      isEmpty,
+    );
     expect(
       service.planPromptContributionForLease(
         id: 'vendor.plugin.other',
@@ -130,6 +139,7 @@ void main() {
       isNull,
     );
     gate.revoke('vendor.plugin.alpha');
+    expect(context.render(), isEmpty);
     expect(
       service.planPromptContributionForLease(
         id: 'vendor.plugin.alpha',
