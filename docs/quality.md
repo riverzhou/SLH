@@ -9029,7 +9029,8 @@ flutter analyze
   gates/server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`
   无问题、format207文件0改；domain95、contracts2、adapters310、UI48、app79，
   总计 **534** 测试；Windows Release构建成功（4.5s）。回滚：移除
-  新增test/本记录即回LH-286。本地提交见
+  新增test/本记录即回LH-286。本地提交（未 push/tag）：`a6340a6` —
+  `test: cover multiple capability approvals without partial context`；详见
   [lh287 任务卡](tasks/lh287-multi-capability-approval-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
