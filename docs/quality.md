@@ -8389,6 +8389,17 @@ flutter analyze
 - 回滚：移除新增test/本卡即回 LH-245。本地提交（未 push/tag）：`db3c379` —
   `test: verify model-profiles flag with a real loopback request`；详见
   [lh246 任务卡](tasks/lh246-model-profiles-loopback-e2e.md#3-验证与提交)。
+### 4.337 LH-247 C5/C6 剩余候选与确认门复核（2026-12-21，仅 docs）
+- 复核 roadmap：C5 结构化长期记忆/子代理深化/高级工具/事件可视化仍未完成；
+  C6 当前只有只读 manifest audit（ADR0012 Proposed），实际插件宿主/安装/
+  执行需新 ADR+用户确认；跨平台验收已按用户指示暂缓；真实模型 A/B/预算/
+  持久化会话等需外部决策/政策。
+- 不将“其他全部确认推进”解释为任意执行/存储/跨平台授权；本轮不新建契约/
+  存储/远程调用，仅记录建议优先级/确认门，保持 goal active；下一步高价值
+  方向需用户选择 C5 长期记忆/子代理、trace UI/rotation、C6 宿主或跨平台/
+  真实模型预算。无生产/测试/依赖变更，沿用 LH-246 的 501/format184/arch95
+  基线，不重跑全量门。详见
+  [lh247 复核卡](tasks/lh247-c5-c6-backlog-decision-review.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
