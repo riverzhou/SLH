@@ -1169,4 +1169,33 @@ if __name__ == "__main__":
       }
     },
   );
+
+  test('coverage_summary reads a real JaCoCo 0.8.13 CLI XML report', () async {
+    final fixture = File('test/fixtures/jacoco_0_8_13_calculator.xml');
+    expect(fixture.existsSync(), isTrue, reason: fixture.path);
+    final fixtureBytes = fixture.readAsBytesSync();
+    final root = Directory.systemTemp.createTempSync('slh-jacoco-real-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final report = File(p.join(root.path, 'jacoco.xml'))
+      ..writeAsBytesSync(fixtureBytes);
+    final hash = sha256.convert(fixtureBytes).toString();
+    final result = await _tools(
+      root.path,
+    )['coverage_summary']!.call({'path': 'jacoco.xml'});
+    expect(result.isError, isFalse, reason: result.text);
+    expect(result.text, contains('JaCoCo XML coverage summary'));
+    expect(result.text, contains('report sha256: $hash'));
+    expect(result.text, contains('format: jacoco XML'));
+    expect(result.text, contains('files: 1'));
+    expect(result.text, contains('line coverage: 7/9 (77.8%)'));
+    expect(result.text, contains('branch coverage: 3/4 (75.0%)'));
+    expect(
+      result.text,
+      contains(
+        '- com/example/Calculator.java: lines 7/9 (77.8%), '
+        'branches 3/4 (75.0%); uncovered_lines=3,11',
+      ),
+    );
+    expect(report.readAsBytesSync(), fixtureBytes);
+  });
 }

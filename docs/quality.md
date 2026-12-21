@@ -7944,6 +7944,32 @@ flutter analyze
   （未 push/tag）：`34f2254` —
   `test: cover JaCoCo and Clover XML coverage boundaries`；详见
   [lh224 任务卡](tasks/lh224-coverage-xml-bom-bounds.md#3-验证与提交)。
+### 4.316 LH-225 真实 JaCoCo 0.8.13 报告验证与 fixture 回归（2026-12-21）
+- 真实工具：本机 Zulu OpenJDK 25.0.4.1 + Maven Central 官方 JaCoCo 0.8.13
+  runtime agent/nodeps CLI jar（仅系统 temp 下载与运行，未入仓库/pubspec/运行时）。
+  临时 Java com.example.Calculator.classify(int) 两 if，main 只走 n<0 与 n==0；
+  javac -g → javaagent 采 exec(output=file,includes=com.example.*) → jacococli
+  report --classfiles --sourcefiles --xml --html；真实 XML 2762 bytes、exec73
+  bytes、运行输出 -1/0。MSYS /tmp 传给 Java 不识别，改用 cygpath -m 的 Windows
+  临时路径后正常；temp jar/class/报告已全部清理。
+- 真实 XML（XML declaration+标准 JaCoCo DOCTYPE 同一行、sessioninfo、
+  class/method/counter 嵌套、sourcefile 9 lines）经 coverage_summary 真只读路径：
+  files1、line7/9(77.8%)、branch3/4(75.0%)、com/example/Calculator.java
+  uncovered_lines=3,11；与报告 LINE missed2/covered7、BRANCH missed1/covered3
+  聚合 counter 一致，bytes/sha 前后一致。
+- fixture：`packages/slh_adapters/test/fixtures/jacoco_0_8_13_calculator.xml`
+  来自真实输出，仅 sessioninfo id/start/dump 替换为固定 generated-local/
+  1797871296/1797871297，其余真实内容不改（2757 bytes）；coverage_summary_test
+  新增 real-report test（读 fixture→temp workspace→hash/bytes/count/path/
+  uncovered_lines 断言），adapters299→**300**、总485→**486**；format182/arch94
+  不变。生产代码/schema/依赖/网络测试不变。
+- 限制：只一个小型 Java 类/一次 local dump，不代表多包/多源目录/大报告/其他
+  JaCoCo 版本/全功能；仅 Windows 实测。全量（默认 env，未设 SLH_* gates/server
+  路径；单次完整通过）：architecture94 文件0违规、`flutter analyze` 无问题、
+  format182 文件0改；domain87、contracts2、adapters300、UI38、app59，总计
+  **486** 测试；Windows Release 构建成功（6.1s）。
+- 回滚：移除 fixture/test/文档即回 LH-224；无依赖/schema/存储迁移。本地提交见
+  [lh225 任务卡](tasks/lh225-real-jacoco-report-validation.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
