@@ -6237,6 +6237,14 @@ flutter analyze
 - 限制：仅自建Windows fixture；其它平台fallback未实测；不能保证OS拒绝taskkill或
   极端资源耗尽；不声称timeout根因彻底消除；Windows-first CUA/工程深化待续。
 
+### 4.206 C4 验收索引同步到 LH-160与teardown后probe检查（2026-12-21，文档/只读审计）
+- 状态索引更新LH-160：LH-157双击、LH-158 CLI gating回归、LH-159横向滚轮、
+  LH-160 probe teardown整树清理和窗口消失回归；最新371 tests/format151/arch80/
+  Release（§4.205）。当前worktree干净。
+- LH-160完整门后只读进程检查：无命令行匹配win32_input_probe_window/probe_tool/
+  _tmp_inspect_probe/SLH inspect的dart或cmd遗留进程：No leftover SLH probe processes found。
+  纯文档/只读审计，无生产/测试/依赖变化；不假称永久稳定或完整CUA完成。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

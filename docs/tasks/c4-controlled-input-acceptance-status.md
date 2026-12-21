@@ -1,4 +1,4 @@
-# C4 受控输入验收状态与未决边界（截至 LH-156，2026-12-21）
+# C4 受控输入验收状态与未决边界（截至 LH-160，2026-12-21）
 
 此文档是 ADR 0010 与 roadmap C4 的**现状索引**，不是新增授权或完成声明。
 逐轮实现/证据细节见对应 LH 任务卡与 quality §4.121 起；全局基线以 README/
@@ -37,8 +37,13 @@ AGENTS/roadmap/quality 实际验证段为准。
   UIA ScrollPattern；不支持多采样轨迹/速度/滚轮横向/全局系统输入，也不保证
   真实第三方 app 行为。- LH-156：desktop_send_key 键枚举扩展 Backspace/Delete/Left/Right/Up/Down/Home/End；
   真实WndProc状态四新键证据，仍单键审批/无modifiers/全局输入。
-- 最新基线更新：**370 tests**（domain49/contracts2/adapters256/UI38/app25）、
-  format151、架构80、analyze/Windows Release成功（LH-156，quality §4.195）。
+- LH-157：desktop_click optional double_click仅left，真实WM_LBUTTONDBLCLK状态证据；
+  LH-159：desktop_scroll横向left/right WM_MOUSEHWHEEL；LH-158：CLI gating回归
+  确保raw工具无allowlist零暴露/gated全暴露。
+- LH-160：Windows真实probe teardown改taskkill /T /F整树清理并新增窗口消失回归；
+  round98后再次只读检查无遗留SLH probe。
+- 最新基线更新：**371 tests**（domain49/contracts2/adapters257/UI38/app25）、
+  format151、架构80、analyze/Windows Release成功（LH-160，quality §4.205）。
 
 ## 2. ADR 0010 验收门对照（截至本轮）
 
@@ -84,9 +89,9 @@ AGENTS/roadmap/quality 实际验证段为准。
 
 - C4 的已确认 A/B 受控输入切片在 Windows 上有真实实现、逐调用审批、边界测试
   与回归证据；仍不是“完整 CUA”完成，也不是跨平台发布完成。
-- 截至 LH-156，Windows-first 已新增 UIA 多动作、desktop_screenshot 与受控
+- 截至 LH-160，Windows-first 已新增 UIA 多动作、desktop_screenshot 与受控
   desktop_send_key/desktop_click/desktop_type_text/desktop_drag/desktop_scroll（仍为有界消息输入，
-  不保证app行为或完整真实输入）；当前完整门见 quality §4.195。
+  不保证app行为或完整真实输入）；当前完整门见 quality §4.205。
 - **round 73 的阻塞已由用户 round 76 明确确认解除**：macOS/Linux 验收暂缓，
   Windows-first；其他方向全部确认推进（详见 §3）。后续按已授权范围继续选择
   Windows 最高优先级小步，先设计/ADR/边界测试/文档/本地提交；跨平台仍未验收。
