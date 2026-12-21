@@ -7624,6 +7624,38 @@ flutter analyze
   本地提交（未 push/tag）：`a0d512c` —
   `feat: honor CLI SLH_PROVIDER with app-compatible aliases`；详见
   [lh212 任务卡](tasks/lh212-cli-provider-env.md#4-验证与提交)。
+### 4.304 LH-213 Prisma 内置 LSP 预设（2026-12-21）
+- 生产：`language_server_registry.dart` built-in presets 增 `prisma`（id
+  prisma/display Prisma/command prisma-language-server/args ['--stdio']、
+  languageIds {'.prisma':'prisma'}、path env SLH_PRISMA_LANGUAGE_SERVER_PATH、
+  npm 安装提示）。复用既有只读 LSP/capability/timeout/输出边界；无新依赖/
+  pubspec/工具/协议/prompt/权限/存储；server 未安装时明确 unavailable，不自动
+  安装、不执行数据库/迁移命令。
+- 真实证据：temp npm `--ignore-scripts` 安装 `@prisma/language-server@31.13.0`
+  （Apache-2.0，不入依赖）。初 probe 未传 `--stdio` 时 server 的 getConnection
+  选择 IPC 而立即关闭输出（adapter closed its output），加 `--stdio` 后真实
+  code_symbols success 含 `Prisma symbol outline (LSP documentSymbol via
+  prisma-language-server`、`Struct db`、`Function client`、`Class User` 与
+  file sha256（源 hash 未变）；Prisma7 fixture 省 datasource url 时合法诊断
+  `No diagnostics matched.`；写成坏 schema `model Broken...missingType Missing`
+  后真实返回3条ERROR 含 `Error validating`/`This line is invalid.` 与
+  `server: Prisma (prisma-language-server)`。带 env 定向测试1s passed。
+- 候选调查：`sql-language-server@1.7.1`（MIT）temp 安装后在 Node v24.21.0
+  启动报 `ERR_PACKAGE_PATH_NOT_EXPORTED`（依赖内部
+  vscode-languageserver-protocol/lib/common/protocol 不可导出），无真实
+  symbols/diagnostics 证据，故未加入内置、不弱化/伪造测试；未安装系统工具。
+- 测试：`multi_language_preset_servers_test.dart` 增1条件真实 Prisma 测试
+  （仅 server PATH/env 可用时执行）：symbols、合法零诊断、坏 schema3错误与
+  源 hash；adapters287→288，总472→**473**；format180/arch92 不变。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters288、UI38、app58，总计 **473** 测试；Windows Release 构建成功（30.2s）。
+- 限制：真实验证仅 Windows Node v24.21.0 + Prisma LS31.13.0 简单 schema
+  （3 symbols）；schema 版本演进可能改变警告（Prisma7 不接受 datasource url，
+  fixture 据此省 url），未验证全部语法/completion/rename/format/数据库连接/大
+  schema/其他平台；只读工具不超出既有 LSP 契约。
+- 回滚：删除 prisma preset/对应测试/文档即回 LH-212；无依赖/schema/存储迁移。
+  本地提交见 [lh213 任务卡](tasks/lh213-prisma-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

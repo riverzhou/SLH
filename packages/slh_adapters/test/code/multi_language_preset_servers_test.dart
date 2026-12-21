@@ -1018,4 +1018,71 @@ CMD ["sh", "-c", "cat /app/version.txt"]
     expect(bad.text, contains('No source image provided with `FROM`'));
     expect(bad.text, contains('server: Dockerfile (docker-langserver)'));
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('Prisma built-in uses real prisma-language-server for symbols and diagnostics', () async {
+    if (!_presetAvailable(
+      'prisma-language-server',
+      'SLH_PRISMA_LANGUAGE_SERVER_PATH',
+    )) {
+      return;
+    }
+    final root = _fixture({
+      'schema.prisma': r'''
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id Int @id @default(autoincrement())
+  email String @unique
+  name String?
+}
+''',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final source = File(p.join(root.path, 'schema.prisma'));
+    final hash = _hash(source);
+
+    final symbols = await tools['code_symbols']!.call({
+      'path': 'schema.prisma',
+      'timeout_ms': 30000,
+    });
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(
+      symbols.text,
+      contains(
+        'Prisma symbol outline (LSP documentSymbol via '
+        'prisma-language-server',
+      ),
+    );
+    expect(symbols.text, contains('Struct db'));
+    expect(symbols.text, contains('Function client'));
+    expect(symbols.text, contains('Class User'));
+    expect(symbols.text, contains('file sha256: $hash'));
+    expect(_hash(source), hash);
+
+    final diagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['schema.prisma'],
+      'timeout_ms': 30000,
+    });
+    expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+    expect(diagnostics.text, contains('No diagnostics matched.'));
+
+    source.writeAsStringSync(
+      'model Broken {\n  id Int @id\n  missingType Missing\n',
+    );
+    final bad = await tools['code_diagnostics']!.call({
+      'paths': ['schema.prisma'],
+      'timeout_ms': 30000,
+    });
+    expect(bad.isError, isFalse, reason: bad.text);
+    expect(bad.text, contains('Error validating'));
+    expect(bad.text, contains('This line is invalid.'));
+    expect(bad.text, contains('server: Prisma (prisma-language-server)'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }

@@ -839,6 +839,17 @@ const List<_BuiltinPreset> _builtinPresets = [
         'Install dockerfile-language-server-nodejs '
         '(npm i -g dockerfile-language-server-nodejs).',
   ),
+  _BuiltinPreset(
+    id: 'prisma',
+    displayName: 'Prisma',
+    command: 'prisma-language-server',
+    args: ['--stdio'],
+    languageIds: {'.prisma': 'prisma'},
+    pathEnvironmentKey: 'SLH_PRISMA_LANGUAGE_SERVER_PATH',
+    installHint:
+        'Install @prisma/language-server '
+        '(npm i -g @prisma/language-server).',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {
