@@ -43,7 +43,7 @@
   （domain49/contracts2/adapters260/UI38/app25）、format151、架构80文件0违规、
   flutter analyze无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.244/本卡（architecture可后续同步）。
-- 本地提交（未push/tag）：`<LH178_FEAT_HASH>` —
+- 本地提交（未push/tag）：`69ea8c3` —
   `feat: add C# csharp-ls language server preset`；随后
   `docs: close LH-178 C# preset batch`。
 
