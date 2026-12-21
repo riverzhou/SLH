@@ -167,6 +167,18 @@ void main() {
         desktopNoAllowlist.codeTools.map((tool) => tool.spec.name),
         isNot(contains('desktop_interact')),
       );
+      for (final name in [
+        'desktop_send_key',
+        'desktop_click',
+        'desktop_type_text',
+        'desktop_drag',
+        'desktop_scroll',
+      ]) {
+        expect(
+          desktopNoAllowlist.codeTools.map((tool) => tool.spec.name),
+          isNot(contains(name)),
+        );
+      }
       final desktopGated = buildCliCodeSession(
         workspace: workspace.path,
         codeMode: 'edit',
@@ -185,6 +197,17 @@ void main() {
       expect(
         desktopGated.codeTools.map((tool) => tool.spec.name),
         isNot(contains('browser_interact')),
+      );
+      expect(
+        desktopGated.codeTools.map((tool) => tool.spec.name),
+        containsAll([
+          'desktop_interact',
+          'desktop_send_key',
+          'desktop_click',
+          'desktop_type_text',
+          'desktop_drag',
+          'desktop_scroll',
+        ]),
       );
 
       expect(

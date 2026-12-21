@@ -6198,6 +6198,17 @@ flutter analyze
   三击/拖动/自定义class/高DPI/其它平台/真实模型A/B；不保证app行为；Windows-first
   CUA/工程深化待续。
 
+### 4.203 LH-158 CLI raw desktop工具gate零暴露回归（2026-12-21，测试）
+- 仅测试/文档：apps/slh_app/test/cli_code_session_test.dart既有edit/observe gating测试扩展：
+  desktopNoAllowlist(desktopInteract:true无allowlist,hasInteractiveApproval:true)
+  codeTools不含desktop_send_key/click/type_text/drag/scroll；desktopGated(desktopInteract:true+
+  allowlist notepad.exe,code.exe) codeTools containsAll desktop_interact及五raw工具；
+  browser_interact不暴露断言保持。定向`flutter test test/cli_code_session_test.dart`
+  `+5 All tests passed!`。无新增测试函数，总测试仍370，format151/arch80不变。
+- 全量：370 tests通过（domain49/contracts2/adapters256/UI38/app25）、format151、
+  架构80文件0违规、`flutter analyze`无问题、Windows Release成功。限制：仅composition
+  回归，不验证真实GUI/app/跨平台/真实模型A/B；目标保持active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
