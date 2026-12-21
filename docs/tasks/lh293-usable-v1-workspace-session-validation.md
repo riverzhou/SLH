@@ -43,4 +43,5 @@
 
 ## 5. 提交
 
-（待本轮 commit 后填入 hash。）
+- 实现/测试/文档提交（未 push/tag）：`458c920` —
+  `fix: persist pure-chat sessions and add composer workspace controls`；随后 docs 收尾提交。

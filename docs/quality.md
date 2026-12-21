@@ -9134,7 +9134,8 @@ flutter analyze
   controller/file-store测试覆盖；无原生目录选择器/删除确认，图片/usage等不持久化。
 - 最终全量门ALL_PASS：arch110文件0违规、analyze无问题、format213文件0改、domain95/
   contracts2/adapters310/UI53/app81=**541**测试、Windows Release8.8s成功。
-  之前一次arch是VirtualAlloc环境瞬时失败，重跑arch+最终整单全绿。未push/tag。
+  之前一次arch是VirtualAlloc环境瞬时失败，重跑arch+最终整单全绿。未push/tag；
+  本地提交：`458c920` — `fix: persist pure-chat sessions and add composer workspace controls`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
