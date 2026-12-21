@@ -5452,6 +5452,20 @@ flutter analyze
   test用真实PNG bytes+真实Image.memory；不覆盖第三方其他图像工具；未做真实模型
   视觉闭环/A/B；完整 CUA/工程深化待续。
 
+### 4.164 LH-132 后重复 adapters/UI 稳定性验证（2026-12-21）
+- 目的：新增 host-only tool images→UI Image.memory 功能后复查完整套件稳定性。
+- 结果（compact，独立进程；HEAD `f425342` 生产等同 `09bb8ca`）：
+  - adapters extra run 1：`01:03 +238: All tests passed!`
+  - adapters extra run 2：`00:52 +238: All tests passed!`
+  - UI repeat：`00:04 +37: All tests passed!`
+  - 加上 LH-132 全量门首轮（adapters238/UI37）已连续3次通过；日志
+    `/tmp/slh_adapters_lh132_full.log`、`/tmp/slh_adapters_lh132_stability_1.log`、
+    `_2.log`、`/tmp/slh_ui_lh132_stability_ui.log`（临时未入库）。
+- 最近完整门基线：351 tests（domain49/contracts2/adapters238/UI37/app25）、
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功；
+  本轮无生产/测试变化。
+- 限制：本机 Windows 重复通过不构成其他平台/无偶发保证；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
