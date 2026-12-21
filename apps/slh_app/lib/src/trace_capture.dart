@@ -70,6 +70,9 @@ final class OptInTraceCapture {
 
   ModelGateway wrap(ModelGateway inner) => _recorder.recordingGateway(inner);
 
+  ContextManager wrapContextManager(ContextManager inner) =>
+      _recorder.recordingContextManager(inner);
+
   int get droppedRecords => _recorder.droppedRecords;
 
   /// Writes only metadata records observed so far to the new export path.

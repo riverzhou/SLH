@@ -236,6 +236,137 @@ void main() {
       lessThanOrEqualTo(maxTraceRecordTotalBytes),
     );
   });
+
+  test(
+    'records actual compression decisions alongside the model stream',
+    () async {
+      final history = [
+        Message(
+          id: 'm-1',
+          role: MessageRole.user,
+          content: 'RAW_PROMPT_SENTINEL',
+        ),
+        Message(
+          id: 'm-2',
+          role: MessageRole.assistant,
+          content: 'RAW_ANSWER_SENTINEL',
+        ),
+        Message(id: 'm-3', role: MessageRole.user, content: 'latest'),
+      ];
+      final compressed = [
+        Message(
+          id: 'summary',
+          role: MessageRole.user,
+          content:
+              '[Summary of the earlier conversation]\nRAW_SUMMARY_SENTINEL',
+        ),
+        history.last,
+      ];
+      CompressionResult? returned;
+      final manager = _FakeContextManager((input, usage) async {
+        returned = CompressionResult(
+          messages: compressed,
+          wasCompressed: true,
+          beforeTokens: TokenCount.localEstimate(321),
+          afterTokens: TokenCount.localEstimate(87),
+        );
+        return returned!;
+      });
+      final recorder = TraceMetadataRecorder(
+        profileId: 'profile',
+        promptProfileId: 'code_workspace.v11',
+      );
+      final wrapped = recorder.recordingContextManager(manager);
+
+      final result = await wrapped.maybeCompress(
+        history,
+        Usage(
+          promptTokens: TokenCount.localEstimate(11),
+          completionTokens: TokenCount.localEstimate(2),
+        ),
+      );
+
+      expect(identical(result, returned), isTrue);
+      expect(manager.calls, 1);
+      var records = recorder.records;
+      expect(records.map((record) => record.kind), [
+        TraceEventKind.compressionDecision,
+      ]);
+      expect(records.single.index, 0);
+      expect(records.single.beforeTokens, 321);
+      expect(records.single.afterTokens, 87);
+      expect(records.single.retainedMessages, 2);
+      expect(records.single.droppedMessages, 1);
+      expect(records.single.tokenSource, TraceTokenSource.localEstimate);
+      expect(records.single.timestamp?.isUtc, isTrue);
+      var text = records.map(encodeTraceRecordJsonLine).join('\n');
+      expect(text, isNot(contains('RAW_PROMPT_SENTINEL')));
+      expect(text, isNot(contains('RAW_ANSWER_SENTINEL')));
+      expect(text, isNot(contains('RAW_SUMMARY_SENTINEL')));
+
+      await recorder
+          .recordingGateway(_FakeGateway([ModelTextDelta('RAW_TEXT_SENTINEL')]))
+          .stream(_prompt(), null)
+          .toList();
+      records = recorder.records;
+      expect(records.map((record) => record.kind), [
+        TraceEventKind.compressionDecision,
+        TraceEventKind.modelRequest,
+        TraceEventKind.sessionClosed,
+      ]);
+      expect(records.map((record) => record.index), [0, 1, 2]);
+      expect(
+        records.map(encodeTraceRecordJsonLine).join('\n'),
+        isNot(contains('RAW_TEXT_SENTINEL')),
+      );
+    },
+  );
+
+  test(
+    'skips no-op compression and propagates context manager failures',
+    () async {
+      final history = [
+        Message(id: 'm-1', role: MessageRole.user, content: 'keep'),
+      ];
+      final usage = Usage(
+        promptTokens: TokenCount.localEstimate(10),
+        completionTokens: TokenCount.localEstimate(2),
+      );
+      final recorder = TraceMetadataRecorder(
+        profileId: 'profile',
+        promptProfileId: 'code_workspace.v11',
+      );
+      final noOp = _FakeContextManager((input, usage) async {
+        return CompressionResult(
+          messages: input,
+          wasCompressed: false,
+          beforeTokens: TokenCount.localEstimate(10),
+          afterTokens: TokenCount.localEstimate(10),
+        );
+      });
+
+      final result = await recorder
+          .recordingContextManager(noOp)
+          .maybeCompress(history, usage);
+
+      expect(result.wasCompressed, isFalse);
+      expect(noOp.calls, 1);
+      expect(recorder.records, isEmpty);
+
+      final throwing = _FakeContextManager((input, usage) async {
+        throw StateError('compression failed');
+      });
+      await expectLater(
+        recorder
+            .recordingContextManager(throwing)
+            .maybeCompress(history, usage),
+        throwsA(isA<StateError>()),
+      );
+      expect(throwing.calls, 1);
+      expect(recorder.records, isEmpty);
+      expect(recorder.droppedRecords, 0);
+    },
+  );
 }
 
 final class _ThrowingGateway implements ModelGateway {
@@ -250,4 +381,17 @@ final class _ThrowingGateway implements ModelGateway {
 
   @override
   TokenCount countTokens(String text) => TokenCount.localEstimate(1);
+}
+
+final class _FakeContextManager implements ContextManager {
+  _FakeContextManager(this._handler);
+
+  final Future<CompressionResult> Function(List<Message>, Usage) _handler;
+  int calls = 0;
+
+  @override
+  Future<CompressionResult> maybeCompress(List<Message> history, Usage usage) {
+    calls++;
+    return _handler(history, usage);
+  }
 }

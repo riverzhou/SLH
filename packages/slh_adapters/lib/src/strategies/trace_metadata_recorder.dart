@@ -50,6 +50,9 @@ final class TraceMetadataRecorder {
 
   ModelGateway recordingGateway(ModelGateway inner) =>
       _RecordingModelGateway(inner, this);
+
+  ContextManager recordingContextManager(ContextManager inner) =>
+      _RecordingContextManager(inner, this);
 }
 
 final class _StreamTraceState {
@@ -145,5 +148,38 @@ final class _RecordingModelGateway implements ModelGateway {
         ),
       );
     }
+  }
+}
+
+/// Observes only actual compression decisions from a real ContextManager.
+///
+/// Messages/usage and the returned [CompressionResult] pass through unchanged.
+/// Actual failures propagate untouched; a no-op result emits no metadata.
+final class _RecordingContextManager implements ContextManager {
+  _RecordingContextManager(this.inner, this.recorder);
+
+  final ContextManager inner;
+  final TraceMetadataRecorder recorder;
+
+  @override
+  Future<CompressionResult> maybeCompress(
+    List<Message> history,
+    Usage usage,
+  ) async {
+    final result = await inner.maybeCompress(history, usage);
+    if (result.wasCompressed) {
+      final removed = history.length - result.messages.length;
+      recorder._safe(
+        (index) => TraceRecord.compressionDecision(
+          index: index,
+          beforeTokens: result.beforeTokens.value,
+          afterTokens: result.afterTokens.value,
+          retainedMessages: result.messages.length,
+          droppedMessages: removed < 0 ? 0 : removed,
+          timestamp: DateTime.now().toUtc(),
+        ),
+      );
+    }
+    return result;
   }
 }

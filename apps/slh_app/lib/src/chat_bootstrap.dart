@@ -357,18 +357,21 @@ ChatConnection? chatConnectionFromEnvironment(
     codeReadOnlyEnabled: codeReadOnlyEnabled,
     codeEditEnabled: codeEditEnabled,
     inputApprovalBroker: inputApprovalBroker,
-    contextManagerFactory: (config) => switch (gatewayToClose) {
-      OpenAiResponsesGateway() => gatewayToClose.createContextManager(
-        config: config,
-        budget: budget,
-        systemPrompt: systemPrompt,
-      ),
-      AnthropicGateway() => gatewayToClose.createContextManager(
-        config: config,
-        budget: budget,
-        systemPrompt: systemPrompt,
-      ),
-      _ => throw StateError('Unsupported gateway for context strategies.'),
+    contextManagerFactory: (config) {
+      final ContextManager manager = switch (gatewayToClose) {
+        OpenAiResponsesGateway() => gatewayToClose.createContextManager(
+          config: config,
+          budget: budget,
+          systemPrompt: systemPrompt,
+        ),
+        AnthropicGateway() => gatewayToClose.createContextManager(
+          config: config,
+          budget: budget,
+          systemPrompt: systemPrompt,
+        ),
+        _ => throw StateError('Unsupported gateway for context strategies.'),
+      };
+      return traceCapture?.wrapContextManager(manager) ?? manager;
     },
     applyStrategyConfig: (config) {
       strategyConfig = config;

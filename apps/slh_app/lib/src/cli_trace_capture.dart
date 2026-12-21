@@ -29,6 +29,9 @@ final class CliTraceCapture {
 
   ModelGateway wrap(ModelGateway inner) => _capture.wrap(inner);
 
+  ContextManager wrapContextManager(ContextManager inner) =>
+      _capture.wrapContextManager(inner);
+
   /// Closes [inner], then exports metadata even if closing threw.
   Future<void> closeAndExport(ModelGateway inner) async {
     try {

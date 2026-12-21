@@ -175,4 +175,86 @@ void main() {
       expect(temp.listSync().map((entity) => entity.path).toList(), [path]);
     },
   );
+
+  test('CLI trace wrapper records actual compression decisions only', () async {
+    final path = '${temp.path}${Platform.pathSeparator}compressed.slh-trace';
+    final capture = CliTraceCapture.fromEnvironment({
+      'SLH_TRACE_CAPTURE': 'true',
+      'SLH_TRACE_EXPORT_PATH': path,
+    }, promptProfileId: 'code_workspace.v11')!;
+    final history = [
+      Message(
+        id: 'u1',
+        role: MessageRole.user,
+        content: 'RAW_CLI_HISTORY_SENTINEL',
+      ),
+      Message(
+        id: 'a1',
+        role: MessageRole.assistant,
+        content: 'RAW_CLI_ASSISTANT_SENTINEL',
+      ),
+      Message(id: 'u2', role: MessageRole.user, content: 'latest'),
+    ];
+    final result = CompressionResult(
+      messages: [
+        Message(
+          id: 'summary',
+          role: MessageRole.user,
+          content:
+              '[Summary of the earlier conversation]\nRAW_CLI_SUMMARY_SENTINEL',
+        ),
+        history.last,
+      ],
+      wasCompressed: true,
+      beforeTokens: TokenCount.localEstimate(180),
+      afterTokens: TokenCount.localEstimate(42),
+    );
+    final manager = _FakeCompressionManager(result);
+
+    final returned = await capture
+        .wrapContextManager(manager)
+        .maybeCompress(
+          history,
+          Usage(
+            promptTokens: TokenCount.zero,
+            completionTokens: TokenCount.zero,
+          ),
+        );
+    await capture.closeAndExport(_FakeGateway(const []));
+
+    expect(identical(returned, result), isTrue);
+    final records = await readTraceMetadataFile(path);
+    expect(records.map((record) => record.kind), [
+      TraceEventKind.compressionDecision,
+    ]);
+    expect(records.single.beforeTokens, 180);
+    expect(records.single.afterTokens, 42);
+    expect(records.single.retainedMessages, 2);
+    expect(records.single.droppedMessages, 1);
+    expect(records.single.tokenSource, TraceTokenSource.localEstimate);
+    final text = File(path).readAsStringSync();
+    for (final raw in [
+      'RAW_CLI_HISTORY_SENTINEL',
+      'RAW_CLI_ASSISTANT_SENTINEL',
+      'RAW_CLI_SUMMARY_SENTINEL',
+    ]) {
+      expect(text, isNot(contains(raw)));
+    }
+  });
+}
+
+final class _FakeCompressionManager implements ContextManager {
+  _FakeCompressionManager(this.result);
+
+  final CompressionResult result;
+  int calls = 0;
+
+  @override
+  Future<CompressionResult> maybeCompress(
+    List<Message> history,
+    Usage usage,
+  ) async {
+    calls++;
+    return result;
+  }
 }

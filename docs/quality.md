@@ -7326,6 +7326,46 @@ flutter analyze
   校验并恢复原 `Budget` 构造与测试/文档即回 LH-203；无 schema/存储/权限迁移。
   本地提交（未 push/tag）：`d6e6bc6` — `fix: validate CLI token budget before setup`；
   详见 [lh204 任务卡](tasks/lh204-cli-budget-validation.md#4-限制回滚与提交)。
+### 4.296 LH-205 trace 旁路记录真实压缩决策（2026-12-21）
+- 生产：`TraceMetadataRecorder.recordingContextManager(inner)` 新增
+  `_RecordingContextManager`：调用真实 `maybeCompress(history, usage)` 后原样返回
+  同一 `CompressionResult`；`wasCompressed=false` 不写记录；异常原样透传且不写；
+  `wasCompressed=true` 经同一 `_safe`/共享 index 追加
+  `TraceRecord.compressionDecision(beforeTokens=before.value,
+  afterTokens=after.value, retainedMessages=result.messages.length,
+  droppedMessages=max(0, history.length-result.messages.length), timestamp=UTC)`；
+  domain factory 固定 `tokenSource=localEstimate`；不写摘要正文/历史原文/usage。
+- app `OptInTraceCapture.wrapContextManager` 与 `CliTraceCapture.wrapContextManager`
+  委托同一 recorder；`chat_bootstrap` 的 `contextManagerFactory` 与 `slh_chat` 的
+  summary manager 只在显式 trace capture 非 null 时包装；默认关闭零 wrapper。
+- 测试：adapter `trace_metadata_recorder_test.dart` 6→8：实际压缩返回实例相同、
+  compressionDecision 字段(321/87/2/1/localEstimate/UTC)、与随后 gateway 的
+  modelRequest/sessionClosed 共享序号 [0,1,2]、编码无 prompt/answer/summary/delta
+  sentinel；无压缩不记、ContextManager StateError 原样传播且无记录。
+- 测试：app `trace_capture_test.dart` 8→9 与 `cli_trace_capture_test.dart` 5→6：
+  两个 capture wrapper 与真实 metadata recorder 导出 compressionDecision 并保留
+  before/after/retained/dropped 字段，raw sentinel 均不入文件。adapters282→284，
+  app50→52，总459→**463**；format178/arch91 不变。
+- 真实 loopback CLI E2E（LH-201 两轮摘要参数再加 `SLH_TRACE_CAPTURE=1`+新路径）：
+  退出0，stderr仍 `[上下文摘要] 消息 3 → 2；本地估算 498 → 255 tokens`；
+  `slh_trace.dart` 回放 `records: 7`，
+  `counts: model_request=2 model_usage=2 ... compression_decision=1 ... session_closed=2`，
+  timeline 有 `compression_decision before_tokens=498 after_tokens=255
+  retained_messages=2 dropped_messages=1 source=local_estimate`，与两条模型流
+  共享单调序号；导出文件无大段原始 `A...` prompt。请求序列 normal/summary/normal，
+  末次 normal 含摘要历史。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture91
+  文件0违规、`flutter analyze` 无问题、format178 文件0改；domain87、contracts2、
+  adapters284（默认 `dart test` 包级配置通过）、UI38、app52，总计 **463**；
+  Windows Release 构建成功。
+- 限制：摘要模型调用本身的 token/usage 仍不被现有 ContextManager 契约上抛，
+  所以 trace 的 `tokens` 只覆盖正常 ModelCompleted usage，不代表全部 provider
+  计费；compressionDecision 的 droppedMessages 是原始/结果消息数净差
+  （max(0,原始-结果)，合成 summary 消息会使该值小于被移除的原始消息数），不称
+  精确删除条数；无 UI 回放、rotation、签名/加密或跨平台实测。
+- 回滚：移除 recorder 方法/类、两个 wrapper、两处接线及对应测试/文档即可回
+  LH-204；无 schema/存储/权限迁移。本地提交见
+  [lh205 任务卡](tasks/lh205-trace-compression-decisions.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

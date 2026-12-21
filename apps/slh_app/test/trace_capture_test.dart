@@ -325,6 +325,106 @@ void main() {
       expect(text, isNot(contains('Hello trace e2e')));
     },
   );
+
+  test(
+    'explicit capture includes compression metadata without raw history',
+    () async {
+      final root = Directory.systemTemp.createTempSync(
+        'slh-app-trace-compact-',
+      );
+      addTearDown(() => root.deleteSync(recursive: true));
+      final exportPath =
+          '${root.path}${Platform.pathSeparator}compressed.slh-trace';
+      final capture = OptInTraceCapture.maybeCreate(
+        enabled: true,
+        exportPath: exportPath,
+        profileId: 'cloud-profile',
+        promptProfileId: 'code_workspace.v11',
+      )!;
+      final history = [
+        Message(
+          id: 'u1',
+          role: MessageRole.user,
+          content: 'RAW_HISTORY_SENTINEL',
+        ),
+        Message(
+          id: 'a1',
+          role: MessageRole.assistant,
+          content: 'RAW_ASSISTANT_SENTINEL',
+        ),
+        Message(id: 'u2', role: MessageRole.user, content: 'latest'),
+      ];
+      final result = CompressionResult(
+        messages: [
+          Message(
+            id: 'summary',
+            role: MessageRole.user,
+            content:
+                '[Summary of the earlier conversation]\nRAW_SUMMARY_SENTINEL',
+          ),
+          history.last,
+        ],
+        wasCompressed: true,
+        beforeTokens: TokenCount.localEstimate(200),
+        afterTokens: TokenCount.localEstimate(45),
+      );
+      final manager = _FakeCompressionManager(result);
+
+      final returned = await capture
+          .wrapContextManager(manager)
+          .maybeCompress(
+            history,
+            Usage(
+              promptTokens: TokenCount.zero,
+              completionTokens: TokenCount.zero,
+            ),
+          );
+      await capture
+          .wrap(_FakeGateway([ModelTextDelta('RAW_DELTA_SENTINEL')]))
+          .stream(_prompt(), null)
+          .toList();
+      await capture.exportOnClose();
+
+      expect(identical(returned, result), isTrue);
+      expect(manager.calls, 1);
+      final records = await readTraceMetadataFile(exportPath);
+      expect(records.map((record) => record.kind), [
+        TraceEventKind.compressionDecision,
+        TraceEventKind.modelRequest,
+        TraceEventKind.sessionClosed,
+      ]);
+      expect(records.first.beforeTokens, 200);
+      expect(records.first.afterTokens, 45);
+      expect(records.first.retainedMessages, 2);
+      expect(records.first.droppedMessages, 1);
+      expect(records.first.tokenSource, TraceTokenSource.localEstimate);
+      final text = File(exportPath).readAsStringSync();
+      for (final raw in [
+        'RAW_HISTORY_SENTINEL',
+        'RAW_ASSISTANT_SENTINEL',
+        'RAW_SUMMARY_SENTINEL',
+        'RAW_DELTA_SENTINEL',
+      ]) {
+        expect(text, isNot(contains(raw)));
+      }
+    },
+  );
+}
+
+final class _FakeCompressionManager implements ContextManager {
+  _FakeCompressionManager(this.result);
+
+  final CompressionResult result;
+  int calls = 0;
+
+  @override
+  Future<CompressionResult> maybeCompress(
+    List<Message> history,
+    Usage usage,
+  ) async {
+    calls++;
+    return result;
+  }
 }
 
 List<String> _openAiTextEvents() {

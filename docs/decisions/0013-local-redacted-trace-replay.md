@@ -103,6 +103,11 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
 - LH-200在 `OptInTraceCapture.maybeCreate` 创建期预检目标 notFound/父目录 directory，
   失败抛受控ArgumentError（不回显内容/不写盘）；CLI在gateway前退出64，UI返回null；
   预检后的外部竞态仍由writer close二次拒绝，不覆盖。无依赖/schema/权限/默认行为变化。
+- LH-205新增 `recordingContextManager` 旁路：只在实际 `wasCompressed=true` 时经同一
+  有界record流写 `compressionDecision`（before/after localEstimate、retained/dropped
+  消息净数、UTC；不含summary正文/原文/usage），无压缩不写、异常透传；UI/CLI
+  opt-in trace在真实ContextManager外包装。摘要模型调用自身usage/token仍不进入
+  trace（现有ContextManager契约未暴露）；仍无UI回放/rotation/加密签名。
 
 ## 结论
 

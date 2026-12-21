@@ -232,6 +232,8 @@ Future<int> _run(List<String> arguments) async {
     } else {
       throw StateError('Unsupported gateway for CLI context summaries.');
     }
+    contextManager =
+        traceCapture?.wrapContextManager(contextManager) ?? contextManager;
   }
 
   final session = _ChatSession(

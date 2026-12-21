@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-204）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-205）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -222,11 +222,16 @@
   只消费一次并在失败/取消后清零，完成时才写回压缩后的 `_history` + assistant；
   实际压缩 stderr 显示消息数与本地估算，摘要异常 fail-closed。默认无 manager/无额外
   调用；无 CLI A/B/跨平台证据，不宣称已默认开启；摘要请求不经过 trace recorder。
-- **C5 trace（LH-188–200，ADR0013仍Proposed）**：显式 `TraceMetadataRecorder`
+- **C5 trace（LH-188–200、205，ADR0013仍Proposed）**：显式 `TraceMetadataRecorder`
   只旁路有界元数据、droppedRecords计数，不存raw delta/tool结果/error message；
   chat_bootstrap仅 `SLH_TRACE_CAPTURE=1`+显式非空 `SLH_TRACE_EXPORT_PATH` 新路径
   才wrap，默认无包装/无文件，dispose关原gateway后Windows-first writer导出，
-  失败传播不吞。LH-196 recorder保留≤2000记录/编码≤1MiB，超限不增index计dropped，
+  失败传播不吞。LH-205 增加 `recordingContextManager`，只在实际
+  `wasCompressed=true` 时写 `compressionDecision`（before/after localEstimate、
+  retained=result.messages.length、dropped=max(0, history.length-result.length)，
+  不存摘要/原文/usage；异常透传/无压缩不记），UI bootstrap 与 CLI summary 的
+  opt-in trace 都在构造真实 manager 后包装；summary 调用自身 token仍不入trace。
+  LH-196 recorder保留≤2000记录/编码≤1MiB，超限不增index计dropped，
   不影响主模型流；LH-197用真实loopback Responses SSE→显式capture→文件导出验证
   metadata-only；LH-198新增纯domain摘要/受控明文时间线渲染与独立只读
   `bin/slh_trace.dart <file>`（经显式reader，无模型/网络/工具/写入，坏输入不回显
@@ -309,7 +314,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-204 后）：459 测试（domain 87/contracts 2/adapters 282/UI 38/app 50）、
+最近基线（2026-12-21 LH-205 后）：463 测试（domain 87/contracts 2/adapters 284/UI 38/app 52）、
 格式 178 文件、架构 91 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
