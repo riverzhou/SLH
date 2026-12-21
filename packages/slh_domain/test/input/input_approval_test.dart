@@ -148,4 +148,59 @@ void main() {
       expect(broker.hasHandler, isFalse);
     },
   );
+
+  test(
+    'approval requests reject empty, control or unbounded display fields',
+    () {
+      void rejects(
+        String toolName,
+        String target,
+        List<String> actions,
+        String reason,
+      ) {
+        expect(
+          () => SlhInputApprovalRequest(
+            toolName: toolName,
+            target: target,
+            actions: actions,
+          ),
+          throwsArgumentError,
+          reason: reason,
+        );
+      }
+
+      const validTarget = 'http://127.0.0.1/test';
+      const validActions = ['press Tab'];
+      rejects('', validTarget, validActions, 'empty toolName');
+      rejects('bad tool', validTarget, validActions, 'toolName whitespace');
+      rejects('tool', '', validActions, 'empty target');
+      rejects('tool', '   ', validActions, 'blank target');
+      rejects('tool', 'line1\nline2', validActions, 'target newline');
+      rejects('tool', 'x' * 4097, validActions, 'target too long');
+      rejects('tool', validTarget, const [], 'no actions');
+      rejects(
+        'tool',
+        validTarget,
+        List.filled(33, 'press Tab'),
+        'too many actions',
+      );
+      rejects('tool', validTarget, const [''], 'empty action');
+      rejects('tool', validTarget, const ['click\u0007'], 'action control');
+      rejects('tool', validTarget, ['x' * 4097], 'action too long');
+      rejects(
+        'tool',
+        validTarget,
+        List.filled(5, 'x' * 4000),
+        'total plan too long',
+      );
+      // Valid boundary values remain accepted and immutable.
+      final request = SlhInputApprovalRequest(
+        toolName: 'browser_interact',
+        target: validTarget,
+        actions: List.filled(32, 'press Tab'),
+      );
+      expect(request.actions, hasLength(32));
+      expect(() => request.actions.add('extra'), throwsUnsupportedError);
+    },
+  );
 }

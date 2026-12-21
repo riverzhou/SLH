@@ -5364,6 +5364,28 @@ flutter analyze
   Windows Release 成功；本轮仅额外重跑 adapters，无生产/测试变化。
 - 限制：本机 Windows 三次通过不等于其他平台或无偶发保证；完整 CUA/工程深化待续。
 
+### 4.160 LH-129 domain 审批请求显示字段统一有界/单行校验（2026-12-21）
+- 修复（`slh_domain/lib/src/input/input_approval.dart`，R1+0/无新依赖/存储）：
+  `SlhInputApprovalRequest` 构造器原仅 `List.unmodifiable(actions)`；现统一强制：
+  - toolName 匹配 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`；
+  - target trim 非空、≤4096 chars、无 ASCII 控制字符(unit<0x20 或=0x7F)；
+  - actions 1..32；每项 trim 非空、≤4096、无 ASCII 控制字符；总≤16384；
+  - 非法同步抛 `ArgumentError`；actions 仍 unmodifiable；新增私有
+    `_hasControlCharacter` 用 codeUnits 判断（无原始控制字节）。
+  - 只校验显示边界/单行，不 machine 验证语义脱敏；工具层 URL/clamp/脱敏保留。
+  - handler/broker 状态机/generation/UI/CLI/存储不变。
+- 新域测试 `approval requests reject empty, control or unbounded display fields`：
+  非法 toolName(空/空格)、target(空/空白/换行/4097)、actions(空/33项/空项/
+  控制字符/4097/总>16384) 均 throwsArgumentError；合法边界 32×'press Tab'
+  接受且 actions add 抛 UnsupportedError。定向 domain input_approval_test 5 tests
+  全过；实际 UI chat_controller_test 16 tests全过（Fake ApprovalGateway request
+  通过新构造器）。新增1 test：domain47→48，总测试348→**349**。
+- 自动化证据（**349 测试**通过：domain48/contracts2/adapters238/UI36/app25；
+  format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储/接口字段。
+- 未验证/限制：不证明目标/动作语义脱敏；真实敏感值仍由工具层 redaction 及其
+  既有测试负责；未做其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

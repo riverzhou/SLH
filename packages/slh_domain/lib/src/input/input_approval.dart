@@ -12,12 +12,39 @@ final class SlhInputApprovalRequest {
     required this.toolName,
     required this.target,
     required List<String> actions,
-  }) : actions = List.unmodifiable(actions);
+  }) : actions = List.unmodifiable(actions) {
+    if (!RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$').hasMatch(toolName)) {
+      throw ArgumentError.value(toolName, 'toolName', 'invalid tool name');
+    }
+    if (target.trim().isEmpty ||
+        target.length > 4096 ||
+        _hasControlCharacter(target)) {
+      throw ArgumentError.value(target, 'target', 'invalid display target');
+    }
+    if (actions.isEmpty || actions.length > 32) {
+      throw ArgumentError.value(actions.length, 'actions', 'invalid count');
+    }
+    var totalChars = 0;
+    for (final action in actions) {
+      if (action.trim().isEmpty ||
+          action.length > 4096 ||
+          _hasControlCharacter(action)) {
+        throw ArgumentError.value(action, 'actions', 'invalid display action');
+      }
+      totalChars += action.length;
+    }
+    if (totalChars > 16384) {
+      throw ArgumentError.value(totalChars, 'actions', 'display plan too long');
+    }
+  }
 
   final String toolName;
   final String target;
   final List<String> actions;
 }
+
+bool _hasControlCharacter(String value) =>
+    value.codeUnits.any((unit) => unit < 0x20 || unit == 0x7F);
 
 /// The user's explicit decision for one [SlhInputApprovalRequest].
 final class SlhInputApprovalDecision {
