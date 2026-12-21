@@ -39,4 +39,5 @@
 
 ## 4. 提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`9361c02` — `docs: record C6 real host user decision gate`；
+  随后 docs 收尾提交；无生产/测试改动。

@@ -8865,7 +8865,8 @@ flutter analyze
   Windows 实测验收。无此确认不继续真实执行/prompt/tool注入/host wiring；
   现有禁用声明/纯domain租约/可信读取/审批服务切片保留。
 - 仅 docs；基线沿用 LH-275 **528** tests/format205/arch106；阻塞恢复条件与待决策
-  问题记录于 [lh276 决策门](tasks/lh276-c6-user-decision-gate.md)。
+  问题记录于 [lh276 决策门](tasks/lh276-c6-user-decision-gate.md)；本地提交
+  （未 push/tag）：`9361c02` — `docs: record C6 real host user decision gate`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
