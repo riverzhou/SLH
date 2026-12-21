@@ -7587,7 +7587,8 @@ flutter analyze
   验证自定义 extensionless 路由，不把它当真实第三方 server 兼容性证据（真实
   docker-langserver 证据仍为 LH-210 内置路径）；未验证非 Windows；不做自动安装。
 - 回滚：删除 custom file_names 解析/映射/测试/文档即可回 LH-210；不迁移存储/
-  依赖/schema。本地提交见
+  依赖/schema。本地提交（未 push/tag）：`71cb858` —
+  `feat: support file_names in trusted custom language servers`；详见
   [lh211 任务卡](tasks/lh211-custom-lsp-file-names.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 

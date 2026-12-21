@@ -60,4 +60,5 @@
   文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
   adapters287（默认 `dart test`）、UI38、app57，总计 **471** 测试；Windows
   Release 成功（50.8s）。两次全量构建时间波动与改动的测试/代码无必然关系，按实记录。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`71cb858` —
+  `feat: support file_names in trusted custom language servers`；随后 docs 收尾提交。
