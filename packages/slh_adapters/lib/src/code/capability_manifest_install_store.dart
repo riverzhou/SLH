@@ -315,6 +315,51 @@ final class CapabilityManifestInstallStore {
     return List.unmodifiable(records);
   }
 
+  /// Reads one installed declaration as a validated manifest for a trusted host.
+  ///
+  /// Returns null for a missing store or absent id. The stored file must be a
+  /// regular file within the 64 KiB bound, strictly decode as a manifest and
+  /// have an id matching [id] and its derived record name; otherwise this
+  /// throws without returning any untrusted partial manifest. This read does
+  /// not enable, inject or execute the declaration.
+  CapabilityManifest? readInstalledManifest(String id) {
+    if (id.isEmpty) return null;
+    final directory = Directory(p.normalize(root.absolute.path));
+    if (!directory.existsSync()) return null;
+    if (FileSystemEntity.typeSync(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const FormatException(
+        'Capability manifest store path is not a directory.',
+      );
+    }
+    final target = _storedFileForId(id);
+    final type = FileSystemEntity.typeSync(target.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return null;
+    if (type != FileSystemEntityType.file) {
+      throw const FormatException(
+        'Stored capability manifest is not a regular file.',
+      );
+    }
+    final bytes = target.readAsBytesSync();
+    if (bytes.length > maxCapabilityManifestInstallBytes) {
+      throw const FormatException(
+        'Stored capability manifest exceeds the 64 KiB bound.',
+      );
+    }
+    final CapabilityManifest manifest;
+    try {
+      manifest = decodeCapabilityManifestJson(utf8.decode(bytes));
+    } on FormatException {
+      throw const FormatException('Stored capability manifest is invalid.');
+    }
+    if (manifest.id != id) {
+      throw const FormatException(
+        'Stored capability manifest id does not match its record name.',
+      );
+    }
+    return manifest;
+  }
+
   /// Removes only this store's own declaration copy for [id].
   ///
   /// The source workspace manifest and other files are never touched. A

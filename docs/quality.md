@@ -8805,6 +8805,20 @@ flutter analyze
   回滚：移除新增test/本记录即回LH-270。本地提交（未 push/tag）：`3be7fe2` —
   `test: cover overlapping capability approvals and revokeAll`；详见
   [lh271 任务卡](tasks/lh271-activation-overlap-test.md#3-提交)。
+### 4.362 LH-272 已安装声明可信读取 API（2026-12-22）
+- `CapabilityManifestInstallStore.readInstalledManifest(id)`新增：空id/缺store→
+  null；非目录/非普通文件（含链接）/超64KiB/strict decode失败/id与记录名不匹配
+  →FormatException；成功返回重新校验的 `CapabilityManifest?` 供受信host；只读、
+  无启用/注入/执行/写workspace/模型工具。
+- 扩既有store tests（无新计数，仍526/adapters307/format203/arch105）：缺失/未知
+  null、安装后返回v2权限与RAW prompt fragment内容（库层受信）、卸载后null、升级
+  后v3、tamper抛FormatException。定向2/2通过；format/analyze无问题。限制：
+  仅库primitive读取，无host wiring/权限执行/隔离；全量（默认env，未设SLH_*
+  gates/server路径；单次完整通过）：architecture105 文件0违规、`flutter analyze`
+  无问题、format203 文件0改；domain95、contracts2、adapters307、UI48、app74，
+  总计 **526** 测试；Windows Release构建成功（46.9s）。回滚：移除
+  readInstalledManifest方法/断言/文档即回LH-271。本地提交见
+  [lh272 任务卡](tasks/lh272-read-installed-manifest.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

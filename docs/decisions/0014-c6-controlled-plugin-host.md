@@ -143,3 +143,10 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   否则不调审批 handler 直接 null；审批动作按实际 scope 显示并声明仅内存租约；
   同id同version同scope复用，异version/scope需先revoke。仍纯domain状态gate，
   无真实执行/注入/持久化/过期时间/宿主 wiring。
+
+## 已安装声明可信读取（LH-272，2026-12-22）
+
+- `CapabilityManifestInstallStore.readInstalledManifest(id)`：空id/缺store→null；
+  非目录/非普通文件（含链接）/超64KiB/严格decode失败/记录名与manifest.id不符
+  →FormatException；成功后返回重新校验的 `CapabilityManifest?` 供受信host。
+  仅声明读取API，不启用/注入/执行/写文件；无真实host wiring。

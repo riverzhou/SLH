@@ -49,6 +49,7 @@ void main() {
     final sourceHash = sha256.convert(sourceBytes).toString();
     final store = CapabilityManifestInstallStore(storeRoot);
     expect(store.listInstalled(), isEmpty);
+    expect(store.readInstalledManifest('vendor.plugin.alpha'), isNull);
 
     final installed = store.installFromWorkspace(
       workspaceRoot: workspace.path,
@@ -60,6 +61,12 @@ void main() {
     expect(installed.sha256Hex, sourceHash);
     expect(installed.sourceRelativePath, 'manifest.json');
     expect(installed.storedFileName, matches(RegExp(r'^[a-f0-9]{64}\.json$')));
+    final loaded = store.readInstalledManifest('vendor.plugin.alpha');
+    expect(loaded, isNotNull);
+    expect(loaded!.id, installed.id);
+    expect(loaded.version, 2);
+    expect(loaded.requiredPermissions, ['read:fixture']);
+    expect(loaded.promptFragments.single.content, 'RAW_PROMPT_SENTINEL');
     expect(source.readAsBytesSync(), orderedEquals(sourceBytes));
     final storedFiles = storeRoot.listSync().whereType<File>().toList();
     expect(storedFiles, hasLength(1));
@@ -82,6 +89,7 @@ void main() {
     expect(store.uninstall('vendor.plugin.unknown'), isFalse);
     expect(store.uninstall('vendor.plugin.alpha'), isTrue);
     expect(store.listInstalled(), isEmpty);
+    expect(store.readInstalledManifest('vendor.plugin.alpha'), isNull);
     expect(source.readAsBytesSync(), orderedEquals(sourceBytes));
     expect(store.uninstall('vendor.plugin.alpha'), isFalse);
     final reinstalled = store.installFromWorkspace(
@@ -101,6 +109,7 @@ void main() {
     expect(upgraded.id, installed.id);
     expect(upgraded.sha256Hex, sha256.convert(upgradedBytes).toString());
     expect(store.listInstalled().single.version, 3);
+    expect(store.readInstalledManifest('vendor.plugin.alpha')!.version, 3);
     expect(
       File(p.join(storeRoot.path, upgraded.storedFileName)).readAsBytesSync(),
       orderedEquals(upgradedBytes),
@@ -174,6 +183,10 @@ void main() {
       File(p.join(storeRoot.path, installed.storedFileName))
           .writeAsStringSync('{"unknown":1}');
       expect(() => store.listInstalled(), throwsA(isA<FormatException>()));
+      expect(
+        () => store.readInstalledManifest('vendor.plugin.alpha'),
+        throwsA(isA<FormatException>()),
+      );
     },
   );
 }
