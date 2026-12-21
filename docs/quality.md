@@ -8419,6 +8419,15 @@ flutter analyze
   即回 LH-247。本地提交（未 push/tag）：`3b2aaf1` —
   `feat: add red_list to structured working set notes`；详见
   [lh248 任务卡](tasks/lh248-working-set-red-list.md#4-验证与提交)。
+### 4.339 LH-249 只读 trace UI 安全设计评审（2026-12-21，仅 docs）
+- A 首切片 LH-248 后转 B：现有 domain trace summary/render/JSON CLI，UI无入口。
+  本轮仅做首切片设计：app composition root 显式读取一个 bounded trace file，
+  UI只接收不可变 metadata summary/已清洗 timeline；UI不IO、不自动扫描/上传；
+  展示只读/untrusted/partial 提示，不声称完整会话、不提供重演/恢复/执行。
+- 验收需 widget tests+architecture+既有 fixtures 后续实现；rotation/加密/
+  签名/恢复需单独 ADR/确认，本轮不做。无生产/测试/依赖改动，沿用 LH-248
+  501/format184/arch95，不重跑全量门。详见
+  [lh249 设计卡](tasks/lh249-trace-readonly-ui-design.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
