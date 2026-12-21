@@ -39,7 +39,7 @@
   下载上传剪贴板、C5 更深长任务/压缩/回放、C6 插件/发布等已授权方向；各新能力仍
   先 ADR/最小切片/权限与边界/测试，不得把确认当已实现；跨平台实测仍暂缓。
 - **C4 受控输入（用户已确认 C：AB 都做、全部授权；LH-95/LH-96 均已交付）**：
-  [ADR 0010](decisions/0010-c4-controlled-input-proposal.md) 已接受。LH-95 新增
+  [ADR 0010](docs/decisions/0010-c4-controlled-input-proposal.md) 已接受。LH-95 新增
   domain `SlhInputApprovalBroker`、UI 审批 panel、CLI 交互确认、`browser_interact`
   （gate `SLH_CODE_MODE=edit`+`SLH_OBSERVE=1`+`SLH_BROWSER_INTERACT=1`，v11 prompt）；
   每次调用必须用户逐次批准，无 surface/拒绝/取消零动作，隔离临时 headless，

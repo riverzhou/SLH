@@ -57,6 +57,9 @@
   的 symbols+diagnostics，不声称 `.bash`、全部语法/hover/completion/format；
   仅 Windows 实测。无 shellcheck 的 false-clean 是外部工具限制，不能称全语言
   Bash 诊断完整支持。
+- 后续对齐：LH-234 已为可信内置 Bash preset 加缺失 shellcheck 时的 fail-closed
+  guard（仍不自动安装，不做任意 shell 执行）；本条“未加运行时 guard”仅描述
+  LH-233 当轮状态。
 - 成本：只更新安装提示与既有条件 test；无依赖/网络测试/后台；临时 GPLv3
   shellcheck 仅验证不交付、仓库不捆绑/分发。
 - 回滚：回滚 Bash installHint 与测试增强/文档即回 LH-232；无依赖/schema/存储迁移。

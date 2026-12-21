@@ -8180,6 +8180,8 @@ flutter analyze
 - 限制：shellcheck 是 bashls diagnostics 外部依赖，缺失可能 false-clean；本轮
   只更新安装提示/测试，不加运行时探测/gate/自动安装；只测单合法/坏 .sh
   fixture 的 symbols+diagnostics，不声称全部 Bash 语法/能力；仅 Windows。
+- 后续对齐：LH-234 已补可信内置 Bash preset 缺 shellcheck 时 fail-closed
+  guard（不自动安装/不执行用户脚本）；本条限制描述的是 LH-233 当轮状态。
 - 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过；无 bashls/
   shellcheck PATH/env 时该条件真实 test 提前返回）：architecture95 文件0违规、
   `flutter analyze` 无问题、format184 文件0改；domain89、contracts2、adapters301、
@@ -8224,6 +8226,17 @@ flutter analyze
   迁移。本地提交（未 push/tag）：`ce9f6cf` —
   `fix: fail Bash diagnostics closed when shellcheck is missing`；详见
   [lh234 任务卡](tasks/lh234-bash-diagnostics-missing-shellcheck.md#4-验证与提交)。
+### 4.326 LH-236 近期能力/文档一致性审计（2026-12-21，仅 docs）
+- 核对 README/AGENTS/roadmap 当前基线一致：498 测试（domain89/contracts2/
+  adapters302/UI38/app67）、format184/arch95，均对应 LH-234 全量门；无“待本轮/
+  待全量/见紧随收尾”占位。历史 497/301 仅作为当轮记录保留。
+- 本地 Markdown 链接审计 126 个（README/AGENTS/roadmap/quality + lh23*.md，
+  跳过 HTTP/锚点）：1 缺失为 AGENTS 的 ADR 0010 相对链接指向 `decisions/...`
+  （真实在 docs/decisions），改为 `docs/decisions/...`；重查0 missing。修复 LH-233 task/
+  §4.324 的“未加运行时 guard”历史限制，补注 LH-234 已加可信 Bash fail-closed
+  guard（仍不自动安装/不执行用户脚本）。
+- 仅 docs，无生产/测试/依赖/存储变更；不重跑全量门。详见
+  [lh236 审计卡](tasks/lh236-docs-consistency-audit.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
