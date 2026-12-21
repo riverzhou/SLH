@@ -5567,6 +5567,21 @@ flutter analyze
 - 纯文档更新，不新增授权/代码/依赖；当前完整门基线 **354 tests**
   （domain49/contracts2/adapters240/UI38/app25，见 §4.169）。
 
+### 4.171 LH-136 后重复 adapters/UI 稳定性验证（2026-12-21）
+- 目的：LH-135/136 统一正尺寸与完整 PNG IHDR header 校验后，复查真实截图像素
+  路径周边全套件稳定性。
+- 结果（compact，独立进程；HEAD `b4d9258`，文档差异，生产同 `14d684f`）：
+  - adapters extra run 1：`00:50 +240: All tests passed!`
+  - adapters extra run 2：`00:50 +240: All tests passed!`
+  - UI repeat：`00:04 +38: All tests passed!`
+  - 加上 LH-136 全量门首轮（adapters240/UI38）已连续3次通过；日志
+    `/tmp/slh_adapters_lh136_full.log`、`_stability_1.log`、`_stability_2.log`、
+    `/tmp/slh_ui_lh136_stability_ui.log`（临时未入库）。
+- 当前完整门基线：**354 tests**（domain49/contracts2/adapters240/UI38/app25）、
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功；
+  本轮无生产/测试变化。
+- 限制：本机 Windows 重复通过不构成其他平台/无偶发保证；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
