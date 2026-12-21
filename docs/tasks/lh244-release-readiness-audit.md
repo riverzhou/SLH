@@ -26,4 +26,5 @@
 
 ## 3. 验证与提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`20b598e` —
+  `docs: record release-readiness integrity audit`；无生产/测试/依赖改动。
