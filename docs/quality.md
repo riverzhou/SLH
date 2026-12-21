@@ -8140,7 +8140,9 @@ flutter analyze
 - 限制：固定公开字段（不导出endpoint/budget/thinking/策略）；--json不匹配
   --list-profiles 时拒绝；不改 profile registry 安全/资产解析；仅Windows实测。
 - 回滚：移除JSON renderer/flag/usage/测试/文档即回 LH-230；无依赖/schema/存储迁移。
-  本地提交见 [lh231 任务卡](tasks/lh231-list-profiles-json.md#4-验证与提交)。
+  本地提交（未 push/tag）：`9fc67f6` —
+  `feat: add JSON output for CLI profile listing`；详见
+  [lh231 任务卡](tasks/lh231-list-profiles-json.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
