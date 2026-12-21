@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-146）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-147）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -256,7 +256,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-146 后）：362 测试（domain 49/contracts 2/adapters 248/UI 38/app 25）、
+最近基线（2026-12-21 LH-147 后）：363 测试（domain 49/contracts 2/adapters 249/UI 38/app 25）、
 格式 148 文件、架构 77 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

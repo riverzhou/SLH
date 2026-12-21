@@ -9,13 +9,13 @@ const maxDesktopScreenshotDimension = 4096;
 const maxDesktopScreenshotPixels = 16 * 1024 * 1024;
 
 final class _Rect extends Struct {
-  @Uint32()
+  @Int32()
   external int left;
-  @Uint32()
+  @Int32()
   external int top;
-  @Uint32()
+  @Int32()
   external int right;
-  @Uint32()
+  @Int32()
   external int bottom;
 }
 

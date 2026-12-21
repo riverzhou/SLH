@@ -19,6 +19,29 @@ int _showWindow(int hwnd, int command) {
   >('ShowWindow')(Pointer<Void>.fromAddress(hwnd), command);
 }
 
+void _moveWindow(int hwnd, int x, int y) {
+  _user32.lookupFunction<
+    Int32 Function(
+      Pointer<Void>,
+      Pointer<Void>,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+      Uint32,
+    ),
+    int Function(Pointer<Void>, Pointer<Void>, int, int, int, int, int)
+  >('SetWindowPos')(
+    Pointer<Void>.fromAddress(hwnd),
+    nullptr,
+    x,
+    y,
+    0,
+    0,
+    0x0001 | 0x0004,
+  );
+}
+
 void _setWindowText(int hwnd, String text) {
   final buffer = text.toNativeUtf16();
   try {
@@ -681,6 +704,35 @@ void main() {
         }
       }
       expect(colors.length, greaterThan(5));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'desktop_screenshot handles a window positioned at negative coordinates',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      _moveWindow(hwnd, -120, 120);
+      final screenshot = createObservationTools(workspace.path)
+          .singleWhere((tool) => tool.spec.name == 'desktop_screenshot');
+      final result = await screenshot.call({'hwnd': hwnd});
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('width: 480'));
+      expect(result.text, contains('height: 460'));
+      final pathMatch = RegExp(
+        r'^screenshot: (.+)$',
+        multiLine: true,
+      ).firstMatch(result.text);
+      expect(pathMatch, isNotNull, reason: result.text);
+      final artifact = File(pathMatch!.group(1)!.trim());
+      addTearDown(() {
+        if (artifact.existsSync()) artifact.deleteSync();
+      });
+      expect(artifact.existsSync(), isTrue);
+      expect(artifact.lengthSync(), greaterThan(100));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

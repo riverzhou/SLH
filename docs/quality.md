@@ -5852,6 +5852,24 @@ flutter analyze
 - 未验证/限制：仅自建Win32 probe失败路径；未验证capture API异常/真实第三方/
   硬件加速/受保护窗口/高DPI/其它平台/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.183 LH-147 desktop_screenshot 有符号 RECT 支持负位置窗口（2026-12-21）
+- 修复（`win32_desktop_screenshot.dart`，R1+0/无新接口/依赖/权限变化）：
+  `_Rect` 的 left/top/right/bottom FFI 字段由 `@Uint32()` 改为 `@Int32()`，匹配
+  Win32 RECT LONG/32-bit signed；right-left/bottom-top 可在多屏/主屏左侧负坐标
+  正确得到正宽高；其它捕获/PNG/边界/释放/错误语义不变；无字段/公开类型新增。
+- 测试：desktop_input_tools_test 新 helper `_moveWindow` 用 user32
+  SetWindowPos(SWP_NOSIZE|SWP_NOZORDER=0x0005) 移动真实probe到(-120,120)；
+  新真实 Windows test `desktop_screenshot handles a window positioned at negative
+  coordinates`：desktop_screenshot call→isError false/width480/height460/artifact
+  存在且length>100；tearDown删artifact/停止probe；定向passed；原positive probe
+  像素/拒绝测试保持。新增1 test：adapters248→**249**，总测试362→**363**；
+  format148、架构77不变。
+- 自动化证据（**363 测试**通过：domain49/contracts2/adapters249/UI38/app25；
+  format148、架构77文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：仅单机Windows窗口移至负x，不验证物理多显示器/跨屏/DPI/高DPI/
+  负top/受保护/硬件加速窗口；其它平台/真实模型A/B未做；Windows-first CUA/
+  工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
