@@ -709,6 +709,64 @@ void main() {
   );
 
   test(
+    'desktop_type_text sends approved printable chars and redacts the payload',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tools = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopRawText: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      );
+      final typeTool = tools.singleWhere(
+        (tool) => tool.spec.name == 'desktop_type_text',
+      );
+      for (final invalid in ['', 'a\nb', 'a\u0000b']) {
+        final result = await typeTool.call({'hwnd': hwnd, 'text': invalid});
+        expect(result.isError, isTrue, reason: result.text);
+        expect(result.text, contains('printable characters'));
+      }
+      expect(requests, isEmpty);
+
+      final result = await typeTool.call({'hwnd': hwnd, 'text': 'Az9'});
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('<redacted: 3 chars>'));
+      expect(result.text, isNot(contains('Az9')));
+      expect(requests, hasLength(1));
+      expect(requests.single.toolName, 'desktop_type_text');
+      final actions = requests.single.actions.join('\n');
+      expect(actions, contains('<redacted: 3 chars>'));
+      expect(actions, isNot(contains('Az9')));
+      var names = <String>[];
+      for (var attempt = 0; attempt < 100; attempt++) {
+        names = win32
+            .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+            .nodes
+            .map((node) => node.name)
+            .toList();
+        if (names.contains('Typed Az9 3')) break;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(names, contains('Typed Az9 3'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'desktop_click posts approved client clicks only inside the window bounds',
     () async {
       if (!Platform.isWindows) return;

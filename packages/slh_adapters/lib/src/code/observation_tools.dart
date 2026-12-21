@@ -13,6 +13,7 @@ import '../platform/win32_desktop.dart';
 import '../platform/win32_desktop_screenshot.dart';
 import '../platform/win32_desktop_key.dart';
 import '../platform/win32_desktop_mouse.dart';
+import '../platform/win32_desktop_text.dart';
 import 'screenshot_artifact_tracker.dart';
 import 'screenshot_png_bounds.dart';
 import 'slh_agent_tool.dart';
@@ -2232,6 +2233,7 @@ List<SlhAgentTool> createControlledInputTools(
   bool desktopInteract = false,
   bool desktopRawKeys = false,
   bool desktopRawMouse = false,
+  bool desktopRawText = false,
   Set<String> desktopProcessAllowlist = const {},
 }) {
   final root = Directory(p.canonicalize(workspaceRoot)).absolute;
@@ -2484,6 +2486,47 @@ List<SlhAgentTool> createControlledInputTools(
           },
         ),
         run: (input) => _desktopClick(
+          root,
+          input,
+          approvalBroker: approvalBroker,
+          processAllowlist: desktopProcessAllowlist,
+        ),
+      ),
+    if (desktopRawText)
+      _ObservationTool(
+        spec: const SlhToolSpec(
+          name: 'desktop_type_text',
+          description:
+              'Controlled Windows text input via PostMessageW WM_CHAR only, '
+              'after explicit per-call user approval. Explicit visible '
+              'non-minimized top-level hwnd from desktop_list_windows must be '
+              'in the composition-root allowlist. text is 1..200 non-control '
+              'printable characters (no ASCII control/NUL); sent as UTF-16 '
+              'code-unit WM_CHAR messages to that window only. No clipboard, '
+              'IME, modifiers, cursor movement, global hook, focus or '
+              'activation. Text is redacted from approval/evidence/output. '
+              'Denial/cancel/no surface sends nothing; approval is single-use. '
+              'Delivery is not confirmation of app behavior; verify by '
+              'read-only observation. Windows only.',
+          displayName: '受控桌面文本消息输入',
+          readOnly: false,
+          maxOutputChars: 4000,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'hwnd': {
+                'type': 'integer',
+                'minimum': 1,
+                'description':
+                    'Decimal visible top-level hwnd from desktop_list_windows',
+              },
+              'text': {'type': 'string', 'minLength': 1, 'maxLength': 200},
+            },
+            'required': ['hwnd', 'text'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => _desktopTypeText(
           root,
           input,
           approvalBroker: approvalBroker,
@@ -3199,6 +3242,102 @@ _captureInteractScreenshot(_CdpClient client) async {
     width: width,
     height: height,
     digest: sha256.convert(bytes).toString(),
+  );
+}
+
+Future<SlhToolResult> _desktopTypeText(
+  Directory root,
+  Map<String, Object?> input, {
+  required SlhInputApprovalBroker approvalBroker,
+  required Set<String> processAllowlist,
+}) async {
+  if (!Platform.isWindows) {
+    return const SlhToolResult.error(
+      'desktop_type_text is currently implemented for Windows only.',
+    );
+  }
+  final hwnd = input['hwnd'];
+  final text = input['text'];
+  if (hwnd is! int || hwnd <= 0) {
+    return const SlhToolResult.error(
+      'hwnd must be a positive integer reported by desktop_list_windows.',
+    );
+  }
+  if (text is! String ||
+      text.isEmpty ||
+      text.length > 200 ||
+      text.codeUnits.any((unit) => unit < 0x20 || unit == 0x7F)) {
+    return const SlhToolResult.error(
+      'text must be 1..200 printable characters without ASCII control '
+      'characters.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Window is not a visible non-minimized top-level window; no text was '
+      'sent.',
+    );
+  }
+  final rows = listWin32Windows().where((row) => row.hwnd == hwnd);
+  if (rows.isEmpty) {
+    return const SlhToolResult.error(
+      'Window is no longer in desktop_list_windows; no text was sent.',
+    );
+  }
+  final window = rows.first;
+  if (!processAllowlist.contains(window.processName.toLowerCase())) {
+    final allowed = processAllowlist.toList()..sort();
+    return SlhToolResult.error(
+      'Window process is not in the desktop input allowlist '
+      '(${allowed.join(', ')}); no text was sent.',
+    );
+  }
+  final redacted = _redactedText(text);
+  final request = SlhInputApprovalRequest(
+    toolName: 'desktop_type_text',
+    target:
+        'hwnd $hwnd · ${_boundedApprovalField(window.processName, 120)} · '
+        '${_boundedApprovalField(window.title, 200)}',
+    actions: [
+      'type text $redacted via WM_CHAR to this window only',
+      'no clipboard/IME/modifiers/global hook/focus/activation; one approval',
+    ],
+  );
+  final decision = await approvalBroker.request(request);
+  if (!decision.approved) {
+    return SlhToolResult.error(
+      'Input approval denied '
+      '(${_boundedApprovalField(decision.reason ?? 'denied', 120)}): no text '
+      'was sent.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Approved window is no longer visible and non-minimized; no text was '
+      'sent.',
+    );
+  }
+  final fresh = listWin32Windows().where((row) => row.hwnd == hwnd);
+  if (fresh.isEmpty ||
+      fresh.first.processName != window.processName ||
+      fresh.first.title != window.title) {
+    return const SlhToolResult.error(
+      'Approved window changed identity after approval; no text was sent.',
+    );
+  }
+  if (!postWin32TextChars(hwnd, text)) {
+    return const SlhToolResult.error(
+      'Windows text message failed; delivery is not confirmed.',
+    );
+  }
+  return SlhToolResult(
+    text:
+        'Controlled Windows text message completed after per-call user '
+        'approval (PostMessageW WM_CHAR to hwnd $hwnd only; no clipboard/IME/'
+        'modifiers/cursor/global hook/focus/activation).\n'
+        'text: $redacted (${text.runes.length} chars)\n'
+        'Delivery of the posted messages is not confirmation of application '
+        'behavior; verify resulting state with read-only observation.',
   );
 }
 

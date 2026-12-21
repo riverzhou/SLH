@@ -5962,6 +5962,40 @@ flutter analyze
   右键中键/双击拖动/真实光标/高DPI/其它平台/真实模型A/B；不保证应用行为，仅post
   消息证据；Windows-first CUA/工程深化待续。
 
+### 4.188 LH-152 Windows desktop_type_text 审批后 WM_CHAR 有界脱敏文本输入（2026-12-21）
+- 生产（用户确认Windows-first raw keyboard/text方向；默认隐藏）：
+  - 新platform/win32_desktop_text.dart（arch79→80/format150→151）：
+    postWin32TextChars(hwnd,text)校验1..200 UTF-16 code units、拒绝ASCII控制
+    (<0x20/0x7F)；每unit PostMessageW WM_CHAR0x0102 wParam=unit lParam1到显式hwnd；
+    失败false；Windows-only；无剪贴板/IME/修饰键/坐标/全局hook/焦点/激活。
+  - observation_tools createControlledInputTools新desktopRawText=false；true才加
+    desktop_type_text；schema hwnd min1 + text string min1 max200 required/
+    additionalProperties false/readOnly=false/maxOutputChars4000；description说明
+    限制/脱敏/delivery不确认app行为；handler Windows/hwnd/字符串边界/current
+    visible nonminimized/allowlist；逐调用审批 toolName desktop_type_text/bounded
+    target/actions text `<redacted: N chars>` + WM_CHAR only；denied零消息；批准
+    后重验current/minimized/identity；postWin32TextChars；失败error；成功输出
+    text脱敏+长度、不含原文，提示read-only验证；无其他动作。
+  - chat_bootstrap/cli_code_session只在desktopInteract gate开时传desktopRawText:
+    true；默认不暴露；无新依赖/网络/存储/剪贴板/IME。
+- 测试：fixture WndProc WM_CHAR0x0102累计_typed写 `Typed <text> N` 真实状态；
+  新真实Windows test `desktop_type_text sends approved printable chars and
+  redacts the payload`：空/换行/NUL pre-approval error/requests空；批准'Az9'→
+  success/输出与审批actions含`<redacted: 3 chars>`且不含Az9；requests1 toolName
+  desktop_type_text；真实UIA tree `Typed Az9 3`；定向passed。新增1 test：
+  adapters252→**253**，总测试366→**367**；format151、架构80。
+- 自动化证据（**367 测试**通过：domain49/contracts2/adapters253/UI38/app25；
+  format151、架构80文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 测试互作如实记录：首次并行全量发现新增fixture WM_CHAR处理器把先前
+  desktop_send_key Enter消息经TranslateMessage生成的`\r`WM_CHAR也累计为Typed
+  状态，覆盖Key Enter证据；修正fixture WM_CHAR仅处理可打印>=0x20且!=0x7F，
+  不改变生产代码；两定向均passed，完整adapters重跑 `01:19 +253: All tests
+  passed!`，UI/app/build随后通过。
+- 未验证/限制：仅自建WndProc窗口；未验证真实第三方/焦点子控件/键盘布局/IME/
+  Unicode代理对组合/剪贴板/密码控件/模态窗口/高DPI/其它平台/真实模型A/B；
+  不保证目标应用行为；文本在内存消息队列/审批与输出脱敏但目标窗口自身可能保留；
+  Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
