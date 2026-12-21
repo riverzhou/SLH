@@ -1309,6 +1309,25 @@ if true then
     );
     expect(missing.text, isNot(contains('No diagnostics matched.')));
 
+    final missingAllLanguages = await tools['code_diagnostics']!.call({
+      'paths': ['sample.sh'],
+      'all_languages': true,
+      'timeout_ms': 30000,
+    });
+    expect(
+      missingAllLanguages.isError,
+      isTrue,
+      reason: missingAllLanguages.text,
+    );
+    expect(
+      missingAllLanguages.text,
+      contains('Bash/Shell diagnostics require shellcheck on PATH.'),
+    );
+    expect(
+      missingAllLanguages.text,
+      isNot(contains('No diagnostics matched.')),
+    );
+
     final missingRegistry = LanguageServerRegistry.fromEnvironment(
       environment: env,
     );

@@ -8237,6 +8237,20 @@ flutter analyze
   guard（仍不自动安装/不执行用户脚本）。
 - 仅 docs，无生产/测试/依赖/存储变更；不重跑全量门。详见
   [lh236 审计卡](tasks/lh236-docs-consistency-audit.md)。
+### 4.327 LH-237 Bash guard 的 all_languages 路径回归（2026-12-21，仅 test）
+- 在既有 `Bash diagnostics fail closed with an actionable error when shellcheck
+  is absent` test 追加 `code_diagnostics(paths:['sample.sh'], all_languages:true)`：
+  同一 dummy Bash server/PATH 缺 shellcheck，`isError=true`、包含
+  `Bash/Shell diagnostics require shellcheck on PATH.`、不含
+  `No diagnostics matched.`；确认聚合路径经 `_codeDiagnosticsLsp` 同样传播
+  guard 错误、不吞掉。
+- 定向 guard test 1/1通过；无生产/测试数量变化（仍498/adapters302/domain89/
+  UI38/app67），format184/arch95 不变；无依赖/存储/权限变更。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
+  adapters302、UI38、app67，总计 **498** 测试；Windows Release 构建成功（4.8s）。
+- 回滚：移除新增 all_languages 断言/本卡即回 LH-236。本地提交见
+  [lh237 任务卡](tasks/lh237-bash-guard-all-languages.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
