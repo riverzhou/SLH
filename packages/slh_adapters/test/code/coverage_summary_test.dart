@@ -985,4 +985,120 @@ if __name__ == "__main__":
       expect(jacoco.readAsStringSync(), contains('decoy.py'));
     },
   );
+
+  test(
+    'coverage_summary reads Clover XML statement lines and file metrics',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-clover-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final report = File(p.join(root.path, 'clover.xml'))
+        ..writeAsStringSync('''<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1700000000">
+  <!-- decoy <report name="not-root"/> -->
+  <project timestamp="1700000000" name="demo">
+    <file name="src/Foo.php">
+      <class name="Foo" namespace="App">
+        <metrics complexity="2" methods="2" coveredmethods="1" conditionals="2"
+          coveredconditionals="1" statements="3" coveredstatements="2"/>
+      </class>
+      <line num="10" type="method" name="run" visibility="public" count="1"/>
+      <line num="12" type="stmt" count="1"/>
+      <line num="14" type="stmt" count="0"/>
+      <line num="16" type="stmt" count="1"/>
+      <metrics loc="20" ncloc="16" classes="1" methods="2" coveredmethods="1"
+        conditionals="2" coveredconditionals="1" statements="3"
+        coveredstatements="2"/>
+    </file>
+    <package name="App\\Sub">
+      <file name="src/Sub/Bar.php">
+        <line num="3" type="stmt" count="0"/>
+        <metrics conditionals="0" coveredconditionals="0" statements="1"
+          coveredstatements="0"/>
+      </file>
+    </package>
+    <metrics files="2" statements="4" coveredstatements="2" conditionals="2"
+      coveredconditionals="1"/>
+  </project>
+</coverage>
+''');
+      final bytesBefore = report.readAsBytesSync();
+      final hash = sha256.convert(bytesBefore).toString();
+      final result = await _tools(
+        root.path,
+      )['coverage_summary']!.call({'path': 'clover.xml'});
+      expect(result.isError, isFalse, reason: result.text);
+      expect(
+        result.text,
+        contains(
+          'Clover XML coverage summary (read-only; no tests or coverage '
+          'command was run):',
+        ),
+      );
+      expect(result.text, contains('report: clover.xml'));
+      expect(result.text, contains('report sha256: $hash'));
+      expect(result.text, contains('format: clover XML'));
+      expect(result.text, contains('files: 2'));
+      expect(result.text, contains('line coverage: 2/4 (50.0%)'));
+      expect(result.text, contains('branch coverage: 1/2 (50.0%)'));
+      expect(
+        result.text,
+        contains(
+          '- src/Sub/Bar.php: lines 0/1 (0.0%), branches 0/0 (n/a); '
+          'uncovered_lines=3',
+        ),
+      );
+      expect(
+        result.text,
+        contains(
+          '- src/Foo.php: lines 2/3 (66.7%), branches 1/2 (50.0%); '
+          'uncovered_lines=14',
+        ),
+      );
+      expect(
+        result.text,
+        contains('Summary: 2 shown of 2 coverage files (max_files 20).'),
+      );
+      expect(report.readAsBytesSync(), bytesBefore);
+    },
+  );
+
+  test(
+    'coverage_summary rejects malformed Clover XML without opening sources',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-clover-bad-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final report = File(p.join(root.path, 'clover.xml'));
+      final tools = _tools(root.path);
+      final cases = <(String, String)>[
+        (
+          '<coverage><project><file name="A.php">'
+              '<line num="1" type="stmt" count="-1"/>'
+              '</file></project></coverage>',
+          'invalid num/count',
+        ),
+        (
+          '<coverage><project><file name="A.php">'
+              '<line num="1" type="unknown" count="1"/>'
+              '</file></project></coverage>',
+          'unknown type',
+        ),
+        (
+          '<coverage><project><file name="A.php">'
+              '<line num="1" type="stmt" count="1"/>'
+              '<metrics conditionals="0" coveredconditionals="1"/>'
+              '</file></project></coverage>',
+          'invalid conditionals/coveredconditionals',
+        ),
+      ];
+      for (final entry in cases) {
+        report.writeAsStringSync(entry.$1);
+        final result = await tools['coverage_summary']!.call({
+          'path': 'clover.xml',
+        });
+        expect(result.isError, isTrue, reason: entry.$1);
+        expect(result.text, contains('Invalid Clover XML report'));
+        expect(result.text, contains(entry.$2));
+      }
+    },
+  );
 }

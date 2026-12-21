@@ -7868,6 +7868,41 @@ flutter analyze
   本地提交（未 push/tag）：`67b00bc` —
   `fix: route XML coverage reports by their real root element`；详见
   [lh221 任务卡](tasks/lh221-coverage-xml-root-routing.md#4-验证与提交)。
+### 4.313 LH-222 coverage_summary 只读 Clover XML（2026-12-21）
+- 生产：新 coverage_clover_xml.dart（无外部依赖）`parseCloverXml` 安全扫描 XML
+  （拒绝 DTD/DOCTYPE/未知实体/重复属性/错配标签/嵌套>64），要求 coverage 根与
+  project 内 file（name/path），file 内 `type=stmt` 的 num/count 计语句行与
+  uncovered_lines；method/cond 行不充作语句；file 级 metrics 的
+  conditionals/coveredconditionals 校验非负/hit≤found 后计 branch，缺失默认
+  0/0；重复 num/负值/未知 type/畸形 metrics 拒绝；不打开引用源文件。
+- coverage_summary 路由：根 report 仍 JaCoCo；根 coverage 先 Cobertura parser，
+  失败后尝试 Clover，成功输出 `Clover XML coverage summary (read-only...)`/
+  format clover XML/files/line+branch/按最差行覆盖排序/max_files/样例/12000
+  输出/hash；Clover 也失败时含 project 标记返回 Invalid Clover XML report，否则
+  返回原 Invalid Cobertura XML report（既有错误回归保真）。Tool schema 描述
+  同步。无新依赖/pubspec/工具/权限/存储/prompt；Cobertura/JaCoCo 成功路径不变。
+- 外部设计参考（仅离线阅读，不复制代码/不新增依赖）：2026-12-21 读取
+  <https://raw.githubusercontent.com/sebastianbergmann/php-code-coverage/main/src/Report/Clover.php>
+  的当前生成逻辑（file name、stmt/method line count、file metrics 分支）。
+- 测试：coverage_summary_test.dart +2（adapters295→297，总481→**483**）：
+  1) Clover fixture 两 file（含 package、method 行、stmt 两覆盖/一未覆盖、
+     file-level branch2/1 与第二个 branch0 未覆盖）：files2、line2/4(50.0%)、
+     branch1/2(50.0%)、最差 src/Sub/Bar.php lines0/1 uncovered_lines=3、
+     src/Foo.php lines2/3 branches1/2 uncovered_lines=14、report/hash/format
+     clover XML、bytes unchanged、decoy comment `<report>` 不误路由；
+  2) 3 个畸形（stmt count=-1、line type=unknown、file metrics
+     coveredconditionals>conditionals）均 Invalid Clover XML report 含对应
+     受控错误。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture94
+  文件0违规、`flutter analyze` 无问题、format182 文件0改；domain87、contracts2、
+  adapters297、UI38、app59，总计 **483** 测试；Windows Release 构建成功（31.7s）。
+- 限制：只按 type=stmt 计语句行，method/cond 不参与行覆盖；分支只用 file-level
+  metrics、缺失则0/0，不声称逐分支行映射；Clover 仅 Cobertura 失败后 fallback，
+  含 project 的错误归类；未运行真实 PHPUnit/Xdebug 报告（格式依据上游源码+
+  结构化 fixture）；仅 Windows 实测。
+- 回滚：移除 Clover parser/fallback/schema 描述/测试/文档即回 LH-221；无依赖/
+  存储/schema 迁移。本地提交见
+  [lh222 任务卡](tasks/lh222-clover-xml-coverage.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

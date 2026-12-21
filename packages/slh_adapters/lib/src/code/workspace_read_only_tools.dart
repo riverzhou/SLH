@@ -9,6 +9,7 @@ import 'package:slh_domain/slh_domain.dart';
 
 import '../platform/win32_job.dart';
 import 'coverage_cobertura_xml.dart';
+import 'coverage_clover_xml.dart';
 import 'coverage_go_profile.dart';
 import 'coverage_istanbul_json.dart';
 import 'coverage_jacoco_xml.dart';
@@ -923,9 +924,11 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'coverage-final.json (statementMap/s line coverage, branchMap/b '
             'branches) or Cobertura XML (line hits and condition-coverage '
             'branch counts) or JaCoCo XML (sourcefile line ci/mi/cb/mb line '
-            'and branch counts). path is a workspace-relative report file such as '
+            'and branch counts) or Clover XML (stmt line count and file-level '
+            'conditionals/coveredconditionals branch metrics). path is a '
+            'workspace-relative report file such as '
             'coverage/lcov.info, coverage.out, coverage.json or '
-            'coverage-final.json, coverage.xml or jacoco.xml. For LCOV it dedupes repeated line/branch '
+            'coverage-final.json, coverage.xml, jacoco.xml or clover.xml. For LCOV it dedupes repeated line/branch '
             'hits and returns total/per-file hit/found counts, percentages '
             'and up to 12 uncovered line samples per file; for Go profiles it '
             'returns statement hit/found counts, percentages and up to 8 '
@@ -935,6 +938,8 @@ List<SlhAgentTool> createCodingWorkspaceTools(
             'uncovered lines per file; for Cobertura XML it returns line/branch '
             'totals and up to 12 uncovered lines per file; for JaCoCo XML it '
             'returns line/branch totals and up to 12 uncovered lines per file. '
+            'For Clover XML it returns line/branch totals from statement lines '
+            'and file metrics, plus up to 12 uncovered line samples per file. '
             'Does not run tests, invoke coverage '
             'tools, open referenced source paths, or modify files. max_files '
             '1..100 (default 20); output <=12000 chars; malformed or >8 MiB '
@@ -5094,12 +5099,98 @@ final class _Workspace {
           text: _clipBashOutput(out.toString().trimRight(), 12000),
         );
       }
-      final CoberturaCoverageSummary report;
+      CoberturaCoverageSummary? cob;
+      String? cobError;
       try {
-        report = parseCoberturaXml(text, workspaceRoot: canonicalRoot);
+        cob = parseCoberturaXml(text, workspaceRoot: canonicalRoot);
       } on FormatException catch (e) {
-        return _fail('Invalid Cobertura XML report: ${e.message}');
+        cob = null;
+        cobError = e.message;
       }
+      if (cob == null) {
+        try {
+          final report = parseCloverXml(text, workspaceRoot: canonicalRoot);
+          final ordered = [...report.files]
+            ..sort((a, b) {
+              double lineRatio(CloverFileCoverage file) =>
+                  file.linesFound == 0 ? 2.0 : file.linesHit / file.linesFound;
+              var order = lineRatio(a).compareTo(lineRatio(b));
+              if (order != 0) return order;
+              order = (b.linesFound - b.linesHit).compareTo(
+                a.linesFound - a.linesHit,
+              );
+              if (order != 0) return order;
+              return a.path.compareTo(b.path);
+            });
+          final shown = ordered.take(maxFiles).toList(growable: false);
+          final out = StringBuffer()
+            ..writeln(
+              'Clover XML coverage summary (read-only; no tests or coverage '
+              'command was run):',
+            )
+            ..writeln('report: ${_relative(filePath)}')
+            ..writeln(
+              'report sha256: ${_hashBytes(bytes)} '
+              '(at query time; re-run after report changes)',
+            )
+            ..writeln('format: clover XML')
+            ..writeln('files: ${report.files.length}')
+            ..writeln(
+              'line coverage: ${report.linesHit}/${report.linesFound} '
+              '(${percent(report.linesHit, report.linesFound)})',
+            )
+            ..writeln(
+              'branch coverage: ${report.branchesHit}/${report.branchesFound} '
+              '(${percent(report.branchesHit, report.branchesFound)})',
+            )
+            ..writeln(
+              'files sorted worst line coverage first; showing ${shown.length} '
+              'of ${ordered.length}:',
+            );
+          for (final file in shown) {
+            final line = StringBuffer(
+              '- ${_singleLineClip(file.path, 200)}: '
+              'lines ${file.linesHit}/${file.linesFound} '
+              '(${percent(file.linesHit, file.linesFound)}), '
+              'branches ${file.branchesHit}/${file.branchesFound} '
+              '(${percent(file.branchesHit, file.branchesFound)})',
+            );
+            if (file.uncoveredLines.isNotEmpty) {
+              final sample = file.uncoveredLines
+                  .take(12)
+                  .map((lineNumber) => '$lineNumber')
+                  .join(',');
+              final more = file.uncoveredLines.length > 12
+                  ? ' (+${file.uncoveredLines.length - 12} more)'
+                  : '';
+              line.write('; uncovered_lines=$sample$more');
+            }
+            out.writeln(line);
+          }
+          if (ordered.length > shown.length) {
+            out.writeln(
+              'Truncated: file budget $maxFiles reached; ${ordered.length} '
+              'total files. Increase max_files if needed.',
+            );
+          }
+          out.writeln(
+            'Summary: ${shown.length} shown of ${ordered.length} coverage files '
+            '(max_files $maxFiles).',
+          );
+          return SlhToolResult(
+            text: _clipBashOutput(out.toString().trimRight(), 12000),
+          );
+        } on FormatException catch (cloverError) {
+          if (RegExp(r'<project\b').hasMatch(text)) {
+            return _fail('Invalid Clover XML report: ${cloverError.message}');
+          }
+          return _fail(
+            'Invalid Cobertura XML report: '
+            '${cobError ?? 'Malformed XML report.'}',
+          );
+        }
+      }
+      final report = cob;
       final ordered = [...report.files]
         ..sort((a, b) {
           double lineRatio(CoberturaFileCoverage file) =>
