@@ -33,5 +33,5 @@
 - 挂载temp真实servers、manifest/trace gates未设：domain`+77`、contracts`+2`、
   adapters`01:34 +266`、UI`00:08 +38`、app`00:04 +26`、format160、架构83 0违规、
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH190_FEAT_HASH>` —
+- 本地提交（未push/tag）：`eba6f7b` —
   `feat: add bounded trace metadata JSON line codec`；随后docs收尾。
