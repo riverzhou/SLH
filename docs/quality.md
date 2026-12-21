@@ -7364,7 +7364,8 @@ flutter analyze
   （max(0,原始-结果)，合成 summary 消息会使该值小于被移除的原始消息数），不称
   精确删除条数；无 UI 回放、rotation、签名/加密或跨平台实测。
 - 回滚：移除 recorder 方法/类、两个 wrapper、两处接线及对应测试/文档即可回
-  LH-204；无 schema/存储/权限迁移。本地提交见
+  LH-204；无 schema/存储/权限迁移。本地提交（未 push/tag）：`25b2ca5` —
+  `feat: record trace compression decisions from context managers`；详见
   [lh205 任务卡](tasks/lh205-trace-compression-decisions.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 

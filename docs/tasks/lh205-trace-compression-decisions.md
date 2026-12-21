@@ -71,4 +71,5 @@
   文件0违规；`flutter analyze` 无问题；format178 文件0改；domain87、contracts2、
   adapters284（默认包级配置 `dart test` 通过）、UI38、app52，总计 **463** 测试；
   Windows Release 构建成功。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`25b2ca5` —
+  `feat: record trace compression decisions from context managers`；随后 docs 收尾提交。
