@@ -9002,7 +9002,8 @@ flutter analyze
   完成。回滚：移除新增catch/断言/文档即回LH-284。全量（默认env，未设SLH_*
   gates/server路径；单次完整通过）：architecture107文件0违规、`flutter analyze`
   无问题、format207文件0改；domain95、contracts2、adapters310、UI48、app78，
-  总计 **533** 测试；Windows Release构建成功（6.1s）。本地提交见
+  总计 **533** 测试；Windows Release构建成功（6.1s）。本地提交（未 push/tag）：
+  `0b17010` — `fix: fail closed when capability dynamic context becomes invalid`；详见
   [lh285 任务卡](tasks/lh285-dynamic-context-error-guard.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
