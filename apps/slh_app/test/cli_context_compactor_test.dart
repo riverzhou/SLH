@@ -87,6 +87,38 @@ void main() {
     }
   });
 
+  test('CLI tool truncation policy is opt-in and validates max characters', () {
+    expect(cliToolTruncationPolicyFromEnvironment({}), isNull);
+    expect(
+      cliToolTruncationPolicyFromEnvironment({'SLH_TOOL_TRUNC': '0'}),
+      isNull,
+    );
+
+    final defaults = cliToolTruncationPolicyFromEnvironment({
+      'SLH_TOOL_TRUNC': '1',
+    })!;
+    expect(defaults.enabled, isTrue);
+    expect(defaults.maxCharacters, 8000);
+
+    final custom = cliToolTruncationPolicyFromEnvironment({
+      'SLH_TOOL_TRUNC': 'yes',
+      'SLH_TOOL_MAX_CHARS': '512',
+    })!;
+    expect(custom.enabled, isTrue);
+    expect(custom.maxCharacters, 512);
+
+    for (final value in ['0', '255', '24001', '-1', '1.5', 'abc']) {
+      expect(
+        () => cliToolTruncationPolicyFromEnvironment({
+          'SLH_TOOL_TRUNC': '1',
+          'SLH_TOOL_MAX_CHARS': value,
+        }),
+        throwsFormatException,
+        reason: 'maxChars=$value',
+      );
+    }
+  });
+
   test(
     'unchanged compression keeps original history and starts at zero usage',
     () async {

@@ -490,6 +490,124 @@ void main() {
       );
     });
 
+    test('applies the live R4 policy to ordinary code tool results', () async {
+      final longResult =
+          'HEAD path=/project/src/main.dart\n'
+          '${'Z' * 1000}\n'
+          'ERROR E_TRACE_MISSING format=json E_TAIL=42';
+      var policy = const ToolOutputTruncationPolicy(
+        enabled: true,
+        maxCharacters: 256,
+      );
+      final client = FakeModelClient([
+        FakeTurn.tools([
+          const FakeToolCall('call-code-trunc-1', 'long_tool', {}),
+        ]),
+        FakeTurn.text('processed'),
+      ]);
+      final gateway = HarnessModelGateway(
+        modelClient: client,
+        codeTools: [_LongResultTool(longResult)],
+        toolOutputPolicyProvider: () => policy,
+      );
+
+      final events = await gateway.stream(makePrompt(), null).toList();
+
+      final finished = events.whereType<ModelToolCallFinished>().single;
+      expect(finished.failed, isFalse);
+      expect(finished.output, isNotNull);
+      expect(finished.output!.length, lessThanOrEqualTo(256));
+      expect(finished.output, startsWith('HEAD path=/project/src/main.dart'));
+      expect(
+        finished.output,
+        endsWith('ERROR E_TRACE_MISSING format=json E_TAIL=42'),
+      );
+      expect(finished.output, contains('已截断'));
+      final results = client.requests[1].messages
+          .expand(
+            (message) => message.content.whereType<harness.ToolResultBlock>(),
+          )
+          .toList();
+      expect(results, hasLength(1));
+      expect(results.single.text, finished.output);
+      expect(results.single.text.length, lessThanOrEqualTo(256));
+      expect(events.last, isA<ModelCompleted>());
+
+      policy = const ToolOutputTruncationPolicy(enabled: false);
+      final disabledClient = FakeModelClient([
+        FakeTurn.tools([
+          const FakeToolCall('call-code-trunc-2', 'long_tool', {}),
+        ]),
+        FakeTurn.text('processed'),
+      ]);
+      final disabledGateway = HarnessModelGateway(
+        modelClient: disabledClient,
+        codeTools: [_LongResultTool(longResult)],
+        toolOutputPolicyProvider: () => policy,
+      );
+      final disabledEvents = await disabledGateway
+          .stream(makePrompt(), null)
+          .toList();
+      expect(
+        disabledEvents.whereType<ModelToolCallFinished>().single.output,
+        longResult,
+      );
+      final disabledResults = disabledClient.requests[1].messages
+          .expand(
+            (message) => message.content.whereType<harness.ToolResultBlock>(),
+          )
+          .toList();
+      expect(disabledResults.single.text, longResult);
+    });
+
+    test(
+      'applies live truncation to a real read_file code tool result',
+      () async {
+        final root = Directory.systemTemp.createTempSync(
+          'slh-gateway-read-trunc-',
+        );
+        addTearDown(() {
+          if (root.existsSync()) root.deleteSync(recursive: true);
+        });
+        File('${root.path}${Platform.pathSeparator}long.txt')
+            .writeAsStringSync('HEAD_LOCAL ${'Z' * 1000} E_TAIL=42');
+        final client = FakeModelClient([
+          FakeTurn.tools([
+            const FakeToolCall('call-read-long', 'read_file', {
+              'path': 'long.txt',
+            }),
+          ]),
+          FakeTurn.text('read complete'),
+        ]);
+        final gateway = HarnessModelGateway(
+          modelClient: client,
+          codeTools: createReadOnlyWorkspaceTools(root.path),
+          toolOutputPolicyProvider: () => const ToolOutputTruncationPolicy(
+            enabled: true,
+            maxCharacters: 256,
+          ),
+        );
+
+        final events = await gateway.stream(makePrompt(), null).toList();
+
+        final finished = events.whereType<ModelToolCallFinished>().single;
+        expect(finished.failed, isFalse);
+        expect(finished.output, isNotNull);
+        expect(finished.output!.length, lessThanOrEqualTo(256));
+        expect(finished.output, contains('已截断'));
+        expect(finished.output, contains('HEAD_LOCAL'));
+        expect(finished.output, contains('E_TAIL=42'));
+        final results = client.requests[1].messages
+            .expand(
+              (message) => message.content.whereType<harness.ToolResultBlock>(),
+            )
+            .toList();
+        expect(results, hasLength(1));
+        expect(results.single.text, finished.output);
+        expect(events.last, isA<ModelCompleted>());
+      },
+    );
+
     test('requests provider thinking only when explicitly enabled', () async {
       final enabledClient = FakeModelClient([FakeTurn.text('with thinking')]);
       final enabled = HarnessModelGateway(
@@ -769,6 +887,23 @@ final class _ImageReturningTool implements SlhAgentTool {
   @override
   Future<SlhToolResult> call(Map<String, Object?> input) async =>
       SlhToolResult(text: 'image metadata', images: [image]);
+}
+
+final class _LongResultTool implements SlhAgentTool {
+  _LongResultTool(this.text);
+
+  final String text;
+
+  @override
+  SlhToolSpec get spec => const SlhToolSpec(
+    name: 'long_tool',
+    description: 'Return a long text result for truncation tests.',
+    inputSchema: {'type': 'object', 'additionalProperties': false},
+  );
+
+  @override
+  Future<SlhToolResult> call(Map<String, Object?> input) async =>
+      SlhToolResult(text: text);
 }
 
 final class _ThinkingModelClient implements harness.ModelClient {

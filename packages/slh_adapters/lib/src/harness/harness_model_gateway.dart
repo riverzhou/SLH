@@ -79,7 +79,9 @@ final class HarnessModelGateway implements ModelGateway {
       }
     }
     _codeTools = List.unmodifiable(
-      codeTools.map((tool) => _SlhHarnessToolAdapter(tool)),
+      codeTools.map(
+        (tool) => _SlhHarnessToolAdapter(tool, toolOutputPolicyProvider),
+      ),
     );
   }
 
@@ -544,9 +546,11 @@ List<MessageImage> _toolResultImages(Object? structured) {
 }
 
 final class _SlhHarnessToolAdapter extends harness.HarnessTool {
-  _SlhHarnessToolAdapter(this._tool);
+  _SlhHarnessToolAdapter(this._tool, this.policyProvider);
 
   final SlhAgentTool _tool;
+  final ToolOutputTruncationPolicy Function()? policyProvider;
+  static const _truncator = ToolOutputTruncator();
 
   @override
   String get name => _tool.spec.name;
@@ -576,9 +580,13 @@ final class _SlhHarnessToolAdapter extends harness.HarnessTool {
   ) async {
     try {
       final result = await _tool.call(input);
+      final policy = policyProvider?.call();
+      final text = policy == null || !policy.enabled
+          ? result.text
+          : _truncator.truncate(result.text, policy);
       return harness.ToolOutput(
         content: [
-          harness.TextBlock(result.text),
+          harness.TextBlock(text),
           for (final image in result.images)
             harness.ImageBlock(
               bytes: Uint8List.fromList(image.bytes),
@@ -637,10 +645,10 @@ final class _ObservingModelClient implements harness.ModelClient {
   Future<void> close() => _inner.close();
 }
 
-/// R4 hook: the only model-facing tool result in the cloud subagent path is
-/// cleaned/trimmed before Runner adds it to the parent's next request. The
-/// policy is read at call time so a UI toggle applies without rebuilding the
-/// gateway.
+/// R4 hook for the cloud subagent result: cleaned/trimmed before Runner adds
+/// the result to the parent's next request. The policy is read at call time so
+/// a UI toggle applies without rebuilding the gateway. Ordinary SLH code tools
+/// use the same live policy in [_SlhHarnessToolAdapter].
 final class _TruncatingSubagentTool extends harness.SubagentTool {
   _TruncatingSubagentTool({
     required super.agent,

@@ -70,6 +70,8 @@ Super Light Harness · 最小流式命令行
   仅 Windows，只写有界元数据 trace，不存 prompt/正文/参数/结果；close 时导出）
   SLH_SUMMARY=1（仅代码模式/--workspace；显式开启滚动摘要压缩，默认关；
   阈值可用 SLH_SUMMARY_THRESHOLD（0..1]、保留消息数 SLH_SUMMARY_KEEP（1..1000））
+  SLH_TOOL_TRUNC=1（显式开启工具输出的 R4 清洗/头尾截断，默认关；
+  上限可用 SLH_TOOL_MAX_CHARS=8000（256..24000））
   API key 不会打印，也不会写入任何文件。
 ''';
 
@@ -172,6 +174,16 @@ Future<int> _run(List<String> arguments) async {
     return 64;
   }
 
+  final ToolOutputTruncationPolicy? toolTruncationPolicy;
+  try {
+    toolTruncationPolicy = cliToolTruncationPolicyFromEnvironment(
+      Platform.environment,
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('工具截断配置错误: ${error.message}');
+    return 64;
+  }
+
   final ModelGateway gateway;
   final ModelGateway rawGateway;
   try {
@@ -183,6 +195,7 @@ Future<int> _run(List<String> arguments) async {
       summaryPromptInstructions: summaryStrategy == null
           ? null
           : codeSession?.summaryInstructions,
+      toolTruncationPolicy: toolTruncationPolicy,
     );
     gateway = traceCapture?.wrap(rawGateway) ?? rawGateway;
   } on ArgumentError catch (error) {
@@ -320,6 +333,7 @@ ModelGateway _createGateway(
   String? apiKey, {
   List<SlhAgentTool> codeTools = const [],
   String? summaryPromptInstructions,
+  ToolOutputTruncationPolicy? toolTruncationPolicy,
 }) {
   final baseUrl = options.baseUrl;
   return switch (options.provider) {
@@ -335,6 +349,9 @@ ModelGateway _createGateway(
       reasoningEffort: options.reasoningEffort,
       allowPrivateHttp: options.allowPrivateHttp,
       summaryPromptInstructions: summaryPromptInstructions,
+      toolOutputTruncationPolicyProvider: toolTruncationPolicy == null
+          ? null
+          : () => toolTruncationPolicy,
       codeTools: codeTools,
     ),
     'anthropic' => AnthropicGateway(
@@ -348,6 +365,9 @@ ModelGateway _createGateway(
       enableThinking: options.enableThinking,
       allowPrivateHttp: options.allowPrivateHttp,
       summaryPromptInstructions: summaryPromptInstructions,
+      toolOutputTruncationPolicyProvider: toolTruncationPolicy == null
+          ? null
+          : () => toolTruncationPolicy,
       codeTools: codeTools,
     ),
     _ => throw StateError('Unknown provider: ${options.provider}'),

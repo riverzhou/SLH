@@ -88,6 +88,23 @@ ContextStrategyConfig? cliSummaryStrategyFromEnvironment(
   );
 }
 
+/// Parses the explicit CLI R4 tool-output truncation opt-in and bound.
+///
+/// Returns null when `SLH_TOOL_TRUNC` is absent/falsey (the CLI default).
+ToolOutputTruncationPolicy? cliToolTruncationPolicyFromEnvironment(
+  Map<String, String> environment,
+) {
+  if (!_truthy(environment['SLH_TOOL_TRUNC'])) return null;
+  final rawMax = environment['SLH_TOOL_MAX_CHARS']?.trim();
+  final max = rawMax == null || rawMax.isEmpty ? 8000 : int.tryParse(rawMax);
+  if (max == null || max < 256 || max > 24000) {
+    throw const FormatException(
+      'SLH_TOOL_MAX_CHARS must be an integer in 256..24000.',
+    );
+  }
+  return ToolOutputTruncationPolicy(enabled: true, maxCharacters: max);
+}
+
 bool _truthy(String? raw) {
   final value = raw?.trim().toLowerCase();
   return value == '1' || value == 'true' || value == 'on' || value == 'yes';

@@ -7227,6 +7227,53 @@ flutter analyze
   schema/存储/权限迁移。本地提交（未 push/tag）：`ea024d5` —
   `feat: add opt-in summary compaction to CLI code mode`；详见
   [lh201 任务卡](tasks/lh201-cli-opt-in-summary-compaction.md#4-验证与提交)。
+### 4.293 LH-202 代码工具统一应用实时 R4 输出截断 + CLI 显式 opt-in（2026-12-21）
+- 审计缺口：`toolOutputTruncationPolicyProvider` 之前只传给
+  `_TruncatingSubagentTool`，普通 `_SlhHarnessToolAdapter` 完全未读取该策略；
+  这意味着 UI 已默认开启的“工具输出截断”并不作用于代码工具，CLI 也无该开关。
+- 生产：`HarnessModelGateway` 构造 `_codeTools` 时把同一 provider 传给每个
+  `_SlhHarnessToolAdapter`；adapter 在真实 `SlhAgentTool.call` 后读取 call-time
+  policy，enabled 时用既有 `ToolOutputTruncator` 清洗/头尾截断 `result.text`，
+  disabled/null 逐字不变；截断文本同时进入下一轮 `ToolResultBlock` 与
+  `ModelToolCallFinished.output`；`ImageBlock`、现有 structured 图片元数据与
+  `isError` 保持；不修改 vendor/不新增依赖/prompt/tool schema。
+- CLI：`cliToolTruncationPolicyFromEnvironment` 只在 truthy `SLH_TOOL_TRUNC` 时
+  返回 enabled policy，`SLH_TOOL_MAX_CHARS` 必须为 256..24000 整数（默认8000），
+  否则 FormatException；`slh_chat` 创建 gateway 前解析，错误输出
+  `工具截断配置错误` 并退出64；provider closure 传给 OpenAI Responses/Anthropic
+  gateway；默认不传 provider，保持旧行为。`--help` 与 README 说明同步。
+- 测试：`harness_model_gateway_test.dart` 增 2 tests：普通 fake `long_tool` 返回
+  长文本，在 live enabled(256) 时 finished.output/下一轮 ToolResultBlock 均
+  ≤256、保留 HEAD/TAIL 与 `已截断`，随后切换 disabled 后两处逐字恢复原文；
+  真实 `createReadOnlyWorkspaceTools` 的 `read_file` 读临时长文件，经真实
+  Runner/FakeModelClient+enabled(256) 保留 `HEAD_LOCAL`/`E_TAIL=42`/标记且下一轮
+  文本一致。adapters 280→282。
+- 测试：`cli_context_compactor_test.dart` 4→5：工具截断默认/`0` 返回 null、
+  `1` 默认8000、自定义512、非法 `0/255/24001/-1/1.5/abc` 拒绝。app48→49；总
+  455→**458**；format178/arch91 不变。手动真实 CLI `SLH_TOOL_TRUNC=1
+  SLH_TOOL_MAX_CHARS=100` + 不可达 base-url 运行，退出64、stdout空、stderr
+  `工具截断配置错误: SLH_TOOL_MAX_CHARS must be an integer in 256..24000.`，
+  证明在 gateway 创建前拒绝。
+- 全量（默认 env，未设 SLH_* gates/server 路径）：architecture 91 文件0违规、
+  `flutter analyze` 无问题、format178 文件0改；domain87、contracts2、UI38、app49
+  各单次通过；Windows Release 构建成功。adapters 最终 **dart test -j 2** 完整
+  04:22 +282 通过。
+- 时序证据（未掩盖）：首次全量 adapters（默认并发）`project_checks_test.dart`
+  的 `run_check records real pass/fail evidence, hints, exit code and bounded retry`
+  30s test timeout、`multi_language_lsp_test.dart` 的 `code_workspace_symbols
+  all_languages uses real Dart and Go servers` gopls 14.7s timeout；两项逐项复跑
+  5s/2s 通过。再次单独完整 adapters 默认并发又出现
+  `observation_tools_test.dart` 的 `concurrent browser screenshots retain distinct
+  artifacts` 20s timeout，逐项复跑 10s 通过；随后 `dart test -j 2` 全量 282 通过。
+  这些失败均与本次改动无直接代码交集（未修改对应测试/超时/断言），保留为已知
+  并行负载偶发失败，不宣称默认并发从此稳定。
+- 限制：仅 Windows 实测；R4 仅对文本应用，图片不截断；工具执行本身仍可能产生
+  完整输入/内存输出，本切片不改变每工具 `maxOutputChars`、spill 或外部产物；
+  无新 A/B（应用既有策略用户已批准，本次是让实现覆盖到代码工具；CLI opt-in 无
+  CLI 专属 A/B/跨平台证据）；未验证所有工具形态/截图显示语义变化。
+- 回滚：移除 adapter 传入/截断分支、CLI helper/参数/帮助与测试/文档即可回 LH-201；
+  无 schema/存储/权限迁移。本地提交见
+  [lh202 任务卡](tasks/lh202-live-code-tool-output-truncation.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
