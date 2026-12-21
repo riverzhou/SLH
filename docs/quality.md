@@ -6706,6 +6706,18 @@ flutter analyze
   不注入；计数374/fmt151/arch80，与挂载真实servers的全量证据互补。不宣称所有语言完备；
   历史高负载timeout风险保留；目标active。
 
+### 4.250 LH-181 Bash/Shell 真实语言服务器预设（2026-12-21）
+- 生产：registry新增bash preset(.sh/.bash:shellscript, bash-language-server start,
+  SLH_BASH_LANGUAGE_SERVER_PATH)；无新工具/依赖/锁文件/网络运行时；format151/arch80不变。
+- 真实test `Bash built-in uses real bash-language-server for symbols and diagnostics`：
+  temp greet.sh，断言Bash/Shell symbol outline/Function greet/Variable name/file sha、
+  Bash/Shell diagnostics server/No diagnostics matched；fixture未改；外部
+  bash-language-server@5.8.1仅temp安装slh-ls-tools-bash；目标env指向temp .cmd，
+  真实1s passed非skip；新增1 test总375/adapters261。
+- 全量（temp真实web+YAML+C#+Bash servers env）：**375测试**通过（domain49/
+  contracts2/adapters`00:57 +261`/UI`00:05 +38`/app`00:02 +25`）、format151、
+  架构80文件0违规、flutter analyze/Windows Release成功；日志未入库。不宣称所有语言
+  完备；未验证ShellCheck错误诊断/其它版本平台/模型。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

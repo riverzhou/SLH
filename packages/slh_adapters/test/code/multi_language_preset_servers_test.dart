@@ -530,6 +530,53 @@ pub fn helper(value: i32) -> i32 {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'Bash built-in uses real bash-language-server for symbols and diagnostics',
+    () async {
+      if (!_presetAvailable(
+        'bash-language-server',
+        'SLH_BASH_LANGUAGE_SERVER_PATH',
+      )) {
+        return;
+      }
+      final root = _fixture({
+        'greet.sh':
+            '#!/usr/bin/env bash\nset -eu\n\n'
+            'greet() {\n  local name="\$1"\n'
+            '  printf "hello %s\\\\n" "\$name"\n}\n\ngreet world\n',
+      });
+      addTearDown(() => _deleteWithRetry(root));
+      final tools = _tools(root.path);
+      final source = File(p.join(root.path, 'greet.sh'));
+      final hash = _hash(source);
+      final symbols = await tools['code_symbols']!.call({
+        'path': 'greet.sh',
+        'timeout_ms': 30000,
+      });
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(symbols.text, contains('Bash/Shell symbol outline'));
+      expect(symbols.text, contains('Function greet'));
+      expect(symbols.text, contains('Variable name'));
+      expect(symbols.text, contains('file sha256: $hash'));
+      final diagnostics = await tools['code_diagnostics']!.call({
+        'paths': ['greet.sh'],
+        'timeout_ms': 30000,
+      });
+      expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+      expect(
+        diagnostics.text,
+        contains('Bash/Shell language server diagnostics'),
+      );
+      expect(diagnostics.text, contains('No diagnostics matched.'));
+      expect(
+        diagnostics.text,
+        contains('server: Bash/Shell (bash-language-server)'),
+      );
+      expect(source.readAsStringSync(), contains('greet world'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('all_languages diagnostics groups Go and Python in one call', () async {
     if (!_presetAvailable('gopls', 'SLH_GOPLS_PATH') ||
         !_presetAvailable('pyright-langserver', 'SLH_PYRIGHT_PATH')) {
