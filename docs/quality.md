@@ -6657,6 +6657,14 @@ flutter analyze
 - 限制：仅Windows本机temp csharp-ls0.30.0/.NET11；未验证其它平台/版本/真实大型
   solution/NuGet还原/错误诊断/重命名/格式化/真实模型；不宣称所有语言完备；目标active。
 
+### 4.245 LH-178 默认环境（无外部server env）完整复验（2026-12-21）
+- unset JSON/CSS/HTML/C# 四个可选SLH_* server path后完整门：format151/架构80/
+  analyze通过；domain49、contracts2、adapters`00:52 +260`、UI`00:04 +38`、app
+  `00:02 +25`、Windows Release成功；日志`/tmp/slh_adapters_lh178_default.log`未入库。
+- 外部JSON/CSS/HTML/C#真实server test在缺可选command时skip/不注入，其余套件全通过；
+  不把temp外部工具挂载后的真实证据声称为默认随包能力。当前基线374 tests/
+  format151/arch80；目标active，历史高负载timeout风险保留。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
