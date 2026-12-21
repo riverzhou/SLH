@@ -9756,6 +9756,10 @@ final class _Workspace {
     final commandName = server.isBuiltinDart
         ? 'dart'
         : p.basenameWithoutExtension(server.executable ?? server.command);
+    final diagnosticsUnavailableReason = server.diagnosticsUnavailableReason;
+    if (diagnosticsUnavailableReason != null) {
+      return _fail(diagnosticsUnavailableReason);
+    }
     final matched =
         <({String relative, String hash, LspDiagnostic diagnostic})>[];
     var skippedBelow = 0;

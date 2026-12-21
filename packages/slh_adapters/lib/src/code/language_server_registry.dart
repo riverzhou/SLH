@@ -24,6 +24,7 @@ final class LanguageServerSpec {
     this.isBuiltinDart = false,
     this.manifestFiles = const <String>[],
     this.fileNames = const <String, String>{},
+    this.diagnosticsUnavailableReason,
   });
 
   final String id;
@@ -55,6 +56,11 @@ final class LanguageServerSpec {
   /// Exact lowercase basenames to LSP languageId (for extensionless files such
   /// as `Dockerfile` and `Containerfile`).
   final Map<String, String> fileNames;
+
+  /// Trusted built-in diagnostics dependency is unavailable (for example,
+  /// Bash's shellcheck). Diagnostics must fail closed rather than reporting
+  /// an unanalysed file as having no findings.
+  final String? diagnosticsUnavailableReason;
 
   List<String> get extensions => languageIds.keys.toList(growable: false);
 
@@ -645,6 +651,14 @@ List<LanguageServerSpec> _buildBuiltinServers(
         waitForServerStatus: preset.waitForServerStatus,
         settings: preset.settings,
         fileNames: preset.fileNames,
+        diagnosticsUnavailableReason: preset.diagnosticHelperCommand == null
+            ? null
+            : _findExecutableOnPath(preset.diagnosticHelperCommand!, env) ==
+                  null
+            ? '${preset.displayName} diagnostics require '
+                  '${preset.diagnosticHelperCommand} on PATH. '
+                  '${preset.diagnosticHelperInstallHint ?? ''}'
+            : null,
       ),
     );
   }
@@ -663,6 +677,8 @@ final class _BuiltinPreset {
     this.waitForServerStatus = false,
     this.settings,
     this.fileNames = const <String, String>{},
+    this.diagnosticHelperCommand,
+    this.diagnosticHelperInstallHint,
   });
 
   final String id;
@@ -675,6 +691,8 @@ final class _BuiltinPreset {
   final bool waitForServerStatus;
   final Map<String, Object?>? settings;
   final Map<String, String> fileNames;
+  final String? diagnosticHelperCommand;
+  final String? diagnosticHelperInstallHint;
 }
 
 const List<_BuiltinPreset> _builtinPresets = [
@@ -819,6 +837,10 @@ const List<_BuiltinPreset> _builtinPresets = [
         'Install bash-language-server (npm i -g bash-language-server) and '
         'shellcheck (https://github.com/koalaman/shellcheck/releases) so '
         'diagnostics work.',
+    diagnosticHelperCommand: 'shellcheck',
+    diagnosticHelperInstallHint:
+        'Install shellcheck (https://github.com/koalaman/shellcheck/releases) '
+        'on PATH so Bash/Shell diagnostics work.',
   ),
   _BuiltinPreset(
     id: 'php',

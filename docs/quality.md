@@ -8188,6 +8188,34 @@ flutter analyze
   本地提交（未 push/tag）：`e288a9c` —
   `test: verify Bash LSP diagnostics require shellcheck`；详见
   [lh233 任务卡](tasks/lh233-bash-preset-shellcheck-diagnostics.md#4-验证与提交)。
+### 4.325 LH-234 Bash 诊断缺 shellcheck fail-closed（2026-12-21）
+- 生产：LanguageServerSpec 新可选 diagnosticsUnavailableReason（默认null）；
+  _BuiltinPreset 新可选 diagnosticHelperCommand/InstallHint；现有 Bash preset
+  标 `shellcheck`+官方releases安装提示。_buildBuiltinServers 在可信env用既有
+  _findExecutableOnPath 检查helper：缺→`Bash/Shell diagnostics require shellcheck
+  on PATH. <install>`，有→null；不读workspace配置/不自动安装/不执行用户脚本。
+  _codeDiagnosticsLsp 在读取/spawn 前 reason非空即 `_fail(reason)`（isError=true），
+  覆盖单server与all_languages分组；不再返回 No diagnostics matched；custom及
+  其他preset无新guard，无依赖/schema/存储/prompt变更。
+- 测试：preset test helper `_tools` 改支持可选 environment（默认null保持）；
+  新 test `Bash diagnostics fail closed ... shellcheck is absent`：
+  dummy bash-language-server.exe+SLH_BASH_LANGUAGE_SERVER_PATH、PATH仅临时bin、
+  无shellcheck → code_diagnostics isError=true含require shellcheck on PATH与
+  官方URL、不含 No diagnostics matched；LanguageServerRegistry 的 Bash spec
+  reason含require shellcheck；写 dummy shellcheck.exe 重建registry → reason null。
+  adapters301→**302**、总497→**498**；format184/arch95不变。
+- 定向：guard test 1/1通过，format/analyze无问题。加guard后尝试重新临时下载
+  bashls+shellcheck 以复跑真实Bash test时 GitHub TLS被重置/超时（curl exit35/28，
+  重试失败）；未声称 post-guard真实E2E，临时目录已清理。LH-233 pre-guard真实
+  Bash运行仍留证；guard逻辑的present→null已由单测覆盖，后续网络恢复可补真实复跑。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture95
+  文件0违规、`flutter analyze` 无问题、format184 文件0改；domain89、contracts2、
+  adapters302、UI38、app67，总计 **498** 测试；Windows Release 构建成功（54.4s）。
+- 限制：guard仅可信内置Bash；custom SLH_LSP_SERVERS 覆盖不保证；shellcheck
+  不在PATH但bashls另配找到时保守拒绝；若要换路径需放PATH；shellcheck本身
+  运行问题仍可能报错；仅Windows实测。
+- 回滚：移除新字段/计算/诊断前guard/test/文档即回 LH-233；无依赖/schema/存储
+  迁移。本地提交见 [lh234 任务卡](tasks/lh234-bash-diagnostics-missing-shellcheck.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

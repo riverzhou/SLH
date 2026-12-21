@@ -6,8 +6,12 @@ import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_adapters/src/code/language_server_registry.dart';
 import 'package:test/test.dart';
 
-Map<String, SlhAgentTool> _tools(String root) => {
-  for (final tool in createCodingWorkspaceTools(root)) tool.spec.name: tool,
+Map<String, SlhAgentTool> _tools(
+  String root, {
+  Map<String, String>? environment,
+}) => {
+  for (final tool in createCodingWorkspaceTools(root, environment: environment))
+    tool.spec.name: tool,
 };
 
 bool _presetAvailable(String command, String environmentKey) {
@@ -1269,4 +1273,60 @@ enabled = true
     expect(bad.text, contains('expected "]"'));
     expect(bad.text, contains('ERROR pyproject.toml:1:9'));
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('Bash diagnostics fail closed with an actionable error when shellcheck is absent', () async {
+    final root = Directory.systemTemp.createTempSync(
+      'slh-bash-missing-shellcheck-',
+    );
+    addTearDown(() => _deleteWithRetry(root));
+    final workspace = Directory(p.join(root.path, 'workspace'))..createSync();
+    final bin = Directory(p.join(root.path, 'bin'))..createSync();
+    final dummyServer = File(p.join(bin.path, 'bash-language-server.exe'))
+      ..writeAsStringSync('');
+    File(p.join(workspace.path, 'sample.sh')).writeAsStringSync('''
+#!/usr/bin/env bash
+if true then
+  echo "broken"
+''');
+    final env = <String, String>{
+      'PATH': bin.path,
+      'PATHEXT': '.EXE;.CMD;.BAT;.COM',
+      'SLH_BASH_LANGUAGE_SERVER_PATH': dummyServer.path,
+    };
+    final tools = _tools(workspace.path, environment: env);
+    final missing = await tools['code_diagnostics']!.call({
+      'paths': ['sample.sh'],
+      'timeout_ms': 30000,
+    });
+    expect(missing.isError, isTrue, reason: missing.text);
+    expect(
+      missing.text,
+      contains('Bash/Shell diagnostics require shellcheck on PATH.'),
+    );
+    expect(
+      missing.text,
+      contains('https://github.com/koalaman/shellcheck/releases'),
+    );
+    expect(missing.text, isNot(contains('No diagnostics matched.')));
+
+    final missingRegistry = LanguageServerRegistry.fromEnvironment(
+      environment: env,
+    );
+    expect(
+      missingRegistry
+          .serverForFile(p.join(workspace.path, 'sample.sh'))
+          ?.diagnosticsUnavailableReason,
+      contains('require shellcheck'),
+    );
+    File(p.join(bin.path, 'shellcheck.exe')).writeAsStringSync('');
+    final presentRegistry = LanguageServerRegistry.fromEnvironment(
+      environment: env,
+    );
+    expect(
+      presentRegistry
+          .serverForFile(p.join(workspace.path, 'sample.sh'))
+          ?.diagnosticsUnavailableReason,
+      isNull,
+    );
+  });
 }
