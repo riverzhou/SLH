@@ -50,7 +50,7 @@
   （domain49/contracts2/adapters259/UI38/app25）、format151、架构80文件0违规、
   flutter analyze无问题、Windows Release成功；日志未入库。
 - 文档：README/AGENTS/roadmap/quality §4.242/本卡（architecture后续同步）。
-- 本地提交（未push/tag）：`<LH177_FEAT_HASH>` —
+- 本地提交（未push/tag）：`2b2e0c0` —
   `feat: add JSON CSS HTML language server presets`；随后
   `docs: close LH-177 web language presets batch`。
 
