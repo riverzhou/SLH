@@ -561,6 +561,7 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   LH-243 真实 pytest 9.1.1 JUnit XML（pass/fail/skip）固化为 sanitized fixture，经 run_check → junit-xml failed1/passed1/skipped1 与 test_sample::test_fails；见 §4.333。
   LH-246 --model-profiles 真实 loopback profile 请求 E2E：显式临时 profile 的 model sentinel 被真实 /v1/responses 接收并输出 mock 文本；见 §4.336。
   LH-248 working_set 新增 red_list结构化避坑字段（§4.338）；LH-249 只读trace UI设计；LH-250 新增只读 TraceMetadataSummaryPanel纯展示组件（§4.340）；LH-251 app组合根注入trace loader，设置对话框可显式输入本地路径只读查看trace摘要/时间线（§4.341；无自动扫描/写入/恢复）。
+  LH-253–254 C6 capability catalog 只读审计+重复 manifest id 拒绝；LH-257 ADR0014 首切片会话内 staged manifest（不落盘/不注入/不执行）；LH-258–260 声明安装存储库（显式 store 的 install/list/uninstall/upgrade，sha256(id).json、≤64KiB严格decoder、canonical containment、原子/备份回滚、损坏fail-closed；仍仅声明副本）；LH-261–263 `slh_capabilities` CLI（显式 --store 的 list/install/upgrade/uninstall，0/64/65/66，全部命令 --json 统一 schema slh.capabilities.v1）；LH-264–265 设置对话框只读声明查看器（id/version/kind/sha256/stored/enabled=false/executed=false，无写操作）；LH-266 纯domain `CapabilityActivationGate` 审批会话租约（复用 SlhInputApprovalBroker，无surface/denied/cancel/dispose fail-closed，仅状态无执行/注入/wiring）；LH-267–268 trace 时间线 `--kind` 筛选（CLI/只读UI，摘要仍全记录）。**C6 真实安装启用执行/隔离/审批宿主仍未实现**；ADR0014已接受但按分片。
   **C6只读manifest审计用法**：先显式确认本地声明可信边界，再以
   `SLH_CODE_MODE=edit SLH_OBSERVE=1 SLH_CAPABILITY_MANIFEST_READ=1`（或对应
   edit+observe opt-in）启用 `capability_manifest_audit(path)`；路径必须在当前
@@ -644,7 +645,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-21 LH-267 后）：**524 测试通过**（domain 93、contracts 2、adapters 307、
+最近全量验证（2026-12-22 LH-268 后）：**524 测试通过**（domain 93、contracts 2、adapters 307、
 UI 48、app 74），格式 203 文件、架构 105 文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 

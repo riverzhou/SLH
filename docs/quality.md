@@ -8765,6 +8765,15 @@ flutter analyze
   loader转发/断言/文档即回LH-267。本地提交（未 push/tag）：`7d4c281` —
   `feat: filter trace viewer timeline by event kind`；详见
   [lh268 任务卡](tasks/lh268-trace-ui-kind-filter.md#4-提交)。
+### 4.359 LH-269 近期 C6/trace 状态文档同步（2026-12-22，仅 docs）
+- 审计发现 README 功能条目停LH-251、AGENTS C6段停LH-257且仍说卸载/UI未实现、
+  roadmap缺LH-262/263/266–268汇总、README基线日期旧；已同步近期只读catalog、
+  staged manifest、声明安装/升级/卸载store、slh_capabilities CLI/JSON、只读
+  settings声明UI、CapabilityActivationGate审批租约、trace --kind CLI/UI筛选，
+  并明确真实C6安装/启用/执行/隔离/审批宿主仍未实现。
+- 仅 docs；roadmap保持CRLF最小基线标签LH-268；无生产/测试/依赖改动；沿用
+  LH-268全量524/format203/arch105，不重跑全量门。详见
+  [lh269 文档同步卡](tasks/lh269-status-docs-c6-trace-sync.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

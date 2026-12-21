@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-267）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-268）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -250,6 +250,18 @@
   capability_manifest_stage/staged：仅当前_Workspace内存暂存已校验声明（≤8、
   重复id拒绝、新实例清空），enabled=false/injected=false/persist=false；
   无写盘/持久安装/执行/注入。
+  LH-258–260 `CapabilityManifestInstallStore`（ADR0014第二片，受信库primitive）：
+  显式root下install/list/uninstall/upgrade禁用声明副本；sha256(id).json、
+  canonical路径/≤64KiB strict decoder、≤32份、唯一temp原子rename、备份读回
+  回滚、损坏/篡改fail-closed；尚无app/模型工具/真实执行。LH-261–263 `slh_capabilities`
+  CLI显式--store执行list/install/upgrade/uninstall，退出码0/64/65/66，全部命令
+  --json统一schema slh.capabilities.v1，仅元数据无raw。LH-264–265 只读UI声明查看器
+  （app loader→settings dialog显式store路径，元数据/enabled=false/executed=false，
+  无IO UI/写操作）。LH-266 纯domain `CapabilityActivationGate`/不可伪造lease：
+  经既有 SlhInputApprovalBroker 单次请求批准后创建内存session租约；无surface/
+  denied/cancel/disposed/非session scope fail-closed；revoke/dispose失效；
+  仅状态无执行/注入/宿主 wiring。LH-267–268 trace `--kind`/UI FilterChip筛选
+  仅时间线显示，摘要仍全加载记录。
 - **C5 R4 输出截断（LH-202）**：`HarnessModelGateway` 将 `toolOutputPolicyProvider`
   同时传入普通 `_SlhHarnessToolAdapter`；policy enabled 时在真实 code tool 返回后
   用 `ToolOutputTruncator` 清洗/头尾截断文本（≤maxCharacters、保留头尾与截断标记），
@@ -416,7 +428,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-22 LH-267 后）：524 测试（domain 93/contracts 2/adapters 307/UI 48/app 74）、
+最近基线（2026-12-22 LH-268 后）：524 测试（domain 93/contracts 2/adapters 307/UI 48/app 74）、
 格式 203 文件、架构 105 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
