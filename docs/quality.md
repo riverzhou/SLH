@@ -6527,6 +6527,11 @@ flutter analyze
 - 限制：仅本机headless Chrome/Edge loopback自建按钮；未验证其它浏览器/平台/
   第三方/原生context menu/自定义menu/触屏/修饰点击/真实模型A/B；Windows-first CUA待续。
 
+### 4.232 C4 验收索引同步到 LH-174（2026-12-21，文档）
+- 状态索引更新LH-174 right_click真实contextmenu 1证据，当前372 tests/format151/
+  arch80/Release（§4.231）。纯文档，无生产/测试/依赖变化；不宣称整体CUA完成或
+  永久稳定。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
