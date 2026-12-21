@@ -39,5 +39,5 @@
 - 挂载temp真实servers、manifest/trace gates未设：domain`+82`/contracts`+2`/
   adapters`00:58 +270`/UI`00:08 +38`/app`00:04 +26`、format163/架构84 0违规/
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH192_FEAT_HASH>` —
+- 本地提交（未push/tag）：`4ad8a21` —
   `feat: add bounded read-only trace metadata file reader`；随后docs收尾。
