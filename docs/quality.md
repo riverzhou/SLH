@@ -8651,6 +8651,21 @@ flutter analyze
   回滚：移除--json/JSON分支/断言/文档即回LH-261。本地提交（未 push/tag）：
   `de35bf4` — `feat: add machine-readable capability declaration list`；详见
   [lh262 任务卡](tasks/lh262-capability-cli-json.md#4-提交)。
+### 4.353 LH-263 声明管理 CLI 全部命令的 --json 结果（2026-12-22）
+- install/upgrade --json 输出 schema slh.capabilities.v1+operation+declaration
+  （id/version/kind/sha256/stored_file_name/enabled=false/executed=false）；
+  uninstall --json 输出 operation/id/removed=true；取消--json仅list限制；
+  文本输出/错误stderr/退出码64/65/66保持；无raw/绝对路径/密钥/新依赖权限。
+- 扩既有CLI直接test（无新计数，仍514/app72/adapters307/UI44/domain89/
+  contracts2、format196/arch101）：解析安装/升级/卸载JSON并校验schema/
+  operation/declaration字段/false标志/removed；listJSON/子进程测试继续。
+  定向2/2通过；format/analyze无问题。限制：错误仍纯文本stderr、无机器可读错误；
+  仍禁用声明CLI，无UI/模型工具/真实启用/审批/隔离/执行；仅Windows。全量（默认
+  env，未设 SLH_* gates/server 路径；单次完整通过）：architecture101 文件0违规、
+  `flutter analyze` 无问题、format196 文件0改；domain89、contracts2、adapters307、
+  UI44、app72，总计 **514** 测试；Windows Release 构建成功（6.3s）。回滚：
+  移除新JSON分支/断言/文档即回LH-262。本地提交见
+  [lh263 任务卡](tasks/lh263-capability-cli-json-all.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

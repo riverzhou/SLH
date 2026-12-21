@@ -82,14 +82,29 @@ void main() {
 
       expect(
         await runCapabilityManifestCli(
-          ['--store', store, 'install', workspace.path, 'manifest.json'],
+          [
+            '--store',
+            store,
+            'install',
+            workspace.path,
+            'manifest.json',
+            '--json',
+          ],
           out: out,
           err: err,
         ),
         0,
       );
-      expect(out.toString(), contains('cli.plugin.alpha version=2'));
-      expect(out.toString(), contains('enabled=false executed=false'));
+      final installedPayload = (jsonDecode(out.toString()) as Map)
+          .cast<String, Object?>();
+      expect(installedPayload['schema'], 'slh.capabilities.v1');
+      expect(installedPayload['operation'], 'install');
+      final installedDeclaration = (installedPayload['declaration']! as Map)
+          .cast<String, Object?>();
+      expect(installedDeclaration['id'], 'cli.plugin.alpha');
+      expect(installedDeclaration['version'], 2);
+      expect(installedDeclaration['enabled'], isFalse);
+      expect(installedDeclaration['executed'], isFalse);
       expect(out.toString(), isNot(contains('RAW_PROMPT_SENTINEL')));
       out.clear();
       expect(
@@ -124,43 +139,45 @@ void main() {
       expect(declarations.single['executed'], isFalse);
       expect(out.toString(), isNot(contains('RAW_PROMPT_SENTINEL')));
       out.clear();
+      File('${workspace.path}${Platform.pathSeparator}manifest-v3.json')
+          .writeAsStringSync(_validJson(version: 3));
       expect(
         await runCapabilityManifestCli(
           [
             '--store',
             store,
-            'install',
+            'upgrade',
             workspace.path,
-            'manifest.json',
+            'manifest-v3.json',
             '--json',
           ],
           out: out,
           err: err,
         ),
-        64,
+        0,
+      );
+      final upgradedPayload = (jsonDecode(out.toString()) as Map)
+          .cast<String, Object?>();
+      expect(upgradedPayload['operation'], 'upgrade');
+      expect(
+        ((upgradedPayload['declaration']! as Map)
+            .cast<String, Object?>())['version'],
+        3,
       );
       out.clear();
-      File('${workspace.path}${Platform.pathSeparator}manifest-v3.json')
-          .writeAsStringSync(_validJson(version: 3));
       expect(
         await runCapabilityManifestCli(
-          ['--store', store, 'upgrade', workspace.path, 'manifest-v3.json'],
+          ['--store', store, 'uninstall', 'cli.plugin.alpha', '--json'],
           out: out,
           err: err,
         ),
         0,
       );
-      expect(out.toString(), contains('cli.plugin.alpha version=3'));
-      out.clear();
-      expect(
-        await runCapabilityManifestCli(
-          ['--store', store, 'uninstall', 'cli.plugin.alpha'],
-          out: out,
-          err: err,
-        ),
-        0,
-      );
-      expect(out.toString(), contains('source workspace file is untouched'));
+      final uninstallPayload = (jsonDecode(out.toString()) as Map)
+          .cast<String, Object?>();
+      expect(uninstallPayload['operation'], 'uninstall');
+      expect(uninstallPayload['id'], 'cli.plugin.alpha');
+      expect(uninstallPayload['removed'], isTrue);
       expect(manifest.readAsBytesSync(), orderedEquals(sourceBytes));
       expect(
         await runCapabilityManifestCli(

@@ -110,3 +110,10 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   stored_file_name/enabled=false/executed=false，无 raw 内容/绝对路径/密钥；
   `--json` 仅可与 list 同用（其它命令64）；仍是禁用声明管理，无启用/执行/
   注入/联网/新依赖权限。
+
+## CLI 所有命令的 JSON（LH-263，2026-12-22）
+
+- `slh_capabilities --json` 可用于 install/upgrade/uninstall：install/upgrade
+  输出 schema slh.capabilities.v1 + operation + declaration（同一公开元数据
+  enabled=false/executed=false）；uninstall 输出 operation/id/removed=true。
+  错误仍stderr纯文本、退出码不变；仍仅禁用声明管理，无启用/执行/注入/联网。

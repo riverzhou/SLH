@@ -18,9 +18,10 @@ Super Light Harness · 能力清单声明存储
 tool、不联网、不读取密钥）。install/upgrade 的源路径必须在显式 workspace 内且
 满足 ≤64KiB 严格 manifest 校验；upgrade 仅接受严格更高的 version。
 stdout 仅输出声明元数据摘要（id/version/kind/sha256），不回显 raw prompt/
-evidence/limitation。--json 仅与 list 同用，输出 schema slh.capabilities.v1
-（declarations 按 id：id/version/kind/sha256/stored_file_name/enabled=false/
-executed=false）；其它命令加 --json 返回 64。
+evidence/limitation。所有命令都可加 --json：统一 schema slh.capabilities.v1；
+list 输出 declarations 按 id（id/version/kind/sha256/stored_file_name/
+enabled=false/executed=false）；install/upgrade 输出 operation+declaration
+（同一公开元数据）；uninstall 输出 operation/id/removed=true。
 
 退出码:
   0  成功（含 --help/--version、list）
@@ -85,10 +86,6 @@ Future<int> runCapabilityManifestCli(
     return 64;
   }
   final command = rest.first;
-  if (jsonOutput && command != 'list') {
-    errors.writeln('--json 仅可与 list 一起使用。');
-    return 64;
-  }
   final store = CapabilityManifestInstallStore(Directory(storePath));
   try {
     if (command == 'list') {
@@ -146,6 +143,16 @@ Future<int> runCapabilityManifestCli(
               workspaceRoot: rest[1],
               relativePath: rest[2],
             );
+      if (jsonOutput) {
+        output.writeln(
+          jsonEncode({
+            'schema': 'slh.capabilities.v1',
+            'operation': command,
+            'declaration': _declarationJson(record),
+          }),
+        );
+        return 0;
+      }
       output.writeln(
         '${command == 'install' ? 'Installed' : 'Upgraded'} disabled '
         'capability declaration copy: ${record.id} version=${record.version} '
@@ -163,6 +170,17 @@ Future<int> runCapabilityManifestCli(
       if (!removed) {
         errors.writeln('Capability manifest is not installed.');
         return 66;
+      }
+      if (jsonOutput) {
+        output.writeln(
+          jsonEncode({
+            'schema': 'slh.capabilities.v1',
+            'operation': 'uninstall',
+            'id': rest[1],
+            'removed': true,
+          }),
+        );
+        return 0;
       }
       output.writeln(
         'Uninstalled capability declaration copy: ${rest[1]} '
@@ -184,3 +202,15 @@ Future<int> runCapabilityManifestCli(
     return 66;
   }
 }
+
+Map<String, Object?> _declarationJson(
+  InstalledCapabilityManifestRecord record,
+) => {
+  'id': record.id,
+  'version': record.version,
+  'kind': record.kind.name,
+  'sha256': record.sha256Hex,
+  'stored_file_name': record.storedFileName,
+  'enabled': false,
+  'executed': false,
+};
