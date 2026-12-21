@@ -12,7 +12,7 @@ Map<String, SlhAgentTool> _tools(String root) => {
 void main() {
   test('discovers checks only from real manifests with source labels', () async {
     final root = Directory.systemTemp.createTempSync('slh-checks-');
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
       'name: fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
     );
@@ -53,7 +53,7 @@ void main() {
     'discovers .NET, Maven and Gradle checks with wrapper preference',
     () async {
       final root = Directory.systemTemp.createTempSync('slh-check-dotnet-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'Demo.sln')).writeAsStringSync('solution\n');
       File(p.join(root.path, 'pom.xml')).writeAsStringSync('<project/>\n');
       File(p.join(root.path, 'build.gradle.kts'))
@@ -90,7 +90,7 @@ void main() {
       final windowsRoot = Directory.systemTemp.createTempSync(
         'slh-check-gradle-bat-',
       );
-      addTearDown(() => windowsRoot.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(windowsRoot));
       File(p.join(windowsRoot.path, 'build.gradle')).writeAsStringSync('');
       File(p.join(windowsRoot.path, 'gradlew.bat')).writeAsStringSync('');
       final batResult = await _tools(
@@ -109,7 +109,7 @@ void main() {
 
   test('run_check records real pass/fail evidence, hints, exit code and bounded retry', () async {
     final root = Directory.systemTemp.createTempSync('slh-run-check-');
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
       'name: slh_check_fixture\nenvironment:\n  sdk: ">=3.14.0 <4.0.0"\n',
     );
@@ -174,7 +174,7 @@ void main() {
     ]);
     if (probe.exitCode != 0) return;
     final root = Directory.systemTemp.createTempSync('slh-check-hang-');
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     File(p.join(root.path, 'package.json')).writeAsStringSync(
       jsonEncode({
         'scripts': {'test': 'node hang.js'},
@@ -196,6 +196,9 @@ void main() {
         .firstMatch(result.text);
     expect(jobMatch, isNotNull, reason: result.text);
     final jobId = jobMatch!.group(1)!;
+    addTearDown(() async {
+      await tools['bash_job']!.call({'action': 'kill', 'job_id': jobId});
+    });
     final evidenceMatch = RegExp(r'evidence: (\S+\.json)')
         .firstMatch(result.text);
     expect(evidenceMatch, isNotNull, reason: result.text);
@@ -238,4 +241,19 @@ void main() {
     expect(kill.text, contains('job tree terminated'));
     expect(kill.text, contains('Background bash job $jobId: killed'));
   }, timeout: const Timeout(Duration(seconds: 60)));
+}
+
+/// Retries cleanup briefly when a just-failed assertion left a child holding a
+/// directory open; successful tests still remove the tree on the first attempt.
+Future<void> _deleteTempTree(Directory root) async {
+  for (var attempt = 0; attempt < 60; attempt++) {
+    if (!root.existsSync()) return;
+    try {
+      root.deleteSync(recursive: true);
+      return;
+    } on FileSystemException {
+      if (attempt == 59) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
 }

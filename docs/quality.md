@@ -6245,6 +6245,19 @@ flutter analyze
   _tmp_inspect_probe/SLH inspect的dart或cmd遗留进程：No leftover SLH probe processes found。
   纯文档/只读审计，无生产/测试/依赖变化；不假称永久稳定或完整CUA完成。
 
+### 4.207 LH-161 project_checks 测试临时目录清理重试与后台job teardown（2026-12-21，测试）
+- 测试/文档：project_checks_test 5处temp目录addTearDown→_deleteTempTree
+  （最多60×100ms retry FileSystemException，最终仍失败rethrow）；hanging Node真实
+  test解析jobId后addTearDown通过tools bash_job kill同一jobId（失败/超时也尝试，
+  LIFO先于目录删除）；无生产/schema/依赖/format/arch变化。
+- 定向`dart test test/code/project_checks_test.dart -r expanded` +4 All tests passed
+  （real evidence + hanging Node background/kill）；flutter analyze无问题；
+  无新增测试函数，总测试仍371（domain49/contracts2/adapters257/UI38/app25）。
+- 全量：371 tests通过（domain49/contracts2/adapters257/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：只能减少fixture清理失败噪声；不能保证OS永不释放/所有失败注入/其它平台/
+  极端高负载；不降门槛、不掩盖timeout；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
