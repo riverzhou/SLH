@@ -7940,7 +7940,9 @@ flutter analyze
   architecture94 文件0违规、`flutter analyze` 无问题、format182 文件0改；
   domain87、contracts2、adapters299、UI38、app59，总计 **485** 测试；Windows
   Release 构建成功（4.9s）。
-- 回滚：移除新增 cases/test/文档即回 LH-223；无依赖/schema/存储迁移。本地提交见
+- 回滚：移除新增 cases/test/文档即回 LH-223；无依赖/schema/存储迁移。本地提交
+  （未 push/tag）：`34f2254` —
+  `test: cover JaCoCo and Clover XML coverage boundaries`；详见
   [lh224 任务卡](tasks/lh224-coverage-xml-bom-bounds.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
