@@ -26,7 +26,8 @@ String _controlledPage(String otherOrigin) =>
 <p id="keyout">no key</p>
 <div id="scrollbox" style="height:60px;overflow:auto" onscroll="document.getElementById('scrollout').textContent='scroll '+this.scrollTop"><div style="height:240px">Scrolly</div></div>
 <p id="scrollout">scroll 0</p>
-<label for="name">Your name</label><input id="name" aria-label="Your name" value="old">
+<label for="name">Your name</label><input id="name" aria-label="Your name" value="old" oninput="document.getElementById('clearout').textContent='value:'+this.value">
+<p id="clearout">value:old</p>
 <label for="secret">Secret</label><input id="secret" type="password" aria-label="Secret">
 <button id="save" onclick="document.title=document.getElementById('name').value;document.getElementById('out').textContent='saved '+document.getElementById('name').value">Save</button>
 <button id="hang" onclick="while(true){}">Hang</button>
@@ -128,6 +129,47 @@ void main() {
     expect(joined, isNot(contains('screenshot')));
     expect(requests, 1);
     expect(workspace.listSync(), isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('browser_interact fill empty clears an editable field without exposing text', () async {
+    if (resolveBrowserExecutable() == null) return;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      if (request.uri.path == '/favicon.ico') {
+        request.response.statusCode = 404;
+        await request.response.close();
+        return;
+      }
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(_controlledPage('https://other.invalid'));
+      await request.response.close();
+    });
+    final broker = SlhInputApprovalBroker();
+    final requests = <SlhInputApprovalRequest>[];
+    broker.setHandler((request, cancel) async {
+      requests.add(request);
+      return const SlhInputApprovalDecision.approved();
+    });
+    final tool = createControlledInputTools(
+      workspace.path,
+      approvalBroker: broker,
+    ).single;
+    final result = await tool.call({
+      'url': 'http://127.0.0.1:${server.port}/',
+      'actions': [
+        {'type': 'fill', 'selector': '#name', 'text': ''},
+      ],
+    });
+    expect(result.isError, isFalse, reason: result.text);
+    expect(result.text, contains('1/1 actions'));
+    expect(result.text, contains('value:'));
+    expect(result.text, isNot(contains('value:old')));
+    expect(requests, hasLength(1));
+    expect(
+      requests.single.actions.join('\n'),
+      contains('fill selector="#name" text=<redacted: 0 chars>'),
+    );
   }, timeout: const Timeout(Duration(seconds: 120)));
 
   test(
@@ -496,15 +538,6 @@ void main() {
         {
           'url': url,
           'actions': [
-            {'type': 'fill', 'selector': '#name', 'text': ''},
-          ],
-        },
-        'fill text must be a non-empty',
-      ),
-      (
-        {
-          'url': url,
-          'actions': [
             {'type': 'click', 'selector': '#inc', 'extra': true},
           ],
         },
@@ -517,7 +550,7 @@ void main() {
             {'type': 'fill', 'selector': '#name'},
           ],
         },
-        'fill text must be a non-empty',
+        'fill text must be a string',
       ),
       (
         {

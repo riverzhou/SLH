@@ -2247,8 +2247,8 @@ List<SlhAgentTool> createControlledInputTools(
               'Chrome/Edge page, after explicit per-call user approval. '
               'Requires an explicit http(s) URL and 1..8 ordered actions: '
               'click(selector), double_click(selector), fill(selector,text) (focus, '
-              'select existing '
-              'text, Input.insertText), press(key: Enter/Tab/Escape/Backspace/Delete/'
+              'select existing; empty text clears via Backspace), '
+              'press(key: Enter/Tab/Escape/Backspace/Delete/'
               'Left/Right/Up/Down/Home/End) or scroll_down/scroll_up(selector) one '
               'mouse-wheel notch at the visible in-viewport target. '
               'Between actions and after each action it checks that the page '
@@ -2302,7 +2302,7 @@ List<SlhAgentTool> createControlledInputTools(
                       'type': 'string',
                       'maxLength': 2000,
                       'description':
-                          'Non-empty text for fill (max 2000 chars; redacted '
+                          'Text for fill (0..2000 chars; empty clears; redacted '
                           'from approval/evidence)',
                     },
                     'key': {
@@ -2802,12 +2802,10 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
     if (type == 'fill') {
       final rawText = map['text'];
       if (rawText is! String ||
-          rawText.isEmpty ||
           rawText.length > 2000 ||
           rawText.contains('\u0000')) {
         throw const _ControlledInputException(
-          'fill text must be a non-empty string of at most 2000 characters '
-          'without NUL.',
+          'fill text must be a string of at most 2000 characters without NUL.',
         );
       }
       text = rawText;
@@ -3193,7 +3191,24 @@ Future<void> _browserFillSelector(
     'windowsVirtualKeyCode': 65,
     'modifiers': 2,
   });
-  await client.send('Input.insertText', {'text': text});
+  if (text.isEmpty) {
+    await client.send('Input.dispatchKeyEvent', {
+      'type': 'keyDown',
+      'key': 'Backspace',
+      'code': 'Backspace',
+      'windowsVirtualKeyCode': 8,
+      'nativeVirtualKeyCode': 8,
+    });
+    await client.send('Input.dispatchKeyEvent', {
+      'type': 'keyUp',
+      'key': 'Backspace',
+      'code': 'Backspace',
+      'windowsVirtualKeyCode': 8,
+      'nativeVirtualKeyCode': 8,
+    });
+  } else {
+    await client.send('Input.insertText', {'text': text});
+  }
 }
 
 Future<void> _browserPressKey(_CdpClient client, String key) async {

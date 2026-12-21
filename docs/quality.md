@@ -6357,6 +6357,27 @@ flutter analyze
   arch80/Release（§4.213）。纯文档，无生产/测试/依赖变化；已知高负载timeout风险
   保留§4.198/4.199/4.208/4.209，不宣称整体CUA完成。
 
+### 4.215 LH-166 browser_interact fill 空字符串清除可编辑字段（2026-12-21）
+- 生产：description1214→1224 chars（+10≈3 token本地粗估）；fill.text schema允许
+  0..2000/去non-empty限制；parser仍String≤2000/no NUL但允许空；_browserFillSelector
+  选中existing后text空发内部固定CDP Backspace keyDown/up vk8，非空Input.insertText
+  原逻辑；password/sensitive/editable/disabled/readOnly校验/截图禁fill保持；无新
+  文件/依赖/存储/网络/接口；format151/arch80不变。
+- 测试：真实loopback页面#name加oninput写clearout；新真实headless test fill#name
+  text=''→页面value:（无value:old）、1/1 actions、审批fill selector+<redacted:0 chars>；
+  原真实审批/输入double/Right/Backspace/scroll/fill Ada test重跑passed；新增1 test：
+  adapters257→**258**，总测试371→**372**；format151/arch80不变。
+- 全量：372 tests通过（domain49/contracts2/adapters258/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 全量执行观察：首次并行adapters因旧断言仍期待empty填充错误而失败（已更新测试
+  error expectation，未弱化语义）；随后两次完整重试在机器高负载下出现
+  code_navigation签名帮助teardown目录占用、project_checks evidence30s超时、
+  browser emoji观察timeout等变动的LSP/清理/计时失败（未改这些区域）；第三次
+  默认并行完整adapters `02:01 +258: All tests passed!`，UI/app/Release随后passed。
+  不假称永久稳定；历史风险§4.198等保留。
+- 限制：仅本机headless Chrome/Edge loopback自建input；未验证其它浏览器/平台/第三方/
+  React受控/contenteditable/IME/change/真实模型A/B；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
