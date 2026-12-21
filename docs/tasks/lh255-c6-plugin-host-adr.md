@@ -24,4 +24,5 @@
   后续决定。
 - 回滚：移除 ADR0014/本卡/quality记录即回 LH-254；无迁移。
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`e951e2f` —
+  `docs: draft controlled C6 plugin host ADR`；无生产/测试改动。
