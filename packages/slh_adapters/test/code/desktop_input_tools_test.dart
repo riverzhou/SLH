@@ -103,7 +103,7 @@ void main() {
       ({'hwnd': 0, 'action': 'invoke', 'name': 'x'}, 'positive integer'),
       (
         {'hwnd': 1, 'action': 'click', 'name': 'x'},
-        'action must be "invoke" or "set_value"',
+        'action must be "invoke", "set_value" or "toggle"',
       ),
       ({'hwnd': 1, 'action': 'invoke'}, 'Provide at least one exact selector'),
       (
@@ -113,6 +113,10 @@ void main() {
       (
         {'hwnd': 1, 'action': 'set_value', 'name': 'x'},
         'requires a string value',
+      ),
+      (
+        {'hwnd': 1, 'action': 'toggle', 'name': 'x', 'value': 'nope'},
+        'toggle does not accept a value',
       ),
       (
         {'hwnd': 1, 'action': 'set_value', 'name': 'x', 'value': 'a\u0000b'},
@@ -228,6 +232,71 @@ void main() {
       expect(secondActions, contains('set_value'));
       expect(secondActions, contains('value=<redacted: 9 chars>'));
       expect(secondActions, isNot(contains('UIA hello')));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
+    'desktop_interact performs real approved UIA toggle without value',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).single;
+
+      final invalid = await tool.call({
+        'hwnd': hwnd,
+        'automation_id': '110',
+        'action': 'toggle',
+        'value': 'forbidden',
+      });
+      expect(invalid.isError, isTrue);
+      expect(invalid.text, contains('toggle does not accept a value'));
+      expect(requests, isEmpty);
+
+      for (var count = 1; count <= 2; count++) {
+        final toggled = await tool.call({
+          'hwnd': hwnd,
+          'automation_id': '110',
+          'action': 'toggle',
+        });
+        expect(toggled.isError, isFalse, reason: toggled.text);
+        expect(toggled.text, contains('action: toggle'));
+        expect(toggled.text, contains('UIA returned success'));
+        expect(toggled.text, isNot(contains('value=')));
+        var names = <String>[];
+        for (var attempt = 0; attempt < 100; attempt++) {
+          names = win32
+              .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+              .nodes
+              .map((node) => node.name)
+              .toList();
+          if (names.contains('Toggled $count')) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(names, contains('Toggled $count'));
+      }
+      expect(requests, hasLength(2));
+      final actions = requests.last.actions.join('\n');
+      expect(actions, contains('toggle'));
+      expect(actions, contains('automation_id="110"'));
+      expect(actions, isNot(contains('value=')));
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );

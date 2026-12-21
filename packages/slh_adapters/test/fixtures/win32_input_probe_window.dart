@@ -52,6 +52,7 @@ late String Function(Pointer<Void>) _getWindowText;
 late int Function(int, Pointer<Void>, int, int, int) _callWindowProc;
 late int _previousProc;
 var _invocations = 0;
+var _toggles = 0;
 
 void main(List<String> arguments) {
   if (!Platform.isWindows) {
@@ -177,6 +178,7 @@ void main(List<String> arguments) {
     107,
     0x08000000,
   );
+  _child(window, 'BUTTON', 'Probe toggle', 210, 310, 170, 32, 110, 0x03);
   _child(window, 'SCROLLBAR', '', 450, 70, 20, 120, 109, 1);
 
   final wndProc = NativeCallable<_WndProcNative>.isolateLocal((
@@ -195,6 +197,11 @@ void main(List<String> arguments) {
       }
       if (id == 102 && notification == 0x0300) {
         _writeStatus('Edit=${_getWindowText(_edit)}');
+      }
+      if (id == 110) {
+        _toggles++;
+        _writeStatus('Toggled $_toggles');
+        return 0;
       }
     }
     return _callWindowProc(_previousProc, hwnd, msg, wParam, lParam);

@@ -1,7 +1,7 @@
 # 架构
 
 > 当前阶段（2026-12-21）：Stage C 的 C1/C2/C3、C4 只读观察、C5 长任务工作台与
-> LH-2…LH-138 已落地；C4 只读观察、LH-95 受控浏览器输入与 LH-96 Windows UIA 输入（逐调用审批）已落地；完整 CUA/截图、C6 插件/部分工程深化待继续。完整阶段/
+> LH-2…LH-139 已落地；C4 只读观察、LH-95 受控浏览器输入与 LH-96 Windows UIA 输入（逐调用审批）已落地；完整 CUA/截图、C6 插件/部分工程深化待继续。完整阶段/
 > 验收/非目标以 [roadmap.md](roadmap.md) 为唯一真源；当前状态/验证见
 > [quality.md](quality.md) 与 [README](../README.md)。本页早期章节保留原始分层
 > 与契约设计；代码工具实际落地后的结构见 §8（LH-23 更新）。
@@ -511,7 +511,7 @@ slh/
   `browser_interact`（隔离 headless，逐调用审批，拒绝零动作）；LH-96 新增 Windows UIA
   `desktop_interact`（显式 hwnd + 进程 allowlist + Invoke/SetValue，逐调用审批）。
 
-## 8. 代码工具与多语言 LSP 现状（LH-22…LH-138，2026-12-21）
+## 8. 代码工具与多语言 LSP 现状（LH-22…LH-139，2026-12-21）
 
 - 代码工具在 `packages/slh_adapters/lib/src/code/`：`workspace_read_only_tools.dart`
   是纯 Dart 的 workspace/编辑/bash/项目检查/部分 LSP 工具实现；`observation_tools.dart`
@@ -791,6 +791,8 @@ slh/
   导出/依赖/权限；仍不验证像素 payload。
 - LH-138 只读 browser_screenshot 可选 selector 改用 `_hasAsciiControl`；新增
   pre-launch test；无新文件/导出/依赖/权限。
+- LH-139 desktop_interact/Win32UIA 新增 TogglePattern.Toggle（toggle，无value）；
+  schema enum/审批/平台三处一致；fixture真实checkbox两次切换测试；无新依赖/权限/类型导出。
 - 其他代码能力（read-before-edit/hash/原子写、统一 bash/Job Object、checkpoint、
   worktree、observation 等）的实现与证据仍以 [README](../README.md)、
   [roadmap.md](roadmap.md)、[quality.md](quality.md) 为准；本页不再重复增长。

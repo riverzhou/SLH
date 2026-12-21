@@ -2212,9 +2212,10 @@ List<SlhAgentTool> createControlledInputTools(
               'top-level hwnd and at least one exact selector among '
               'automation_id/name/class_name/control_type; combined selectors '
               'must all match and exactly one in-bounds UIA element must '
-              'match. action is invoke (IUIAutomationInvokePattern.Invoke) '
-              'or set_value (IUIAutomationValuePattern.SetValue with value '
-              'string 0..2000 chars). The window process must be in the '
+              'match. action is invoke (IUIAutomationInvokePattern.Invoke), '
+              'set_value (ValuePattern.SetValue with value string 0..2000 '
+              'chars) or toggle (TogglePattern.Toggle, no value). The window '
+              'process must be in the '
               'composition-root allowlist. No raw keyboard/mouse input, click '
               'coordinates, focus/activation calls or script; password fields, '
               'read-only/disabled/offscreen elements, unsupported patterns, '
@@ -2241,13 +2242,13 @@ List<SlhAgentTool> createControlledInputTools(
               'control_type': {'type': 'string', 'maxLength': 200},
               'action': {
                 'type': 'string',
-                'enum': ['invoke', 'set_value'],
+                'enum': ['invoke', 'set_value', 'toggle'],
               },
               'value': {
                 'type': 'string',
                 'maxLength': 2000,
                 'description':
-                    'Text for set_value (max 2000 chars, no NUL; redacted '
+                    'Text for set_value only (max 2000 chars, no NUL; redacted '
                     'from approval/evidence)',
               },
             },
@@ -2993,8 +2994,12 @@ Future<SlhToolResult> _desktopInteract(
   }
   final rawAction = input['action'];
   if (rawAction is! String ||
-      (rawAction != 'invoke' && rawAction != 'set_value')) {
-    return const SlhToolResult.error('action must be "invoke" or "set_value".');
+      (rawAction != 'invoke' &&
+          rawAction != 'set_value' &&
+          rawAction != 'toggle')) {
+    return const SlhToolResult.error(
+      'action must be "invoke", "set_value" or "toggle".',
+    );
   }
   final action = rawAction;
   String? readSelector(String field) {
@@ -3044,7 +3049,7 @@ Future<SlhToolResult> _desktopInteract(
       value = rawValue;
     } else {
       if (rawValue != null) {
-        return const SlhToolResult.error('invoke does not accept a value.');
+        return SlhToolResult.error('$action does not accept a value.');
       }
       value = null;
     }

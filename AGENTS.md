@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-138）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-139）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -34,6 +34,10 @@
   工程深化 → C6 可选插件** → D 跨平台发布/长期演进。
 - 只做当前已确认阶段；写完代码、测试、文档、验证、审阅后汇报并停。不得“一边等确认
   一边开始下一步”。需求与原则冲突时先说明冲突/代价/备选，不自行换方案。
+  **用户 2026-12-21 确认：macOS/Linux 验收暂缓，Windows 版优先做好；其他全部确认推进。**
+  即 Windows-first 的更多 UIA actions/桌面截图、原始键鼠/浏览器 profile/登录态/
+  下载上传剪贴板、C5 更深长任务/压缩/回放、C6 插件/发布等已授权方向；各新能力仍
+  先 ADR/最小切片/权限与边界/测试，不得把确认当已实现；跨平台实测仍暂缓。
 - **C4 受控输入（用户已确认 C：AB 都做、全部授权；LH-95/LH-96 均已交付）**：
   [ADR 0010](decisions/0010-c4-controlled-input-proposal.md) 已接受。LH-95 新增
   domain `SlhInputApprovalBroker`、UI 审批 panel、CLI 交互确认、`browser_interact`
@@ -41,7 +45,7 @@
   每次调用必须用户逐次批准，无 surface/拒绝/取消零动作，隔离临时 headless，
   click/fill/press 有界，文本脱敏，跨域停/超时清理。LH-96 新增 Windows UIA
   `desktop_interact`（gate `SLH_DESKTOP_INTERACT=1`+有效 `SLH_DESKTOP_ALLOWLIST`：
-  显式 hwnd+精确唯一 UIA 元素 Invoke/ValuePattern.SetValue，先审批、再重验窗口，
+  显式 hwnd+精确唯一 UIA 元素 Invoke/ValuePattern.SetValue/TogglePattern.Toggle，先审批、再重验窗口，
   value 脱敏，COM/20s isolate 清理，password/readOnly/disabled/offscreen/歧义拒绝）；
   不得绕过逐调用审批或把 session 开关当审批。
 
@@ -174,7 +178,7 @@
   fill 原文脱敏、timeout/清理；无浏览器 executable 审批前失败；不连用户 profile、
   无原始坐标键鼠/任意 JS。desktop_interact 仅 Windows `SLH_DESKTOP_INTERACT=1` +
   有效 `SLH_DESKTOP_ALLOWLIST`；显式 hwnd+精确唯一 UIA selector，先审批再重验身份；
-  仅 Invoke/ValuePattern.SetValue，password/readOnly/disabled/offscreen/场景最小化/
+  仅 Invoke/ValuePattern.SetValue/TogglePattern.Toggle，password/readOnly/disabled/offscreen/场景最小化/
   歧义/预算截断 fail-closed；COM 清理/20s、value 脱敏；不恢复/激活窗口。
 - **审批请求显示字段**：domain `SlhInputApprovalRequest` 构造器强制 toolName 合法标识、
   target/actions 非空无 ASCII 控制字符、单项≤4096、actions1..32、总≤16384；
@@ -248,7 +252,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-138 后）：355 测试（domain 49/contracts 2/adapters 241/UI 38/app 25）、
+最近基线（2026-12-21 LH-139 后）：356 测试（domain 49/contracts 2/adapters 242/UI 38/app 25）、
 格式 147 文件、架构 76 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

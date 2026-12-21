@@ -5631,6 +5631,38 @@ flutter analyze
 - 本轮只更新验收状态文档/质量记录，无生产/测试改动；保留全绿基线与干净工作树。
   用户确认具体范围后恢复新实现轮次；未冒充完整目标完成。
 
+### 4.175 LH-139 Windows desktop_interact 新增审批后 UIA TogglePattern.Toggle（2026-12-21）
+- **用户恢复/范围确认（round 76）**：macOS/Linux 验收先放一放、Windows 版先做好，
+  其他全部确认推进、恢复目标自动执行。已在 C4 状态索引 §3/§4 与 AGENTS 记录：
+  Windows-first 的更多 UIA actions/桌面截图、原始键鼠/profile/登录态/剪贴板、
+  C5 更深长任务/压缩/回放、C6 插件/发布等已授权方向；各仍先 ADR/最小切片/
+  权限边界/测试，不把确认当已实现；跨平台实测仍暂缓。
+- 生产（无新工具/依赖/存储/网络/公共导出）：
+  - `win32_desktop.dart` `performWin32UiaAction` 允许 toggle：patternId10015
+    `TogglePattern`，`_comSlot(pattern,3)` 调用无参 Toggle，`_checkHr(hr,
+    'IUIAutomationTogglePattern.Toggle')`，finally Release；toggle带value拒绝；
+    其它最小化/disabled/offscreen/唯一匹配/预算/20s isolate/审批语义保持；
+    set_value password/readOnly、invoke原分支保持。
+  - `observation_tools.dart` desktop schema enum增加 toggle；description当前
+    **979 chars（约245 token本地粗估；仅gate+有效allowlist时注入，默认关闭）**；
+    toggle/invoke带value集合返回 `$action does not accept a value.`；set_value
+    仍要求字符串≤2000无NUL；审批 request actions含toggle/selectors/matched；
+    toggle输出无value，批准后重验窗口/最小化，无重试。
+- 测试：fixture新增真实 Win32 `BUTTON` `Probe toggle` id110 style BS_AUTOCHECKBOX
+  (0x03) 位置(210,310,170,32)，WM_COMMAND id110计数并写 `Toggled N` 状态。
+  新真实 Windows test `desktop_interact performs real approved UIA toggle without
+  value`：toggle+value pre-approval isError/requests0；两次真实批准toggle成功
+  （action: toggle/UIA returned success/输出无value=），轮询UIA树看到
+  Toggled1/Toggled2；requests2，最后审批 actions含toggle/automation_id="110"/
+  无value=。原validation cases更新action错误文案并加toggle带value负例。
+  定向passed；新增1 test：adapters241→**242**，总测试355→**356**；
+  format147、架构76不变。
+- 自动化证据（**356 测试**通过：domain49/contracts2/adapters242/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：只在标准 Win32 checkbox探针验证 TogglePattern 两次切换，不保证
+  所有第三方控件暴露该pattern（缺失即fail-closed）；未做桌面截图/Selection/Scroll/
+  Expand/原始坐标/其他平台/真实模型A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
