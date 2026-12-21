@@ -577,6 +577,48 @@ pub fn helper(value: i32) -> i32 {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'PHP built-in uses real intelephense for symbols and diagnostics',
+    () async {
+      if (!_presetAvailable('intelephense', 'SLH_PHP_LANGUAGE_SERVER_PATH')) {
+        return;
+      }
+      final root = _fixture({
+        'Counter.php': r'''<?php
+class Counter {
+    public function add(int $a, int $b): int {
+        return $a + $b;
+    }
+}
+''',
+      });
+      addTearDown(() => _deleteWithRetry(root));
+      final tools = _tools(root.path);
+      final source = File(p.join(root.path, 'Counter.php'));
+      final hash = _hash(source);
+      final symbols = await tools['code_symbols']!.call({
+        'path': 'Counter.php',
+        'timeout_ms': 30000,
+      });
+      expect(symbols.isError, isFalse, reason: symbols.text);
+      expect(symbols.text, contains('PHP symbol outline'));
+      expect(symbols.text, contains('Class Counter'));
+      expect(symbols.text, contains('Method add container=Counter'));
+      expect(symbols.text, contains('Variable \$a container=add'));
+      expect(symbols.text, contains('file sha256: $hash'));
+      final diagnostics = await tools['code_diagnostics']!.call({
+        'paths': ['Counter.php'],
+        'timeout_ms': 30000,
+      });
+      expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+      expect(diagnostics.text, contains('PHP language server diagnostics'));
+      expect(diagnostics.text, contains('No diagnostics matched.'));
+      expect(diagnostics.text, contains('server: PHP (intelephense)'));
+      expect(source.readAsStringSync(), contains('class Counter'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('all_languages diagnostics groups Go and Python in one call', () async {
     if (!_presetAvailable('gopls', 'SLH_GOPLS_PATH') ||
         !_presetAvailable('pyright-langserver', 'SLH_PYRIGHT_PATH')) {

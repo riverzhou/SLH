@@ -740,6 +740,15 @@ const List<_BuiltinPreset> _builtinPresets = [
     installHint:
         'Install bash-language-server (npm i -g bash-language-server).',
   ),
+  _BuiltinPreset(
+    id: 'php',
+    displayName: 'PHP',
+    command: 'intelephense',
+    args: ['--stdio'],
+    languageIds: {'.php': 'php'},
+    pathEnvironmentKey: 'SLH_PHP_LANGUAGE_SERVER_PATH',
+    installHint: 'Install intelephense (npm i -g intelephense).',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {

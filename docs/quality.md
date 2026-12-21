@@ -6735,6 +6735,21 @@ flutter analyze
   timeout。不把错误/超时伪装成功，不弱化断言；已git restore registry，无生产/测试变化。
 - 记录docs/tasks/lh182-markdown-preset-investigation.md；当前基线LH-181 375 tests/
   format151/arch80/Release；目标active。
+### 4.253 LH-183 PHP Intelephense 真实语言服务器预设（2026-12-21）
+- 生产：registry新增php preset(.php:php, intelephense --stdio,
+  SLH_PHP_LANGUAGE_SERVER_PATH)；无新工具/依赖/锁文件/运行时联网；format151/arch80不变。
+- 真实test fixture Counter.php(PHP class Counter/add(int $a,int $b))：symbols断言PHP
+  outline/Class Counter/Method add container=Counter/Variable $a container=add/file sha；
+  diagnostics PHP server/No diagnostics matched/server PHP(intelephense)；fixture未改。
+  外部intelephense@1.18.5仅temp npm install slh-ls-tools-php（非repo，install-scripts
+  warning未approve脚本）；env指向temp .cmd，真实passed非skip；新增1 test总376/
+  adapters262。
+- 全量（temp真实web+YAML+C#+Bash+PHP servers env）：**376测试**通过（domain49/
+  contracts2/adapters`00:54 +262`/UI`00:04 +38`/app`00:02 +25`）、format151、
+  架构80文件0违规、flutter analyze/Windows Release成功；日志未入库。限制仅symbols/
+  零诊断正常session；未验证真实PHP项目/composer/hover错误/编辑/命名/平台/模型；
+  外部许可/工具不随包/vendor，不宣称所有语言完备；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
