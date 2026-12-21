@@ -7865,7 +7865,9 @@ flutter analyze
 - 限制：根路由仅用于选 parser（不是完整 XML 验证，随后 parser 仍严格）；不
   改变任何 parser 对畸形/DTD/实体的拒绝；仅 Windows 实测。
 - 回滚：移除 helper/恢复原正则/测试/文档即回 LH-220；无依赖/schema/存储迁移。
-  本地提交见 [lh221 任务卡](tasks/lh221-coverage-xml-root-routing.md#4-验证与提交)。
+  本地提交（未 push/tag）：`67b00bc` —
+  `fix: route XML coverage reports by their real root element`；详见
+  [lh221 任务卡](tasks/lh221-coverage-xml-root-routing.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
