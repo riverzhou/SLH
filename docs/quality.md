@@ -8252,6 +8252,18 @@ flutter analyze
 - 回滚：移除新增 all_languages 断言/本卡即回 LH-236。本地提交（未 push/tag）：
   `d2a611b` — `test: cover Bash guard through all-languages diagnostics`；详见
   [lh237 任务卡](tasks/lh237-bash-guard-all-languages.md#3-验证与提交)。
+### 4.328 LH-238 LuaLS 干净文件诊断后续调查（2026-12-21，仍不接入）
+- LH-232 真实 LuaLS 3.19.4：合法符号9/9、坏Lua诊断成功，合法无诊断文件两次
+  30s等待首次publish超时。本轮复核 adapter：readDiagnosticsBatch/
+  waitForInitialDiagnostics 只接受匹配URI的 publishDiagnostics，无 pull诊断、
+  无“静默=clean”宽松推断；标准 capabilities 不额外声明pull诊断。LSP 对干净
+  文件允许延迟/不发空诊断，静默不能当可靠0诊断信号。
+- 本轮尝试重新下载 LuaLS 以测试合法 custom settings 时 GitHub 连续 TLS重置/
+  超时（curl exit35/28，重试后跳过），临时目录已清理；未执行设置探针，不声称
+  已验证设置无效。结论仍不接入内置 Lua preset、不改全局首次publish等待语义。
+- 仅 docs；无生产/测试/依赖/存储变更，基线仍498/adapters302/format184/arch95，
+  不重跑全量门。详见
+  [lh238 后续调查卡](tasks/lh238-luals-clean-diagnostics-followup.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
