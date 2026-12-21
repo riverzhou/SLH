@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-150）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-151）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -50,6 +50,8 @@
   不得绕过逐调用审批或把 session 开关当审批。
   LH-150 起 desktopInteract gate开启时 app另提供 `desktop_send_key(hwnd,key)`：
   仅Enter/Tab/Escape PostMessageW单键、逐调用审批/allowlist/窗口重验、无文本/坐标/全局hook。
+  LH-151 同gate另有 `desktop_click(hwnd,x,y)`：客户端坐标范围校验、一次左键
+  PostMessageW、逐调用审批/窗口重验；无光标移动/全局hook/右键中键/拖动/文本。
 
 ## 2. 北极星、优先级与当前模型范围
 
@@ -258,8 +260,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-150 后）：365 测试（domain 49/contracts 2/adapters 251/UI 38/app 25）、
-格式 149 文件、架构 78 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-21 LH-151 后）：366 测试（domain 49/contracts 2/adapters 252/UI 38/app 25）、
+格式 150 文件、架构 79 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

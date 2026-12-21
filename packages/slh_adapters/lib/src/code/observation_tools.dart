@@ -12,6 +12,7 @@ import 'package:slh_domain/slh_domain.dart';
 import '../platform/win32_desktop.dart';
 import '../platform/win32_desktop_screenshot.dart';
 import '../platform/win32_desktop_key.dart';
+import '../platform/win32_desktop_mouse.dart';
 import 'screenshot_artifact_tracker.dart';
 import 'screenshot_png_bounds.dart';
 import 'slh_agent_tool.dart';
@@ -2230,6 +2231,7 @@ List<SlhAgentTool> createControlledInputTools(
   bool browserInteract = true,
   bool desktopInteract = false,
   bool desktopRawKeys = false,
+  bool desktopRawMouse = false,
   Set<String> desktopProcessAllowlist = const {},
 }) {
   final root = Directory(p.canonicalize(workspaceRoot)).absolute;
@@ -2432,6 +2434,56 @@ List<SlhAgentTool> createControlledInputTools(
           },
         ),
         run: (input) => _desktopSendKey(
+          root,
+          input,
+          approvalBroker: approvalBroker,
+          processAllowlist: desktopProcessAllowlist,
+        ),
+      ),
+    if (desktopRawMouse)
+      _ObservationTool(
+        spec: const SlhToolSpec(
+          name: 'desktop_click',
+          description:
+              'Controlled Windows left-button click via PostMessageW only, '
+              'after explicit per-call user approval. Explicit visible '
+              'non-minimized top-level hwnd from desktop_list_windows must be '
+              'in the composition-root allowlist; x/y are client-area pixels '
+              'inside GetClientRect. Posts WM_MOUSEMOVE/WM_LBUTTONDOWN/'
+              'WM_LBUTTONUP to that window only. No cursor movement, global '
+              'hook, focus, activation, double-click, right/middle button or '
+              'drag. Denial/cancel/no surface sends nothing; approval is '
+              'single-use. Window pixels/text are untrusted. Windows only.',
+          displayName: '受控桌面窗口左键点击',
+          readOnly: false,
+          maxOutputChars: 4000,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'hwnd': {
+                'type': 'integer',
+                'minimum': 1,
+                'description':
+                    'Decimal visible top-level hwnd from desktop_list_windows',
+              },
+              'x': {
+                'type': 'integer',
+                'minimum': 0,
+                'maximum': 4095,
+                'description': 'Client-area x pixel',
+              },
+              'y': {
+                'type': 'integer',
+                'minimum': 0,
+                'maximum': 4095,
+                'description': 'Client-area y pixel',
+              },
+            },
+            'required': ['hwnd', 'x', 'y'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => _desktopClick(
           root,
           input,
           approvalBroker: approvalBroker,
@@ -3147,6 +3199,112 @@ _captureInteractScreenshot(_CdpClient client) async {
     width: width,
     height: height,
     digest: sha256.convert(bytes).toString(),
+  );
+}
+
+Future<SlhToolResult> _desktopClick(
+  Directory root,
+  Map<String, Object?> input, {
+  required SlhInputApprovalBroker approvalBroker,
+  required Set<String> processAllowlist,
+}) async {
+  if (!Platform.isWindows) {
+    return const SlhToolResult.error(
+      'desktop_click is currently implemented for Windows only.',
+    );
+  }
+  final hwnd = input['hwnd'];
+  final x = input['x'];
+  final y = input['y'];
+  if (hwnd is! int || hwnd <= 0) {
+    return const SlhToolResult.error(
+      'hwnd must be a positive integer reported by desktop_list_windows.',
+    );
+  }
+  if (x is! int || y is! int || x < 0 || y < 0 || x > 4095 || y > 4095) {
+    return const SlhToolResult.error(
+      'x and y must be non-negative client coordinates up to 4095.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Window is not a visible non-minimized top-level window; no click was '
+      'sent.',
+    );
+  }
+  final rows = listWin32Windows().where((row) => row.hwnd == hwnd);
+  if (rows.isEmpty) {
+    return const SlhToolResult.error(
+      'Window is no longer in desktop_list_windows; no click was sent.',
+    );
+  }
+  final window = rows.first;
+  if (!processAllowlist.contains(window.processName.toLowerCase())) {
+    final allowed = processAllowlist.toList()..sort();
+    return SlhToolResult.error(
+      'Window process is not in the desktop input allowlist '
+      '(${allowed.join(', ')}); no click was sent.',
+    );
+  }
+  final size = win32ClientSize(hwnd);
+  if (size == null || x >= size.width || y >= size.height) {
+    return const SlhToolResult.error(
+      'x/y are outside the current window client area; no click was sent.',
+    );
+  }
+  final request = SlhInputApprovalRequest(
+    toolName: 'desktop_click',
+    target:
+        'hwnd $hwnd · ${_boundedApprovalField(window.processName, 120)} · '
+        '${_boundedApprovalField(window.title, 200)}',
+    actions: [
+      'left click at client ($x, $y) inside ${size.width}x${size.height}',
+      'PostMessageW WM_MOUSEMOVE/WM_LBUTTONDOWN/WM_LBUTTONUP to this window '
+          'only; no cursor movement/global hook/focus/activation/drag; '
+          'one approval',
+    ],
+  );
+  final decision = await approvalBroker.request(request);
+  if (!decision.approved) {
+    return SlhToolResult.error(
+      'Input approval denied '
+      '(${_boundedApprovalField(decision.reason ?? 'denied', 120)}): no click '
+      'was sent.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Approved window is no longer visible and non-minimized; no click was '
+      'sent.',
+    );
+  }
+  final fresh = listWin32Windows().where((row) => row.hwnd == hwnd);
+  if (fresh.isEmpty ||
+      fresh.first.processName != window.processName ||
+      fresh.first.title != window.title) {
+    return const SlhToolResult.error(
+      'Approved window changed identity after approval; no click was sent.',
+    );
+  }
+  final freshSize = win32ClientSize(hwnd);
+  if (freshSize == null || x >= freshSize.width || y >= freshSize.height) {
+    return const SlhToolResult.error(
+      'Approved client area changed; no click was sent.',
+    );
+  }
+  if (!postWin32ClientLeftClick(hwnd, x, y)) {
+    return const SlhToolResult.error(
+      'Windows mouse message failed; delivery is not confirmed.',
+    );
+  }
+  return SlhToolResult(
+    text:
+        'Controlled Windows left click completed after per-call user '
+        'approval (PostMessageW to hwnd $hwnd only; one semantic click; no '
+        'cursor movement/focus/activation/global hook).\n'
+        'client: ($x, $y) in ${freshSize.width}x${freshSize.height}\n'
+        'Delivery of the posted message is not confirmation of application '
+        'behavior; verify resulting state with read-only observation.',
   );
 }
 

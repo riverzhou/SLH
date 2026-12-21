@@ -708,6 +708,77 @@ void main() {
     timeout: const Timeout(Duration(seconds: 120)),
   );
 
+  test(
+    'desktop_click posts approved client clicks only inside the window bounds',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final tools = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopRawMouse: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      );
+      final clickTool = tools.singleWhere(
+        (tool) => tool.spec.name == 'desktop_click',
+      );
+      for (final invalid in [
+        {'hwnd': hwnd, 'x': -1, 'y': 1},
+        {'hwnd': hwnd, 'x': 1, 'y': 5000},
+        {'hwnd': hwnd, 'x': 400, 'y': 459},
+      ]) {
+        final result = await clickTool.call(invalid);
+        expect(result.isError, isTrue, reason: '$invalid ${result.text}');
+      }
+      expect(requests, isEmpty);
+      for (final entry in [
+        (100, 100, 'Clicked 100,100 1'),
+        (120, 130, 'Clicked 120,130 2'),
+      ]) {
+        final result = await clickTool.call({
+          'hwnd': hwnd,
+          'x': entry.$1,
+          'y': entry.$2,
+        });
+        expect(result.isError, isFalse, reason: result.text);
+        expect(result.text, contains('client: (${entry.$1}, ${entry.$2})'));
+        var names = <String>[];
+        for (var attempt = 0; attempt < 100; attempt++) {
+          names = win32
+              .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+              .nodes
+              .map((node) => node.name)
+              .toList();
+          if (names.contains(entry.$3)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(names, contains(entry.$3));
+      }
+      expect(requests, hasLength(2));
+      expect(requests.first.toolName, 'desktop_click');
+      expect(
+        requests.first.actions.join('\n'),
+        contains('left click at client (100, 100)'),
+      );
+      expect(requests.first.target, contains('hwnd $hwnd'));
+      expect(requests.last.actions.join('\n'), contains('(120, 130)'));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
   test('desktop_send_key sends approved Enter and Tab to the allowlisted window only', () async {
     if (!Platform.isWindows) return;
     final probe = await _startInputProbe();

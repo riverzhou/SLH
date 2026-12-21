@@ -5933,6 +5933,35 @@ flutter analyze
   不保证目标应用行为，仅post消息证据；未做跨平台/真实模型A/B；Windows-first CUA/
   工程深化待续。
 
+### 4.187 LH-151 Windows desktop_click 审批后客户端左键单次点击（2026-12-21）
+- 生产（用户确认Windows-first raw mouse方向；R1有界，仅desktopInteract gate开时app暴露）：
+  - 新platform/win32_desktop_mouse.dart（arch78→79/format149→150）：
+    win32ClientSize GetClientRect正宽高；postWin32ClientLeftClick PostMessageW
+    WM_MOUSEMOVE0x0200/WM_LBUTTONDOWN0x0201 wParam1/WM_LBUTTONUP0x0202，
+    client点(y<<16)|x，0..0xFFFF；Windows-only；无光标移动/全局hook/焦点/激活。
+  - observation_tools createControlledInputTools新desktopRawMouse=false参数；
+    true才追加desktop_click；schema hwnd min1 + x/y int0..4095 required/
+    additionalProperties false/readOnly=false/maxOutputChars4000；handler Windows/
+    hwnd/x/y/current visible nonminimized/allowlist/GetClientRect bounds；逐调用
+    SlhInputApprovalRequest toolName desktop_click,bounded target hwnd/process/title,
+    actions left click at client(x,y) inside WxH+PostMessage only；denied零消息；
+    批准后重验current/minimized/identity/client area；post失败error；成功不确认
+    应用行为、提示read-only观察；无右键中键/双击/拖动/文本/键盘组合。
+  - chat_bootstrap/cli_code_session只在desktopInteract gate开时传
+    desktopRawMouse:true；无新依赖/网络/存储/默认可写权限。
+- 测试：fixture WndProc WM_LBUTTONDOWN0x0201解析x/y lParam低/高16并写
+  `Clicked x,y N`。新真实Windows test `desktop_click posts approved client clicks
+  only inside the window bounds`：broker approved计数；desktopRawMouse:true找
+  desktop_click；x=-1/y=5000/client外(400,459) pre-approval error/requests空；
+  真实批准(100,100)→UIA tree Clicked100,1001；(120,130)→Clicked120,1302；
+  requests2 toolName desktop_click/actions含客户端坐标/target含hwnd；定向passed。
+  新增1 test：adapters251→**252**，总测试365→**366**；format150、架构79。
+- 自动化证据（**366 测试**通过：domain49/contracts2/adapters252/UI38/app25；
+  format150、架构79文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 未验证/限制：只在自建WndProc窗口验证；未验证真实第三方/现代应用/焦点子控件/
+  右键中键/双击拖动/真实光标/高DPI/其它平台/真实模型A/B；不保证应用行为，仅post
+  消息证据；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -116,6 +116,7 @@ CliCodeSession? buildCliCodeSession({
           desktopInteract: desktopGate,
           desktopProcessAllowlist: desktopProcessAllowlist,
           desktopRawKeys: desktopGate,
+          desktopRawMouse: desktopGate,
         ),
     ];
   }

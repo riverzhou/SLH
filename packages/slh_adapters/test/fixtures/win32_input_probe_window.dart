@@ -60,6 +60,7 @@ var _invocations = 0;
 var _toggles = 0;
 var _selections = 0;
 var _keyPresses = 0;
+var _clicks = 0;
 
 void main(List<String> arguments) {
   if (!Platform.isWindows) {
@@ -248,6 +249,13 @@ void main(List<String> arguments) {
         _ => 'Other',
       };
       _writeStatus('Key $key $_keyPresses');
+      return 0;
+    }
+    if (msg == 0x0201) {
+      _clicks++;
+      final x = lParam & 0xFFFF;
+      final y = (lParam >> 16) & 0xFFFF;
+      _writeStatus('Clicked $x,$y $_clicks');
       return 0;
     }
     if (msg == 0x0111) {
