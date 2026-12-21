@@ -7025,6 +7025,13 @@ flutter analyze
   analyze/Windows Release成功；日志未入库。限制：无CLI/轮转/长会话预算/自动后台/
   UI回放/错误呈现验证/跨平台；超1MiB或2000records导出失败、未截断不称成功；
   不能称完整trace/replay。目标active。
+### 4.284 Round502 trace配置无效时关闭已创建gateway（2026-12-21）
+- 审计发现chat_bootstrap在gateway已创建后若trace配置invalid返回null未关闭inner；
+  新增_closeGateway(ModelGateway)按OpenAiResponsesGateway/AnthropicGateway类型
+  await close，catch ArgumentError/UnsupportedError时unawaited(_closeGateway)
+  防HTTP client泄漏。无新依赖/接口/schema；app29 tests/analyze/format169/arch87
+  /Windows Release再次通过。未单独注入mock验证close次数，属代码审计修复；
+  UI错误呈现/自动导出仍待验证；不把catch清理称完整trace/replay；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

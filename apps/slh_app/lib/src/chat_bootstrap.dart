@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
@@ -327,8 +329,10 @@ ChatConnection? chatConnectionFromEnvironment(
           promptAsset?.id ?? profile?.promptProfile ?? 'legacy-prompt',
     );
   } on ArgumentError {
+    unawaited(_closeGateway(gatewayToClose));
     return null;
   } on UnsupportedError {
+    unawaited(_closeGateway(gatewayToClose));
     return null;
   }
   return ChatConnection(
@@ -381,6 +385,14 @@ ChatConnection? chatConnectionFromEnvironment(
       }
     },
   );
+}
+
+Future<void> _closeGateway(ModelGateway gateway) async {
+  if (gateway is OpenAiResponsesGateway) {
+    await gateway.close();
+  } else if (gateway is AnthropicGateway) {
+    await gateway.close();
+  }
 }
 
 int _parseInt(String? raw, {required int fallback, required int minimum}) {
