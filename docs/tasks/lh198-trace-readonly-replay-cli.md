@@ -55,4 +55,5 @@
 - 首次整批 adapters 出现 2 个真实工具测试偶发时序失败（30s test timeout 后 Windows
   临时目录占用、gopls 20s timeout）；逐项复跑约 3s/8s 通过，随后 adapters 单独完整
   复跑 02:35 全部 280 通过。没有改/跳过/放宽测试；失败原文与限制见 quality §4.289。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`fd69475` —
+  `feat: add read-only trace metadata replay CLI`；随后 docs 收尾提交。

@@ -7108,7 +7108,8 @@ flutter analyze
 - 限制：仍无 trace UI、会话恢复、工具重演、rotation、加密/签名、跨平台性能或
   大流量真实模型证据；不把本切片称为完整回放。ADR0013 仍为 Proposed。
 - 回滚：删除 `trace_replay.dart`、CLI 两文件与两组测试/文档 export 即可回到
-  LH-197；无数据/权限/依赖迁移。本地提交见
+  LH-197；无数据/权限/依赖迁移。本地提交（未 push/tag）：`fd69475` —
+  `feat: add read-only trace metadata replay CLI`；详见
   [lh198 任务卡](tasks/lh198-trace-readonly-replay-cli.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
