@@ -55,4 +55,6 @@
 
 ## 4. 验证与提交
 
-（待本轮 docs commit 后填入 hash。） 
+- 文档提交（未 push/tag）：`ddbee48` —
+  `docs: record LuaLS diagnostics investigation without preset`；本轮无生产/测试
+  代码改动、无全量门重跑（沿用 LH-231 通过的 497/format184/arch95 基线）。
