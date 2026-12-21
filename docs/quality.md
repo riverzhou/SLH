@@ -7415,7 +7415,8 @@ flutter analyze
   truncation 可 env=0）；未用真实云/本地模型做 profile 端到端，只做真实 loopback
   HTTP 字段验证；仅 Windows 实测。
 - 回滚：移除新资产 helper、CLI profile block/参数化 gateway+key helper/策略默认
-  fallback/测试/文档即可回 LH-205；无 schema/存储/权限迁移。本地提交见
+  fallback/测试/文档即可回 LH-205；无 schema/存储/权限迁移。本地提交（未 push/tag）：
+  `3efadad` — `feat: support explicit model profiles in CLI`；详见
   [lh206 任务卡](tasks/lh206-cli-slh-profile.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
