@@ -38,7 +38,7 @@
 - 全量：**370测试**通过（domain49/contracts2/adapters256/UI38/app25）、format151、
   架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
 - 文档：README/AGENTS/roadmap/quality §4.204/本卡。
-- 本地提交（未push/tag）：`<LH159_FEAT_HASH>` —
+- 本地提交（未push/tag）：`3967632` —
   `feat: support horizontal desktop scroll wheel`；随后
   `docs: close LH-159 desktop horizontal wheel batch`。
 
