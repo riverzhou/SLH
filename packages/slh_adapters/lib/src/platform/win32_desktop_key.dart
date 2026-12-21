@@ -13,6 +13,14 @@ bool postWin32VirtualKey(int hwnd, String key) {
     'Enter' => 0x0D,
     'Tab' => 0x09,
     'Escape' => 0x1B,
+    'Backspace' => 0x08,
+    'Delete' => 0x2E,
+    'Left' => 0x25,
+    'Up' => 0x26,
+    'Right' => 0x27,
+    'Down' => 0x28,
+    'Home' => 0x24,
+    'End' => 0x23,
     _ => throw ArgumentError.value(key, 'key', 'unsupported key'),
   };
   final user32 = DynamicLibrary.open('user32.dll');

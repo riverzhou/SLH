@@ -255,6 +255,14 @@ void main(List<String> arguments) {
         0x0D => 'Enter',
         0x09 => 'Tab',
         0x1B => 'Escape',
+        0x08 => 'Backspace',
+        0x2E => 'Delete',
+        0x25 => 'Left',
+        0x26 => 'Up',
+        0x27 => 'Right',
+        0x28 => 'Down',
+        0x24 => 'Home',
+        0x23 => 'End',
         _ => 'Other',
       };
       _writeStatus('Key $key $_keyPresses');

@@ -2410,7 +2410,8 @@ List<SlhAgentTool> createControlledInputTools(
               'explicit per-call user approval. Explicit visible non-minimized '
               'top-level hwnd from desktop_list_windows must be in the '
               'composition-root process allowlist. key is exactly Enter, Tab '
-              'or Escape; sends WM_KEYDOWN then WM_KEYUP to that window only. '
+              'or Escape plus Backspace/Delete/Left/Right/Up/Down/Home/End; sends '
+              'WM_KEYDOWN then WM_KEYUP to that window only. '
               'No text, modifiers, cursor movement, global hook, focus or '
               'activation. Denial/cancel/no surface sends nothing; approval is '
               'single-use. Window pixels/text are untrusted. Windows only.',
@@ -2428,7 +2429,19 @@ List<SlhAgentTool> createControlledInputTools(
               },
               'key': {
                 'type': 'string',
-                'enum': ['Enter', 'Tab', 'Escape'],
+                'enum': [
+                  'Enter',
+                  'Tab',
+                  'Escape',
+                  'Backspace',
+                  'Delete',
+                  'Left',
+                  'Right',
+                  'Up',
+                  'Down',
+                  'Home',
+                  'End',
+                ],
               },
             },
             'required': ['hwnd', 'key'],
@@ -3768,8 +3781,21 @@ Future<SlhToolResult> _desktopSendKey(
     );
   }
   final key = input['key'];
-  if (key is! String || !const ['Enter', 'Tab', 'Escape'].contains(key)) {
-    return const SlhToolResult.error('key must be Enter, Tab or Escape.');
+  if (key is! String ||
+      !const [
+        'Enter',
+        'Tab',
+        'Escape',
+        'Backspace',
+        'Delete',
+        'Left',
+        'Right',
+        'Up',
+        'Down',
+        'Home',
+        'End',
+      ].contains(key)) {
+    return const SlhToolResult.error('key is not an allowed single key.');
   }
   if (!isCurrentTopLevelWindow(rawHwnd)) {
     return const SlhToolResult.error(

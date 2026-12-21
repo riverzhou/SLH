@@ -6082,6 +6082,27 @@ flutter analyze
   （不恢复未支持ScrollPattern/不保证真实第三方app/速度多采样等）；最新基线369 tests/
   format151/arch80/Release。纯文档无生产/测试/依赖变化；当前工作树干净。
 
+### 4.195 LH-156 desktop_send_key 扩展有界编辑/导航键（2026-12-21）
+- 生产：win32_desktop_key.dart virtualKey增Backspace0x08/Delete0x2E/Left0x25/Up0x26/
+  Right0x27/Down0x28/Home0x24/End0x23；原Enter/Tab/Escape保持。observation_tools
+  desktop_send_key description/enum/校验允许；invalid error `key is not an allowed
+  single key.`；仅单键PostMessage WM_KEYDOWN/UP/审批/窗口重验，无modifiers/text/
+  全局hook；无新文件/依赖/存储/网络/app变化；format151/arch80不变。
+- 测试：fixture WM_KEYDOWN增加名称映射；旧invalid F5期望更新，Enter/Tab真实test
+  保持passed；新真实Windows test `desktop_send_key supports approved editing and
+  navigation keys`：依次批准Backspace/Delete/Down/Home→success/key输出正确/真实UIA
+  tree状态Key Backspace1/Delete2/Down3/Home4；requests4 last actions含press key
+  Home；定向passed。新增1 test：adapters255→**256**，总测试369→**370**。
+- 全量：**370 测试**通过（domain49/contracts2/adapters256/UI38/app25）、format151、
+  架构80文件0违规、`flutter analyze`无问题、Windows Release成功。
+- 全量执行观察：首次并行adapters在机器负载下出现3个real LSP测试超时
+  （gopls type hierarchy20s/rust-analyzer diagnostics30s/gopls code actions20s）；
+  未修改这些区域，默认并行完整adapters重跑 `01:29 +256: All tests passed!`，
+  UI38/app25/build随后通过；如实保留偶发timeout风险（另见§4.186/§4.188）。
+- 未验证/限制：仅自建WndProc；未验证真实第三方/焦点控件/布局/IME/修饰组合/
+  system keys/全局输入/高DPI/其它平台/真实模型A/B；PostMessage可被忽略，仅回调
+  证据不保证app行为；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
