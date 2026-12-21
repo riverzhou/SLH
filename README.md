@@ -620,10 +620,14 @@ server、每次最多 20 个文件、LH-30 起多文件共享一个 LSP 会话�
 `all_languages:true` 可按多 server 分组并共享预算）。写工具仍要求
 read-before-edit/hash 校验/原子写/失败回滚；preview/dry_run 不写文件。内置 presets：Dart、Go（`gopls`）、C/C++（`clangd`）、Rust
 （`rust-analyzer`）、Python（`pyright-langserver --stdio`）、TypeScript/JavaScript
-（`typescript-language-server --stdio`）；找不到可执行文件会明确报错，不会自动下载。
+（`typescript-language-server --stdio`）、JSON（`vscode-json-language-server --stdio`）、
+CSS/SCSS/LESS（`vscode-css-language-server --stdio`）、HTML
+（`vscode-html-language-server --stdio`）；找不到可执行文件会明确报错，不会自动下载。
 路径可用 `SLH_DART_PATH`、`SLH_GOPLS_PATH`、`SLH_CLANGD_PATH`、
 `SLH_RUST_ANALYZER_PATH`、`SLH_PYRIGHT_PATH`、
-`SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH` 覆盖。
+`SLH_TYPESCRIPT_LANGUAGE_SERVER_PATH`、`SLH_JSON_LANGUAGE_SERVER_PATH`、
+`SLH_CSS_LANGUAGE_SERVER_PATH`、`SLH_HTML_LANGUAGE_SERVER_PATH` 覆盖。
+后三者可由外部工具 `vscode-langservers-extracted` 提供（不是本项目依赖）。
 
 任意有 LSP server 的语言可从**进程环境**（不是工作区文件）添加，例如 `.py`
 覆盖为 pylsp：

@@ -6631,6 +6631,16 @@ flutter analyze
  模型A/B；缺外部server时工具不注入，不宣称所有语言完备；Windows-first CUA/工程
   深化待续，目标active。
 
+### 4.243 LH-177 默认环境复验与 README 预设说明（2026-12-21）
+- README补充JSON/CSS/HTML presets及三个SLH_*_LANGUAGE_SERVER_PATH覆盖，注明
+  vscode-langservers-extracted只是外部工具/非项目依赖。
+- unset三个可选server env后完整默认门：format151/架构80/analyze通过；domain49、
+  contracts2、adapters`01:29 +259`、UI`00:05 +38`、app`00:02 +25`、Windows Release
+  成功；日志`/tmp/slh_adapters_lh177_default.log`未入库。新真实test按缺失server
+  skip路径，其余373计数仍全通过；不假称缺server时提供JSON/CSS/HTML服务。
+- 限制：本机外部temp工具仍存在但未在默认进程中挂载，未测试无工具干净机器CI矩阵/
+  其它语言/平台；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
