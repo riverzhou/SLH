@@ -39,5 +39,5 @@
 - 挂载temp真实servers并unset manifest/trace gates后：domain`+67`、contracts`+2`、
   adapters`01:07 +266`、UI`00:04 +38`、app`00:02 +26`、format157、架构82 0违规、
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH188_FEAT_HASH>` —
+- 本地提交（未push/tag）：`a0f2600` —
   `feat: add metadata-only trace record domain model`；随后docs收尾。
