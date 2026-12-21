@@ -6798,6 +6798,18 @@ flutter analyze
   日志`/tmp/slh_adapters_lh185_default.log`未入库。
 - 挂载真实servers的383计数完整门§4.258与默认环境互补；counts383/
   format153/arch81；高负载偶发慢/timeout风险保留不称永久稳定；目标active。
+### 4.260 LH-186 受限 capability manifest JSON decoder（2026-12-21）
+- 生产：同decoder文件新增decodeCapabilityManifestJson；64KiB code-unit/UTF8界、
+  JSON形状scanner深度16/节点2000、对象重复键(含Unicode转义别名)/嵌套fragment重复
+  拒绝；通过jsonDecode后复用严格Map decoder；Map字符串新增unpaired surrogate
+  拒绝；无IO/新tool/gate/依赖；新test文件format153→154/架构81。
+- 测试：新6 domain tests(JSON valid/重复key alias/depth nodes/畸形root/surrogate/
+  numeric bool)全部通过，核心两decoder tests13；domain56→62 total389。
+- 全量首次挂载真实servers：domain+62/contracts+2通过；adapters在project_checks
+  真实run_check发生30s timeout及temp cleanup OS Error32（历史资源/时序类）；立即
+  重试完整adapters`01:12 +262`、UI`00:05 +38`、app`00:03 +25`、Windows Release
+  成功；format154/arch81/analyze通过。保留首败；限制仍无workspace读取/签名/
+  安装卸载/真实插件/模型；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -66,5 +66,9 @@ workspace tool/gate、插件安装或执行。整份ADR仍Proposed，下一实�
   枚举与重复拒绝、permission pattern/去重、prompt fragment 必填/预算聚合，返回
   现有 `CapabilityManifest`（默认关闭）；只读 model 的非敏感验证事实，错误不含
   原始输入值。7 个 domain 单测覆盖有效/最小/畸形/预算/上限。
-- JSON文本/重复键限制、workspace读取、输出tool、签名/provenance/卸载/安装/
-  真实UI均仍未实现；继续按 Proposed 的未决验收点另行实现，不声称插件可用。
+- 2026-12-21 LH-186 又新增纯domain `decodeCapabilityManifestJson`：64KiB UTF-8/
+  code-units、深度16、节点2000、重复键/Unicode转义别名/嵌套fragment重复拒绝，
+  通过后jsonDecode再复用严格Map decoder；Map新增unpaired UTF-16 surrogate拒绝；
+  6 domaintests通过。仍无文件I/O/tool/gate/输出UI/签名/安装执行，不声称插件可用。
+- 剩余未决：workspace只读文件读取/审计工具/摘要输出、provenance/来源签名/卸载/
+  真实安装隔离/模型效果与UI；继续按Proposed未决验收点另行实现。

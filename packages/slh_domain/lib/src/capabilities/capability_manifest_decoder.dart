@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'capability_skeleton.dart';
 
 /// Strictly decodes an already-parsed, untrusted capability manifest map.
@@ -6,6 +8,30 @@ import 'capability_skeleton.dart';
 /// loading, installation or execution. Unknown fields are rejected rather than
 /// silently ignored. Callers must still impose byte/parse limits before
 /// producing a map (the future JSON reader owns that boundary).
+/// Decodes a bounded JSON manifest string, rejecting duplicate keys before
+/// `jsonDecode` can silently collapse them. No I/O, install or execution occurs.
+CapabilityManifest decodeCapabilityManifestJson(String source) {
+  if (source.length > 65536) {
+    throw const FormatException('manifest JSON exceeds the 64 KiB bound.');
+  }
+  if (utf8.encode(source).length > 65536) {
+    throw const FormatException('manifest JSON exceeds the 64 KiB bound.');
+  }
+  _ManifestJsonShape(source).validate();
+  try {
+    final decoded = jsonDecode(source);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('manifest JSON must be an object.');
+    }
+    return decodeCapabilityManifestMap(decoded.cast<String, Object?>());
+  } on FormatException {
+    rethrow;
+  } on Object {
+    // Never include raw input or decoder details in a manifest error.
+    throw const FormatException('manifest JSON is invalid or out of bounds.');
+  }
+}
+
 CapabilityManifest decodeCapabilityManifestMap(Map<String, Object?> document) {
   _rejectUnknown(document, _manifestFields, 'manifest');
   final id = _requiredString(document, 'id', maxLength: 64);
@@ -132,8 +158,13 @@ String _requiredString(
   required int maxLength,
 }) {
   final value = map[key];
-  if (value is! String || value.trim().isEmpty || value.length > maxLength) {
-    throw FormatException('$key must be a non-empty string within its bound.');
+  if (value is! String ||
+      value.trim().isEmpty ||
+      value.length > maxLength ||
+      _hasUnpairedSurrogate(value)) {
+    throw FormatException(
+      '$key must be a non-empty valid string within its bound.',
+    );
   }
   return value;
 }
@@ -145,8 +176,10 @@ String _optionalString(
 }) {
   final value = map[key];
   if (value == null) return '';
-  if (value is! String || value.length > maxLength) {
-    throw FormatException('$key must be a bounded string.');
+  if (value is! String ||
+      value.length > maxLength ||
+      _hasUnpairedSurrogate(value)) {
+    throw FormatException('$key must be a bounded valid string.');
   }
   return value;
 }
@@ -224,6 +257,7 @@ List<String> _decodeStrings(
     if (item is! String ||
         item.isEmpty ||
         item.length > maxItemLength ||
+        _hasUnpairedSurrogate(item) ||
         (pattern != null && !pattern.hasMatch(item)) ||
         (rejectDuplicates && !seen.add(item))) {
       throw FormatException('$key has an invalid or duplicate entry.');
@@ -255,4 +289,205 @@ List<CapabilityPromptFragment> _decodeFragments(Map<String, Object?> document) {
     );
   }
   return result;
+}
+
+bool _hasUnpairedSurrogate(String value) {
+  for (var i = 0; i < value.length; i++) {
+    final unit = value.codeUnitAt(i);
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      if (i + 1 >= value.length) return true;
+      final next = value.codeUnitAt(i + 1);
+      if (next < 0xDC00 || next > 0xDFFF) return true;
+      i++;
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
+final class _ManifestJsonShape {
+  _ManifestJsonShape(this.source);
+  final String source;
+  int index = 0;
+  int nodes = 0;
+
+  void validate() {
+    _skipWhitespace();
+    _value(1);
+    _skipWhitespace();
+    if (index != source.length) {
+      throw const FormatException('manifest JSON has trailing content.');
+    }
+  }
+
+  void _value(int depth) {
+    if (depth > 16) {
+      throw const FormatException('manifest JSON exceeds the depth bound.');
+    }
+    if (++nodes > 2000) {
+      throw const FormatException('manifest JSON exceeds the node bound.');
+    }
+    _skipWhitespace();
+    if (index >= source.length) {
+      throw const FormatException('manifest JSON is truncated.');
+    }
+    final unit = source.codeUnitAt(index);
+    if (unit == 0x7B) {
+      _object(depth);
+    } else if (unit == 0x5B) {
+      _array(depth);
+    } else if (unit == 0x22) {
+      _stringToken();
+    } else {
+      _primitiveToken();
+    }
+  }
+
+  void _object(int depth) {
+    index++;
+    _skipWhitespace();
+    if (_take(0x7D)) return;
+    final keys = <String>{};
+    while (true) {
+      _skipWhitespace();
+      if (index >= source.length || source.codeUnitAt(index) != 0x22) {
+        throw const FormatException('manifest JSON object key is invalid.');
+      }
+      final rawKey = _stringToken();
+      String decodedKey;
+      try {
+        final decoded = jsonDecode(rawKey);
+        if (decoded is! String) throw const FormatException('bad key');
+        decodedKey = decoded;
+      } on Object {
+        throw const FormatException('manifest JSON object key is invalid.');
+      }
+      if (!keys.add(decodedKey)) {
+        throw const FormatException('manifest JSON has a duplicate key.');
+      }
+      _skipWhitespace();
+      if (!_take(0x3A)) {
+        throw const FormatException('manifest JSON object is missing a colon.');
+      }
+      _value(depth + 1);
+      _skipWhitespace();
+      if (_take(0x7D)) return;
+      if (!_take(0x2C)) {
+        throw const FormatException(
+          'manifest JSON object separator is invalid.',
+        );
+      }
+      _skipWhitespace();
+    }
+  }
+
+  void _array(int depth) {
+    index++;
+    _skipWhitespace();
+    if (_take(0x5D)) return;
+    while (true) {
+      _value(depth + 1);
+      _skipWhitespace();
+      if (_take(0x5D)) return;
+      if (!_take(0x2C)) {
+        throw const FormatException(
+          'manifest JSON array separator is invalid.',
+        );
+      }
+      _skipWhitespace();
+    }
+  }
+
+  String _stringToken() {
+    final start = index;
+    index++;
+    while (index < source.length) {
+      final unit = source.codeUnitAt(index);
+      if (unit == 0x22) {
+        index++;
+        return source.substring(start, index);
+      }
+      if (unit == 0x5C) {
+        index++;
+        if (index >= source.length) {
+          throw const FormatException(
+            'manifest JSON string escape is truncated.',
+          );
+        }
+        final escaped = source.codeUnitAt(index);
+        if (escaped == 0x75) {
+          if (index + 4 >= source.length) {
+            throw const FormatException(
+              'manifest JSON unicode escape is truncated.',
+            );
+          }
+          for (var j = 1; j <= 4; j++) {
+            final digit = source.codeUnitAt(index + j);
+            final valid =
+                (digit >= 0x30 && digit <= 0x39) ||
+                (digit >= 0x61 && digit <= 0x66) ||
+                (digit >= 0x41 && digit <= 0x46);
+            if (!valid) {
+              throw const FormatException(
+                'manifest JSON unicode escape is invalid.',
+              );
+            }
+          }
+          index += 4;
+        } else if (!const [
+          0x22,
+          0x5C,
+          0x2F,
+          0x62,
+          0x66,
+          0x6E,
+          0x72,
+          0x74,
+        ].contains(escaped)) {
+          throw const FormatException(
+            'manifest JSON string escape is invalid.',
+          );
+        }
+        index++;
+        continue;
+      }
+      if (unit < 0x20) {
+        throw const FormatException('manifest JSON string control is invalid.');
+      }
+      index++;
+    }
+    throw const FormatException('manifest JSON string is unterminated.');
+  }
+
+  void _primitiveToken() {
+    final start = index;
+    while (index < source.length) {
+      final unit = source.codeUnitAt(index);
+      if (unit == 0x2C || unit == 0x5D || unit == 0x7D || _isWhitespace(unit)) {
+        break;
+      }
+      index++;
+    }
+    if (index == start) {
+      throw const FormatException('manifest JSON value is invalid.');
+    }
+  }
+
+  void _skipWhitespace() {
+    while (index < source.length && _isWhitespace(source.codeUnitAt(index))) {
+      index++;
+    }
+  }
+
+  bool _take(int expected) {
+    if (index < source.length && source.codeUnitAt(index) == expected) {
+      index++;
+      return true;
+    }
+    return false;
+  }
+
+  static bool _isWhitespace(int unit) =>
+      unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D;
 }
