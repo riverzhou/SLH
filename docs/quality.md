@@ -5071,6 +5071,25 @@ flutter analyze
   首次默认成功测试增断言默认审批 actions 不含 `screenshot` 字样（默认 false
   不暗示抓图）；定向通过，测试函数数量不变。
 
+### 4.146 LH-119 后重复稳定性验证（2026-12-21）
+- 目的：LH-103/105/106/107 已对 Windows 并发命名碰撞加固；在 LH-119 功能与
+  ADR 增补后对完整 adapters 套件连续重复3次，检查没有偶发失败。
+- 命令/结果（当前 HEAD `31af9c2`，每次独立进程）：
+  - run 1: `00:48 +229: All tests passed!`
+  - run 2: `00:48 +229: All tests passed!`
+  - run 3: `00:48 +229: All tests passed!`
+  - 原始 compact 日志：`/tmp/slh_adapters_lh119_stability_1.log` .. `_3.log`
+    （临时日志未入库）。
+- 同 HEAD 再跑完整门：
+  - `dart format --output=none --set-exit-if-changed ...`：Formatted 143 files
+    (0 changed)；
+  - architecture：scanned 74 Dart files, 0 violations；`flutter analyze` No issues；
+  - domain 47、contracts 2、adapters 229、UI 36、app 25 → **339 tests passed**；
+  - `flutter build windows`：Built build\windows\x64\runner\Release\slh_app.exe
+    （Windows Release）。
+- 限制：本机 Windows 10 的重复验证；3次通过不等同无偶发问题/其他平台保证；
+  未做真实模型质量 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
