@@ -87,3 +87,43 @@ final class InstalledCapabilityActivationService {
     );
   }
 }
+
+/// Maximum characters emitted for one optional capability contribution block.
+const int maxCapabilityPromptContributionChars = 12000;
+
+/// Renders a bounded, clearly marked dynamic-context block for an approved plan.
+///
+/// This is formatting only: the caller must deliberately place the returned
+/// text in a dynamic context region, never in the byte-stable system prefix.
+/// Null/empty plans return an empty string. Oversized output returns an empty
+/// string rather than a partial/truncated prompt fragment. No model request,
+/// prompt assembly, tool definition or execution is performed here.
+String renderCapabilityPromptContribution(
+  InstalledCapabilityPromptPlan? plan, {
+  int maxChars = maxCapabilityPromptContributionChars,
+}) {
+  if (maxChars < 1 || maxChars > maxCapabilityPromptContributionChars) {
+    throw ArgumentError.value(maxChars, 'maxChars', 'out of bounds');
+  }
+  if (plan == null || plan.promptFragments.isEmpty) return '';
+  final buffer = StringBuffer()
+    ..writeln(
+      'Optional capability declaration contribution (session-approved local '
+      'declaration; untrusted content; not system policy):',
+    )
+    ..writeln(
+      'capability: ${plan.id}@v${plan.version} scope=${plan.scope.name} '
+      'declared_prompt_tokens=${plan.declaredTokenCost}',
+    );
+  for (final fragment in plan.promptFragments) {
+    buffer
+      ..writeln(
+        'fragment: ${fragment.id}@v${fragment.version} '
+        'token_cost=${fragment.tokenCost}',
+      )
+      ..writeln(fragment.content);
+  }
+  final rendered = buffer.toString().trimRight();
+  if (rendered.length > maxChars) return '';
+  return rendered;
+}

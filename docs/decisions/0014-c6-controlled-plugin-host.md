@@ -16,6 +16,15 @@
   校验 manifest、gate.isActive lease、id/version/scope/预算匹配；无实际prompt/tool
   注入/模型请求改变）。真实 host/model wiring 仍需后续独立切片、逐次审批与验收。
 
+### 有界能力贡献渲染（LH-278，2026-12-22）
+
+- adapters 新 `renderCapabilityPromptContribution(plan,{maxChars})`：只在
+  plan非空且完整输出≤maxChars(默认/上限12000)时返回动态文本，含明确
+  session-approved local declaration/untrusted content/not system policy标记、
+  id@vN/scope/声明token/fragment id@vN/content；null/空→''，不足→''不分段，
+  非法maxChars→ArgumentError；无IO/执行/网络/模型请求/assembler注入，仍需未来
+  独立host wiring与逐次审批验收。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的

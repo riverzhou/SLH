@@ -8887,6 +8887,20 @@ flutter analyze
   LH-276；本地提交（未 push/tag）：`f17ce1c` —
   `feat: plan bounded prompt contributions for active declarations`；详见
   [lh277 任务卡](tasks/lh277-declaration-prompt-plan.md#5-提交)。
+### 4.368 LH-278 有界能力贡献动态文本渲染（2026-12-22）
+- adapters新 `renderCapabilityPromptContribution(plan,{maxChars=12000})`：
+  plan null/空fragments→''；头部标session-approved local declaration/untrusted
+  content/not system policy+id@vN/scope/声明token；每fragment id@vN/token_cost/
+  content；maxChars范围1..12000否则ArgumentError；渲染超限→''（fail-closed
+  不截半段）；无IO/执行/网络/模型请求/assembler/tool注入。
+- 扩既有service test（无新计数，仍adapters310、总529）：有效渲染字段/RAW内容/
+  untrusted标记、null空、maxChars不足空、0抛ArgumentError；定向3/3通过；
+  format/analyze无问题。限制：仅格式化helper，无真实host wiring/tool template；
+  全量（默认env，未设SLH_* gates/server路径；单次完整通过）：architecture106
+  文件0违规、`flutter analyze`无问题、format205文件0改；domain95、contracts2、
+  adapters310、UI48、app74，总计 **529** 测试；Windows Release构建成功（17.1s）。
+  回滚：移除renderer/常量/断言/文档即回LH-277。本地提交见
+  [lh278 任务卡](tasks/lh278-capability-contribution-render.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -105,6 +105,23 @@ void main() {
     expect(plan.promptFragments.single.id, 'vendor.fragment');
     expect(plan.promptFragments.single.content, 'RAW_PROMPT_SENTINEL');
     expect(plan.declaredTokenCost, 8);
+    final rendered = renderCapabilityPromptContribution(plan);
+    expect(
+      rendered,
+      contains('vendor.plugin.alpha@v2 scope=session declared_prompt_tokens=8'),
+    );
+    expect(rendered, contains('vendor.fragment@v1 token_cost=8'));
+    expect(rendered, contains('RAW_PROMPT_SENTINEL'));
+    expect(rendered, contains('untrusted content; not system policy'));
+    expect(renderCapabilityPromptContribution(null), isEmpty);
+    expect(
+      renderCapabilityPromptContribution(plan, maxChars: rendered.length - 1),
+      isEmpty,
+    );
+    expect(
+      () => renderCapabilityPromptContribution(plan, maxChars: 0),
+      throwsArgumentError,
+    );
     expect(
       service.planPromptContributionForLease(
         id: 'vendor.plugin.other',
