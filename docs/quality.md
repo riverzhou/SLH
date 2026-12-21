@@ -6103,6 +6103,20 @@ flutter analyze
   system keys/全局输入/高DPI/其它平台/真实模型A/B；PostMessage可被忽略，仅回调
   证据不保证app行为；Windows-first CUA/工程深化待续。
 
+### 4.196 LH-156 后重复 adapters 稳定性验证（2026-12-21）
+- 目的：扩展desktop_send_key键集合后，在机器仍有其它进程负载情况下复查默认
+  并行完整adapters稳定性（当前HEAD `879d438`，生产等同`9476ee6`）。
+- 结果：
+  - 本轮额外run1：`01:57 +256: All tests passed!`
+  - 本轮额外run2：`01:18 +256: All tests passed!`
+  - 连同LH-156全量重跑`01:29 +256`，该轮三次完整adapters均通过；临时日志
+    `/tmp/slh_adapters_lh156_stability_1.log`、`_2.log`未入库。
+- 当前完整基线：**370 tests**（domain49/contracts2/adapters256/UI38/app25）、
+  format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功；
+  本轮无生产/测试变化。
+- 限制：运行时间仍因机器负载明显长于早期~50s；§4.186/4.188/4.195已记录的并行
+  负载timeout风险未被消除，不假称永久稳定或其他平台通过；完整CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
