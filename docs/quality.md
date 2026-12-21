@@ -8884,7 +8884,9 @@ flutter analyze
   architecture106文件0违规、`flutter analyze`无问题、format205文件0改；domain95、
   contracts2、adapters310、UI48、app74，总计 **529** 测试；Windows Release构建
   成功（17.7s）。回滚：移除plan类/方法/测试/文档即回
-  LH-276；本地提交见 [lh277 任务卡](tasks/lh277-declaration-prompt-plan.md#5-提交)。
+  LH-276；本地提交（未 push/tag）：`f17ce1c` —
+  `feat: plan bounded prompt contributions for active declarations`；详见
+  [lh277 任务卡](tasks/lh277-declaration-prompt-plan.md#5-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
