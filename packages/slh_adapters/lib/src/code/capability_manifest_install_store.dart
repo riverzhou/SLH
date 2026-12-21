@@ -1,0 +1,218 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:path/path.dart' as p;
+import 'package:slh_domain/slh_domain.dart';
+
+const int maxCapabilityManifestInstallBytes = 65536;
+const int maxInstalledCapabilityManifests = 32;
+
+/// Metadata-only record of one persistently installed manifest declaration.
+///
+/// The installed declaration is disabled by definition in this slice: this
+/// store never loads, enables, executes or injects plugin content.
+final class InstalledCapabilityManifestRecord {
+  const InstalledCapabilityManifestRecord({
+    required this.id,
+    required this.version,
+    required this.kind,
+    required this.sha256Hex,
+    required this.sourceRelativePath,
+    required this.storedFileName,
+  });
+
+  final String id;
+  final int version;
+  final CapabilityKind kind;
+  final String sha256Hex;
+  final String sourceRelativePath;
+  final String storedFileName;
+}
+
+/// Persistent, declaration-only install store for explicitly supplied local
+/// capability manifests (ADR 0014).
+///
+/// This is a trusted library primitive, not a model tool. The composition root
+/// supplies the store directory. Installing copies the exact validated bytes
+/// atomically into that directory and never writes the workspace, enables a
+/// plugin, injects prompts/tools, executes code or contacts the network.
+final class CapabilityManifestInstallStore {
+  CapabilityManifestInstallStore(this.root);
+
+  final Directory root;
+
+  File _storedFileForId(String id) {
+    final name = '${sha256.convert(utf8.encode(id))}.json';
+    return File(p.join(p.normalize(root.absolute.path), name));
+  }
+
+  /// Installs one validated workspace manifest as a new stored declaration.
+  ///
+  /// Existing ids and existing destination files are never overwritten.
+  InstalledCapabilityManifestRecord installFromWorkspace({
+    required String workspaceRoot,
+    required String relativePath,
+  }) {
+    if (relativePath.trim().isEmpty || p.isAbsolute(relativePath)) {
+      throw const FormatException(
+        'Capability manifest source must be a non-empty workspace-relative path.',
+      );
+    }
+    final workspace = Directory(workspaceRoot).absolute;
+    if (!workspace.existsSync()) {
+      throw FileSystemException(
+        'Capability manifest workspace does not exist.',
+        workspace.path,
+      );
+    }
+    final canonicalWorkspace = workspace.resolveSymbolicLinksSync();
+    final candidatePath = p.normalize(p.join(canonicalWorkspace, relativePath));
+    if (!p.isWithin(canonicalWorkspace, candidatePath)) {
+      throw const FormatException(
+        'Capability manifest source must be inside the workspace.',
+      );
+    }
+    final candidate = File(candidatePath);
+    if (!candidate.existsSync()) {
+      throw const FormatException('Capability manifest source does not exist.');
+    }
+    final canonicalFile = candidate.resolveSymbolicLinksSync();
+    if (!p.isWithin(canonicalWorkspace, canonicalFile)) {
+      throw const FormatException(
+        'Capability manifest source must be inside the workspace.',
+      );
+    }
+    final source = File(canonicalFile);
+    final size = source.lengthSync();
+    if (size > maxCapabilityManifestInstallBytes) {
+      throw const FormatException(
+        'Capability manifest exceeds the 64 KiB bound.',
+      );
+    }
+    final bytes = source.readAsBytesSync();
+    final CapabilityManifest manifest;
+    try {
+      manifest = decodeCapabilityManifestJson(utf8.decode(bytes));
+    } on FormatException catch (error) {
+      throw FormatException('Capability manifest rejected: ${error.message}');
+    }
+
+    final directory = Directory(p.normalize(root.absolute.path));
+    if (directory.existsSync() &&
+        FileSystemEntity.typeSync(directory.path, followLinks: false) !=
+            FileSystemEntityType.directory) {
+      throw const FormatException(
+        'Capability manifest store path is not a directory.',
+      );
+    }
+    if (!directory.existsSync()) directory.createSync(recursive: true);
+    final installed = listInstalled();
+    if (installed.any((item) => item.id == manifest.id)) {
+      throw const FormatException(
+        'Capability manifest id is already installed.',
+      );
+    }
+    if (installed.length >= maxInstalledCapabilityManifests) {
+      throw const FormatException(
+        'Capability manifest install limit of 32 reached.',
+      );
+    }
+    final target = _storedFileForId(manifest.id);
+    if (target.existsSync() ||
+        FileSystemEntity.typeSync(target.path, followLinks: false) !=
+            FileSystemEntityType.notFound) {
+      throw const FormatException(
+        'Capability manifest store destination already exists.',
+      );
+    }
+    final suffix = Random.secure().nextInt(0x7fffffff).toRadixString(16);
+    final temp = File('${target.path}.slh-tmp-$pid-$suffix');
+    try {
+      temp.writeAsBytesSync(bytes, flush: true);
+      if (FileSystemEntity.typeSync(target.path, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        throw const FormatException(
+          'Capability manifest destination appeared before atomic rename.',
+        );
+      }
+      temp.renameSync(target.path);
+    } on Object {
+      try {
+        if (temp.existsSync()) temp.deleteSync();
+      } on Object {
+        // Preserve the original failure; a leftover unique temp is never
+        // reported as a successful install.
+      }
+      rethrow;
+    }
+    final hash = sha256.convert(bytes).toString();
+    return InstalledCapabilityManifestRecord(
+      id: manifest.id,
+      version: manifest.version,
+      kind: manifest.kind,
+      sha256Hex: hash,
+      sourceRelativePath: p
+          .relative(canonicalFile, from: canonicalWorkspace)
+          .replaceAll('\\', '/'),
+      storedFileName: p.basename(target.path),
+    );
+  }
+
+  /// Lists stored metadata only; all entries remain disabled declarations.
+  List<InstalledCapabilityManifestRecord> listInstalled() {
+    final directory = Directory(p.normalize(root.absolute.path));
+    if (!directory.existsSync()) return const [];
+    if (FileSystemEntity.typeSync(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const FormatException(
+        'Capability manifest store path is not a directory.',
+      );
+    }
+    final recordName = RegExp(r'^[a-f0-9]{64}\.json$');
+    final entries = directory
+        .listSync(followLinks: false)
+        .whereType<File>()
+        .where((file) => recordName.hasMatch(p.basename(file.path)))
+        .toList();
+    if (entries.length > maxInstalledCapabilityManifests) {
+      throw const FormatException(
+        'Capability manifest store exceeds the install limit.',
+      );
+    }
+    final records = <InstalledCapabilityManifestRecord>[];
+    for (final entry in entries) {
+      final bytes = entry.readAsBytesSync();
+      if (bytes.length > maxCapabilityManifestInstallBytes) {
+        throw const FormatException(
+          'Stored capability manifest exceeds the 64 KiB bound.',
+        );
+      }
+      final CapabilityManifest manifest;
+      try {
+        manifest = decodeCapabilityManifestJson(utf8.decode(bytes));
+      } on FormatException {
+        throw const FormatException('Stored capability manifest is invalid.');
+      }
+      final expectedName = '${sha256.convert(utf8.encode(manifest.id))}.json';
+      if (p.basename(entry.path) != expectedName) {
+        throw const FormatException(
+          'Stored capability manifest id does not match its record name.',
+        );
+      }
+      records.add(
+        InstalledCapabilityManifestRecord(
+          id: manifest.id,
+          version: manifest.version,
+          kind: manifest.kind,
+          sha256Hex: sha256.convert(bytes).toString(),
+          sourceRelativePath: '',
+          storedFileName: p.basename(entry.path),
+        ),
+      );
+    }
+    records.sort((a, b) => a.id.compareTo(b.id));
+    return List.unmodifiable(records);
+  }
+}

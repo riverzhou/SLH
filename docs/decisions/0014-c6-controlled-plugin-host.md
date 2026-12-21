@@ -69,3 +69,12 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
 - 仍不写任何文件（无持久安装）、不注入 prompt/tool、不启用/执行插件、不
   联网/新依赖/新权限；只是真实宿主前的会话内声明暂存。无 gate 时所有新工具
   不出现；ADR 其余安装/启用/隔离/审批边界仍需后续分片实现与验收。
+
+## 第二切片：声明安装存储（LH-258，2026-12-22）
+
+- 新增受信 composition-root 库 `CapabilityManifestInstallStore`：从显式
+  workspace manifest 校验后原样复制到显式 store root，使用 sha256(id).json
+  文件名、唯一临时文件原子 rename、不覆盖/重复id拒绝/最多32份、canonical
+  路径防越界、≤64KiB strict decoder；list 仅元数据，损坏或篡改 fail-closed。
+  此库尚未接线 app/UI/CLI/模型工具；条目始终 disabled，无 enable/execute/
+  inject/network/新依赖；仍不满足真实启用、审批、隔离或卸载要求。

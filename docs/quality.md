@@ -8561,6 +8561,24 @@ flutter analyze
   LH-255/256（保留Accepted变更以外的只读基线）。本地提交（未 push/tag）：
   `0d60e86` — `feat: stage validated capability manifests for the session only`；
   详见 [lh257 任务卡](tasks/lh257-session-staged-capabilities.md)。
+### 4.348 LH-258 ADR0014 第二切片：持久化 manifest 声明安装存储（2026-12-22）
+- 新公共 `CapabilityManifestInstallStore(Directory root)`（slh_adapters.dart
+  导出）：installFromWorkspace 仅接受workspace-relative非绝对路径，canonical
+  workspace/file 防symlink越界，≤64KiB strictUTF8+decoder，校验后原字节复制到
+  显式root；sha256(id).json命名，最多32份、重复id/目标存在拒绝、唯一temp
+  flush+rename失败清理不覆盖；listInstalled仅读匹配文件名元数据，id哈希/
+  decoder校验，损坏/篡改fail-closed。无模型工具/app/UI/CLI接线，无enable/
+  execute/inject/network/新依赖/prompt；全部条目默认禁用声明副本。
+- 新 adapters test文件+2 tests（adapters305→**307**、总510→**512**）：真实temp
+  安装/源hash不变/字节相等/list元数据/重复id拒绝/../outside拒绝/非法/超64KiB
+  拒绝/存储篡改list FormatException；定向2/2。限制：仅库 primitive，无卸载/
+  rollback接口，无真实启用/隔离/执行/签名；sourceRelativePath仅install返回，
+  list不含；仅Windows。全量（默认 env，未设 SLH_* gates/server 路径；单次
+  完整通过）：architecture100 文件0违规、`flutter analyze` 无问题、format193
+  文件0改；domain89、contracts2、adapters307、UI44、app70，总计 **512** 测试；
+  Windows Release 构建成功（32.3s）。回滚：移除store/导出/测试/本卡/ADR追加/
+  quality即回LH-257。本地提交见
+  [lh258 任务卡](tasks/lh258-persistent-manifest-install-store.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

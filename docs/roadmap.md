@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-22 LH-257 后）：**510 个测试通过**（domain 89、contracts 2、
-adapters 305、UI 44、app 70）、格式 191 文件、`flutter analyze` 无问题、架构 99 文件 0 违规、
+最近一次全量验证（2026-12-22 LH-258 后）：**512 个测试通过**（domain 89、contracts 2、
+adapters 307、UI 44、app 70）、格式 193 文件、`flutter analyze` 无问题、架构 100 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -2387,6 +2387,17 @@ injected=false/persist=false；列出id@vN/kind/file/sha256，无raw，无写盘
 执行/联网。新增1 adapters test，适配器304→305、总509→510；format191/arch99
 不变，Release44.6s。真实安装/启用/执行/隔离仍未实现。详见
 docs/tasks/lh257-session-staged-capabilities.md 与 quality §4.347。
+
+**LH-258 补充（2026-12-22，ADR0014 第二切片：持久化 manifest 声明安装存储）**：
+新公共 `CapabilityManifestInstallStore(Directory root)`（slh_adapters导出）：
+installFromWorkspace 校验 explicit workspace相对路径/canonical containment/
+≤64KiB strictUTF8+decoder 后复制原字节到explicit root；`sha256(id).json`命名，
+最多32份、重复id/目标存在拒绝、唯一temp flush+rename失败清理不覆盖；
+listInstalled仅读匹配文件名元数据/校验id哈希/decoder，损坏或篡改fail-closed。
+仅受信组合根库primitive，尚未接app/UI/CLI/模型工具；无enable/execute/inject/
+network/新依赖；全部条目默认禁用声明副本，无卸载接口。新2 adapters tests，
+adapters305→307、总510→512；format193/arch100，Release32.3s。详见
+docs/tasks/lh258-persistent-manifest-install-store.md 与 quality §4.348。
 
 ### C6. 可选能力宿主与插件
 
