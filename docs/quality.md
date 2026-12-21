@@ -6606,6 +6606,14 @@ flutter analyze
 - 限制：机器高负载偶发timeout风险仍见历史§4.198等；不假称永久稳定/跨平台/真实
   模型已验收；目标active。
 
+### 4.241 Round180 LH-176 最终复验（2026-12-21）
+- HEAD `3f98621`（生产等同`7b5a7bd`；无生产变化），完整门再次运行：
+  format151/架构80/analyze通过；domain49、contracts2、adapters`01:29 +258`、
+  UI`00:04 +38`、app`00:02 +25`、Windows Release成功；日志
+  `/tmp/slh_adapters_round180_full.log`未入库。
+- 连同首轮/重复稳定性，当前代码再次完整通过；基线372 tests/format151/arch80。
+- 限制：历史高负载偶发timeout风险仍在；不假称整体CUA完成或永久稳定；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
