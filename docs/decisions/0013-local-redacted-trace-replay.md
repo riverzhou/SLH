@@ -60,6 +60,9 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
 - LH-190新增纯domain单行JSON codec：encode≤4KiB无换行；decode code-units/UTF8
   上限、CRLF/多值/非object拒绝、顶层重复key(含转义别名)在jsonDecode前拒绝，复用
   严格Map decoder；5 tests。仍无文件sink/捕获gate/清理/回放UI/真实事件/加密签名。
+- LH-191新增纯domain批次decoder：最多2000记录/UTF8总≤1MiB/单行≤4KiB、事件
+  index严格递增、错误带行号不回显原文；5 tests。仍无流式文件读取/写入/清理/
+  capture/replay UI/真实模型事件，ADR仍Proposed。
 
 ## 结论
 

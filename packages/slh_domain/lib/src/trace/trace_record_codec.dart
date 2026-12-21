@@ -228,6 +228,49 @@ void _rejectDuplicateTopLevelKeys(String source) {
   }
 }
 
+/// Maximum metadata records accepted in one in-memory trace batch.
+const int maxTraceRecordCount = 2000;
+
+/// Maximum total UTF-8 bytes accepted in one in-memory trace batch.
+const int maxTraceRecordTotalBytes = 1048576;
+
+/// Decodes already separated single-line records with bounded count/bytes and
+/// strictly increasing event indexes. No file I/O, capture or replay occurs.
+List<TraceRecord> decodeTraceRecordJsonLines(Iterable<String> lines) {
+  final result = <TraceRecord>[];
+  var totalBytes = 0;
+  var previousIndex = -1;
+  var lineNumber = 0;
+  for (final line in lines) {
+    lineNumber++;
+    if (lineNumber > maxTraceRecordCount) {
+      throw const FormatException(
+        'trace batch exceeds the record count bound.',
+      );
+    }
+    totalBytes += utf8.encode(line).length;
+    if (totalBytes > maxTraceRecordTotalBytes) {
+      throw const FormatException('trace batch exceeds the 1 MiB byte bound.');
+    }
+    TraceRecord record;
+    try {
+      record = decodeTraceRecordJsonLine(line);
+    } on FormatException catch (error) {
+      throw FormatException(
+        'trace batch record $lineNumber rejected: ${error.message}',
+      );
+    }
+    if (record.index <= previousIndex) {
+      throw FormatException(
+        'trace batch record $lineNumber has a non-increasing index.',
+      );
+    }
+    previousIndex = record.index;
+    result.add(record);
+  }
+  return List.unmodifiable(result);
+}
+
 /// Decodes one already-parsed, untrusted trace map with strict schema checks.
 ///
 /// It performs no JSON parsing, file I/O, capture, persistence or replay.

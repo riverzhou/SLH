@@ -6914,6 +6914,18 @@ flutter analyze
   Windows Release成功；日志未入库。
 - 纯domain JSON line codec无capture/sink/replay/默认工具；与挂载temp servers
   门§4.271互补；total409/format160/arch83；目标active。
+### 4.273 LH-191 Trace JSON行批次decoder（2026-12-21）
+- 生产：同trace codec新增maxTraceRecordCount2000/maxTraceRecordTotalBytes1MiB/
+  decodeTraceRecordJsonLines；空batch合法、计数与UTF8累计界、复用单行严格decoder、
+  index严格递增、回滚不可变List；错误行号但不含原文；无IO/capture/sink/replay/
+  依赖/prompt/tool；format160→161，架构83。
+- 测试：新5 domain tests empty+monotonic roundtrip；重复/倒退index；2001拒绝/2000
+  接受；260条padding总>1MiB拒绝；empty/raw/畸形记录带行号且不泄漏sentinel；全部
+  passed；domain77→82,total409→414。
+- 全量（temp真实servers env）：domain+82/contracts+2/adapters`01:35 +266`/
+  UI`00:06 +38`/app`00:07 +26`、format161/架构83文件0违规/analyze/Windows Release
+  成功；日志未入库。限制仍无流式文件读取/写盘/权限/清理/capture gate/replay UI/
+  真实模型事件/签名；ADR0013仍Proposed；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
