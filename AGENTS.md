@@ -1,5 +1,9 @@
 # AGENTS.md — Super Light Harness 编码代理手册
 
+> **v1 内部候选版收尾中（Round 97，2026-12-22）**：仅冻结已有能力、不再新增功能；
+> 收尾 G0–G5 见 [v1 收尾闭路](docs/v1-closure-loop.md) 与
+> [验收记录](docs/releases/v1.0-rc-acceptance.md)；P0/P1 才允许小修+全量门。
+
 本文件面向所有编码代理与贡献者。先读以下顺序，再动手：
 
 1. [docs/design-principles.md](docs/design-principles.md) — 工程宪法（为什么、不可绕过约束）。

@@ -9078,6 +9078,21 @@ flutter analyze
   commit不push-tag等待用户确认；详见 [LH-291 任务卡](tasks/lh291-v1-closure-loop-design.md)
   与[收尾闭路](v1-closure-loop.md)；本地提交（未 push/tag）：`f968f86` —
   `docs: define v1 internal release candidate closure loop`。
+### 4.382 v1 RC G0/G1/G2 执行证据（2026-12-22 Round 97）
+- G0：冻结起始HEAD `e87cc85`，写入验收记录与 README/AGENTS/roadmap v1 RC状态；
+  范围冻结（C1–C5+C6声明型prompt片段），不新增功能。
+- G1（本轮真实全量门通过）：architecture107文件0违规、analyze无问题、format207
+  文件0改、domain95/contracts2/adapters310/UI48/app79=**534**测试、Windows Release
+  6.5s成功；adapters单包耗时5:47但全通过。
+- G2（通过）：`slh_chat --version`=0.1.0+1；`--list-profiles --json` schema
+  slh.cli.model_profiles.v1 两profile可解析；临时store `slh_capabilities` install/
+  list JSON（enabled=false/executed=false）/uninstall removed=true/空列表且源hash
+  不变；真实loopback capability request test 1/1重跑通过；Release exe SHA256
+  `db30a872...f5356`，Release目录21文件树SHA256 `75c116f1...2975`。
+- G3真实桌面手动冒烟仍待用户（Computer Use之前超时）；G4/G5未开始，不宣称v1 RC
+  完成。差距：非对外完整产品（无安装器/签名/图标/发布渠道/全平台；无tool模板/
+  执行；无真实交互终端子进程E2E；未人工UI走查）；详见
+  [v1.0-rc-acceptance.md](releases/v1.0-rc-acceptance.md)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

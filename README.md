@@ -1,5 +1,9 @@
 # Super Light Harness（SLH）
 
+> **v1 内部候选版收尾中（2026-12-22）**：按
+> [v1 收尾闭路](docs/v1-closure-loop.md) 冻结现有能力、不再新增功能；验收记录见
+> [docs/releases/v1.0-rc-acceptance.md](docs/releases/v1.0-rc-acceptance.md)。
+
 一个本地优先、多模型、透明的 **AI Harness / 编程开发系统**。推理交给现有模型与
 engine，SLH 负责上下文、提示资产、工具、安全边界、可观测性与精致 UI；首要总宗旨是
 **效率、效能、快速、节省**，正确性/安全/诚实是硬底线。
