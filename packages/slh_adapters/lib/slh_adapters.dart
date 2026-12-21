@@ -17,3 +17,4 @@ export 'src/code/workspace_read_only_tools.dart';
 export 'src/code/trace_metadata_reader.dart';
 export 'src/code/trace_metadata_writer.dart';
 export 'src/strategies/tool_output_truncator.dart';
+export 'src/strategies/trace_metadata_recorder.dart';

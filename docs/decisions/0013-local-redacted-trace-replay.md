@@ -72,6 +72,12 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   失败清理并rethrow；4项真实temp文件tests（reader roundtrip/empty/existing不变/
   无效参数无残留）。仅Windows当前验证，其他平台显式Unsupported；仍无自动捕获/
   模型tool/CLI-UI接入/replay/签名，不能把writer称采集或回放完成。
+- LH-194新增显式opt-in decorator `TraceMetadataRecorder.recordingGateway(inner)`：
+  原样转发events/countTokens，旁路modelRequest/toolStarted/toolFinished/modelUsage
+  (both provider→providerReported else localEstimate)/sessionClosed，不存储delta/
+  arguments/output/images/error message；异常/cancel仍传播且finally收尾；无效metadata
+  忽略不破坏main stream（无drop计数）。4项fake ModelGateway tests。仅library
+  primitive，尚未app composition wiring/自动capture/文件写/UI回放；不能称完整采集。
 
 ## 结论
 

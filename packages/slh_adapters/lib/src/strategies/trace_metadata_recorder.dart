@@ -1,0 +1,136 @@
+import 'package:slh_contracts/slh_contracts.dart';
+import 'package:slh_domain/slh_domain.dart';
+
+/// Explicit opt-in observer that records only bounded TraceRecord metadata.
+///
+/// It never stores prompts, reasoning, text deltas, tool arguments/results or
+/// error messages, and never writes files. Events and errors pass through
+/// unchanged; observer accounting failures are ignored rather than disrupting a
+/// model stream. Callers choose whether/when to export [records].
+final class TraceMetadataRecorder {
+  TraceMetadataRecorder({
+    required this.profileId,
+    required this.promptProfileId,
+  });
+  final String profileId;
+  final String promptProfileId;
+  final List<TraceRecord> _records = [];
+  int _nextIndex = 0;
+
+  List<TraceRecord> get records => List.unmodifiable(_records);
+
+  TraceRecord _record(TraceRecord Function(int index) create) {
+    final record = create(_nextIndex);
+    _nextIndex++;
+    _records.add(record);
+    return record;
+  }
+
+  void _safe(TraceRecord Function(int index) create) {
+    try {
+      _record(create);
+    } on Object {
+      // Tracing is an observer: malformed/oversized metadata must never alter
+      // the model stream. The skipped record is simply absent from records.
+    }
+  }
+
+  ModelGateway recordingGateway(ModelGateway inner) =>
+      _RecordingModelGateway(inner, this);
+}
+
+final class _StreamTraceState {
+  _StreamTraceState(this.recorder) : started = Stopwatch()..start();
+  final TraceMetadataRecorder recorder;
+  final Stopwatch started;
+  final Map<String, ({String name, Stopwatch elapsed})> tools = {};
+}
+
+final class _RecordingModelGateway implements ModelGateway {
+  _RecordingModelGateway(this.inner, this.recorder);
+  final ModelGateway inner;
+  final TraceMetadataRecorder recorder;
+
+  @override
+  TokenCount countTokens(String text) => inner.countTokens(text);
+
+  @override
+  Stream<ModelEvent> stream(
+    AssembledPrompt prompt,
+    CancelToken? cancel,
+  ) async* {
+    final state = _StreamTraceState(recorder);
+    recorder._safe(
+      (index) => TraceRecord.modelRequest(
+        index: index,
+        profileId: recorder.profileId,
+        promptProfileId: recorder.promptProfileId,
+        timestamp: DateTime.now().toUtc(),
+      ),
+    );
+    try {
+      await for (final event in inner.stream(prompt, cancel)) {
+        _observe(state, event);
+        yield event;
+      }
+    } finally {
+      for (final tool in state.tools.values) {
+        tool.elapsed.stop();
+      }
+      state.started.stop();
+      recorder._safe(
+        (index) => TraceRecord.sessionClosed(
+          index: index,
+          durationMs: state.started.elapsedMilliseconds,
+          timestamp: DateTime.now().toUtc(),
+        ),
+      );
+    }
+  }
+
+  void _observe(_StreamTraceState state, ModelEvent event) {
+    if (event is ModelToolCallStarted) {
+      state.tools[event.toolCallId] = (
+        name: event.name,
+        elapsed: Stopwatch()..start(),
+      );
+      recorder._safe(
+        (index) => TraceRecord.toolStarted(
+          index: index,
+          toolName: event.name,
+          timestamp: DateTime.now().toUtc(),
+        ),
+      );
+    } else if (event is ModelToolCallFinished) {
+      final started = state.tools.remove(event.toolCallId);
+      final elapsed = started?.elapsed;
+      elapsed?.stop();
+      final name = started?.name ?? 'unknown_tool';
+      recorder._safe(
+        (index) => TraceRecord.toolFinished(
+          index: index,
+          toolName: name,
+          success: !event.failed,
+          durationMs: elapsed?.elapsedMilliseconds,
+          timestamp: DateTime.now().toUtc(),
+        ),
+      );
+    } else if (event is ModelCompleted && event.usage != null) {
+      final usage = event.usage!;
+      final source =
+          usage.promptTokens.isProviderReported &&
+              usage.completionTokens.isProviderReported
+          ? TraceTokenSource.providerReported
+          : TraceTokenSource.localEstimate;
+      recorder._safe(
+        (index) => TraceRecord.modelUsage(
+          index: index,
+          inputTokens: usage.promptTokens.value,
+          outputTokens: usage.completionTokens.value,
+          source: source,
+          timestamp: DateTime.now().toUtc(),
+        ),
+      );
+    }
+  }
+}

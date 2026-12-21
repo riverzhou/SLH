@@ -6972,6 +6972,21 @@ flutter analyze
   Windows Release成功；日志未入库。
 - writer仅显式library primitive非模型tool，默认无采集/自动写/replay；与挂载temp
   servers门§4.277互补；total422/format165/arch85；目标active。
+### 4.279 LH-194 元数据 trace ModelGateway decorator（2026-12-21）
+- 生产：strategies/trace_metadata_recorder.dart/adapters export，TraceMetadataRecorder
+  explicit构造，recordingGateway(inner)实现ModelGateway并转发countTokens；
+  async*转发events，记录modelRequest/toolStarted/toolFinished/modelUsage(usage present
+  且来源明确)/sessionClosed；不存raw text/detail/output/images/error reason；
+  finally停表/异常原样传播；observer _safe忽略无效metadata记录。无app接线/自动
+  capture/文件写/replay/依赖/prompt/tool；format165→167,架构85→86。
+- 测试：新4 adapters tests provider usage/tool normal/no raw sentinels/limit delegation；
+  failed tool+localUsage+ModelFailed转发；cancelled session close；upstream StateError
+  传播且sessionClosed。初版TokenCount int断言修正后passed。adapters274→278,total
+  422→426。
+- 全量（temp真实servers env）：domain+82/contracts+2/adapters`01:06 +278`/
+  UI`00:04 +38`/app`00:02 +26`、format167/架构86文件0违规/analyze/Windows Release
+  成功；日志未入库。限制：无app wiring/自动capture/drop计数/modelFailed或压缩
+  映射/replay UI/真实模型性能；不称完整采集；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
