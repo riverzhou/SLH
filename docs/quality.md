@@ -6504,6 +6504,15 @@ flutter analyze
   format151/arch80/Release（§4.228）。纯文档，无生产/测试/依赖变化；不宣称
   整体CUA完成或永久稳定。
 
+### 4.230 LH-173 后完整质量门重复验证（2026-12-21）
+- HEAD `1565c3c`（生产等同`e4aa339`；无生产变化）。先运行静态门后重复完整套件：
+  format151/架构80/analyze通过；domain49、contracts2、adapters`01:11 +258`、
+  UI`00:04 +38`、app`00:02 +25`、Windows Release成功；日志
+  `/tmp/slh_adapters_lh173_repeat.log`未入库。
+- 连同LH-173首轮全绿，当前代码再次完整通过；基线372 tests/format151/arch80。
+- 限制：历史资源高负载偶发timeout风险仍见§4.198等；不假称永久稳定/完整CUA完成；
+  Windows-first CUA/工程深化待续，目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
