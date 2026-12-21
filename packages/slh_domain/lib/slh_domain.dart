@@ -19,3 +19,4 @@ export 'src/tokens/budget.dart';
 export 'src/tokens/token_count.dart';
 export 'src/tokens/usage.dart';
 export 'src/trace/trace_record.dart';
+export 'src/trace/trace_record_codec.dart';

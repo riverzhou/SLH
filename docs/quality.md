@@ -6876,6 +6876,19 @@ flutter analyze
   Windows Release成功；日志未入库。
 - trace仅纯domain模型，无capture/sink/replay；与挂载temp servers全量§4.267互补；
   total399/format157/arch82；高负载瞬时失败风险保留；目标active。
+### 4.269 LH-189 TraceRecord JSON-compatible Map codec（2026-12-21）
+- 生产：trace_record_codec.dart并domain export：traceRecordToJsonMap/ decodeTrace
+  RecordMap；snake_case kind/source、只非null元数据字段、canonical UTC Z时间；
+  unknown/version/kind/cross-kind字段拒绝、必需source/success/压缩计数拒绝、类型/
+  bounded invariants错误不回显输入。无IO/JSON文本/capture/sink/replay/依赖/prompt/
+  tool；format157→159,架构82→83。
+- 测试：新5 domain tests六kind roundtrip/只允许字段/未知跨kind/缺source success
+  compression/bad source/bad types/id/nonUTC offset全部passed；domain67→72,total
+  399→404。修正success nullable promotion；+08:00等instant但非规范Z收紧拒绝。
+- 全量（temp真实servers env）：domain+72/contracts+2/adapters`00:53 +266`/
+  UI`00:04 +38`/app`00:02 +26`、format159/架构83文件0违规/analyze/Windows Release
+  成功；日志未入库。限制无JSONL/duplicate keys/byteslimit/sink/replay UI/真实事件；
+  ADR仍Proposed；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

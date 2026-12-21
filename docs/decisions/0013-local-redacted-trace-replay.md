@@ -53,6 +53,10 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   error文本字段；5个domain单测通过。
 - 仍无捕获/JSON/文件/sink/cleanup/replay/UI；ADR仍Proposed，不把纯记录模型称已
   交付trace/replay。
++- LH-189新增纯domain `trace_record_codec.dart` map↔TraceRecord：JSON-compatible
+  snake_case字段、version/kind/未知/跨kind拒绝、canonical UTC Z、类型/必需字段
+  校验；5项tests通过。仍不是JSONL文本/文件格式，无capture/sink/replay；原始
+  duplicate-key/字节上限/写盘/UI/真实事件尚未实现。
 
 ## 结论
 
