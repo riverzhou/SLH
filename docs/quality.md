@@ -6314,7 +6314,8 @@ flutter analyze
 - 生产：browser_interact description1080→1125 chars（+45≈11 token本地粗估）；
   press.key enum/parser whitelist加Backspace/Delete/Left/Right/Up/Down/Home/End；
   _browserPressKey CDP keyDown/up key/code/vk映射（Backspace8/Delete46/Left ArrowLeft37/
-  Right ArrowRight39/Up ArrowUp38/Down ArrowDown40/Home36/End35；仅Enter text）；
+  Right ArrowRight39/Up ArrowUp38/Down ArrowDown40/Home36/End35；仅Enter text
+）；
   其它double_click/click/fill/1..8/approval/同源/sensitive保持；无新文件/依赖/存储/
   网络/接口/format151/arch80变化。
 - 测试：真实loopback/headless页面新增#keyfocus onkeydown累积keyout；既有真实print
@@ -6334,6 +6335,21 @@ flutter analyze
   该两次运行中均全绿；当前基线371 tests/format151/arch80。
 - 限制：历史高负载偶发timeout（§4.198/4.199/4.208/4.209）仍未消失；一次重复
   成功不表示永久稳定或其他平台/真实第三方/真实模型已验收；目标保持active。
+
+### 4.213 LH-165 browser_interact 新增 scroll_down/up(selector)（2026-12-21）
+- 生产：description1125→1214 chars（+89≈22 token本地粗估）；action.type enum加
+  scroll_down/scroll_up；parser允许type+selector（≤200/noASCII控制/sensitive保持）；
+  descriptor加selector；新_browserScrollSelector visible/inViewport/finite coords后
+  CDP Input.dispatchMouseEvent type mouseWheel deltaX0/deltaY±120；其它动作/审批/
+  同源/screenshot仅禁fill保持；无新文件/依赖/存储/网络/接口；format151/arch80不变。
+- 测试：真实loopback/headless页新增可滚动div#scrollbox与onscroll写scrollTop；既有
+  真实审批8动作将click#inc换scroll_down#scrollbox，断言真实页面文本正scrollTop
+  regex、actions含scroll_down selector、原double1/ArrowRight,Backspace/saved redaction
+  保持；定向passed；无新增test函数，仍371 tests/format151/arch80。
+- 全量：371 tests通过（domain49/contracts2/adapters257/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 限制：仅本机headless Chrome/Edge loopback自建页scrollDown一次；未验证其它浏览器/
+  平台/第三方/嵌套平滑滚动/横向/连续性/真实模型A/B；Windows-first CUA待续。
 
 ## 5. 安全与持久化检查（后续步骤）
 

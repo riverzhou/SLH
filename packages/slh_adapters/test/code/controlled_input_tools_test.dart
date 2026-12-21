@@ -24,6 +24,8 @@ String _controlledPage(String otherOrigin) =>
 <p id="dblout">not doubled</p>
 <input id="keyfocus" aria-label="Key focus" onkeydown="window.keys=window.keys||[];window.keys.push(event.key);document.getElementById('keyout').textContent=window.keys.join(',')">
 <p id="keyout">no key</p>
+<div id="scrollbox" style="height:60px;overflow:auto" onscroll="document.getElementById('scrollout').textContent='scroll '+this.scrollTop"><div style="height:240px">Scrolly</div></div>
+<p id="scrollout">scroll 0</p>
 <label for="name">Your name</label><input id="name" aria-label="Your name" value="old">
 <label for="secret">Secret</label><input id="secret" type="password" aria-label="Secret">
 <button id="save" onclick="document.title=document.getElementById('name').value;document.getElementById('out').textContent='saved '+document.getElementById('name').value">Save</button>
@@ -94,7 +96,7 @@ void main() {
         {'type': 'click', 'selector': '#keyfocus'},
         {'type': 'press', 'key': 'Right'},
         {'type': 'press', 'key': 'Backspace'},
-        {'type': 'click', 'selector': '#inc'},
+        {'type': 'scroll_down', 'selector': '#scrollbox'},
         {'type': 'fill', 'selector': '#name', 'text': 'Ada Lovelace'},
         {'type': 'press', 'key': 'Tab'},
         {'type': 'click', 'selector': '#save'},
@@ -104,6 +106,7 @@ void main() {
     expect(result.text, contains('per-call user approval; 8/8 actions'));
     expect(result.text, contains('ArrowRight,Backspace'));
     expect(result.text, contains('double 1'));
+    expect(RegExp(r'"scroll [1-9][0-9]*"').hasMatch(result.text), isTrue);
     expect(result.text, contains('final URL: $url'));
     expect(result.text, contains('title: <redacted>'));
     expect(result.text, contains('saved <redacted>'));
@@ -117,7 +120,7 @@ void main() {
     expect(joined, contains('double_click selector="#dbl"'));
     expect(joined, contains('press key=Right'));
     expect(joined, contains('press key=Backspace'));
-    expect(joined, contains('click selector="#inc"'));
+    expect(joined, contains('scroll_down selector="#scrollbox"'));
     expect(joined, contains('fill selector="#name" text=<redacted: 12 chars>'));
     expect(joined, contains('press key=Tab'));
     expect(joined, isNot(contains('Ada Lovelace')));

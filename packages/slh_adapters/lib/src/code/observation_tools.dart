@@ -2248,8 +2248,9 @@ List<SlhAgentTool> createControlledInputTools(
               'Requires an explicit http(s) URL and 1..8 ordered actions: '
               'click(selector), double_click(selector), fill(selector,text) (focus, '
               'select existing '
-              'text, Input.insertText) or press(key: Enter/Tab/Escape/Backspace/Delete/'
-              'Left/Right/Up/Down/Home/End). '
+              'text, Input.insertText), press(key: Enter/Tab/Escape/Backspace/Delete/'
+              'Left/Right/Up/Down/Home/End) or scroll_down/scroll_up(selector) one '
+              'mouse-wheel notch at the visible in-viewport target. '
               'Between actions and after each action it checks that the page '
               'stays on the approved origin; cross-origin navigation stops '
               'remaining actions. Password/sensitive fields and '
@@ -2283,12 +2284,19 @@ List<SlhAgentTool> createControlledInputTools(
                   'properties': {
                     'type': {
                       'type': 'string',
-                      'enum': ['click', 'double_click', 'fill', 'press'],
+                      'enum': [
+                        'click',
+                        'double_click',
+                        'fill',
+                        'press',
+                        'scroll_down',
+                        'scroll_up',
+                      ],
                     },
                     'selector': {
                       'type': 'string',
                       'maxLength': 200,
-                      'description': 'CSS selector for click/double_click/fill (max 200 chars)',
+                      'description': 'CSS selector for click/double_click/scroll/fill (max 200 chars)',
                     },
                     'text': {
                       'type': 'string',
@@ -2708,6 +2716,8 @@ String _describeBrowserAction(_ControlledBrowserAction action) {
   return switch (action.type) {
     'click' => 'click selector=${jsonEncode(action.selector)}',
     'double_click' => 'double_click selector=${jsonEncode(action.selector)}',
+    'scroll_down' ||
+    'scroll_up' => '${action.type} selector=${jsonEncode(action.selector)}',
     'fill' =>
       'fill selector=${jsonEncode(action.selector)} '
           'text=${_redactedText(action.text!)}',
@@ -2735,13 +2745,24 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
     }
     final type = map['type'];
     if (type is! String ||
-        !const ['click', 'double_click', 'fill', 'press'].contains(type)) {
+        !const [
+          'click',
+          'double_click',
+          'fill',
+          'press',
+          'scroll_down',
+          'scroll_up',
+        ].contains(type)) {
       throw const _ControlledInputException(
-        'action.type must be click, double_click, fill or press.',
+        'action.type must be click, double_click, fill, press, scroll_down or '
+        'scroll_up.',
       );
     }
     final allowed = switch (type) {
-      'click' || 'double_click' => const {'type', 'selector'},
+      'click' ||
+      'double_click' ||
+      'scroll_down' ||
+      'scroll_up' => const {'type', 'selector'},
       'fill' => const {'type', 'selector', 'text'},
       _ => const {'type', 'key'},
     };
@@ -2755,7 +2776,11 @@ List<_ControlledBrowserAction> _parseBrowserActions(Object? raw) {
     String? selector;
     String? text;
     String? pressKey;
-    if (type == 'click' || type == 'double_click' || type == 'fill') {
+    if (type == 'click' ||
+        type == 'double_click' ||
+        type == 'scroll_down' ||
+        type == 'scroll_up' ||
+        type == 'fill') {
       final rawSelector = map['selector'];
       if (rawSelector is! String ||
           rawSelector.isEmpty ||
@@ -3073,6 +3098,34 @@ Future<void> _browserDoubleClickSelector(
   }
 }
 
+Future<void> _browserScrollSelector(
+  _CdpClient client,
+  String selector, {
+  required num deltaY,
+}) async {
+  final info = await _browserInspectSelector(client, selector);
+  if (info['visible'] != true || info['inViewport'] != true) {
+    throw const _ControlledInputException(
+      'scroll target is not visible in the viewport',
+    );
+  }
+  final x = info['x'];
+  final y = info['y'];
+  if (x is! num || y is! num || !x.isFinite || !y.isFinite) {
+    throw const _ControlledInputException(
+      'scroll target has no finite coordinates',
+    );
+  }
+  await client.send('Input.dispatchMouseEvent', {
+    'type': 'mouseWheel',
+    'x': x,
+    'y': y,
+    'deltaX': 0,
+    'deltaY': deltaY,
+    'pointerType': 'mouse',
+  });
+}
+
 Future<void> _browserFillSelector(
   _CdpClient client,
   String selector,
@@ -3243,6 +3296,10 @@ Future<SlhToolResult> _runApprovedBrowserInteract(
         await _browserClickSelector(client, action.selector!);
       case 'double_click':
         await _browserDoubleClickSelector(client, action.selector!);
+      case 'scroll_down':
+        await _browserScrollSelector(client, action.selector!, deltaY: 120);
+      case 'scroll_up':
+        await _browserScrollSelector(client, action.selector!, deltaY: -120);
       case 'fill':
         await _browserFillSelector(client, action.selector!, action.text!);
       case 'press':
