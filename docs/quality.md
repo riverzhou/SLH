@@ -6175,6 +6175,13 @@ flutter analyze
   当前基线370 tests/format151/arch80/Release；未验证第三方app/高DPI/多显示器/
   跨平台/真实模型A/B，完整CUA/工程深化待续。
 
+### 4.201 Round99 完整门后遗留SLH probe检查（2026-12-21）
+- HEAD `309bf06`，round98完整门跑完后只读核查系统进程：命令行匹配
+  `win32_input_probe_window|probe_tool.dart|_tmp_inspect_probe|SLH inspect|slh_.*probe`
+  的dart/node/gopls/rust-analyzer/cmd进程为空：`No leftover SLH probe processes found`。
+- 该检查只证明本次快照无匹配遗留probe，不代替对所有平台/外部程序的资源审计；
+  工作树干净，目标保持active，不标记整体完成。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
