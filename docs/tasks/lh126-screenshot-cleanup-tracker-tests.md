@@ -53,7 +53,7 @@
 - 全量：**346 测试**通过（domain47/contracts2/adapters236/UI36/app25）、
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.153。
-- 本地提交（未 push/tag）：`<LH126_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`3b2520a` —
   `test: cover screenshot cleanup tracker states deterministically`；随后
   `docs: close LH-126 screenshot cleanup tracker batch`。
 
