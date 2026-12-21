@@ -126,3 +126,12 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   UI不IO。app loader 用 `CapabilityManifestInstallStore.listInstalled()` 映射
   UI摘要并在 main 两个 ProviderScope 注入。无安装/升级/卸载/启用/执行/注入；
   未做真实桌面截图/TTY走查。
+
+## 审批会话启用租约（LH-266，2026-12-22）
+
+- 新纯 domain `CapabilityActivationGate`/不可伪造 `CapabilityActivationLease`：
+  session-scope manifest 经既有 `SlhInputApprovalBroker` 的真实单次 request/
+  decision批准后才生成内存租约；无surface/denied/cancel/无session scope/
+  disposed fail-closed；同id同version复用现有租约、同id异version需先revoke；
+  revoke/revokeAll/dispose使旧租约失效。仅状态门：未接 store/UI/CLI或prompt/tool
+  注入/插件执行/权限授予/存储/IO；未实现真实宿主。

@@ -8701,6 +8701,29 @@ flutter analyze
   断言。回滚：移除新增test/本记录即回LH-264。本地提交（未 push/tag）：`0770273` —
   `test: cover capability declaration settings entry wiring`；详见
   [lh265 任务卡](tasks/lh265-capability-settings-entry-test.md#3-提交)。
+### 4.356 LH-266 审批会话启用租约（2026-12-22）
+- 新 domain `capability_activation.dart`（导出slh_domain）：不可伪造私有构造
+  `CapabilityActivationLease` + `CapabilityActivationGate`；仅session scope可
+  经现有 `SlhInputApprovalBroker.request` 真实approved后创建内存租约；
+  审批请求 toolName capability_activate，target id@v，actions显示声明/权限/
+  scopes/budget并说明只创建租约、不执行/不授权/不注入；denied/cancel/no surface/
+  disposed fail-closed；同id同version复用、异version需revoke；revoke/revokeAll/
+  dispose旧租约失效。无store/UI/CLI wiring/IO/存储/执行/注入/新依赖。
+- 新domain test +3（domain89→**92**、总519→**522**）：批准/请求字段/复用/异版
+  拒绝/revoke/re-activate；无surface/denied/cancel/无session scope；pending期间
+  dispose迟到批准无效。定向3/3、format/analyze无问题。限制：纯domain状态门，
+  无真实启用宿主/注入/审批UI wiring/过期时间。
+- 全量尝试（默认env，清除SLH_* gates/server路径）：architecture105文件0违规、
+  `flutter analyze`无问题、format203文件0改；domain92、contracts2、UI48、app73
+  通过，Windows Release成功（19.4s）；**adapters未全通过**：4个既有浏览器观察
+  测试超时/失败（`browser observation clipping...`、`browser_snapshot...`、
+  `browser_screenshot...`、`concurrent browser screenshots...`），原因为
+  `Headless browser screenshot timed out after 20s` 或超时；隔离重跑该文件后
+  concurrent test仍重复超时，检查无残留测试自有Chrome进程。未弱化任何断言，
+  不把本轮新domain改动归因于该失败；**不更新文档基线为522**，保留LH-265
+  已通过519基线，待环境恢复后重跑全量门。回滚：移除新
+  domain文件/导出/测试/本卡/ADR追加/quality即回LH-265。本地提交见
+  [lh266 任务卡](tasks/lh266-capability-activation-lease.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

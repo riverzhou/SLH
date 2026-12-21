@@ -7,6 +7,7 @@ library;
 export 'src/cancellation/cancel_token.dart';
 export 'src/capabilities/capability_skeleton.dart';
 export 'src/capabilities/capability_manifest_decoder.dart';
+export 'src/capabilities/capability_activation.dart';
 export 'src/context/compression_result.dart';
 export 'src/context/context_strategy_config.dart';
 export 'src/conversation/message.dart';
