@@ -74,4 +74,5 @@
   文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
   adapters286（默认包级配置 `dart test`）、UI38、app57，总计 **470** 测试；
   Windows Release 构建成功。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`7dd4c9c` —
+  `feat: add Dockerfile LSP preset with filename routing`；随后 docs 收尾提交。

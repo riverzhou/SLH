@@ -7556,7 +7556,8 @@ flutter analyze
   Dockerfile/Containerfile，custom registry 仍只支持扩展名；未做 manifest 自动
   选择；server 缺失时明确 unavailable，不自动下载/启动。
 - 回滚：移除 Dockerfile 预设、fileNames/languageIdForPath/supportsPath 与对应
-  测试/文档即可回 LH-209；无依赖/schema/存储迁移。本地提交见
+  测试/文档即可回 LH-209；无依赖/schema/存储迁移。本地提交（未 push/tag）：
+  `7dd4c9c` — `feat: add Dockerfile LSP preset with filename routing`；详见
   [lh210 任务卡](tasks/lh210-dockerfile-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
