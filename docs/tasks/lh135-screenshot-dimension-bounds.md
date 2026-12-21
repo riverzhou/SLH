@@ -49,7 +49,7 @@
 - 全量：**353 测试**通过（domain49/contracts2/adapters239/UI38/app25）、
   format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.168。
-- 本地提交（未 push/tag）：`<LH135_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`6098c84` —
   `fix: bound screenshot dimensions in all browser capture paths`；随后
   `docs: close LH-135 screenshot dimension bounds batch`。
 
