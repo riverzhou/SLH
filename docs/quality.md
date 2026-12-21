@@ -6756,6 +6756,14 @@ flutter analyze
   `00:02 +25`、Windows Release成功；日志`/tmp/slh_adapters_lh183_default.log`未入库。
 - 外部server缺失时真实PHP等测试skip/不注入；与挂载temp真实servers全量通过互补；
   计数376/fmt151/arch80。不宣称所有语言完备，目标active。
+### 4.255 ADR 0012 只读可审计能力清单宿主（Proposed，尚未实现）
+- 新增 docs/decisions/0012-read-only-capability-manifest-host.md：C6首切片仅提议纯
+  domain受限manifest解码+显式workspace只读审计，gate默认关闭；严格字段/上限/
+  untrusted输出，不安装/执行/注入prompt或tool/不写setting；R1默认0/无新依赖/
+  rollback。未决：JSON规范/重复键tokenizer/来源签名/uninstall/真实证据；当前没有
+  新parser/tool/gate或插件安装，不把Proposed设计当交付。基线LH-183 376 tests/
+  format151/arch80/Release；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
