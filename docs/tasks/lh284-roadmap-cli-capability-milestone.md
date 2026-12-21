@@ -22,4 +22,5 @@ LH-277–283 的只读计划/渲染/上下文/终端审批/CLI flags/loopback �
 
 ## 3. 提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`a9d341f` —
+  `docs: sync declared-template capability CLI milestone in roadmap`；无生产/测试改动。
