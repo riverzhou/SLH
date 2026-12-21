@@ -31,5 +31,5 @@
 ## 4. 验证/提交
 
 - 全量（temp真实web+YAML+C#+Bash+PHP servers env）结果见quality §4.253。
-- 本地提交（未push/tag）：`<LH183_FEAT_HASH>` —
+- 本地提交（未push/tag）：`829b6d1` —
   `feat: add PHP language server preset`；随后docs收尾。
