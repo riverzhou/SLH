@@ -41,7 +41,7 @@
 - 全量：**344 测试**通过（domain47/contracts2/adapters234/UI36/app25）、
   format143、arch74、`flutter analyze` 无问题、Windows Release 成功；无新依赖。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.151。
-- 本地提交（未 push/tag）：`<LH124_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`ba2fe45` —
   `fix: add nonces to read-only screenshot artifact names`；随后
   `docs: close LH-124 screenshot artifact nonce batch`。
 
