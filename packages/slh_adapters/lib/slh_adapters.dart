@@ -14,4 +14,5 @@ export 'src/code/observation_tools.dart';
 export 'src/code/slh_agent_tool.dart';
 export 'src/code/workspace_instructions.dart';
 export 'src/code/workspace_read_only_tools.dart';
+export 'src/code/trace_metadata_reader.dart';
 export 'src/strategies/tool_output_truncator.dart';

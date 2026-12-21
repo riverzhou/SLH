@@ -6935,6 +6935,18 @@ flutter analyze
 - 重试完整adapters：`02:33 +266: All tests passed!`（retry log）；随后UI`00:09 +38`、
   app`00:02 +26`、Windows Release成功。total414/format161/arch83；不称永久稳定，
   目标active。
+### 4.275 LH-192 只读 trace 元数据文件 reader primitive（2026-12-21）
+- 生产：adapters新trace_metadata_reader.dart/library导出readTraceMetadataFile；
+  typeSync区分missing与其他nonregular；≤1MiB length+read bytes两次界；strict UTF8、
+  LineSplitter CRLF、复用decodeTraceRecordJsonLines；空文件合法、不改文件。非model
+  tool/capture/sink/replay/新依赖/prompt；format161→163，架构83→84。
+- 测试：新4 adapters tests真实temp CRLF/trailing newline3记录+sha/目录未改；
+  empty；missing/directory/invalidUTF8/>1MiB；missing index/duplicate/index/overlong
+  line拒绝；初版directory missing分类修正后passed。adapters266→270,total414→418。
+- 全量（temp真实servers env）：domain+82/contracts+2/adapters`00:58 +270`/
+  UI`00:08 +38`/app`00:04 +26`、format163/架构84文件0违规/analyze/Windows Release
+  成功；日志未入库。限制：无writer/capture/清理/权限/replay UI/app CLI真实接线/
+  签名/真实模型；不称产品trace交付；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

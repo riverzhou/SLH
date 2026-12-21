@@ -63,6 +63,10 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
 - LH-191新增纯domain批次decoder：最多2000记录/UTF8总≤1MiB/单行≤4KiB、事件
   index严格递增、错误带行号不回显原文；5 tests。仍无流式文件读取/写入/清理/
   capture/replay UI/真实模型事件，ADR仍Proposed。
+- LH-192新增adapter library primitive `readTraceMetadataFile(path)`（非模型tool）：
+  显式本机普通文件、≤1MiB、严格UTF8、LineSplitter处理CRLF、复用批decoder；空文件
+  合法；missing/directory/invalid/bad records拒绝；4项真实temp文件tests，文件sha/
+  目录不变。仍无writer/capture/UI/app接入/签名，不称产品回放交付。
 
 ## 结论
 
