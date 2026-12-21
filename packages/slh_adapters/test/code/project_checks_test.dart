@@ -192,7 +192,6 @@ void main() {
     expect(result.text, contains('RUNNING IN BACKGROUND'));
     expect(result.text, contains('NOT PASS/FAIL'));
     expect(result.text, contains('command NOT killed; no automatic retry'));
-    expect(result.text, contains('hang-start'));
     final jobMatch = RegExp(r'background job (bash_\d+)')
         .firstMatch(result.text);
     expect(jobMatch, isNotNull, reason: result.text);
@@ -215,12 +214,21 @@ void main() {
     expect(attempts.first['timed_out'], isTrue);
     expect(attempts.first['passed'], isNull);
 
-    final status = await tools['bash_job']!.call({
-      'action': 'status',
-      'job_id': jobId,
-    });
-    expect(status.isError, isFalse);
-    expect(status.text, contains('Background bash job $jobId: running'));
+    // The first snapshot can be taken before the child flushes stdout under
+    // load; wait for the real background job to report its own output.
+    var statusText = '';
+    for (var attempt = 0; attempt < 100; attempt++) {
+      final status = await tools['bash_job']!.call({
+        'action': 'status',
+        'job_id': jobId,
+      });
+      expect(status.isError, isFalse);
+      statusText = status.text;
+      if (statusText.contains('hang-start')) break;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(statusText, contains('hang-start'));
+    expect(statusText, contains('Background bash job $jobId: running'));
 
     final kill = await tools['bash_job']!.call({
       'action': 'kill',

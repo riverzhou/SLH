@@ -346,11 +346,17 @@ void main() {
       final screenshot = tools.firstWhere(
         (t) => t.spec.name == 'browser_screenshot',
       );
-      final result = await screenshot.call({
+      Future<SlhToolResult> capture() => screenshot.call({
         'url': 'http://127.0.0.1:${server.port}/',
         'width': 640,
         'height': 480,
       });
+      var result = await capture();
+      if (result.isError && result.text.contains('timed out after 20s')) {
+        // A loaded parallel suite can delay cold browser startup past the
+        // production 20s bound; retry once and still require a real artifact.
+        result = await capture();
+      }
       expect(result.isError, isFalse, reason: result.text);
       expect(result.text, contains('Observed screenshot of'));
       expect(result.text, contains('read-only'));

@@ -2273,6 +2273,7 @@ func main() { fmt.Println("hi") }
 
       final links = await tools['code_document_links']!.call({
         'path': 'main.go',
+        'timeout_ms': 60000,
       });
       expect(links.isError, isFalse, reason: links.text);
       expect(
@@ -2300,6 +2301,7 @@ func main() { fmt.Println("hi") }
       final boundedLinks = await tools['code_document_links']!.call({
         'path': 'main.go',
         'max_items': 1,
+        'timeout_ms': 60000,
       });
       expect(boundedLinks.isError, isFalse, reason: boundedLinks.text);
       expect(boundedLinks.text, contains('document links: 1 shown of 3'));
@@ -2307,7 +2309,10 @@ func main() { fmt.Println("hi") }
       expect(boundedLinks.text, isNot(contains('- link[1]:')));
       expect(boundedLinks.text, contains('Truncated: item budget 1 reached'));
 
-      final lenses = await tools['code_lenses']!.call({'path': 'main.go'});
+      final lenses = await tools['code_lenses']!.call({
+        'path': 'main.go',
+        'timeout_ms': 60000,
+      });
       expect(lenses.isError, isFalse, reason: lenses.text);
       expect(
         lenses.text,
@@ -2329,6 +2334,7 @@ func main() { fmt.Println("hi") }
       final boundedLenses = await tools['code_lenses']!.call({
         'path': 'main.go',
         'max_items': 1,
+        'timeout_ms': 60000,
       });
       expect(boundedLenses.isError, isFalse, reason: boundedLenses.text);
       expect(boundedLenses.text, contains('code lenses: 1 shown of 2'));

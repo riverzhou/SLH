@@ -5701,6 +5701,26 @@ flutter analyze
   第三方控件/列表项支持（缺失即fail-closed）；未做桌面截图/ExpandCollapse/Scroll/
   原始坐标/其他平台/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.177 LH-141 并行负载下时序敏感测试稳定化（2026-12-21）
+- 仅测试/文档（生产/R1/schema/prompt/依赖不变），针对 §4.176 如实记录的三项
+  并行重负载时序失败：
+  - `project_checks_test.dart`：移除 run_check 返回后对初始后台快照即刻
+    `contains('hang-start')` 的假设（子进程尚未flush时初始快照可为空）；改为
+    `bash_job status` 最多100×50ms 等待真实后台输出出现 hang-start 且状态
+    running，再执行原 kill/job tree killed 断言；产品后台/超时逻辑未改。
+  - `multi_language_lsp_test.dart`：real gopls document links/code lenses 测试的
+    4个调用显式传 `timeout_ms:60000`（工具允许上限），避免并行冷启动20s默认
+    超时；其它调用/产品默认不变。
+  - `observation_tools_test.dart`：real bounded screenshot 测试提成 `capture()`；
+    仅当 isError 且含 `timed out after 20s` 时重试一次，仍要求真实成功 PNG/
+    尺寸/证据等全部断言；持续超时仍失败。产品20s默认不变。
+- 定向三个 tests passed；完成后的完整门：**357 tests passed**
+  （domain49/contracts2/adapters243/UI38/app25；adapters运行 `01:25 +243:
+  All tests passed!`）、format147、架构76文件0违规、`flutter analyze` 无问题、
+  Windows Release 成功。无新增测试函数/文件/依赖。
+- 未验证/限制：仅本机 Windows 该次完整门通过；不保证极端并行负载下无其它偶发；
+  未做CI并发矩阵/其它平台/真实模型A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
