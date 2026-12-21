@@ -6810,6 +6810,12 @@ flutter analyze
   重试完整adapters`01:12 +262`、UI`00:05 +38`、app`00:03 +25`、Windows Release
   成功；format154/arch81/analyze通过。保留首败；限制仍无workspace读取/签名/
   安装卸载/真实插件/模型；目标active。
+### 4.261 LH-186 默认环境（无外部server env）完整复验（2026-12-21）
+- unset七个可选server env后format154/架构81/analyze通过；domain`+62`、contracts
+  `+2`、adapters`01:35 +262`、UI`00:06 +38`、app`00:03 +25`、Windows Release成功；
+  日志`/tmp/slh_adapters_lh186_default.log`未入库。
+- 与挂载temp真实servers的完整门§4.260互补；counts389/format154/arch81；高负载
+  偶发timeout/清理锁风险保留不称永久稳定；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
