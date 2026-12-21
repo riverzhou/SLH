@@ -37,5 +37,5 @@
   发生30s timeout并清理临时目录OS Error32（历史资源/时序类瞬时失败，非新domain
   断言）；完整adapters立即重试通过`01:12 +262`，UI`00:05 +38`、app`00:03 +25`、
   Windows Release成功。domain`+62`/contracts`+2`/format154/arch81/analyze通过。
-- 本地提交（未push/tag）：`<LH186_FEAT_HASH>` —
+- 本地提交（未push/tag）：`fca1cfe` —
   `feat: add bounded capability manifest JSON decoder`；随后docs收尾。
