@@ -7621,7 +7621,9 @@ flutter analyze
   不含 anthropic_messages 下划线变体；非法 env 在 CLI fail-closed（app 为未配置）；
   真实 probe 用 loopback mock SSE 验证协议路由，不等于真实模型质量；仅 Windows。
 - 回滚：移除 helper/两处接入/测试/help 文档即回 LH-211；无 schema/存储/依赖迁移。
-  本地提交见 [lh212 任务卡](tasks/lh212-cli-provider-env.md#4-验证与提交)。
+  本地提交（未 push/tag）：`a0d512c` —
+  `feat: honor CLI SLH_PROVIDER with app-compatible aliases`；详见
+  [lh212 任务卡](tasks/lh212-cli-provider-env.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
