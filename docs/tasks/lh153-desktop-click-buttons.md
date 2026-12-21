@@ -40,7 +40,7 @@
 - 全量：**367 测试**通过（domain49/contracts2/adapters253/UI38/app25）、
   format151、架构80文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：quality §4.190/本卡；README简注。
-- 本地提交（未 push/tag）：`<LH153_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`8a7c803` —
   `feat: support right and middle desktop clicks`；随后
   `docs: close LH-153 desktop click buttons batch`。
 
