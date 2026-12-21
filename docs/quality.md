@@ -6698,6 +6698,14 @@ flutter analyze
   flutter analyze/Windows Release成功；日志未入库。初次挂载YAML导致旧availability
   反例失败已查明并改用.unknown，未弱化断言；不把临时外部工具随包或宣称所有语言完备。
 
+### 4.249 LH-180 默认环境（无外部server env）完整复验（2026-12-21）
+- unset JSON/CSS/HTML/C#/YAML 五个可选SLH_* server path后完整门：format151/架构80/
+  analyze通过；domain49、contracts2、adapters`01:48 +260`、UI`00:10 +38`、app
+  `00:09 +25`、Windows Release成功；日志`/tmp/slh_adapters_lh180_default.log`未入库。
+- `.unknown`夹具不再依赖YAML是否安装，默认缺可选server时真实YAML test skip且工具
+  不注入；计数374/fmt151/arch80，与挂载真实servers的全量证据互补。不宣称所有语言完备；
+  历史高负载timeout风险保留；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
