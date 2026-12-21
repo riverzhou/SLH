@@ -9076,7 +9076,8 @@ flutter analyze
   →G4 P0/P1最多2轮小修→G5验收记录+本地commit停止；P2/P3仅入已知限制/backlog。
 - 仅docs设计，不改生产/测试/基线；未重跑全量门。范围/手动冒烟是否接受/仅本地
   commit不push-tag等待用户确认；详见 [LH-291 任务卡](tasks/lh291-v1-closure-loop-design.md)
-  与[收尾闭路](v1-closure-loop.md)。
+  与[收尾闭路](v1-closure-loop.md)；本地提交（未 push/tag）：`f968f86` —
+  `docs: define v1 internal release candidate closure loop`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

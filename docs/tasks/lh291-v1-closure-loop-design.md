@@ -24,4 +24,5 @@
 
 ## 3. 提交
 
-（待本轮 docs commit 后填入 hash。）
+- 文档提交（未 push/tag）：`f968f86` —
+  `docs: define v1 internal release candidate closure loop`；随后 docs 收尾提交。
