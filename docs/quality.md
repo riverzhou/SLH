@@ -8446,6 +8446,25 @@ flutter analyze
   LH-249。本地提交（未 push/tag）：`7263b5d` —
   `feat: add read-only trace metadata summary panel`；详见
   [lh250 任务卡](tasks/lh250-trace-metadata-panel.md#3-验证与提交)。
+### 4.341 LH-251 只读 Trace 查看器 app 接线（2026-12-21）
+- 在 LH-250 组件基础上新增 `traceMetadataLoaderProvider`（默认 null，UI不IO）、
+  `SlhTraceViewerButton` 与 `SlhTraceViewerDialog`：设置对话框仅当 loader 注入
+  时显示入口；手动输入本地 trace 路径→只读加载→summary panel+已清洗 timeline；
+  空路径不调loader，loader异常只显示通用错误不回显raw；无执行/恢复/上传/写盘/
+  自动扫描。`settings_dialog.dart` 条件挂载。
+- app 新 `trace_viewer_loader.dart` 用既有 `readTraceMetadataFile`（bounded）→
+  summarize+render；`main.dart` 两个 ProviderScope 均注入真实loader。
+- 测试：新 UI widget tests +3（无loader隐藏；显式路径成功展示；空路径与异常
+  时不回显raw）；新 app test +1（真实临时trace两条记录摘要/timeline，缺失文件
+  抛FileSystemException）。定向 UI5/5、app2/2通过。计数 UI40→**43**、app69→
+  **70**、总503→**507**；format186→**191**、arch96→**99**。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture99
+  文件0违规、`flutter analyze` 无问题、format191 文件0改；domain89、contracts2、
+  adapters303、UI43、app70，总计 **507** 测试；Windows Release 构建成功（32.6s）。
+- 限制：未做真实桌面交互/截图；仅手动路径，无OS文件选择器；无rotation/加密/
+  恢复；仅Windows。回滚：移除provider/dialog/entry/app loader/main overrides/
+  tests/文档即回 LH-250；无依赖/schema/存储迁移。本地提交见
+  [lh251 任务卡](tasks/lh251-trace-viewer-app-entry.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-250）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-251）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -334,7 +334,10 @@
   默认零包装/零文件。LH-200在共享 `maybeCreate` 创建期预检目标 notFound+父目录
   directory（followLinks:true），已有文件/目录/缺失父目录抛受控 ArgumentError：
   CLI 在 gateway 前退出64，UI bootstrap 返回 null；writer close 仍二次拒绝新出现目标。
-  仍无轮转/UI回放/会话恢复，超限只保留前缀，不能称完整采集或完整回放。
+  仍无轮转/会话恢复，超限只保留前缀，不能称完整采集或完整回放。LH-249/250
+  新增只读 `TraceMetadataSummaryPanel`（UI无IO）；LH-251 经 app composition-root
+  loader（bounded reader→summary/render）+设置对话框显式路径只读查看，默认无
+  loader时入口隐藏；无自动扫描/上传/写盘/执行。
 - **审批请求显示字段**：domain `SlhInputApprovalRequest` 构造器强制 toolName 合法标识、
   target/actions 非空无 ASCII 控制字符、单项≤4096、actions1..32、总≤16384；
   非法同步抛 ArgumentError（边界/单行，不替代工具层语义脱敏）。
@@ -407,8 +410,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-250 后）：503 测试（domain 89/contracts 2/adapters 303/UI 40/app 69）、
-格式 186 文件、架构 96 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-21 LH-251 后）：507 测试（domain 89/contracts 2/adapters 303/UI 43/app 70）、
+格式 191 文件、架构 99 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 - adapters 含真实 LSP/浏览器/桌面测试，`packages/slh_adapters/dart_test.yaml` 固定

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/chat_controller.dart';
 import '../settings/app_settings.dart';
 import '../theme/slh_theme.dart';
+import '../trace/trace_metadata_loader.dart';
+import '../trace/trace_viewer_dialog.dart';
 
 class SlhAppSettingsButton extends ConsumerWidget {
   const SlhAppSettingsButton({super.key});
@@ -208,6 +210,10 @@ class _SlhAppSettingsDialogState extends ConsumerState<SlhAppSettingsDialog> {
                   height: 1.45,
                 ),
               ),
+              if (ref.watch(traceMetadataLoaderProvider) != null) ...[
+                const SizedBox(height: 10),
+                const SlhTraceViewerButton(),
+              ],
               const SizedBox(height: 16),
               Text(
                 '快速选择模型',

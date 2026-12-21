@@ -71,8 +71,8 @@ MCP/ACP/插件市场、默认长期记忆、Web 支持、无审批的全自动�
 | Markdown GFM/多语言字体/4K 证据 | 已落地 | `flutter_markdown_plus 1.1.0`、Noto/JetBrains OFL、本地 Qwen 截图 |
 | 研究与长期参考 | 已落盘 | 四家开源 Harness 提示词/代码系统调研报告（876 行，2026-12-20 快照） |
 
-最近一次全量验证（2026-12-21 LH-250 后）：**503 个测试通过**（domain 89、contracts 2、
-adapters 303、UI 40、app 69）、格式 186 文件、`flutter analyze` 无问题、架构 96 文件 0 违规、
+最近一次全量验证（2026-12-21 LH-251 后）：**507 个测试通过**（domain 89、contracts 2、
+adapters 303、UI 43、app 70）、格式 191 文件、`flutter analyze` 无问题、架构 99 文件 0 违规、
 Windows Release 构建通过。
 未来阶段须保持或超过该基线；基线数字不是最终目标，若减少需明确说明原因与替换证据。
 
@@ -2358,6 +2358,16 @@ HTML；无IO/路径/回调/新依赖；尚无app可见入口/文件选择（下�
 503测试（domain89/contracts2/adapters303/UI40/app69）、format186/arch96、
 Windows Release40.2s。详见 docs/tasks/lh249-trace-readonly-ui-design.md、
 lh250-trace-metadata-panel.md 与 quality §4.339/§4.340。
+
+**LH-251 补充（2026-12-21，只读 Trace 查看器 app 接线）**：
+UI 新 traceMetadataLoaderProvider（默认 null，无 IO）、SlhTraceViewerButton /
+SlhTraceViewerDialog；settings dialog 仅在 loader 注入时显示按钮；手动路径→只读
+加载→TraceMetadataSummaryPanel+纯文本 timeline；空路径/loader异常安全报错不
+回显raw；无自动扫描/上传/写盘/执行/恢复。app 新 trace_viewer_loader.dart 用
+readTraceMetadataFile→summarize/render，main 两个 ProviderScope 注入真实loader。
+新 UI widget tests+3、app test+1；总503→507（UI43/app70）、format191/arch99、
+Windows Release32.6s。限制：仅 widget tests未做真实桌面交互截图/无OS文件选择器/
+无rotation/加密/恢复。详见 docs/tasks/lh251-trace-viewer-app-entry.md 与 quality §4.341。
 
 ### C6. 可选能力宿主与插件
 

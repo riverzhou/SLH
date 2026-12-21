@@ -12,6 +12,7 @@ import 'src/local_settings_store.dart';
 import 'src/model_profiles.dart';
 import 'src/prompt_assets.dart';
 import 'src/secret_vault.dart';
+import 'src/trace_viewer_loader.dart';
 
 Future<void> main({bool enablePersistence = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +50,9 @@ Future<void> main({bool enablePersistence = true}) async {
             chatImagePickerProvider.overrideWithValue(
               pickChatImagesWithPlatformDialog,
             ),
+            traceMetadataLoaderProvider.overrideWithValue(
+              loadLocalTraceMetadataView,
+            ),
           ],
           child: const SlhApp(),
         ),
@@ -71,6 +75,9 @@ Future<void> main({bool enablePersistence = true}) async {
           chatConnectionProvider.overrideWithValue(connection),
         chatImagePickerProvider.overrideWithValue(
           pickChatImagesWithPlatformDialog,
+        ),
+        traceMetadataLoaderProvider.overrideWithValue(
+          loadLocalTraceMetadataView,
         ),
       ],
       child: const SlhApp(),
