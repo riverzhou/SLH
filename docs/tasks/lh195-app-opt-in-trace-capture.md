@@ -48,5 +48,5 @@
 - 全量（temp真实servers env，trace/manifest gates未设）：domain`+82`/
   contracts`+2`/adapters`00:53 +279`/UI`00:04 +38`/app`00:06 +29`、format169、
   架构87 0违规、analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH195_FEAT_HASH>` —
+- 本地提交（未push/tag）：`872af6b` —
   `feat: wire explicit opt-in trace capture into chat bootstrap`；随后docs收尾。
