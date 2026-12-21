@@ -7477,7 +7477,9 @@ flutter analyze
   暴露，不保证任意主机不超时；未改变 production LSP timeout/默认值，也未对
   timeout 拒绝行为做生产层改动；仅 Windows 实测。回滚：恢复 `_tools` 直接返回
   原始工具并删除 `_TestTimeoutTool` 即回 LH-207；无依赖/schema/存储迁移。本地
-  提交见 [lh208 任务卡](tasks/lh208-real-lsp-test-timeout-budget.md#2-验证)。
+  提交（未 push/tag）：`e65d27c` —
+  `test: give slow real LSP calls a bounded test budget`；详见
+  [lh208 任务卡](tasks/lh208-real-lsp-test-timeout-budget.md#2-验证)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

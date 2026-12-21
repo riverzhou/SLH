@@ -34,7 +34,8 @@
   文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
   adapters284（默认 `dart test` 01:52）、UI38、app56，总计 **467** 测试；
   Windows Release 成功。LH-207 的偶发 gopls timeout 未复现。
-- 本地提交（未 push/tag）：见紧随的收尾记录。
+- 本地提交（未 push/tag）：`e65d27c` —
+  `test: give slow real LSP calls a bounded test budget`；随后 docs 收尾提交。
 
 ## 3. 限制、回滚
 
