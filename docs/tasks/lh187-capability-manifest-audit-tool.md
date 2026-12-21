@@ -32,6 +32,8 @@
 ## 3. 成本/限制/回滚
 
 - 默认注入false时0 schema/prompt/调用/文件IO；显式开无新后台/网络/安装。
+- app/CLI新开关仅经analyze/Windows build与既有app套件验证；单独真实CLI/UI
+  opt-in/关闭gating矩阵尚无新增测试，需后续补；adapter层默认/enable行为已直测。
 - 工具只审计本地声明，不是可信插件源/签名/安全执行；未新增安装/卸载/UI/审批/
   真实插件模型A/B；JSON/文件读取受界但读取内容按untrusted处理。C6仍只有审计切片。
 - 回滚移除方法/条件tool/optional参数/app+CLI wiring/新test/docs恢复LH-186。
@@ -41,5 +43,5 @@
 - 全量（temp真实servers，未设置manifest gate）：domain`+62`、contracts`+2`、
   adapters`01:08 +266`、UI`00:04 +38`、app`00:02 +25`、format155、架构81 0违规、
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH187_FEAT_HASH>` —
+- 本地提交（未push/tag）：`4519491` —
   `feat: add gated capability manifest audit tool`；随后docs收尾。
