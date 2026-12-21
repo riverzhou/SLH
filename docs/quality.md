@@ -8463,7 +8463,8 @@ flutter analyze
   adapters303、UI43、app70，总计 **507** 测试；Windows Release 构建成功（32.6s）。
 - 限制：未做真实桌面交互/截图；仅手动路径，无OS文件选择器；无rotation/加密/
   恢复；仅Windows。回滚：移除provider/dialog/entry/app loader/main overrides/
-  tests/文档即回 LH-250；无依赖/schema/存储迁移。本地提交见
+  tests/文档即回 LH-250；无依赖/schema/存储迁移。本地提交（未 push/tag）：
+  `0155b48` — `feat: wire read-only trace viewer through the app loader`；详见
   [lh251 任务卡](tasks/lh251-trace-viewer-app-entry.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
