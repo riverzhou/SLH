@@ -7926,6 +7926,22 @@ flutter analyze
 - 回滚：移除该 test/文档即回 LH-222；无依赖/schema/存储迁移。本地提交
   （未 push/tag）：`6e714ca` — `test: cover JUnit XML report path boundaries`；
   详见 [lh223 任务卡](tasks/lh223-run-check-junit-boundaries.md#3-验证与提交)。
+### 4.315 LH-224 JaCoCo/Clover BOM 与 max_files/输出边界回归（2026-12-21，仅 test）
+- `coverage_summary accepts UTF-8 BOM on every supported report format` 的
+  cases 增 JaCoCo BOM+标准DOCTYPE+sourcefile 1行、Clover BOM+project/file
+  stmt1+metrics0/0；仍要求工具成功、title 对应、文件 bytes 前后相同。
+- 新 test `coverage_summary applies max_files and bounded output to JaCoCo and
+  Clover`：同一 temp root 两格式各3文件（最差0/1、中间1/2、最好2/2），
+  max_files=2 → files3、showing 2 of3、Truncated file budget2、Summary 2 shown
+  of3、不包含被截掉的 b/Best.、输出≤12000、报告 bytes unchanged。
+- 无生产改动；`coverage_summary_test.dart` +1（adapters298→299、总484→**485**）；
+  format182/arch94 不变；未穷举 max_files 1/100/真实 PHPUnit/JaCoCo 工具报告；
+  仅 Windows 实测。全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：
+  architecture94 文件0违规、`flutter analyze` 无问题、format182 文件0改；
+  domain87、contracts2、adapters299、UI38、app59，总计 **485** 测试；Windows
+  Release 构建成功（4.9s）。
+- 回滚：移除新增 cases/test/文档即回 LH-223；无依赖/schema/存储迁移。本地提交见
+  [lh224 任务卡](tasks/lh224-coverage-xml-bom-bounds.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -800,6 +800,24 @@ if __name__ == "__main__":
             '</coverage>',
         'Cobertura XML coverage summary',
       ),
+      (
+        'jacoco.xml',
+        '\ufeff<?xml version="1.0"?>'
+            '<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" '
+            '"report.dtd"><report name="bom"><package name="p">'
+            '<sourcefile name="A.java"><line nr="1" mi="0" ci="1" '
+            'mb="0" cb="0"/></sourcefile></package></report>',
+        'JaCoCo XML coverage summary',
+      ),
+      (
+        'clover.xml',
+        '\ufeff<?xml version="1.0"?><coverage generated="1">'
+            '<project timestamp="1"><file name="a.php">'
+            '<line num="1" type="stmt" count="1"/>'
+            '<metrics conditionals="0" coveredconditionals="0"/>'
+            '</file></project></coverage>',
+        'Clover XML coverage summary',
+      ),
     ];
     for (final entry in cases) {
       final file = File(p.join(root.path, entry.$1));
@@ -809,6 +827,56 @@ if __name__ == "__main__":
       expect(result.isError, isFalse, reason: '${entry.$1}: ${result.text}');
       expect(result.text, contains(entry.$3));
       expect(file.readAsBytesSync(), bytesBefore);
+    }
+  });
+
+  test('coverage_summary applies max_files and bounded output to JaCoCo and Clover', () async {
+    final root = Directory.systemTemp.createTempSync('slh-xml-coverage-bound-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final tools = _tools(root.path);
+    final reports = <String, String>{
+      'jacoco.xml':
+          '<report><package name="z"><sourcefile name="Worst.java">'
+          '<line nr="1" mi="1" ci="0" mb="0" cb="0"/>'
+          '</sourcefile></package><package name="a">'
+          '<sourcefile name="Middle.java">'
+          '<line nr="1" mi="0" ci="1" mb="0" cb="0"/>'
+          '<line nr="2" mi="1" ci="0" mb="0" cb="0"/>'
+          '</sourcefile></package><package name="b">'
+          '<sourcefile name="Best.java">'
+          '<line nr="1" mi="0" ci="1" mb="0" cb="0"/>'
+          '<line nr="2" mi="0" ci="1" mb="0" cb="0"/>'
+          '</sourcefile></package></report>',
+      'clover.xml':
+          '<coverage><project><file name="z/Worst.php">'
+          '<line num="1" type="stmt" count="0"/>'
+          '<metrics conditionals="0" coveredconditionals="0"/></file>'
+          '<file name="a/Middle.php">'
+          '<line num="1" type="stmt" count="1"/>'
+          '<line num="2" type="stmt" count="0"/>'
+          '<metrics conditionals="0" coveredconditionals="0"/></file>'
+          '<file name="b/Best.php">'
+          '<line num="1" type="stmt" count="1"/>'
+          '<line num="2" type="stmt" count="2"/>'
+          '<metrics conditionals="0" coveredconditionals="0"/></file>'
+          '</project></coverage>',
+    };
+    for (final entry in reports.entries) {
+      final report = File(p.join(root.path, entry.key))
+        ..writeAsStringSync(entry.value);
+      final bytesBefore = report.readAsBytesSync();
+      final result = await tools['coverage_summary']!.call({
+        'path': entry.key,
+        'max_files': 2,
+      });
+      expect(result.isError, isFalse, reason: result.text);
+      expect(result.text, contains('files: 3'));
+      expect(result.text, contains('showing 2 of 3:'));
+      expect(result.text, contains('Truncated: file budget 2 reached'));
+      expect(result.text, contains('Summary: 2 shown of 3 coverage files'));
+      expect(result.text, isNot(contains('b/Best.')));
+      expect(result.text.length, lessThanOrEqualTo(12000));
+      expect(report.readAsBytesSync(), bytesBefore);
     }
   });
 
