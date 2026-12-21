@@ -7147,7 +7147,8 @@ flutter analyze
   恢复/工具重演；交互模式非流式时 Ctrl+C 的既有 `exit(130)` 路径不会走 finally
   导出（未改信号语义）；不把本切片称完整采集/完整回放。ADR0013 仍 Proposed。
 - 回滚：删除新 helper/test/调用/文档即可恢复 LH-198；无 schema/存储/权限迁移。
-  本地提交见 [lh199 任务卡](tasks/lh199-cli-trace-capture.md#4-验证与提交)。
+  本地提交（未 push/tag）：`3b315f9` — `feat: wire explicit trace capture into chat CLI`；
+  详见 [lh199 任务卡](tasks/lh199-cli-trace-capture.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
