@@ -51,7 +51,7 @@ void main() {
   });
 
   tearDown(() async {
-    for (var attempt = 0; attempt < 10; attempt++) {
+    for (var attempt = 0; attempt < 60; attempt++) {
       try {
         if (temp.existsSync()) temp.deleteSync(recursive: true);
         return;
@@ -1267,6 +1267,9 @@ void main() {
         .firstMatch(result.text);
     expect(match, isNotNull, reason: result.text);
     final jobId = match!.group(1)!;
+    addTearDown(() async {
+      await _call(tools, 'bash_job', {'action': 'kill', 'job_id': jobId});
+    });
     expect(result.text, contains('bash_job'));
     expect(result.text, contains('(no output captured yet)'));
     expect(File(marker).existsSync(), isFalse);
@@ -1287,23 +1290,28 @@ void main() {
     expect(stillRunning.isError, isFalse);
     expect(stillRunning.text, contains('Background bash job $jobId: running'));
 
-    final waited = await _call(tools, 'bash_job', {
-      'action': 'wait',
-      'job_id': jobId,
-      'wait_ms': 6000,
-    });
-    expect(waited.isError, isFalse);
-    expect(waited.text, contains('Background bash job $jobId: completed'));
-    expect(waited.text, contains('exit code: 0'));
-    expect(waited.text, contains('after-timeout'));
-    expect(waited.text, contains('late-after-child'));
+    var waitedText = '';
+    for (var attempt = 0; attempt < 40; attempt++) {
+      final waited = await _call(tools, 'bash_job', {
+        'action': 'wait',
+        'job_id': jobId,
+        'wait_ms': 500,
+      });
+      expect(waited.isError, isFalse);
+      waitedText = waited.text;
+      if (waitedText.contains('Background bash job $jobId: completed')) break;
+    }
+    expect(waitedText, contains('Background bash job $jobId: completed'));
+    expect(waitedText, contains('exit code: 0'));
+    expect(waitedText, contains('after-timeout'));
+    expect(waitedText, contains('late-after-child'));
     expect(File(marker).existsSync(), isTrue);
 
     final listed = await _call(tools, 'bash_job', {'action': 'list'});
     expect(listed.isError, isFalse);
     expect(listed.text, contains(jobId));
     expect(listed.text, contains('[completed]'));
-  }, timeout: const Timeout(Duration(seconds: 30)));
+  }, timeout: const Timeout(Duration(seconds: 60)));
 
   test('bash timeout can be explicitly killed with bash_job kill, dropping late output', () async {
     if (!Platform.isWindows) return;
@@ -1322,6 +1330,9 @@ void main() {
         .firstMatch(result.text);
     expect(match, isNotNull, reason: result.text);
     final jobId = match!.group(1)!;
+    addTearDown(() async {
+      await _call(tools, 'bash_job', {'action': 'kill', 'job_id': jobId});
+    });
 
     final kill = await _call(tools, 'bash_job', {
       'action': 'kill',

@@ -6277,6 +6277,23 @@ flutter analyze
   +4与LH-161全量371通过仍是真实证据，但当前机器高负载下整体并发稳定性风险仍在。
   后续优先做真实后台job测试teardown/资源隔离证据，不弱化断言、不把一次绿色当永久。
 
+### 4.209 LH-162 后台job有界等待与真实LSP临时目录teardown稳定性加固（2026-12-21，测试）
+- 测试/文档：workspace_read_only_tools_test tearDown retry10→60次；两条background
+  job测试jobId后addTearDown bash_job kill；first wait改最多40×500ms有界轮询直到真实
+  completed再原断言，测试timeout30→60s；explicit kill/status/late-marker断言保持。
+  multi_language_lsp_test新_deleteTempTree60×100ms重试；9处direct root teardown和
+  12处async闭包root/serverDir cleanup用helper；不改变LSP请求/断言。
+- 定向：workspace两background真实test `00:02 +1 passed`、`00:04 +1 passed`；
+  Go built-in `00:15 +1 passed`；analyze无问题；总测试仍371/format151/arch80。
+- 全量：371 tests通过（domain49/contracts2/adapters257/UI38/app25）、format151、
+  架构80文件0违规、flutter analyze无问题、Windows Release成功。
+- 全量执行观察：首次并行完整adapters在机器高负载下仍出现两个真实LSP超时
+  （Go workspace symbols20s、Go call hierarchy20s）；未修改生产timeout/断言，
+  默认并行完整adapters重跑 `01:39 +257: All tests passed!`，UI38/app25/Release
+  随后通过；保留偶发高负载timeout风险，不假称永久稳定。
+- 限制：测试稳定性加固，不改变生产超时、不降硬断言；不能保证极端高负载/所有OS
+  句柄释放/其它平台；历史§4.198/4.199/4.208仍保留；Windows-first CUA待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

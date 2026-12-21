@@ -874,7 +874,7 @@ void main() {
   test('Go built-in uses real gopls for navigation, symbols, completion, diagnostics and actions', () async {
     if (!_commandAvailable('gopls')) return;
     final root = _goFixture();
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     final tools = _tools(root.path);
     final source = File(p.join(root.path, 'main.go'));
     final original = source.readAsStringSync();
@@ -1064,7 +1064,7 @@ void main() {
   test('C and C++ built-ins use real clangd for hover, navigation, completion, diagnostics and actions', () async {
     if (!_commandAvailable('clangd')) return;
     final root = _cFixture();
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     final tools = _tools(root.path);
     final cFile = File(p.join(root.path, 'main.c'));
     final original = cFile.readAsStringSync();
@@ -1232,9 +1232,9 @@ void main() {
       final serverDir = Directory.systemTemp.createTempSync(
         'slh-fake-lsp-server-',
       );
-      addTearDown(() {
-        if (root.existsSync()) root.deleteSync(recursive: true);
-        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
       });
       Directory(p.join(root.path, 'lib')).createSync();
       final source = File(p.join(root.path, 'lib', 'example.fake'));
@@ -1492,9 +1492,9 @@ class FakeThing {
   test('a language server capability is enforced before the request', () async {
     final root = Directory.systemTemp.createTempSync('slh-multilang-cap-');
     final serverDir = Directory.systemTemp.createTempSync('slh-fake-lsp-cap-');
-    addTearDown(() {
-      if (root.existsSync()) root.deleteSync(recursive: true);
-      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    addTearDown(() async {
+      await _deleteTempTree(root);
+      await _deleteTempTree(serverDir);
     });
     final source = File(p.join(root.path, 'example.nohover'));
     source.writeAsStringSync('class FakeThing {}\n');
@@ -1539,9 +1539,9 @@ class FakeThing {
   test('waiting for LSP diagnostics is bounded by timeout', () async {
     final root = Directory.systemTemp.createTempSync('slh-multilang-diag-');
     final serverDir = Directory.systemTemp.createTempSync('slh-fake-lsp-diag-');
-    addTearDown(() {
-      if (root.existsSync()) root.deleteSync(recursive: true);
-      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    addTearDown(() async {
+      await _deleteTempTree(root);
+      await _deleteTempTree(serverDir);
     });
     final source = File(p.join(root.path, 'example.nodiag'));
     source.writeAsStringSync('class FakeThing {}\n');
@@ -1583,9 +1583,9 @@ class FakeThing {
       final serverDir = Directory.systemTemp.createTempSync(
         'slh-fake-batch-lsp-',
       );
-      addTearDown(() {
-        if (root.existsSync()) root.deleteSync(recursive: true);
-        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
       });
       for (final name in ['a.batch', 'b.batch']) {
         File(p.join(root.path, name))
@@ -1648,9 +1648,9 @@ class FakeThing {
     final serverDir = Directory.systemTemp.createTempSync(
       'slh-fake-grouped-lsp-',
     );
-    addTearDown(() {
-      if (root.existsSync()) root.deleteSync(recursive: true);
-      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    addTearDown(() async {
+      await _deleteTempTree(root);
+      await _deleteTempTree(serverDir);
     });
     File(p.join(root.path, 'a.alpha')).writeAsStringSync('class A {}\n');
     File(p.join(root.path, 'b.beta')).writeAsStringSync('class B {}\n');
@@ -1751,7 +1751,7 @@ class FakeThing {
 
   test('SLH_LSP_SERVERS rejects malformed or unsafe definitions', () async {
     final root = Directory.systemTemp.createTempSync('slh-multilang-config-');
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     final source = File(p.join(root.path, 'example.fake'));
     source.writeAsStringSync('class Example {}\n');
     final dartSource = File(p.join(root.path, 'example.dart'));
@@ -1933,7 +1933,7 @@ class FakeThing {
     'missing language servers and unsupported extensions fail clearly',
     () async {
       final root = Directory.systemTemp.createTempSync('slh-multilang-miss-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'main.go')).writeAsStringSync('package main\n');
       final missingGo = p.join(root.path, 'missing-gopls.exe');
       final goTools = _tools(
@@ -2022,7 +2022,7 @@ class FakeThing {
   test('Go built-in formats and applies a cross-file rename with gopls', () async {
     if (!_commandAvailable('gopls')) return;
     final root = _goFixture();
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     final tools = _tools(root.path);
     Directory(p.join(root.path, 'formatting')).createSync();
     final messy = File(p.join(root.path, 'formatting', 'messy.go'));
@@ -2181,7 +2181,7 @@ func makeWidget() Widget { return Widget{Name: "x"} }
   test('C built-in formats and renames with clangd', () async {
     if (!_commandAvailable('clangd')) return;
     final root = _cFixture();
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     final tools = _tools(root.path);
     final messy = File(p.join(root.path, 'messy.c'));
     messy.writeAsStringSync(
@@ -2253,7 +2253,7 @@ func makeWidget() Widget { return Widget{Name: "x"} }
       final gopls = Process.runSync('gopls', ['version']);
       if (gopls.exitCode != 0) return;
       final root = Directory.systemTemp.createTempSync('slh-links-lenses-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod'))
           .writeAsStringSync('module slh_links_lenses\n\ngo 1.23\n');
       final source = File(p.join(root.path, 'main.go'));
@@ -2371,9 +2371,9 @@ func main() { fmt.Println("hi") }
       final serverDir = Directory.systemTemp.createTempSync(
         'slh-fake-links-server-',
       );
-      addTearDown(() {
-        if (root.existsSync()) root.deleteSync(recursive: true);
-        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
       });
       final source = File(p.join(root.path, 'example.probe'));
       source.writeAsStringSync('fake code lens and document link source\n');
@@ -2524,7 +2524,7 @@ func main() { fmt.Println("hi") }
   test('Dart built-in supports document links and code lens queries', () async {
     if (resolveDartExecutable() == null) return;
     final root = Directory.systemTemp.createTempSync('slh-dart-links-lenses-');
-    addTearDown(() => root.deleteSync(recursive: true));
+    addTearDown(() => _deleteTempTree(root));
     File(p.join(root.path, 'pubspec.yaml')).writeAsStringSync(
       'name: slh_dart_links_lenses\nenvironment:\n'
       '  sdk: ">=3.14.0 <4.0.0"\n',
@@ -2563,9 +2563,9 @@ void main() {
     final serverDir = Directory.systemTemp.createTempSync(
       'slh-resource-ops-server-',
     );
-    addTearDown(() {
-      if (root.existsSync()) root.deleteSync(recursive: true);
-      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    addTearDown(() async {
+      await _deleteTempTree(root);
+      await _deleteTempTree(serverDir);
     });
     final source = File(p.join(root.path, 'example.fake'));
     source.writeAsStringSync('''
@@ -2726,9 +2726,9 @@ class FakeThing {
       final serverDir = Directory.systemTemp.createTempSync(
         'slh-lsp-manifest-server-',
       );
-      addTearDown(() {
-        if (root.existsSync()) root.deleteSync(recursive: true);
-        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
       });
       File(p.join(root.path, 'Gemfile')).writeAsStringSync('source "x"\n');
       Directory(p.join(root.path, 'lib')).createSync();
@@ -2795,9 +2795,9 @@ class FakeThing {
       final serverDir = Directory.systemTemp.createTempSync(
         'slh-action-resolve-server-',
       );
-      addTearDown(() {
-        if (root.existsSync()) root.deleteSync(recursive: true);
-        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
       });
       final source = File(p.join(root.path, 'example.fake'));
       source.writeAsStringSync('''
@@ -2895,9 +2895,9 @@ class FakeThing {
       final serverDir = Directory.systemTemp.createTempSync(
         'slh-link-resolve-server-',
       );
-      addTearDown(() {
-        if (root.existsSync()) root.deleteSync(recursive: true);
-        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
       });
       final source = File(p.join(root.path, 'example.fake'));
       source.writeAsStringSync('''fake document link source
@@ -2991,9 +2991,9 @@ third line
       final serverDir = Directory.systemTemp.createTempSync(
         'slh-completion-resolve-server-',
       );
-      addTearDown(() {
-        if (root.existsSync()) root.deleteSync(recursive: true);
-        if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+      addTearDown(() async {
+        await _deleteTempTree(root);
+        await _deleteTempTree(serverDir);
       });
       final source = File(p.join(root.path, 'example.fake'));
       source.writeAsStringSync('class FakeThing {}\n');
@@ -3086,9 +3086,9 @@ third line
     final serverDir = Directory.systemTemp.createTempSync(
       'slh-all-symbols-server-',
     );
-    addTearDown(() {
-      if (root.existsSync()) root.deleteSync(recursive: true);
-      if (serverDir.existsSync()) serverDir.deleteSync(recursive: true);
+    addTearDown(() async {
+      await _deleteTempTree(root);
+      await _deleteTempTree(serverDir);
     });
     File(p.join(root.path, 'a.fake')).writeAsStringSync('class FakeA {}\n');
     File(p.join(root.path, 'b.other')).writeAsStringSync('class FakeB {}\n');
@@ -3193,7 +3193,7 @@ third line
     () async {
       if (!_commandAvailable('gopls') || !_commandAvailable('dart')) return;
       final root = Directory.systemTemp.createTempSync('slh-all-real-');
-      addTearDown(() => root.deleteSync(recursive: true));
+      addTearDown(() => _deleteTempTree(root));
       File(p.join(root.path, 'go.mod')).writeAsStringSync('''
 module example.com/slhrealall
 
@@ -3237,4 +3237,19 @@ func main() { _ = Widget{}.Greet() }
     },
     timeout: const Timeout(Duration(seconds: 120)),
   );
+}
+
+/// Retries cleanup briefly when a failed real LSP test left a child holding a
+/// directory open; successful tests still remove the tree on the first attempt.
+Future<void> _deleteTempTree(Directory root) async {
+  for (var attempt = 0; attempt < 60; attempt++) {
+    if (!root.existsSync()) return;
+    try {
+      root.deleteSync(recursive: true);
+      return;
+    } on FileSystemException {
+      if (attempt == 59) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
 }
