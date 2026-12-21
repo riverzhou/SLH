@@ -410,7 +410,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-251 后）：507 测试（domain 89/contracts 2/adapters 303/UI 43/app 70）、
+最近基线（2026-12-21 LH-252 后）：508 测试（domain 89/contracts 2/adapters 303/UI 44/app 70）、
 格式 191 文件、架构 99 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

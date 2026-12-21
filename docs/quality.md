@@ -8466,6 +8466,23 @@ flutter analyze
   tests/文档即回 LH-250；无依赖/schema/存储迁移。本地提交（未 push/tag）：
   `0155b48` — `feat: wire read-only trace viewer through the app loader`；详见
   [lh251 任务卡](tasks/lh251-trace-viewer-app-entry.md#3-验证与提交)。
+### 4.342 LH-252 Trace 查看器窄屏与设置入口接线测试（2026-12-21，仅 test）
+- 扩展 `trace_viewer_dialog_test.dart` 成功加载 test 的 viewport 为 360×800
+  （dpr1）：打开查看器、输入路径、加载 fake summary/timeline 无异常；无新增
+  test数。`settings_ui_test.dart` 新+1 widget test：真实 SlhApp+_FakeSettingsBackend
+  首次 loader=null override 时设置对话框无 trace 入口；第二次/注入 fake loader
+  （override数量相同）时入口出现→点击→只读加载→loader收路径/summary panel
+  可见/无异常。首次 harness 仅增加 override 数触发 Riverpod debug assertion，
+  改为两次都显式 backend+traceLoader override 后通过；这是测试代码修正，
+  非生产故障。
+- 定向两 UI 文件5/5通过，format/analyze无问题；无生产/依赖/权限/存储/prompt/
+  schema变更；UI43→**44**、总507→**508**；format191/arch99不变。仍只有widget
+  tests，无真实桌面截图走查。全量（默认 env，未设 SLH_* gates/server 路径；
+  单次完整通过）：architecture99 文件0违规、`flutter analyze` 无问题、format191
+  文件0改；domain89、contracts2、adapters303、UI44、app70，总计 **508** 测试；
+  Windows Release 构建成功（17.6s）。回滚：移除新增测试/视口调整/本卡即回
+  LH-251。本地提交见
+  [lh252 任务卡](tasks/lh252-trace-viewer-wiring-tests.md#3-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

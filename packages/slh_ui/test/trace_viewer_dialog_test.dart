@@ -46,6 +46,10 @@ void main() {
   testWidgets(
     'trace viewer loads an explicit path and shows readonly metadata',
     (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final requested = <String>[];
       await tester.pumpWidget(
         _host(

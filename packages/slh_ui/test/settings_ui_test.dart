@@ -118,7 +118,10 @@ void main() {
       final backend = _FakeSettingsBackend();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [appSettingsBackendProvider.overrideWithValue(backend)],
+          overrides: [
+            appSettingsBackendProvider.overrideWithValue(backend),
+            traceMetadataLoaderProvider.overrideWithValue(null),
+          ],
           child: const SlhApp(),
         ),
       );
@@ -216,6 +219,61 @@ void main() {
       await tester.pumpAndSettle();
       expect(backend.initialState.codeEditEnabled, isFalse);
       expect(backend.initialState.codeObserveEnabled, isFalse);
+    },
+  );
+
+  testWidgets(
+    'settings dialog exposes trace viewer only with an injected loader',
+    (tester) async {
+      final backend = _FakeSettingsBackend();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appSettingsBackendProvider.overrideWithValue(backend),
+            traceMetadataLoaderProvider.overrideWithValue(null),
+          ],
+          child: const SlhApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('trace-viewer-button')), findsNothing);
+      await tester.tap(find.byKey(const Key('settings-close')));
+      await tester.pumpAndSettle();
+
+      final requested = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appSettingsBackendProvider.overrideWithValue(backend),
+            traceMetadataLoaderProvider.overrideWithValue((path) async {
+              requested.add(path);
+              return TraceMetadataViewData(
+                summary: summarizeTraceMetadata(const []),
+                timelineText: 'timeline:\nempty',
+              );
+            }),
+          ],
+          child: const SlhApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('trace-viewer-button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('trace-viewer-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('只读 Trace 查看器'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('trace-viewer-path-field')),
+        'C:\\traces\\settings.slh-trace',
+      );
+      await tester.tap(find.byKey(const Key('trace-viewer-load-button')));
+      await tester.pumpAndSettle();
+      expect(requested, ['C:\\traces\\settings.slh-trace']);
+      expect(find.byKey(const Key('trace-summary-panel')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }
