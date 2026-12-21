@@ -6770,7 +6770,9 @@ flutter analyze
   Expected ')'、分析时sha256、fixture未改；定向passed(1s)。此前的undefined variable
   探针未产生匹配诊断，未以它作证；使用真实parse error证据。
 - 测试增强，无生产变化；总计数376/adapters262/format151/arch80；不弱化原valid
-  symbols/No diagnostics matched断言；目标active。
+  symbols/No diagnostics matched断言。补强后挂载temp真实servers完整门再次通过：
+  domain49/contracts2/adapters`00:53 +262`/UI`00:05 +38`/app`00:02 +25`、format151/
+  arch80/analyze/Windows Release成功；日志未入库；目标active。
 
 ## 5. 安全与持久化检查（后续步骤）
 
