@@ -5,6 +5,21 @@ import 'package:path/path.dart' as p;
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:test/test.dart';
 
+bool _hasUnpairedSurrogate(String text) {
+  for (var i = 0; i < text.length; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      if (i + 1 >= text.length) return true;
+      final next = text.codeUnitAt(i + 1);
+      if (next < 0xDC00 || next > 0xDFFF) return true;
+      i++;
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
 Map<String, SlhAgentTool> _tools(String root) => {
   for (final tool in createReadOnlyWorkspaceTools(root)) tool.spec.name: tool,
 };
@@ -1495,6 +1510,37 @@ void main() {
     expect(cleared.isError, isFalse);
     expect(workingSetDynamicContext(workspace.path), isEmpty);
   });
+
+  test(
+    'workingSetDynamicContext bounds emoji state without unpaired surrogates',
+    () async {
+      final tools = {
+        for (final tool in createCodingWorkspaceTools(workspace.path))
+          tool.spec.name: tool,
+      };
+      final set = await _call(tools, 'working_set', {
+        'action': 'set',
+        'goal': '😀' * 1000,
+      });
+      expect(set.isError, isFalse, reason: set.text);
+      for (var limit = 500; limit <= 510; limit++) {
+        final context = workingSetDynamicContext(
+          workspace.path,
+          maxChars: limit,
+        );
+        expect(context.length, lessThanOrEqualTo(limit));
+        expect(
+          context,
+          contains('working_set context truncated at $limit chars'),
+        );
+        expect(
+          _hasUnpairedSurrogate(context),
+          isFalse,
+          reason: 'maxChars=$limit produced an unpaired UTF-16 surrogate',
+        );
+      }
+    },
+  );
 
   test('checkpoint_create/list/restore is durable across tool instances and scoped to snapshotted paths', () async {
     final first = {

@@ -5122,6 +5122,34 @@ flutter analyze
   可能存在的直接 substring 截断未全仓审计；未做真实 provider UTF-8 编码端到端/
   其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.148 LH-121 工作区只读工具截断 UTF-16 代理对安全（2026-12-21）
+- 审计发现 `workspace_read_only_tools.dart` 多处直接 `substring(0,…)`：
+  `_bashCommandSummary` 240 chars、`_clipBashOutput` head/tail（tail 可能从 low
+  surrogate 开始）、`_singleLineClip`（LSP 描述）、`workingSetDynamicContext`
+  head 与 keep<=0 fallback。边界落 emoji 代理对会留下孤立 surrogate。
+- 修复（R1+0/无 schema/prompt/依赖变化）：
+  - 新 `_clipUtf16Head(text,maxChars)`：maxChars<=0→''；maxChars-1 为 high
+    surrogate(D800..DBFF) 时 end-- 后 substring；不会拆代理对；
+  - 新 `_clipUtf16Tail(text,maxChars)`：maxChars<=0→''；start 处若为 low
+    surrogate(DC00..DFFF) start++（跳过被截断字符的低半）；
+  - `_bashCommandSummary`/`_singleLineClip` 改用 `_clipUtf16Head`；
+  - `_clipBashOutput` head/tail 用安全 helper，omitted 按实际 head+tail 长度计算，
+    loop/fallback 仍守 maxChars，最终 fallback `_clipUtf16Head(text,maxChars)`；
+  - `workingSetDynamicContext` keep<=0 与 head 改用 `_clipUtf16Head`；
+    notice/输出格式不变。
+- 新真实测试 `workingSetDynamicContext bounds emoji state without unpaired
+  surrogates`：真实 `working_set set` goal=`'😀'*1000`（2000 UTF-16 units，合法
+  上限）；`workingSetDynamicContext(maxChars:500..510)`；每结果 length<=limit、
+  含 `working_set context truncated at $limit chars`、通过 `_hasUnpairedSurrogate`
+  无孤立 surrogate；定向测试 passed。
+- 自动化证据（**341 测试**通过：domain47/contracts2/adapters231/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储。
+- 未验证/限制：只有 workingSetDynamicContext 有 emoji 行为测试；bash summary/
+  bash output clip/singleLineClip 由相同 helper 代码审计覆盖；仓库其他直接
+  substring 未全仓审计；未做真实 provider UTF-8 编码端到端/其他平台/真实模型
+  A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

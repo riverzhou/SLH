@@ -2433,24 +2433,44 @@ String _bashCombinedOutput(String stdoutText, String stderrText) {
   return raw.toString();
 }
 
+String _clipUtf16Head(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var end = maxChars;
+  final lastUnit = text.codeUnitAt(end - 1);
+  if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
+  return text.substring(0, end);
+}
+
+String _clipUtf16Tail(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var start = text.length - maxChars;
+  final firstUnit = text.codeUnitAt(start);
+  if (firstUnit >= 0xDC00 && firstUnit <= 0xDFFF) start++;
+  return text.substring(start);
+}
+
 String _bashCommandSummary(String command) {
   final oneLine = command.replaceAll(RegExp(r'\s+'), ' ').trim();
-  return oneLine.length <= 240 ? oneLine : '${oneLine.substring(0, 240)}…';
+  return oneLine.length <= 240 ? oneLine : '${_clipUtf16Head(oneLine, 240)}…';
 }
 
 String _clipBashOutput(String text, int maxChars) {
   if (text.length <= maxChars) return text;
   var edges = maxChars ~/ 2;
   while (edges > 0) {
-    final omitted = text.length - edges * 2;
+    final head = _clipUtf16Head(text, edges);
+    final tail = _clipUtf16Tail(text, edges);
+    final omitted = text.length - head.length - tail.length;
     final result =
-        '${text.substring(0, edges)}\n'
+        '$head\n'
         '… ($omitted chars omitted; showing start and end of captured output) …\n'
-        '${text.substring(text.length - edges)}';
+        '$tail';
     if (result.length <= maxChars) return result;
     edges -= ((result.length - maxChars) + 1) ~/ 2;
   }
-  return text.substring(0, maxChars);
+  return _clipUtf16Head(text, maxChars);
 }
 
 int _lspOffsetForPosition(String text, int line, int character) {
@@ -2645,7 +2665,7 @@ _DartDiagnostic? _parseDartDiagnostic(String line, String root) {
 String _singleLineClip(String value, int maxChars) {
   final oneLine = value.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (oneLine.length <= maxChars) return oneLine;
-  return '${oneLine.substring(0, maxChars)}…';
+  return '${_clipUtf16Head(oneLine, maxChars)}…';
 }
 
 String _describeResourceOperation(
@@ -10138,8 +10158,8 @@ String workingSetDynamicContext(String workspaceRoot, {int maxChars = 3000}) {
       '\n… working_set context truncated at $limit chars; call working_set get '
       'for the full state.';
   final keep = limit - notice.length;
-  if (keep <= 0) return text.substring(0, limit);
-  var head = text.substring(0, keep);
+  if (keep <= 0) return _clipUtf16Head(text, limit);
+  var head = _clipUtf16Head(text, keep);
   final newline = head.lastIndexOf('\n');
   if (newline > keep ~/ 2) head = head.substring(0, newline);
   return '$head$notice';
