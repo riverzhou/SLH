@@ -7070,6 +7070,46 @@ flutter analyze
   没有放宽断言/伪造完成事件。app tests31→32，total433→434，format169/arch87。
 - 该证据覆盖本机loopback真实gateway解析+metadata导出；不等于真实云provider/模型质量/
   大规模压力/UI回放/rotation证据，目标active。
+### 4.289 LH-198 只读 trace 元数据回放摘要与 CLI（2026-12-21）
+- 生产：domain 新 `trace_replay.dart`（导出于 `slh_domain.dart`）：
+  `TraceReplaySummary`/`summarizeTraceMetadata` 只汇总实际记录——kind 计数、工具成功/
+  失败、按 providerReported/localEstimate 分开的 recorded token sums、compression
+  before/after/retained/dropped；`renderTraceMetadataReplay` 输出受控 ASCII 明文摘要
+  与逐条时间线，缺失 timestamp/duration 显示 unknown、空输入标 `timeline_empty`，
+  常驻提示 partial trace 不是完整会话；输入仍守 ≤2000 条/严格递增 index，输出
+  ≤200000 字符，超限只在记录边界截断并显式标 `timeline_truncated: true shown=…
+  total=… omitted=…`，摘要覆盖全部已加载记录。
+- 生产：app 新 `lib/src/trace_replay_cli.dart` + `bin/slh_trace.dart`：单显式路径
+  `dart run apps/slh_app/bin/slh_trace.dart <local-trace-file>`；只调用现有
+  `readTraceMetadataFile` 与 domain renderer；不初始化 gateway/tool/workspace/网络，
+  不写文件；退出 0/64/65/66；错误只输出固定前缀+解码消息，不回显 trace 原文；
+  `--help` 不触碰文件。不新增依赖、prompt、tool schema、默认采集或存储。
+- 新 domain `test/trace/trace_replay_test.dart` 5 tests：跨 kind 摘要/来源分桶；
+  明文时间线与 unknown；空 trace；超限/非递增拒绝；2000 条大输出显式截断而摘要
+  仍为完整加载集。domain 82→87。
+- 新 app `test/trace_replay_cli_test.dart` 4 tests：真实 writer→CLI 读取且文件字节/
+  mtime/目录条目不变；坏 trace 退出 65 且不回显 sentinel/`<script>` 并无写入；
+  help/非法参数退出码且无文件 I/O；缺失/目录分别 66/65 且无残留。app 32→36。
+- 手动真实 CLI：临时 5 条 metadata trace 经 `dart run apps/slh_app/bin/slh_trace.dart`
+  退出 0，打印 counts/provider_reported 11+4/5 条 timeline；运行前后文件 sha256
+  相同。另写含 `RAW_SECRET_SENTINEL<script>` 的坏文件，退出 65，输出无 sentinel/
+  `<script>`，文件未改。
+- 全量：format174 文件 0 改、architecture 89 文件 0 违规、`flutter analyze` 无问题、
+  domain87、contracts2、adapters280（单独完整复跑 02:35 +280 通过）、UI38、app36，
+  总计 **443**；Windows Release 构建成功（`build\windows\x64\runner\Release\slh_app.exe`）。
+- 首次整批 adapter 运行出现 2 个已知真实工具测试的时序失败：`project_checks_test.dart`
+  的 `run_check records real pass/fail evidence, hints, exit code and bounded retry`
+  被 30s test timeout 中断并遗留 Windows 临时目录占用（errno32），以及
+  `multi_language_lsp_test.dart` 的 `Go built-in formats and applies a cross-file
+  rename with gopls` 报 `Go formatter failed: Go language server timed out after
+  20000ms`。逐项复跑分别约 3s、8s 通过；随后单独完整复跑 adapters 02:35 全部 280
+  通过。未改/放宽这些测试或产品代码，失败未复现；保留为并行时序敏感的偶发证据，
+  不宣称从此稳定。
+- 限制：仍无 trace UI、会话恢复、工具重演、rotation、加密/签名、跨平台性能或
+  大流量真实模型证据；不把本切片称为完整回放。ADR0013 仍为 Proposed。
+- 回滚：删除 `trace_replay.dart`、CLI 两文件与两组测试/文档 export 即可回到
+  LH-197；无数据/权限/依赖迁移。本地提交见
+  [lh198 任务卡](tasks/lh198-trace-readonly-replay-cli.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

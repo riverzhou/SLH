@@ -87,6 +87,14 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
 - LH-196 recorder内存保留受exporter上界限：≤2000记录且编码累计≤1MiB；超限/无效
   不增index、计dropped，不破坏ModelGateway转发。仍只有保留前缀、无rotation/
   持久化dropped总数/完整会话保证；6 recorder tests。
+- LH-197仅新增真实loopback OpenAI Responses SSE→显式app capture→close导出测试：
+  reader确认modelRequest/modelUsage(sessionClosed)且usage providerReported11+4，
+  导出不含SSE正文；仍无rotation/UI回放/云provider质量证据。
+- LH-198首块只读回放：纯domain `summarizeTraceMetadata`/`renderTraceMetadataReplay`
+  只统计实际记录、分列provider/local token来源、缺失显示unknown、输出≤200000字符
+  并在截断时明确标注；独立 `bin/slh_trace.dart <file>` 经显式文件reader输出摘要+
+  时间线，不初始化gateway/tool/workspace，不执行/写文件；坏输入不回显原文。
+  仍无UI、会话恢复、工具重演、加密/签名、rotation或完整会话保证。
 
 ## 结论
 

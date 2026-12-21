@@ -1,0 +1,159 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_app/src/trace_replay_cli.dart';
+import 'package:slh_domain/slh_domain.dart';
+
+List<TraceRecord> _records() => [
+  TraceRecord.modelRequest(
+    index: 0,
+    profileId: 'loopback-profile',
+    promptProfileId: 'code_workspace.v11',
+  ),
+  TraceRecord.modelUsage(
+    index: 1,
+    inputTokens: 11,
+    outputTokens: 4,
+    source: TraceTokenSource.providerReported,
+    durationMs: 25,
+  ),
+  TraceRecord.toolStarted(index: 2, toolName: 'read_file'),
+  TraceRecord.toolFinished(
+    index: 3,
+    toolName: 'read_file',
+    success: true,
+    durationMs: 3,
+  ),
+];
+
+List<String> _entryPaths(Directory root) =>
+    root.listSync(recursive: true).map((entity) => entity.path).toList()
+      ..sort();
+
+void main() {
+  late Directory temp;
+
+  setUp(() {
+    temp = Directory.systemTemp.createTempSync('slh-trace-replay-');
+  });
+
+  tearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
+  test(
+    'reads an explicit trace without modifying it and prints metadata only',
+    () async {
+      final target = File(
+        '${temp.path}${Platform.pathSeparator}session.slh-trace',
+      );
+      await writeNewTraceMetadataFile(target.path, _records());
+      final bytesBefore = target.readAsBytesSync();
+      final modifiedBefore = target.lastModifiedSync();
+      final entriesBefore = _entryPaths(temp);
+      final out = StringBuffer();
+      final err = StringBuffer();
+
+      final code = await runTraceReplayCli([target.path], out: out, err: err);
+
+      expect(code, 0);
+      expect(err.toString(), isEmpty);
+      final rendered = out.toString();
+      expect(rendered, contains('records: 4'));
+      expect(rendered, contains('model_usage=1'));
+      expect(rendered, contains('tool_finished_ok=1'));
+      expect(
+        rendered,
+        contains(
+          '[1] timestamp=unknown model_usage input_tokens=11 '
+          'output_tokens=4 source=provider_reported duration_ms=25',
+        ),
+      );
+      expect(rendered, contains('partial traces are not complete sessions'));
+      expect(target.readAsBytesSync(), orderedEquals(bytesBefore));
+      expect(target.lastModifiedSync(), modifiedBefore);
+      expect(_entryPaths(temp), entriesBefore);
+    },
+  );
+
+  test(
+    'rejects malformed trace without echoing raw content or writing',
+    () async {
+      final target = File('${temp.path}${Platform.pathSeparator}bad.slh-trace');
+      const raw =
+          'RAW_SECRET_SENTINEL<script>alert(1)</script>\n'
+          '{"raw":"RAW_SECRET_SENTINEL"}\n';
+      target.writeAsStringSync(raw);
+      final entriesBefore = _entryPaths(temp);
+      final out = StringBuffer();
+      final err = StringBuffer();
+
+      final code = await runTraceReplayCli([target.path], out: out, err: err);
+
+      expect(code, 65);
+      expect(out.toString(), isEmpty);
+      expect(err.toString(), contains('Trace metadata rejected:'));
+      expect(err.toString(), isNot(contains('RAW_SECRET_SENTINEL')));
+      expect(err.toString(), isNot(contains('<script>')));
+      expect(target.readAsStringSync(), raw);
+      expect(_entryPaths(temp), entriesBefore);
+    },
+  );
+
+  test('usage errors and help never touch a file', () async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+
+    expect(await runTraceReplayCli(['--help'], out: out, err: err), 0);
+    expect(out.toString(), contains('只读 trace 元数据回放'));
+    expect(out.toString(), contains('--help'));
+    expect(err.toString(), isEmpty);
+
+    for (final arguments in [
+      <String>[],
+      ['one', 'two'],
+      ['--unknown'],
+      [''],
+    ]) {
+      final badOut = StringBuffer();
+      final badErr = StringBuffer();
+      expect(await runTraceReplayCli(arguments, out: badOut, err: badErr), 64);
+      expect(badOut.toString(), isEmpty);
+      expect(
+        badErr.toString(),
+        contains('Expected exactly one local trace file path.'),
+      );
+    }
+  });
+
+  test(
+    'missing and non-file inputs return distinct errors without artifacts',
+    () async {
+      final entriesBefore = _entryPaths(temp);
+      final missingOut = StringBuffer();
+      final missingErr = StringBuffer();
+      final missing = await runTraceReplayCli(
+        ['${temp.path}${Platform.pathSeparator}missing.slh-trace'],
+        out: missingOut,
+        err: missingErr,
+      );
+      expect(missing, 66);
+      expect(missingOut.toString(), isEmpty);
+      expect(missingErr.toString(), contains('unavailable'));
+      expect(_entryPaths(temp), entriesBefore);
+
+      final dirOut = StringBuffer();
+      final dirErr = StringBuffer();
+      final directory = await runTraceReplayCli(
+        [temp.path],
+        out: dirOut,
+        err: dirErr,
+      );
+      expect(directory, 65);
+      expect(dirOut.toString(), isEmpty);
+      expect(dirErr.toString(), contains('not a regular file'));
+      expect(_entryPaths(temp), entriesBefore);
+    },
+  );
+}
