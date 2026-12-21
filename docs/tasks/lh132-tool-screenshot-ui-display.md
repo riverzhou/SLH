@@ -71,7 +71,7 @@
 - 全量：**351 测试**通过（domain49/contracts2/adapters238/UI37/app25）、
   format145、架构75文件0违规、`flutter analyze` 无问题、Windows Release 成功。
 - 文档：README/AGENTS/roadmap/architecture/quality §4.163。
-- 本地提交（未 push/tag）：`<LH132_FEAT_HASH>` —
+- 本地提交（未 push/tag）：`09bb8ca` —
   `feat: show tool-returned screenshots in expanded tool results`；随后
   `docs: close LH-132 screenshot UI display batch`。
 
