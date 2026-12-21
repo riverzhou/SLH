@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_app/src/chat_bootstrap.dart';
 import 'package:slh_app/src/trace_capture.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
@@ -150,4 +151,43 @@ void main() {
       );
     },
   );
+
+  test(
+    'chat bootstrap wraps only when trace capture is explicitly enabled',
+    () async {
+      final root = Directory.systemTemp.createTempSync('slh-bootstrap-trace-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final exportPath = '${root.path}${Platform.pathSeparator}chat.slh-trace';
+      final env = <String, String>{
+        'SLH_PROVIDER': 'openai',
+        'SLH_MODEL': 'test-model',
+        'SLH_BASE_URL': 'http://127.0.0.1:8080/v1',
+      };
+      final baseline = chatConnectionFromEnvironment(env);
+      expect(baseline, isNotNull);
+      final baselineType = baseline!.gateway.runtimeType;
+      await baseline.close();
+      final captured = chatConnectionFromEnvironment({
+        ...env,
+        'SLH_TRACE_CAPTURE': '1',
+        'SLH_TRACE_EXPORT_PATH': exportPath,
+      });
+      expect(captured, isNotNull);
+      expect(captured!.gateway.runtimeType, isNot(baselineType));
+      expect(File(exportPath).existsSync(), isFalse);
+      await captured.close();
+      expect(File(exportPath).existsSync(), isTrue);
+      expect(File(exportPath).readAsStringSync(), isEmpty);
+    },
+  );
+
+  test('chat bootstrap returns null without a wrapped connection on invalid trace config', () {
+    final env = <String, String>{
+      'SLH_PROVIDER': 'openai',
+      'SLH_MODEL': 'test-model',
+      'SLH_BASE_URL': 'http://127.0.0.1:8080/v1',
+      'SLH_TRACE_CAPTURE': '1',
+    };
+    expect(chatConnectionFromEnvironment(env), isNull);
+  });
 }

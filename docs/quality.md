@@ -7049,6 +7049,14 @@ flutter analyze
   Windows Release成功；日志未入库。
 - 与§4.285挂载temp真实servers全门互补；默认trace不启用不写文件；total431/
   format169/arch87。仍无rotation/UI回放/CLI/跨平台性能证据；目标active。
+### 4.287 Round516 chat_bootstrap真实接线回归（2026-12-21）
+- app `trace_capture_test.dart`新增2真实bootstrap tests（非仅helper）：
+  同一openai env默认连接gateway runtimeType与显式SLH_TRACE_CAPTURE=1+新path连接
+  runtimeType不同；显式开启export前无文件、ChatConnection.close后新文件存在且
+  空记录被writer合法导出为空文件；capture=1缺path时chatConnectionFromEnvironment
+  返回null且不创建wrapped连接（覆盖修复的关闭/无效配置路径，不直接校验close次数）。
+- app29→31，total431→433；format169/arch87；目标app tests和Windows Release
+  再次通过；未改变生产代码/依赖/schema，未新增实际trace请求端到端或UI回放。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
