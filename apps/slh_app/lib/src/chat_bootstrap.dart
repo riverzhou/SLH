@@ -26,6 +26,8 @@ ChatConnection? chatConnectionFromEnvironment(
   Map<String, String> env, {
   ModelProfileRegistry? profiles,
   PromptAssetRegistry? promptAssets,
+  List<SlhAgentTool> extraTools = const [],
+  SlhInputApprovalBroker? extraApprovalBroker,
 }) {
   String? value(String name) {
     final raw = env[name]?.trim();
@@ -62,7 +64,7 @@ ChatConnection? chatConnectionFromEnvironment(
       _flag(value('SLH_CODE_READONLY'), fallback: true);
   WorkspaceInstructions? workspaceInstructions;
   List<SlhAgentTool> codeTools = const [];
-  SlhInputApprovalBroker? inputApprovalBroker;
+  SlhInputApprovalBroker? inputApprovalBroker = extraApprovalBroker;
   if (codeEditEnabled || codeReadOnlyEnabled) {
     try {
       if (codeEditEnabled) {
@@ -76,9 +78,13 @@ ChatConnection? chatConnectionFromEnvironment(
             observe &&
             _flag(value('SLH_DESKTOP_INTERACT'), fallback: false) &&
             desktopAllowlist.isNotEmpty;
-        if (browserInteract || desktopInteract) {
-          inputApprovalBroker = SlhInputApprovalBroker();
+        final hasControlledInput = browserInteract || desktopInteract;
+        if (hasControlledInput) {
+          inputApprovalBroker ??= SlhInputApprovalBroker();
         }
+        final controlledInputBroker = hasControlledInput
+            ? inputApprovalBroker
+            : null;
         codeTools = [
           ...createCodingWorkspaceTools(
             workspacePath,
@@ -92,10 +98,10 @@ ChatConnection? chatConnectionFromEnvironment(
               workspacePath,
               browserPath: value('SLH_BROWSER_PATH'),
             ),
-          if (inputApprovalBroker != null)
+          if (controlledInputBroker != null)
             ...createControlledInputTools(
               workspacePath,
-              approvalBroker: inputApprovalBroker,
+              approvalBroker: controlledInputBroker,
               browserPath: value('SLH_BROWSER_PATH'),
               browserInteract: browserInteract,
               desktopInteract: desktopInteract,
@@ -106,7 +112,7 @@ ChatConnection? chatConnectionFromEnvironment(
             ),
         ];
         promptAsset = promptAssets?.byId(
-          inputApprovalBroker != null
+          controlledInputBroker != null
               ? 'code_workspace.v11'
               : (observe ? 'code_workspace.v10' : 'code_workspace.v6'),
         );
@@ -119,6 +125,9 @@ ChatConnection? chatConnectionFromEnvironment(
     } on Object {
       return null;
     }
+  }
+  if (extraTools.isNotEmpty) {
+    codeTools = [...codeTools, ...extraTools];
   }
   // Explicit SLH_* values override the selected profile; when no profile is
   // selected these expressions are identical to the legacy behavior.
@@ -356,6 +365,7 @@ ChatConnection? chatConnectionFromEnvironment(
     promptProfileId: promptAsset?.id ?? profile?.promptProfile,
     codeReadOnlyEnabled: codeReadOnlyEnabled,
     codeEditEnabled: codeEditEnabled,
+    pluginToolNames: [for (final tool in extraTools) tool.spec.name],
     inputApprovalBroker: inputApprovalBroker,
     contextManagerFactory: (config) {
       final ContextManager manager = switch (gatewayToClose) {

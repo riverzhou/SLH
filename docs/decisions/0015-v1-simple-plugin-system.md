@@ -7,10 +7,11 @@
 1. **工作流 Skill / Prompt Pack**（先交付）：本地 `slh.skill.v1` JSON，保存 name/
    description/prompt；输入区“插件”菜单选中后把 prompt **可见地插入输入框**，
    用户可编辑再发送。不执行代码、不自动发送、不隐藏注入 system。
-2. **本地 stdio MCP 工具服务插件**（用户追加，替代原“自研命令工具插件”）：
+2. **本地 stdio MCP 工具服务插件**（用户追加，替代原“自研命令工具插件”；LH-295
+   已实现MVP，真实Chrome Browser MCP tab list跑通）：
    计划支持 initialize / tools list / tools call；本地可信 server、默认关闭；
    每次工具调用逐次用户审批；无 shell、有界超时/输出；不做远程 OAuth/市场/
-   常驻 daemon。**本条尚未实现，当前只是已确认设计与后续任务。**
+   常驻 daemon；MCP resources/prompts/远程HTTP/OAuth 不在范围。
 3. **项目验证检查插件**：声明式项目检查命令，复用有界执行与审批边界；触发由
    显式操作/工具调用，不在后台自动跑。尚未实现。
 

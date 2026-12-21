@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/chat_bootstrap.dart';
 import 'package:slh_app/src/local_settings_store.dart';
 import 'package:slh_app/src/model_profiles.dart';
@@ -54,11 +55,26 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
   bool _codeObserveEnabled = false;
   ContextStrategyConfig? _strategy;
   ChatConnection? _connection;
+  List<SlhAgentTool> _pluginTools = const [];
+  SlhInputApprovalBroker? _pluginApprovalBroker;
   String? _lastError;
   late AppSettingsState _state;
 
   @override
   AppSettingsState get initialState => _state;
+
+  /// Attach locally discovered plugin tools (for example MCP) after the
+  /// composition root has loaded their manifests. Rebuilds the connection so
+  /// the next request exposes them; no conversation/history is persisted here.
+  void attachPluginTools({
+    required List<SlhAgentTool> tools,
+    SlhInputApprovalBroker? approvalBroker,
+  }) {
+    _pluginTools = List.unmodifiable(tools);
+    _pluginApprovalBroker = approvalBroker;
+    _swapConnection(_buildConnection());
+    _refresh();
+  }
 
   Future<void> _restore() async {
     final saved = store.load();
@@ -232,6 +248,8 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
         env,
         profiles: _profiles,
         promptAssets: _promptAssets,
+        extraTools: _pluginTools,
+        extraApprovalBroker: _pluginApprovalBroker,
       );
     }
     final profile = _profiles?.byId(profileId);
@@ -294,6 +312,8 @@ final class PersistentAppSettingsBackend implements AppSettingsBackend {
       env,
       profiles: _profiles,
       promptAssets: _promptAssets,
+      extraTools: _pluginTools,
+      extraApprovalBroker: _pluginApprovalBroker,
     );
   }
 

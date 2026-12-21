@@ -9147,6 +9147,21 @@ flutter analyze
   contracts2/adapters310/UI53/app83=**543**测试、Windows Release45.5s成功。
   用户追加MCP后调整三件套并记录ADR0015；MCP stdio与项目验证插件尚未实现。
   本地提交（未push/tag）：`a4341a0` — `feat: add local workflow skill prompt plugins`。
+### 4.388 LH-295 本地 stdio MCP 工具插件 MVP + 真实 Chrome Browser MCP（2026-12-22）
+- adapter新MCP client/tool：每次call先逐调用approval再启动server(no shell/清洗env/
+  工作区cwd)，initialize+notifications/initialized+tools/list/call，超时1..60/
+  输出≤24000/拒绝/错误fail-closed，调用结束关闭无daemon；app严格`slh.mcp.v1`
+  loader enabled默认false；main只discover enabled，工具+共享broker经backend
+  attach注入真实连接；UI菜单显示MCP工具数量。
+- 测试：adapter fake stdio1（未审批不启动/批准echo/拒绝/失败/超时）；app
+  loader2（严格配置/extraTools/broker注入无工作区不误加controlled tools）；
+  全量门ALL_PASS arch114/format220/analyze、domain95/contracts2/adapters311/
+  UI53/app85=**546**测试、Windows Release37.9s。
+- 真实Browser MCP 2.5.0（Chrome）经SLH adapter：discover 1工具
+  mcp_browsermcp_browser；审批mcp_call；空参/无tab错误真实；只读tab list成功
+  返回2 tabs。将config写AppData不入库，新Release重启后UI菜单显示“MCP工具：1个
+  已加载（调用时逐次审批）”。未由真实SLH模型在UI里发起tool-call（adapter实测+
+  原审批链路测试），无MCP resources/prompts/远程/OAuth；非系统沙箱。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

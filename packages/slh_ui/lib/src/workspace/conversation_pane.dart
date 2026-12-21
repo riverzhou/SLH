@@ -300,6 +300,8 @@ class _ConversationAccessBar extends ConsumerWidget {
     final colors = SlhColors.of(context);
     final settings = ref.watch(appSettingsProvider);
     final plugins = ref.watch(promptPluginCatalogProvider);
+    final mcpToolCount =
+        ref.watch(chatConnectionProvider)?.pluginToolNames.length ?? 0;
     final accessLabel = settings.codeEditEnabled ? '编辑 + bash' : '只读分析';
     final workspaceLabel = workspaceDisplayLabel(settings.workspaceRoot);
     return Container(
@@ -365,6 +367,11 @@ class _ConversationAccessBar extends ConsumerWidget {
                   PopupMenuItem(
                     enabled: false,
                     child: Text('${plugins.errors.length} 个插件文件已忽略'),
+                  ),
+                if (mcpToolCount > 0)
+                  PopupMenuItem(
+                    enabled: false,
+                    child: Text('MCP 工具：$mcpToolCount 个已加载（调用时逐次审批）'),
                   ),
                 if (plugins.sourceLabel.isNotEmpty)
                   PopupMenuItem(

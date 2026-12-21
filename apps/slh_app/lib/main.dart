@@ -3,6 +3,8 @@ import 'dart:io' show Directory, File, Platform;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:slh_adapters/slh_adapters.dart';
+import 'package:slh_domain/slh_domain.dart';
 import 'package:slh_ui/slh_ui.dart';
 
 import 'src/app_settings_backend.dart';
@@ -16,6 +18,7 @@ import 'src/trace_viewer_loader.dart';
 import 'src/capability_declaration_loader.dart';
 import 'src/file_chat_session_store.dart';
 import 'src/prompt_plugin_loader.dart';
+import 'src/mcp_plugin_loader.dart';
 
 Future<void> main({bool enablePersistence = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +47,11 @@ Future<void> main({bool enablePersistence = true}) async {
           '${store.file.parent.path}${Platform.pathSeparator}plugins${Platform.pathSeparator}skills',
         ),
       );
+      final mcpCatalog = loadMcpPlugins(
+        Directory(
+          '${store.file.parent.path}${Platform.pathSeparator}plugins${Platform.pathSeparator}mcp',
+        ),
+      );
       final backend = await PersistentAppSettingsBackend.load(
         store: store,
         vault: createPlatformSecretVault(store.file.parent),
@@ -51,6 +59,29 @@ Future<void> main({bool enablePersistence = true}) async {
         promptAssets: promptAssets,
         environment: Platform.environment,
       );
+      final pluginApprovalBroker = SlhInputApprovalBroker();
+      final mcpTools = <SlhAgentTool>[];
+      for (final config in mcpCatalog.configs) {
+        if (!config.enabled) continue;
+        try {
+          mcpTools.addAll(
+            await discoverMcpStdioTools(
+              config,
+              approvalBroker: pluginApprovalBroker,
+              workspaceRootProvider: () => backend.initialState.workspaceRoot,
+            ),
+          );
+        } on Object {
+          // Invalid or unavailable MCP servers stay disabled; other plugins
+          // and the normal chat connection continue to work.
+        }
+      }
+      if (mcpTools.isNotEmpty) {
+        backend.attachPluginTools(
+          tools: mcpTools,
+          approvalBroker: pluginApprovalBroker,
+        );
+      }
       runApp(
         ProviderScope(
           overrides: [

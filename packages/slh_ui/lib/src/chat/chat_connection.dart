@@ -26,6 +26,7 @@ final class ChatConnection {
     this.promptProfileId,
     this.codeReadOnlyEnabled = false,
     this.codeEditEnabled = false,
+    this.pluginToolNames = const [],
     this.inputApprovalBroker,
     this.contextManagerFactory,
     this.applyStrategyConfig,
@@ -71,6 +72,9 @@ final class ChatConnection {
 
   /// True when the explicit edit/bash consent mode is enabled for a workspace.
   final bool codeEditEnabled;
+
+  /// Model-facing names of locally configured plugin tools (for example MCP).
+  final List<String> pluginToolNames;
 
   /// Per-call approval gate for explicitly gated controlled-input tools.
   /// Null means no controlled-input approval surface is attached.

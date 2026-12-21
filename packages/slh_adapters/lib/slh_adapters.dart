@@ -16,6 +16,7 @@ export 'src/code/workspace_instructions.dart';
 export 'src/code/workspace_read_only_tools.dart';
 export 'src/code/capability_manifest_install_store.dart';
 export 'src/code/capability_manifest_activation_service.dart';
+export 'src/plugins/mcp_stdio_plugin.dart';
 export 'src/code/trace_metadata_reader.dart';
 export 'src/code/trace_metadata_writer.dart';
 export 'src/strategies/tool_output_truncator.dart';
