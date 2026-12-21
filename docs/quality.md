@@ -7729,6 +7729,34 @@ flutter analyze
   schema/存储/依赖迁移。本地提交（未 push/tag）：`6c8c827` —
   `feat: add explicit CLI --profile selector`；详见
   [lh216 任务卡](tasks/lh216-cli-profile-flag.md#4-验证与提交)。
+### 4.308 LH-217 Vimscript 内置 LSP 预设（2026-12-21）
+- 生产：built-in presets 增 `vim`（id vim/display Vimscript/command
+  vim-language-server/args ['--stdio']、languageIds {'.vim':'vim'}、path env
+  SLH_VIM_LANGUAGE_SERVER_PATH、npm 安装提示）。复用标准只读 LSP/超时/输出
+  边界；server 缺失明确 unavailable，不自动安装；无新依赖/工具/schema/prompt/
+  权限/存储。已知限制：该 server 的 documentSymbol 返回0，不把它当符号能力。
+- 真实证据：temp npm `--ignore-scripts` 安装 vim-language-server@2.3.1
+  （MIT，不入依赖）；无 --stdio 启动报 Connection input stream not set，按
+  LSP 标准加 --stdio 后 probe/带 env测试通过：合法 plugin.vim 的 code_symbols
+  isError=false 含 `Vimscript symbol outline (LSP documentSymbol via
+  vim-language-server` 与 file sha256（实际 `No document symbols returned.`），
+  源 hash 不变；合法 code_diagnostics 含 `No diagnostics matched.` 与
+  `server: Vimscript (vim-language-server)`；坏 `function! Broken(` 后 diagnostics
+  含 `[vimlsp] unexpected token` 与同一 server 标记。条件真实测试1/1通过。
+- 候选调查未接入：@xml-tools/language-server@1.1.2（Apache-2.0）无 bin/仅提供
+  SERVER_PATH 库入口；solidity-language-server@0.0.3（MIT）加 --stdio 后
+  code_symbols error `does not advertise documentSymbolProvider`，合法与坏合约
+  diagnostics 均 No diagnostics matched；均无足够能力证据，不写预设/不改依赖。
+- 测试：multi_language_preset_servers_test.dart 增1条件真实 Vim 测试（symbols
+  outline头/sha/hash不变、合法零诊断、坏语法真实诊断）；adapters289→290，
+  总475→**476**；format180/arch92 不变。
+- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters290、UI38、app59，总计 **476** 测试；Windows Release 构建成功。
+- 限制：仅 Windows Node v24.21.0 + vim-language-server2.3.1 简单 fixture；
+  documentSymbol无内容，不声称 Vimscript 符号/补全/跨平台完整支持；不自动安装。
+- 回滚：删除 vim preset/测试/文档即回 LH-216；无依赖/schema/存储迁移。本地提交见
+  [lh217 任务卡](tasks/lh217-vim-lsp-preset.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

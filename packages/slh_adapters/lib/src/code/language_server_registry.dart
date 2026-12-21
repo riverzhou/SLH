@@ -861,6 +861,15 @@ const List<_BuiltinPreset> _builtinPresets = [
         'Install svelte-language-server '
         '(npm i -g svelte-language-server).',
   ),
+  _BuiltinPreset(
+    id: 'vim',
+    displayName: 'Vimscript',
+    command: 'vim-language-server',
+    args: ['--stdio'],
+    languageIds: {'.vim': 'vim'},
+    pathEnvironmentKey: 'SLH_VIM_LANGUAGE_SERVER_PATH',
+    installHint: 'Install vim-language-server (npm i -g vim-language-server).',
+  ),
 ];
 
 String? _lookupEnvironment(Map<String, String> env, String key) {

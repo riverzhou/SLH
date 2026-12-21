@@ -1145,4 +1145,61 @@ model User {
     expect(bad.text, contains('Expression expected.'));
     expect(bad.text, contains('server: Svelte (svelteserver)'));
   }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('Vim built-in uses real vim-language-server for diagnostics', () async {
+    if (!_presetAvailable(
+      'vim-language-server',
+      'SLH_VIM_LANGUAGE_SERVER_PATH',
+    )) {
+      return;
+    }
+    final root = _fixture({
+      'plugin.vim': r'''
+function! Greet(name) abort
+  echom 'Hello ' . a:name
+endfunction
+
+command! Hello call Greet('world')
+''',
+    });
+    addTearDown(() => _deleteWithRetry(root));
+    final tools = _tools(root.path);
+    final source = File(p.join(root.path, 'plugin.vim'));
+    final hash = _hash(source);
+
+    final symbols = await tools['code_symbols']!.call({
+      'path': 'plugin.vim',
+      'timeout_ms': 30000,
+    });
+    expect(symbols.isError, isFalse, reason: symbols.text);
+    expect(
+      symbols.text,
+      contains(
+        'Vimscript symbol outline (LSP documentSymbol via '
+        'vim-language-server',
+      ),
+    );
+    expect(symbols.text, contains('file sha256: $hash'));
+    expect(_hash(source), hash);
+
+    final diagnostics = await tools['code_diagnostics']!.call({
+      'paths': ['plugin.vim'],
+      'timeout_ms': 30000,
+    });
+    expect(diagnostics.isError, isFalse, reason: diagnostics.text);
+    expect(diagnostics.text, contains('No diagnostics matched.'));
+    expect(
+      diagnostics.text,
+      contains('server: Vimscript (vim-language-server)'),
+    );
+
+    source.writeAsStringSync('function! Broken(\n  echom "x"\n');
+    final bad = await tools['code_diagnostics']!.call({
+      'paths': ['plugin.vim'],
+      'timeout_ms': 30000,
+    });
+    expect(bad.isError, isFalse, reason: bad.text);
+    expect(bad.text, contains('[vimlsp] unexpected token'));
+    expect(bad.text, contains('server: Vimscript (vim-language-server)'));
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }
