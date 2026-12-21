@@ -7008,6 +7008,23 @@ flutter analyze
   负向测试改动因不成立已git restore，工作树干净。仅valid symbols/空诊断正常session
   是已有真实证据；LH181任务卡/限制已补。当前Round401基线427 tests/format167/
   arch86；目标active。
+### 4.283 LH-195 app composition opt-in trace capture与导出（2026-12-21）
+- 生产：app trace_capture.dart OptInTraceCapture maybeCreate默认false→null，
+  enabled但blank path ArgumentError，非Windows UnsupportedError，否则显式
+  TraceMetadataRecorder；wrap/droppedRecords/exportOnClose→Windows writer。
+  chat_bootstrap读SLH_TRACE_CAPTURE/EXPORT_PATH：enabled仅显式时wrap，context
+  manager仍用inner gateway，dispose关inner后export（失败传播）；缺失profile/
+  prompt用legacy slug；默认无wrap/无listener/无文件/无prompt/依赖/设置变更。
+  format167→169，架构86→87。
+- 测试：新app3 tests fake gateway default/null+blank path error；enabled events/
+  countTokens转发/export前无文件/reader roundtrip包含provider usage/dropped0/
+  raw label/arg/output不泄文件；existing target拒绝且USER DATA不变无temp。app26→29，
+  total427→430。
+- 全量（temp真实servers env，trace/manifest gates未设）：domain+82/contracts+2/
+  adapters`00:53 +279`/UI`00:04 +38`/app`00:06 +29`、format169/架构87文件0违规/
+  analyze/Windows Release成功；日志未入库。限制：无CLI/轮转/长会话预算/自动后台/
+  UI回放/错误呈现验证/跨平台；超1MiB或2000records导出失败、未截断不称成功；
+  不能称完整trace/replay。目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

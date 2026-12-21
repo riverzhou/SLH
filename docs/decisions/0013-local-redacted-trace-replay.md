@@ -78,6 +78,12 @@ prompt、工具参数/输出、截图、文件内容、reasoning summary 可能�
   arguments/output/images/error message；异常/cancel仍传播且finally收尾；无效metadata
   忽略不破坏main stream（无drop计数）。4项fake ModelGateway tests。仅library
   primitive，尚未app composition wiring/自动capture/文件写/UI回放；不能称完整采集。
+- LH-195新增app `OptInTraceCapture` helper并接入chat_bootstrap UI组合：
+  `SLH_TRACE_CAPTURE=1`+非空`SLH_TRACE_EXPORT_PATH`才wrap gateway，默认无包装/
+  无文件；dispose先关闭原始gateway再调用Windows-first writer导出records，失败
+  不吞；profile/prompt缺省用明确legacy标签；3 app tests使用fake gateway验证默认/
+  参数/转发/导出无raw/已有文件不覆盖。无CLI接线/自动后台/轮转/UI回放或错误呈现，
+  长会话可能超1MiB/2000records导致导出失败，未解决前不称完整采集。
 
 ## 结论
 

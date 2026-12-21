@@ -5,6 +5,7 @@ import 'package:slh_ui/slh_ui.dart';
 
 import 'model_profiles.dart';
 import 'prompt_assets.dart';
+import 'trace_capture.dart';
 
 /// Default stable system instruction for the UI chat. It only establishes the
 /// assistant baseline; no token strategies or tool policies are hidden here.
@@ -316,8 +317,22 @@ ChatConnection? chatConnectionFromEnvironment(
   }
 
   final gatewayToClose = gateway;
+  OptInTraceCapture? traceCapture;
+  try {
+    traceCapture = OptInTraceCapture.maybeCreate(
+      enabled: _flag(value('SLH_TRACE_CAPTURE'), fallback: false),
+      exportPath: value('SLH_TRACE_EXPORT_PATH'),
+      profileId: profile?.id ?? 'legacy-profile',
+      promptProfileId:
+          promptAsset?.id ?? profile?.promptProfile ?? 'legacy-prompt',
+    );
+  } on ArgumentError {
+    return null;
+  } on UnsupportedError {
+    return null;
+  }
   return ChatConnection(
-    gateway: gateway,
+    gateway: traceCapture?.wrap(gatewayToClose) ?? gatewayToClose,
     promptAssembler: HarnessPromptAssembler(
       stableInstructions: systemPrompt,
       dynamicContextProvider: workingSetContextProvider,
@@ -360,6 +375,9 @@ ChatConnection? chatConnectionFromEnvironment(
         await gatewayToClose.close();
       } else if (gatewayToClose is AnthropicGateway) {
         await gatewayToClose.close();
+      }
+      if (traceCapture != null) {
+        await traceCapture.exportOnClose();
       }
     },
   );

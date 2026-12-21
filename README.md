@@ -516,7 +516,8 @@ Android/iOS 的 OS 安全存储适配器尚未实现，界面会诚实显示不�
   LH-191 批≤2000记录/≤1MiB/index递增行批次decoder；见 §4.273。
   LH-192 显式路径只读trace文件reader（非工具，≤1MiB）；见 §4.275。
   LH-193 Windows-first原子新建trace writer primitive（非工具/非自动采集）；见 §4.277。
-  LH-194显式opt-in ModelGateway metadata decorator+4 fake tests；未接app/未自动捕获；见 §4.279。
+  LH-194显式opt-in ModelGateway metadata decorator+4 fake tests；见 §4.279。
+  LH-195 app OptInTraceCapture接入chat_bootstrap（显式env+新路径，close导出）；见 §4.283。
   **C6只读manifest审计用法**：先显式确认本地声明可信边界，再以
   `SLH_CODE_MODE=edit SLH_OBSERVE=1 SLH_CAPABILITY_MANIFEST_READ=1`（或对应
   edit+observe opt-in）启用 `capability_manifest_audit(path)`；路径必须在当前
