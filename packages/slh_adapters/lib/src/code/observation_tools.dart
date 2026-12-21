@@ -2214,8 +2214,9 @@ List<SlhAgentTool> createControlledInputTools(
               'must all match and exactly one in-bounds UIA element must '
               'match. action is invoke (IUIAutomationInvokePattern.Invoke), '
               'set_value (ValuePattern.SetValue with value string 0..2000 '
-              'chars) or toggle (TogglePattern.Toggle, no value). The window '
-              'process must be in the '
+              'chars), toggle (TogglePattern.Toggle, no value) or select '
+              '(SelectionItemPattern.Select, no value). The window process '
+              'must be in the '
               'composition-root allowlist. No raw keyboard/mouse input, click '
               'coordinates, focus/activation calls or script; password fields, '
               'read-only/disabled/offscreen elements, unsupported patterns, '
@@ -2242,7 +2243,7 @@ List<SlhAgentTool> createControlledInputTools(
               'control_type': {'type': 'string', 'maxLength': 200},
               'action': {
                 'type': 'string',
-                'enum': ['invoke', 'set_value', 'toggle'],
+                'enum': ['invoke', 'set_value', 'toggle', 'select'],
               },
               'value': {
                 'type': 'string',
@@ -2996,9 +2997,10 @@ Future<SlhToolResult> _desktopInteract(
   if (rawAction is! String ||
       (rawAction != 'invoke' &&
           rawAction != 'set_value' &&
-          rawAction != 'toggle')) {
+          rawAction != 'toggle' &&
+          rawAction != 'select')) {
     return const SlhToolResult.error(
-      'action must be "invoke", "set_value" or "toggle".',
+      'action must be "invoke", "set_value", "toggle" or "select".',
     );
   }
   final action = rawAction;

@@ -46,13 +46,16 @@ typedef _WndProcNative = IntPtr Function(
 
 late Pointer<Void> _status;
 late Pointer<Void> _edit;
+late Pointer<Void> _select;
 late _CreateWindowExWDart _createWindowEx;
 late int Function(Pointer<Void>, Pointer<Uint16>) _setWindowText;
 late String Function(Pointer<Void>) _getWindowText;
+late int Function(Pointer<Void>, int, int, int) _sendMessage;
 late int Function(int, Pointer<Void>, int, int, int) _callWindowProc;
 late int _previousProc;
 var _invocations = 0;
 var _toggles = 0;
+var _selections = 0;
 
 void main(List<String> arguments) {
   if (!Platform.isWindows) {
@@ -103,6 +106,11 @@ void main(List<String> arguments) {
         IntPtr Function(IntPtr, Pointer<Void>, Uint32, UintPtr, IntPtr),
         int Function(int, Pointer<Void>, int, int, int)
       >('CallWindowProcW');
+  _sendMessage = user32
+      .lookupFunction<
+        IntPtr Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
+        int Function(Pointer<Void>, int, int, int)
+      >('SendMessageW');
   _callWindowProc = callWindowProc;
   _setWindowText = user32
       .lookupFunction<
@@ -179,6 +187,17 @@ void main(List<String> arguments) {
     0x08000000,
   );
   _child(window, 'BUTTON', 'Probe toggle', 210, 310, 170, 32, 110, 0x03);
+  _select = _child(
+    window,
+    'BUTTON',
+    'Probe select',
+    20,
+    350,
+    160,
+    32,
+    111,
+    0x09 | 0x00020000,
+  );
   _child(window, 'SCROLLBAR', '', 450, 70, 20, 120, 109, 1);
 
   final wndProc = NativeCallable<_WndProcNative>.isolateLocal((
@@ -201,6 +220,12 @@ void main(List<String> arguments) {
       if (id == 110) {
         _toggles++;
         _writeStatus('Toggled $_toggles');
+        return 0;
+      }
+      if (id == 111) {
+        _selections++;
+        final selected = _sendMessage(_select, 0x00F0, 0, 0) != 0;
+        _writeStatus('Selected ${selected ? 'yes' : 'no'} $_selections');
         return 0;
       }
     }

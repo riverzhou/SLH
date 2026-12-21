@@ -358,8 +358,9 @@ Win32UiaLookup findWin32UiaTargets(
 /// Performs exactly one semantic UIA action on the unique matching element.
 ///
 /// [action] is `invoke` (IUIAutomationInvokePattern.Invoke), `set_value`
-/// (IUIAutomationValuePattern.SetValue) or `toggle`
-/// (IUIAutomationTogglePattern.Toggle). No raw keyboard/mouse input, focus
+/// (IUIAutomationValuePattern.SetValue), `toggle`
+/// (IUIAutomationTogglePattern.Toggle) or `select`
+/// (IUIAutomationSelectionItemPattern.Select). No raw keyboard/mouse input, focus
 /// activation or coordinate injection is performed. Ambiguous/missing or
 /// truncated matches, disabled/offscreen elements, password fields, read-only
 /// value fields and unsupported patterns fail closed. Returns the target
@@ -375,9 +376,12 @@ Win32UiaTarget performWin32UiaAction(
   int maxDepth = 10,
   int maxNodes = 500,
 }) {
-  if (action != 'invoke' && action != 'set_value' && action != 'toggle') {
+  if (action != 'invoke' &&
+      action != 'set_value' &&
+      action != 'toggle' &&
+      action != 'select') {
     throw const Win32ObservationException(
-      'Desktop input action must be invoke, set_value or toggle.',
+      'Desktop input action must be invoke, set_value, toggle or select.',
     );
   }
   if (action == 'set_value' && value == null) {
@@ -388,6 +392,11 @@ Win32UiaTarget performWin32UiaAction(
   if (action == 'toggle' && value != null) {
     throw const Win32ObservationException(
       'Desktop toggle does not accept a value.',
+    );
+  }
+  if (action == 'select' && value != null) {
+    throw const Win32ObservationException(
+      'Desktop select does not accept a value.',
     );
   }
   if (isWin32WindowMinimized(hwnd)) {
@@ -495,7 +504,7 @@ Win32UiaTarget performWin32UiaAction(
       } finally {
         _releaseObject(pattern);
       }
-    } else {
+    } else if (action == 'toggle') {
       final patternId = 10015; // UIA_TogglePatternId
       final pattern = session.getPattern(element, patternId, 'TogglePattern');
       try {
@@ -503,6 +512,21 @@ Win32UiaTarget performWin32UiaAction(
             .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
             .asFunction<int Function(Pointer<Void>)>()(pattern);
         _checkHr(hr, 'IUIAutomationTogglePattern.Toggle');
+      } finally {
+        _releaseObject(pattern);
+      }
+    } else {
+      final patternId = 10010; // UIA_SelectionItemPatternId
+      final pattern = session.getPattern(
+        element,
+        patternId,
+        'SelectionItemPattern',
+      );
+      try {
+        final hr = _comSlot(pattern, 3)
+            .cast<NativeFunction<Int32 Function(Pointer<Void>)>>()
+            .asFunction<int Function(Pointer<Void>)>()(pattern);
+        _checkHr(hr, 'IUIAutomationSelectionItemPattern.Select');
       } finally {
         _releaseObject(pattern);
       }

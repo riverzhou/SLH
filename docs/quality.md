@@ -5663,6 +5663,44 @@ flutter analyze
   所有第三方控件暴露该pattern（缺失即fail-closed）；未做桌面截图/Selection/Scroll/
   Expand/原始坐标/其他平台/真实模型A/B；Windows-first CUA/工程深化待续。
 
+### 4.176 LH-140 Windows desktop_interact 新增审批后 SelectionItemPattern.Select（2026-12-21）
+- 生产（无新工具/依赖/存储/网络/公共导出）：
+  - `win32_desktop.dart` `performWin32UiaAction` 允许 `select`；select带value拒绝
+    `Desktop select does not accept a value.`；patternId `10010`
+    `SelectionItemPattern`，`_comSlot(pattern,3)` 调用
+    `IUIAutomationSelectionItemPattern.Select`，`_checkHr(hr,
+    'IUIAutomationSelectionItemPattern.Select')`，finally Release；原 disabled/
+    offscreen/最小化/唯一匹配/预算/20s isolate/审批语义保持；invoke/toggle/
+    set_value分支不变。
+  - `observation_tools.dart` desktop schema enum增加select；description当前
+    **1027 chars（约257 token本地粗估；仅gate+有效allowlist注入，默认关闭）**；
+    写明select (SelectionItemPattern.Select,no value)；select带value pre-approval
+    返回 `select does not accept a value.`；审批 actions含action select/selectors/
+    matched；输出 action: select/无value；窗口重验/异常不重试保持。
+- 测试：fixture新增真实 Win32 radio BUTTON `Probe select` id111 style
+  BS_AUTORADIOBUTTON(0x09)|WS_GROUP(0x00020000)，位置(20,350,160,32)；WM_COMMAND
+  id111 用 SendMessageW BM_GETCHECK(0x00F0) 读取真实checked状态并写
+  `Selected yes|no N`；新增 `_sendMessage` lookup。
+  新真实 Windows test `desktop_interact performs real approved UIA selection item
+  select`：select+value pre-approval error/requests空；批准一次真实select →
+  isError false/含action: select/UIA returned success/输出无value=；轮询UIA tree看到
+  状态以 `Selected yes` 开头（BM_GETCHECK）；requests==1，审批actions含select/
+  automation_id="111"/无value=。定向passed。原validation cases文案更新+select带
+  value负例。新增1 test：adapters242→**243**，总测试356→**357**；
+  format147、架构76不变。
+- 自动化证据（**357 测试**通过：domain49/contracts2/adapters243/UI38/app25；
+  format147、架构76文件0违规、`flutter analyze` 无问题、Windows Release 成功）。
+- 全量执行观察（如实记录）：首次 `dart test` 并行套件在机器同时运行其它 probe/
+  负载时出现3个时序敏感失败（project_checks timeout background缺`hang-start`、
+  read-only browser screenshot 20s timeout、real gopls document links 20s timeout）；
+  各失败用例单独重跑均 passed；清理本次失败遗留的 UIA probe孤儿进程后，默认
+  并行完整 adapters 重跑 `01:30 +243: All tests passed!`；其余 domain/contracts/
+  UI/app/build 随后均通过。未修改这些失败区域，不把它们假称无偶发；开放可靠性
+  事项：并行重负载下这些真实进程/时限测试仍可能波动，后续需单独调查/稳定化。
+- 未验证/限制：只在标准 Win32 radio探针验证 SelectionItem.Select；不保证所有
+  第三方控件/列表项支持（缺失即fail-closed）；未做桌面截图/ExpandCollapse/Scroll/
+  原始坐标/其他平台/真实模型A/B；Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
