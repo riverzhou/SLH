@@ -45,5 +45,5 @@
 - 挂载temp真实servers、manifest/trace gates未设：domain`+82`/contracts`+2`/
   adapters`01:06 +278`/UI`00:04 +38`/app`00:02 +26`、format167/架构86 0违规/
   analyze/Windows Release成功；日志未入库。
-- 本地提交（未push/tag）：`<LH194_FEAT_HASH>` —
+- 本地提交（未push/tag）：`6866202` —
   `feat: add metadata-only model gateway trace recorder`；随后docs收尾。
