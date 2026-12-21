@@ -8980,7 +8980,8 @@ flutter analyze
   完整模型E2E；全量（默认env，未设SLH_* gates/server路径；单次完整通过）：
   architecture107文件0违规、`flutter analyze`无问题、format207文件0改；domain95、
   contracts2、adapters310、UI48、app78，总计 **533** 测试；Windows Release构建
-  成功（7.8s）。回滚：移除新增test/本记录即回LH-282。本地提交见
+  成功（7.8s）。回滚：移除新增test/本记录即回LH-282。本地提交（未 push/tag）：
+  `d750182` — `test: verify approved capability context in loopback model request`；详见
   [lh283 任务卡](tasks/lh283-capability-loopback-request-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
