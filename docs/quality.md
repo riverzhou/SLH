@@ -6774,6 +6774,13 @@ flutter analyze
   domain49/contracts2/adapters`00:53 +262`/UI`00:05 +38`/app`00:02 +25`、format151/
   arch80/analyze/Windows Release成功；日志未入库；目标active。
 
+### 4.257 Java npm JDT LS preset调查：有界会话启动超时，未启用回滚（2026-12-21）
+- temp安装 @vscjava/java-language-server0.1.2 + java-ls-config-win32 0.1.1（postinstall
+  script warning未approve）；临时java preset jdtls --stdio探针Counter.java：
+  code_symbols timeout45s/上界60s、diagnostics timeout45s→120s均未返回；但根Counter.java
+  完好。无有效真实成功证据，已git restore registry、检查无残留java进程。
+- 不启用Java内置、不弱化超时。记录docs/tasks/lh184-java-preset-investigation.md；
+  无生产/测试变化，绿色LH-183 376 tests/format151/arch80/Release；目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
