@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-215）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-216）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -234,7 +234,11 @@
   不静默公网/legacy prompt。显式 CLI flag 覆盖 provider/model/base-url/context/
   maxOutput/thinking/reasoning；key 优先级 `--api-key-env` > SLH_API_KEY > profile
   credentialEnv > provider env；无 profile 时 legacy 行为不变。CLI 不读 UI settings/
-  DPAPI；无 `--no-*` flag。LH-207 以 `cliEffectiveSwitch`/
+  DPAPI；无 `--no-*` flag。LH-216 增 `--profile <id>`（`cliEffectiveProfileId`：
+  显式 flag trim 后非空优先于 SLH_PROFILE；空 flag 受控 FormatException，未知 id
+  `profile 配置错误: Model profile "<id>" is not registered.` 退64）；真实 loopback
+  验证 flag 双向切换模型、无 flag env 回退、未知/空值不请求。LH-207 以
+  `cliEffectiveSwitch`/
   `cliEffectiveReasoningEffort` 实现显式 flag > 显式 env > profile 默认：
   `SLH_THINKING`/`SLH_SUBAGENTS`/`SLH_ALLOW_PRIVATE_HTTP` 可 env=0 关闭 profile
   默认，`SLH_REASONING_EFFORT` 按 app 的 max/xhigh→xhigh、off/none→none 归一；
@@ -355,7 +359,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-214 后；LH-215仅调查未改代码）：474 测试（domain 87/contracts 2/adapters 289/UI 38/app 58）、
+最近基线（2026-12-21 LH-216 后）：475 测试（domain 87/contracts 2/adapters 289/UI 38/app 59）、
 格式 180 文件、架构 92 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。

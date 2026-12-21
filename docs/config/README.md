@@ -90,7 +90,9 @@ SLH_PROFILE=cloud-deepseek-v4.1-flash flutter run -d windows
 
 # CLI 同样可直接选择 profile（需对应 endpoint/凭据环境变量已由 shell 提供）
 SLH_PROFILE=cloud-deepseek-v4.1-flash dart run apps/slh_app/bin/slh_chat.dart '解释这个仓库'
-# 无 --profile flag；显式 --model/--base-url/--context-window 等覆盖 profile 默认
+# 也可显式 --profile <id>（优先于 SLH_PROFILE；--profile=<id> 同样支持）
+dart run apps/slh_app/bin/slh_chat.dart --profile cloud-deepseek-v4.1-flash '解释这个仓库'
+# 显式 --model/--base-url/--context-window 等覆盖 profile 默认
 # 未知 profile/缺 endpoint 或 prompt 配置会退出64，不静默回退到公网/legacy prompt
 # 可选 SLH_MODEL_PROFILES 指定 model_profiles.json（默认在 prompt 资产旁查找）
 # 显式 SLH_THINKING/SLH_SUBAGENTS/SLH_ALLOW_PRIVATE_HTTP=0 可关闭 profile 默认，

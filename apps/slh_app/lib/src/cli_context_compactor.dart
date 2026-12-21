@@ -209,6 +209,22 @@ String cliEffectiveProvider({
   };
 }
 
+/// Resolves an explicit CLI profile selector over `SLH_PROFILE`.
+String? cliEffectiveProfileId({
+  required String? explicitFlag,
+  required String? environmentValue,
+}) {
+  if (explicitFlag != null) {
+    final flag = explicitFlag.trim();
+    if (flag.isEmpty) {
+      throw const FormatException('--profile 不能为空。');
+    }
+    return flag;
+  }
+  final env = environmentValue?.trim();
+  return env == null || env.isEmpty ? null : env;
+}
+
 bool? _optionalFlag(String? raw) {
   final value = raw?.trim().toLowerCase();
   if (value == null || value.isEmpty) return null;

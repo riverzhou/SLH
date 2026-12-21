@@ -364,6 +364,41 @@ void main() {
     },
   );
 
+  test('profile flag wins over SLH_PROFILE and empty flag is controlled', () {
+    expect(
+      cliEffectiveProfileId(
+        explicitFlag: ' cloud-deepseek-v4.1-flash ',
+        environmentValue: 'local-qwen4-35b-a3b-strata',
+      ),
+      'cloud-deepseek-v4.1-flash',
+    );
+    expect(
+      cliEffectiveProfileId(
+        explicitFlag: null,
+        environmentValue: ' local-qwen4-35b-a3b-strata ',
+      ),
+      'local-qwen4-35b-a3b-strata',
+    );
+    expect(
+      cliEffectiveProfileId(explicitFlag: null, environmentValue: null),
+      isNull,
+    );
+    expect(
+      cliEffectiveProfileId(explicitFlag: null, environmentValue: '   '),
+      isNull,
+    );
+    expect(
+      () => cliEffectiveProfileId(explicitFlag: '   ', environmentValue: 'x'),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('--profile 不能为空'),
+        ),
+      ),
+    );
+  });
+
   test(
     'CLI budget rejects no-prompt-room combinations with FormatException',
     () {

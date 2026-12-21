@@ -7701,6 +7701,33 @@ flutter analyze
 +  本轮无代码/测试改动，不重跑全量代码门；最近完整基线仍 LH-214 的474测试
 +  （domain87/contracts2/adapters289/UI38/app58）、format180/arch92、Windows
 +  Release成功。详见 [lh215 调查记录](tasks/lh215-vue-graphql-lsp-investigation.md)。
+### 4.307 LH-216 CLI 显式 --profile flag（2026-12-21）
++- 生产：`cliEffectiveProfileId(explicitFlag,environmentValue)`：flag 非 null trim
+  后非空优先于 env；空 flag 抛 FormatException(`--profile 不能为空。`)；env 空/
+  无返回 null 保持 legacy。`slh_chat.dart` `_Options` 增加 `--profile`（和
+  `--profile=`）解析与 `profile` 字段；`_run` 使用 helper 选择 profileId，余下
+  加载/策略/trace 原路径；未知 id 报
+  `profile 配置错误: Model profile "<id>" is not registered.` 退64；`--help`/
+  docs/config 增说明。无新 profile/provider/依赖/prompt/权限/存储。
++- 测试：`cli_context_compactor_test.dart` 10→11：flag `' cloud-... '` 胜 env
+  local；env trim 回退；null/空白 env→null；空白 flag 抛 FormatException 含
+  `--profile 不能为空`。app58→59，总474→**475**；format180/arch92 不变。
++- 真实 loopback CLI（清 profile/legacy key，`SLH_BASE_URL=127.0.0.1:<port>/v1`，
+  mock OpenAI Responses SSE）请求 model 序列：
+  1) env local + `--profile cloud-deepseek-v4.1-flash` → deepseek-v4.1-flash；
+  2) env cloud + `--profile local-qwen4-35b-a3b-strata` → qwen4-35b-a3b-ud-iq4_xs；
+  3) 无 flag + env cloud → deepseek-v4.1-flash。另 `--profile does-not-exist` 退64/
+  stdout空/错误给定 unknown id；`--profile=` 退64且 stderr 含 `--profile 不能为空`；
+  两种非法均未增加 server 请求数。定向测试 11/11 通过。
++- 全量（默认 env，未设 SLH_* gates/server 路径；单次完整通过）：architecture92
+  文件0违规、`flutter analyze` 无问题、format180 文件0改；domain87、contracts2、
+  adapters289、UI38、app59，总计 **475** 测试；Windows Release 构建成功（6.1s）。
++- 限制：profile id 会出现在受控错误（非 secret），未知/空不启动 gateway；仅 CLI
+  flag/help/docs，不改 UI/密钥库/其他 env；真实 probe 是 loopback mock，不是模型
+  质量/跨平台证据；仅 Windows 实测。
++- 回滚：移除 helper/`_Options.profile` 与解析/接线/help/测试即回 LH-215；无
++  schema/存储/依赖迁移。本地提交见
++  [lh216 任务卡](tasks/lh216-cli-profile-flag.md#4-验证与提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

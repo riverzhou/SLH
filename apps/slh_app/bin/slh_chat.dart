@@ -36,6 +36,8 @@ Super Light Harness · 最小流式命令行
                           --provider openai --base-url http://127.0.0.1:8080/v1
   --api-key-env <NAME>  只从这个环境变量读取 API key
                          （未指定时先读 SLH_API_KEY，再读 provider 专用变量）
+  --profile <id>        选择 model_profiles 中已注册的 profile
+                         （优先于 SLH_PROFILE；未知 profile 会 fail-closed）
   --context-window <N>  模型最大上下文窗口，默认 1000000；只预留 --max-output-tokens
   --max-output-tokens <N> 输出预留，默认 1024
   --image <path>        给单条 prompt 附加图片（可重复，最多 4 张）；
@@ -66,7 +68,8 @@ Super Light Harness · 最小流式命令行
   后两个是 provider 专用备选。loopback 上的 Strata 兼容端点可无 key。
   SLH_WORKSPACE / SLH_CODE_MODE / SLH_OBSERVE / SLH_BASH_PATH / SLH_BROWSER_PATH
   SLH_PROMPT_ASSETS / SLH_WORKING_SET_CONTEXT=1（working_set 动态上下文，默认关闭）
-  SLH_PROFILE + SLH_MODEL_PROFILES（可选；默认读取 prompt 资产旁的
+  --profile 或 SLH_PROFILE + SLH_MODEL_PROFILES（可选；flag 优先于 env；
+  默认读取 prompt 资产旁的
   model_profiles.json；应用已注册 profile 的 gateway/model/endpoint 环境变量名/
   预算/thinking/prompt/策略默认；显式 --provider/--model/--base-url/--context-window/
   --max-output-tokens 覆盖；未知 profile 或缺失 endpoint/prompt 会 fail-closed）
@@ -108,7 +111,10 @@ Future<int> _run(List<String> arguments) async {
   }
   ModelProfile? profile;
   PromptAssetProfile? profilePrompt;
-  final profileId = _env('SLH_PROFILE');
+  final profileId = cliEffectiveProfileId(
+    explicitFlag: options.profile,
+    environmentValue: _env('SLH_PROFILE'),
+  );
   if (profileId != null) {
     try {
       final promptRegistryFile = resolveCliPromptRegistryFile(
@@ -123,7 +129,7 @@ Future<int> _run(List<String> arguments) async {
       );
       final selectedProfile = profiles.byId(profileId);
       if (selectedProfile == null) {
-        throw const FormatException('SLH_PROFILE is not registered.');
+        throw FormatException('Model profile "$profileId" is not registered.');
       }
       final prompts = PromptAssetRegistry.parse(
         promptRegistryFile.readAsStringSync(),
@@ -782,6 +788,7 @@ final class _Options {
   const _Options({
     required this.provider,
     required this.providerExplicit,
+    required this.profile,
     required this.model,
     required this.baseUrl,
     required this.apiKeyEnv,
@@ -805,6 +812,7 @@ final class _Options {
 
   final String provider;
   final bool providerExplicit;
+  final String? profile;
   final String? model;
   final String? baseUrl;
   final String? apiKeyEnv;
@@ -828,6 +836,7 @@ final class _Options {
   static _Options parse(List<String> arguments) {
     var provider = 'openai';
     var providerExplicit = false;
+    String? profile;
     String? model;
     String? baseUrl;
     String? apiKeyEnv;
@@ -897,6 +906,11 @@ final class _Options {
             profileDefault: null,
           );
           providerExplicit = true;
+        case 'profile':
+          profile = cliEffectiveProfileId(
+            explicitFlag: takeValue(),
+            environmentValue: null,
+          );
         case 'model':
           model = takeValue();
         case 'base-url':
@@ -959,6 +973,7 @@ final class _Options {
     return _Options(
       provider: provider,
       providerExplicit: providerExplicit,
+      profile: profile,
       model: model?.trim(),
       baseUrl: baseUrl?.trim(),
       apiKeyEnv: apiKeyEnv?.trim(),
