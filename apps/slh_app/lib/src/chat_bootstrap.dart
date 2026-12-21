@@ -80,6 +80,9 @@ ChatConnection? chatConnectionFromEnvironment(
           ...createCodingWorkspaceTools(
             workspacePath,
             bashPath: value('SLH_BASH_PATH'),
+            capabilityManifestRead:
+                observe &&
+                _flag(value('SLH_CAPABILITY_MANIFEST_READ'), fallback: false),
           ),
           if (observe)
             ...createObservationTools(

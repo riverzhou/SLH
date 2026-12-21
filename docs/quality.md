@@ -6816,6 +6816,22 @@ flutter analyze
   日志`/tmp/slh_adapters_lh186_default.log`未入库。
 - 与挂载temp真实servers的完整门§4.260互补；counts389/format154/arch81；高负载
   偶发timeout/清理锁风险保留不称永久稳定；目标active。
+### 4.262 LH-187 受控只读 capability manifest 审计工具（2026-12-21）
+- 生产：workspace_read_only_tools新增auditCapabilityManifest与条件
+  capability_manifest_audit(path) readOnly工具；canonical existing/symlink边界/
+  regular? file existence/≤64KiB/strictUTF8/LH-186 decoder；输出id/version/kind/
+  chars/scopes/permissions/budget/fragments id@v/declaredTokens/sha等摘要，raw
+  prompt content/evidence/limitations不返回；不写文件/不hash-observation/不注入。
+- 默认/只读集合无tool；createCodingWorkspaceTools optional false。app/CLI仅edit+
+  observe+SLH_CAPABILITY_MANIFEST_READ opt-in传true（CLI parser/bin接入）；无新依赖/
+  存储/网络/后台/审批/UI；仍非完整插件宿主/无真实安装。
+- 测试新4 adapters test：默认无tool/readOnly/enabled摘要+sha+sentinels不泄漏/不写；
+  duplicate/unknown拒绝不回显；escape/missing/dir/invalidUTF8/oversize拒绝。
+  adapters262→266，total389→393，format155/arch81。
+- 全量（temp真实servers，manifest gate未设）：domain`+62`/contracts`+2`/
+  adapters`01:08 +266`/UI`00:04 +38`/app`00:02 +25`、format155/架构81文件0违规/
+  analyze/Windows Release成功；日志未入库。限制：无真实安装/卸载/来源签名/UI/
+  模型A/B；工具只是本地声明审计，不是可信插件执行，目标active。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

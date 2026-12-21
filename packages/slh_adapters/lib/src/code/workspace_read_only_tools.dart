@@ -32,7 +32,10 @@ List<SlhAgentTool> createReadOnlyWorkspaceTools(String workspaceRoot) {
   return _readOnlyTools(workspace);
 }
 
-List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
+List<SlhAgentTool> _readOnlyTools(
+  _Workspace workspace, {
+  bool capabilityManifestRead = false,
+}) {
   return [
     _CallbackTool(
       spec: const SlhToolSpec(
@@ -514,6 +517,32 @@ List<SlhAgentTool> _readOnlyTools(_Workspace workspace) {
       ),
       run: (input) => workspace.gitBlame(input),
     ),
+    if (capabilityManifestRead)
+      _CallbackTool(
+        spec: const SlhToolSpec(
+          name: 'capability_manifest_audit',
+          description:
+              'Read and strictly validate ONE local capability manifest JSON '
+              'declaration (max 64 KiB). Returns only a bounded summary and '
+              'sha256; never installs, enables or executes a plugin and never '
+              'injects its prompt fragments. Requires explicit process gate.',
+          displayName: '审计能力清单',
+          readOnly: true,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'path': {
+                'type': 'string',
+                'description':
+                    'Existing workspace-contained manifest JSON path',
+              },
+            },
+            'required': ['path'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => workspace.auditCapabilityManifest(input),
+      ),
   ];
 }
 
@@ -532,6 +561,7 @@ List<SlhAgentTool> createCodingWorkspaceTools(
   String? bashPath,
   String? dartPath,
   Map<String, String>? environment,
+  bool capabilityManifestRead = false,
 }) {
   final workspace = _Workspace(
     workspaceRoot,
@@ -539,7 +569,10 @@ List<SlhAgentTool> createCodingWorkspaceTools(
     environment: environment,
   );
   return [
-    ..._readOnlyTools(workspace),
+    ..._readOnlyTools(
+      workspace,
+      capabilityManifestRead: capabilityManifestRead,
+    ),
     _CallbackTool(
       spec: const SlhToolSpec(
         name: 'edit_file',
@@ -2918,6 +2951,54 @@ final class _Workspace {
 
   String _relative(String absolute) =>
       p.relative(absolute, from: canonicalRoot).replaceAll('\\', '/');
+
+  Future<SlhToolResult> auditCapabilityManifest(
+    Map<String, Object?> input,
+  ) async {
+    try {
+      final raw = input['path'];
+      if (raw is! String) throw const _WorkspaceError('path is required.');
+      final file = File(_canonicalExisting(raw));
+      if (!file.existsSync()) throw _WorkspaceError('Not a file: $raw');
+      if (file.lengthSync() > 65536) {
+        return _fail('Capability manifest exceeds the 64 KiB bound.');
+      }
+      final bytes = file.readAsBytesSync();
+      final text = utf8.decode(bytes);
+      final CapabilityManifest manifest;
+      try {
+        manifest = decodeCapabilityManifestJson(text);
+      } on FormatException catch (error) {
+        return _fail('Capability manifest rejected: ${error.message}');
+      }
+      final hash = sha256.convert(bytes).toString();
+      final fragmentIds = manifest.promptFragments
+          .map((fragment) => '${fragment.id}@v${fragment.version}')
+          .join(', ');
+      return SlhToolResult(
+        text:
+            'Capability manifest audited (untrusted declaration only; NOT installed, enabled or executed):\n'
+            'file: ${_relative(file.path)} sha256:$hash\n'
+            'id: ${manifest.id} version: ${manifest.version} kind: ${manifest.kind.name}\n'
+            'display_name_chars: ${manifest.displayName.length}\n'
+            'description_chars: ${manifest.description.length}\n'
+            'allowed_scopes: ${manifest.allowedScopes.map((scope) => scope.name).join(', ')}\n'
+            'required_permissions: ${manifest.requiredPermissions.isEmpty ? '(none)' : manifest.requiredPermissions.join(', ')}\n'
+            'budget: prompt<=${manifest.maxPromptTokens} tool_schema<=${manifest.maxToolSchemaTokens} per_turn_calls<=${manifest.maxPerTurnCalls} concurrent<=${manifest.maxConcurrentCalls} output<=${manifest.maxOutputTokens}\n'
+            'prompt_fragments: ${manifest.promptFragments.length}'
+            '${manifest.promptFragments.isEmpty ? '' : ' ($fragmentIds)'} declared_tokens=${manifest.promptFragments.fold<int>(0, (sum, fragment) => sum + fragment.tokenCost)}\n'
+            'quality_evidence_chars: ${manifest.qualityEvidence.length}\n'
+            'known_limitations_count: ${manifest.knownLimitations.length}\n'
+            'default_enabled: false; no plugin code, prompt or tool was loaded by this audit.',
+      );
+    } on _WorkspaceError catch (error) {
+      return _fail(error.message);
+    } on FileSystemException {
+      return _fail('Capability manifest could not be read safely.');
+    } on FormatException {
+      return _fail('Capability manifest is not valid UTF-8 text.');
+    }
+  }
 
   Future<SlhToolResult> readFile(Map<String, Object?> input) async {
     try {

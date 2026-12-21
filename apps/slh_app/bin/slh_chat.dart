@@ -124,6 +124,7 @@ Future<int> _run(List<String> arguments) async {
       codeMode: options.codeMode ?? _env('SLH_CODE_MODE'),
       observe:
           options.observe || (workspace != null && _envFlag('SLH_OBSERVE')),
+      capabilityManifestRead: _envFlag('SLH_CAPABILITY_MANIFEST_READ'),
       workingSetContext:
           workspace != null && _envFlag('SLH_WORKING_SET_CONTEXT'),
       bashPath: options.bashPath ?? _env('SLH_BASH_PATH'),

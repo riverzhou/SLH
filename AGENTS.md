@@ -19,7 +19,7 @@
 - 五个原始步骤与 Stage B 已实现：分层/契约/gateway/流式 UI/上下文策略与质量门；
   model profile、版本化提示资产、capability manifest/switch/budget 纯 domain 骨架；
   本地设置 JSON、Windows DPAPI 密钥库、设置对话框/快速选 profile、消息时间戳。
-- **当前阶段进展（截至 LH-186）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
+- **当前阶段进展（截至 LH-187）**：C1/C2/C3、C4 只读浏览器/UIA 观察、C5a 工作台最小切片
   （working_set/restore_file/设置持久化）、C5b 历史本地 Qwen 端到端证据、C5c CLI code-mode、
   C5d checkpoint create/list/restore/delete、worktree、多语言 LSP/符号/诊断/格式化/导航、
   coverage_summary、git 只读、多模态读图/截图、C4 受控输入 A（browser_interact）与 B
@@ -196,6 +196,11 @@
   有效 `SLH_DESKTOP_ALLOWLIST`；显式 hwnd+精确唯一 UIA selector，先审批再重验身份；
   仅 Invoke/ValuePattern.SetValue/TogglePattern.Toggle/SelectionItemPattern.Select/AddToSelection/RemoveFromSelection/ExpandCollapsePattern.Expand/Collapse，password/readOnly/disabled/offscreen/场景最小化/
   歧义/预算截断 fail-closed；COM 清理/20s、value 脱敏；不恢复/激活窗口。
+- **C6只读manifest审计（LH-187，ADR0012仍Proposed）**：`capability_manifest_audit(path)`
+  只在 `createCodingWorkspaceTools(... capabilityManifestRead:true)` 注入；app/CLI
+  要求 edit+observe+显式 `SLH_CAPABILITY_MANIFEST_READ`，默认/只读工具集均无；只读
+  单文件≤64KiB严格UTF8+JSON schema/重复键校验，输出摘要/sha不回显raw片段内容，
+  不安装/启用/执行/写文件；不是完整插件宿主。
 - **审批请求显示字段**：domain `SlhInputApprovalRequest` 构造器强制 toolName 合法标识、
   target/actions 非空无 ASCII 控制字符、单项≤4096、actions1..32、总≤16384；
   非法同步抛 ArgumentError（边界/单行，不替代工具层语义脱敏）。
@@ -268,8 +273,8 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)   # 仅在需要/对应步骤时；报告平台/结果
 ```
 
-最近基线（2026-12-21 LH-186 后）：389 测试（domain 62/contracts 2/adapters 262/UI 38/app 25）、
-格式 154 文件、架构 81 文件、Windows Release 成功。不要无解释降测试；如改变基线
+最近基线（2026-12-21 LH-187 后）：393 测试（domain 62/contracts 2/adapters 266/UI 38/app 25）、
+格式 155 文件、架构 81 文件、Windows Release 成功。不要无解释降测试；如改变基线
 解释原因。实际运行结果决定汇报，不把旧数据当当前证据。运行参考仓库脚本/外部
 下载不要越界；引用 external URL 记录来源，参考快照 commit/许可证必须带上。
 

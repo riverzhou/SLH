@@ -70,5 +70,10 @@ workspace tool/gate、插件安装或执行。整份ADR仍Proposed，下一实�
   code-units、深度16、节点2000、重复键/Unicode转义别名/嵌套fragment重复拒绝，
   通过后jsonDecode再复用严格Map decoder；Map新增unpaired UTF-16 surrogate拒绝；
   6 domaintests通过。仍无文件I/O/tool/gate/输出UI/签名/安装执行，不声称插件可用。
-- 剩余未决：workspace只读文件读取/审计工具/摘要输出、provenance/来源签名/卸载/
+- 2026-12-21 LH-187 实现受控只读工具 `capability_manifest_audit(path)`：仅显式
+  `capabilityManifestRead` opt-in（app/CLI为 edit+observe+process env gate）注入，
+  默认/只读工厂无工具；复用canonical/symlink containment、≤64KiB严格UTF-8、LH-186
+  JSON decoder；输出仅摘要/计数/sha，不泄露raw prompt content/evidence/limitations，
+  不安装/启用/执行、不写文件；4 adapter tests。未新增审批/UI/存储/网络/后台。
+
   真实安装隔离/模型效果与UI；继续按Proposed未决验收点另行实现。

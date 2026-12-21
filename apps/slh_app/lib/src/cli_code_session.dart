@@ -35,6 +35,7 @@ CliCodeSession? buildCliCodeSession({
   required String? workspace,
   String? codeMode,
   bool observe = false,
+  bool capabilityManifestRead = false,
   bool workingSetContext = false,
   String? bashPath,
   String? browserPath,
@@ -104,7 +105,12 @@ CliCodeSession? buildCliCodeSession({
     tools = createReadOnlyWorkspaceTools(workspacePath);
   } else {
     tools = [
-      ...createCodingWorkspaceTools(workspacePath, bashPath: bashPath),
+      ...createCodingWorkspaceTools(
+        workspacePath,
+        bashPath: bashPath,
+        capabilityManifestRead:
+            observe && effectiveMode == 'edit' && capabilityManifestRead,
+      ),
       if (observe)
         ...createObservationTools(workspacePath, browserPath: browserPath),
       if (broker != null)
