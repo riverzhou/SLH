@@ -2433,13 +2433,33 @@ readInstalledManifest(id)`：重新校验store记录/≤64KiB strict decode/id�
 lh270-capability-activation-task-scope.md、lh272-read-installed-manifest.md、
 lh273-installed-activation-service.md 与 quality §4.356、§4.360、§4.362、§4.363。
 
+**LH-277–283 补充（2026-12-22，用户确认仅声明型模板后的 CLI 接线）**：
+用户回复“按你的建议做”，确认最小边界：仅声明型 prompt/tool 模板贡献，不允许
+插件代码/子进程/FFI/原生DLL/网络/后台常驻；逐次审批、预算、默认关闭、不自动执行；
+未新增签名/来源认证门槛（本地未验证标记），持久化/隐私沿用现有显式store。
+LH-277 `InstalledCapabilityPromptPlan`/planPromptContributionForLease：store重验
+manifest、gate active lease、id/version/scope/预算匹配，否则null；LH-278有界
+`renderCapabilityPromptContribution`（≤12000，fail-closed不输出半段/明确untrusted标记）；
+LH-279 `CapabilityPromptContext.render` 按id排序逐项重验合并；LH-280 app
+`activateCliCapabilityPromptContext` 复用终端promptCliInputApproval逐id y/yes审批；
+LH-281 `slh_chat --capability-store`+重复`--capability-id`（同用1..8）在gateway/网络
+前批准后将workingSet+capability动态区交HarnessPromptAssembler（stable prefix不变；
+默认无flags旧行为）；LH-282真实assembler动态区/前缀回归；LH-283真实
+OpenAiResponsesGateway→本机loopback HttpServer捕获instructions含capability动态区/
+STABLE前缀并收到mock文本（测试内fake读入，无外网）。最新全量**533测试**
+（domain95/contracts2/adapters310/UI48/app78）、format207、arch107、Windows Release。
+**限制：无真实交互终端子进程完整E2E/桌面走查、无tool模板schema/工具注入/插件
+代码执行/沙箱；仅声明型prompt片段动态上下文。** 详见 lh277–lh283 任务卡与
+quality §4.367–4.373。
+
 ### C6. 可选能力宿主与插件
 
 MCP、ACP、后台任务、长期 memory、轨迹/插件市场等仍是**已登记的候选**，不是承诺。
 每项另立任务卡 + ADR + manifest（id/version/权限/scope/预算/质量证据/卸载），先做
 最小真实只读场景，默认关闭、关闭零影响、可卸载、可审计。任何 capability 不得直接往
 稳定前缀堆文本；提示贡献必须是可枚举、有版本、有预算的片段。当前 P2 的
-manifest/switch/budget 纯 domain 骨架可供接缝，但尚无真实插件安装。
+manifest/switch/budget 纯 domain 骨架可供接缝；已有声明副本安装store与声明型
+prompt片段动态上下文接线，但尚无真实可执行插件宿主/沙箱。
 
 ## 4. 横向工作流（每阶段只做最小必要）
 

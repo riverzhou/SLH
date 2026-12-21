@@ -8983,6 +8983,13 @@ flutter analyze
   成功（7.8s）。回滚：移除新增test/本记录即回LH-282。本地提交（未 push/tag）：
   `d750182` — `test: verify approved capability context in loopback model request`；详见
   [lh283 任务卡](tasks/lh283-capability-loopback-request-test.md#3-提交)。
+### 4.374 LH-284 roadmap 同步 LH-277–283 声明型模板与 CLI 接线（2026-12-22，仅 docs）
+- `docs/roadmap.md` C6 段补用户确认的仅声明型模板边界、LH-277计划/278渲染/
+  279context/280终端approval/281 flags wiring/282 assembler/283 loopback证据及
+  限制（无真实交互终端子进程E2E/桌面走查/tool模板/执行/沙箱）；更新C6末尾
+  “尚无真实插件安装”为已有声明store/声明型prompt动态上下文但无真实可执行宿主。
+- 仅docs，保持CRLF最小diff；不重跑全量门，基线仍533/format207/arch107；详见
+  [lh284 任务卡](tasks/lh284-roadmap-cli-capability-milestone.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
