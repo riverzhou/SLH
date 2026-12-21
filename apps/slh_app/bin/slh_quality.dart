@@ -6,6 +6,15 @@ import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_contracts/slh_contracts.dart';
 import 'package:slh_domain/slh_domain.dart';
 
+String _clipUtf16Head(String text, int maxChars) {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 0) return '';
+  var end = maxChars;
+  final lastUnit = text.codeUnitAt(end - 1);
+  if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
+  return text.substring(0, end);
+}
+
 const _usage = '''
 Usage: dart run apps/slh_app/bin/slh_quality.dart --model <id> [options]
 
@@ -352,7 +361,7 @@ Future<Map<String, Object?>> _runTask({
   }
   stopwatch.stop();
   final text = answer.toString();
-  record['answer'] = text.length > 4000 ? text.substring(0, 4000) : text;
+  record['answer'] = _clipUtf16Head(text, 4000);
   record['latencyMs'] = stopwatch.elapsedMilliseconds;
   record['completed'] = completed != null && streamError == null;
   record['error'] = streamError;

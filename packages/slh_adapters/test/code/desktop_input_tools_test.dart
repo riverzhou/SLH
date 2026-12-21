@@ -28,6 +28,21 @@ void _setWindowText(int hwnd, String text) {
   }
 }
 
+bool _hasUnpairedSurrogate(String text) {
+  for (var i = 0; i < text.length; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      if (i + 1 >= text.length) return true;
+      final next = text.codeUnitAt(i + 1);
+      if (next < 0xDC00 || next > 0xDFFF) return true;
+      i++;
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void main() {
   late Directory workspace;
   setUp(() {
@@ -426,6 +441,26 @@ void main() {
       expect(approvals, 1);
       final tree = win32.readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100);
       expect(tree.nodes.any((node) => node.name.contains('Invoked')), isFalse);
+    },
+  );
+
+  test(
+    'desktop window title truncation keeps UTF-16 surrogate pairs intact',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      _setWindowText(hwnd, 'A${'😀' * 250}');
+      final title = win32
+          .listWin32Windows()
+          .firstWhere((entry) => entry.hwnd == hwnd)
+          .title;
+      expect(title.length, lessThanOrEqualTo(300));
+      expect(_hasUnpairedSurrogate(title), isFalse);
+      expect(title.startsWith('A😀'), isTrue);
+      expect(title.endsWith('😀'), isTrue);
+      expect(title.runes.length, 150);
     },
   );
 

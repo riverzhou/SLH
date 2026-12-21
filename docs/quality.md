@@ -5175,6 +5175,27 @@ flutter analyze
   代码审计覆盖，未各自做真实工具行为测试；未全仓审计所有 substring；未做真实
   provider UTF-8 编码端到端/其他平台/真实模型 A/B；完整 CUA/工程深化待续。
 
+### 4.150 LH-123 截断审计收尾（Windows 标题/质量报告 answer，2026-12-21）
+- 复查直接 `substring(0,…)` 后剩余面向内容截断仅两处，修复（R1+0）：
+  - `win32_desktop.dart` `_windowTitle` 300 chars 上限：
+    >300 时 end=300；若 codeUnitAt(end-1) 为 high surrogate(D800..DBFF) end--；
+    substring 不拆 emoji。GetWindowText 容量1024/单行化/300上限/其他字段不变。
+  - `apps/slh_app/bin/slh_quality.dart`：新增文件内 `_clipUtf16Head`；
+    `record['answer'] = _clipUtf16Head(text,4000)`；评分/请求/输出/key处理不变。
+  - 其余剩余 grep 命中确认：安全 helper 内/newline 前/ UTF-16 edit offset 应用/
+    ASCII hash hex/tab 定位/剥 ASCII 后缀；不改语义。
+- 新真实测试 `desktop window title truncation keeps UTF-16 surrogate pairs
+  intact`：真实 Win32 探针 SetWindowTextW `'A' + '😀'*250`（UTF-16 length501）；
+  `listWin32Windows()` 该 hwnd.title 断言 length≤300、无孤立 surrogate、
+  startsWith('A😀')、endsWith('😀')、runes.length=150（A+149 emoji）；旧
+  substring(0,300) 会包含 index299 high surrogate。定向 passed。
+- slh_quality answer helper 仅代码审计，无独立单测/未运行真实质量评估。
+- 自动化证据（**343 测试**通过：domain47/contracts2/adapters233/UI36/app25；
+  format143、arch74、`flutter analyze` 无问题、Windows Release 成功）：
+  无新依赖/存储。
+- 未验证/限制：quality helper 未行为测试；未做真实 provider UTF-8 编码端到端/
+  其他平台/真实模型 A/B；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -900,7 +900,11 @@ String _windowTitle(_Win32DesktopApi api, Pointer<Void> hwnd) {
     if (copied <= 0) return '';
     final title = _readBoundedUtf16(buffer, copied);
     final oneLine = title.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return oneLine.length <= 300 ? oneLine : oneLine.substring(0, 300);
+    if (oneLine.length <= 300) return oneLine;
+    var end = 300;
+    final lastUnit = oneLine.codeUnitAt(end - 1);
+    if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) end--;
+    return oneLine.substring(0, end);
   } finally {
     calloc.free(buffer);
   }
