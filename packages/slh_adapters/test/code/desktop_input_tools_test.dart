@@ -709,6 +709,71 @@ void main() {
   );
 
   test(
+    'desktop_scroll posts approved single up and down wheel notches',
+    () async {
+      if (!Platform.isWindows) return;
+      final probe = await _startInputProbe();
+      addTearDown(() => _stopProbe(probe));
+      final hwnd = await probe.hwnd;
+      final row = win32.listWin32Windows().firstWhere(
+        (entry) => entry.hwnd == hwnd,
+      );
+      final broker = SlhInputApprovalBroker();
+      final requests = <SlhInputApprovalRequest>[];
+      broker.setHandler((request, cancel) async {
+        requests.add(request);
+        return const SlhInputApprovalDecision.approved();
+      });
+      final wheelTool = createControlledInputTools(
+        workspace.path,
+        approvalBroker: broker,
+        browserInteract: false,
+        desktopInteract: true,
+        desktopRawMouse: true,
+        desktopProcessAllowlist: {row.processName.toLowerCase()},
+      ).singleWhere((tool) => tool.spec.name == 'desktop_scroll');
+      final invalid = await wheelTool.call({
+        'hwnd': hwnd,
+        'x': 100,
+        'y': 100,
+        'direction': 'sideways',
+      });
+      expect(invalid.isError, isTrue);
+      expect(invalid.text, contains('direction must be up or down'));
+      expect(requests, isEmpty);
+      for (final entry in [('up', 'Wheel up 1'), ('down', 'Wheel down 2')]) {
+        final result = await wheelTool.call({
+          'hwnd': hwnd,
+          'x': 100,
+          'y': 100,
+          'direction': entry.$1,
+        });
+        expect(result.isError, isFalse, reason: result.text);
+        expect(result.text, contains('direction: ${entry.$1}'));
+        var names = <String>[];
+        for (var attempt = 0; attempt < 100; attempt++) {
+          names = win32
+              .readWin32UiaTree(hwnd, maxDepth: 8, maxNodes: 100)
+              .nodes
+              .map((node) => node.name)
+              .toList();
+          if (names.contains(entry.$2)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(names, contains(entry.$2));
+      }
+      expect(requests, hasLength(2));
+      expect(requests.first.toolName, 'desktop_scroll');
+      expect(requests.first.actions.join('\n'), contains('120'));
+      expect(
+        requests.last.actions.join('\n'),
+        contains('mouse wheel down (-120)'),
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test(
     'desktop_drag sends approved held-button movement between client points',
     () async {
       if (!Platform.isWindows) return;

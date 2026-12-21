@@ -14,6 +14,13 @@ final class _ClientRect extends Struct {
   external int bottom;
 }
 
+final class _ClientPoint extends Struct {
+  @Int32()
+  external int x;
+  @Int32()
+  external int y;
+}
+
 ({int width, int height})? win32ClientSize(int hwnd) {
   if (!Platform.isWindows) return null;
   final user32 = DynamicLibrary.open('user32.dll');
@@ -92,4 +99,47 @@ bool postWin32ClientLeftDrag(int hwnd, int fromX, int fromY, int toX, int toY) {
       post(window, 0x0201, 1, start) != 0 &&
       post(window, 0x0200, 1, end) != 0 &&
       post(window, 0x0202, 0, end) != 0;
+}
+
+/// Posts one wheel notch (+120 up or -120 down) at a client-area point.
+bool postWin32ClientWheel(int hwnd, int x, int y, {required bool up}) {
+  if (!Platform.isWindows) {
+    throw StateError('Windows mouse input is Windows-only.');
+  }
+  if (x < 0 || y < 0 || x > 0xFFFF || y > 0xFFFF) {
+    throw ArgumentError('Client coordinates are outside message range.');
+  }
+  final user32 = DynamicLibrary.open('user32.dll');
+  final point = calloc<_ClientPoint>()
+    ..ref.x = x
+    ..ref.y = y;
+  try {
+    final clientToScreen = user32
+        .lookupFunction<
+          Int32 Function(Pointer<Void>, Pointer<_ClientPoint>),
+          int Function(Pointer<Void>, Pointer<_ClientPoint>)
+        >('ClientToScreen');
+    if (clientToScreen(Pointer<Void>.fromAddress(hwnd), point) == 0) {
+      return false;
+    }
+    final screenX = point.ref.x & 0xFFFF;
+    final screenY = point.ref.y & 0xFFFF;
+    final delta = up ? 120 : -120;
+    final wheelParam = (delta & 0xFFFF) << 16;
+    final screenParam = (screenY << 16) | screenX;
+    final post = user32
+        .lookupFunction<
+          Int32 Function(Pointer<Void>, Uint32, UintPtr, IntPtr),
+          int Function(Pointer<Void>, int, int, int)
+        >('PostMessageW');
+    return post(
+          Pointer<Void>.fromAddress(hwnd),
+          0x020A,
+          wheelParam,
+          screenParam,
+        ) !=
+        0;
+  } finally {
+    calloc.free(point);
+  }
 }

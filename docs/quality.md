@@ -6055,6 +6055,27 @@ flutter analyze
   修饰键/滚轮/其它按钮/真实光标/高DPI/其它平台/真实模型A/B；不保证app行为；仅post
   消息证据；Windows-first CUA/工程深化待续。
 
+### 4.193 LH-155 Windows desktop_scroll 审批后单格 up/down 滚轮消息（2026-12-21）
+- 生产：win32_desktop_mouse.dart新 `_ClientPoint`/postWin32ClientWheel(hwnd,x,y,
+  up:bool)；ClientToScreen屏幕点，wheelParam=(delta&0xFFFF)<<16 up120/down-120，
+  PostMessageW WM_MOUSEWHEEL0x020A到显式hwnd；范围0..0xFFFF/WinOnly；失败false。
+  observation_tools desktopRawMouse=true同时追加desktop_scroll(hwnd,x,y,direction
+  up/down schema)；handler逐调用审批toolName desktop_scroll/bounded target/actions
+  wheel direction±120/client coords/one WM_MOUSEWHEEL；denied零消息；批准后current/
+  minimized/identity/client area重验；failure error未确认；成功提示read-only观察；
+  无新文件/依赖/存储/网络/app gate变化；format151/arch80不变。
+- 测试：fixture WndProc WM_MOUSEWHEEL0x020A解析signed高word，状态Wheel up|down N
+  与_wheels累计；新真实Windows test `desktop_scroll posts approved single up and
+  down wheel notches`：direction sideways preapproval error/requests空；up(100,100)
+  →真实UIA状态Wheel up1；down→Wheel down2；requests2 toolName desktop_scroll/
+  actions含120及down(-120)；定向passed。新增1 test：adapters254→**255**，
+  总测试368→**369**。
+- 自动化证据（**369 测试**通过：domain49/contracts2/adapters255/UI38/app25；
+  format151、架构80文件0违规、`flutter analyze`无问题、Windows Release成功）。
+- 未验证/限制：仅自建WndProc；未验证真实第三方/滚轮方向映射/滚动条/横向/多次/
+  速度/高DPI/多显示器/其它平台/真实模型A/B；不恢复未实现ScrollPattern；
+  Windows-first CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -2575,6 +2575,45 @@ List<SlhAgentTool> createControlledInputTools(
           processAllowlist: desktopProcessAllowlist,
         ),
       ),
+    if (desktopRawMouse)
+      _ObservationTool(
+        spec: const SlhToolSpec(
+          name: 'desktop_scroll',
+          description:
+              'Controlled Windows mouse-wheel notch via PostMessageW only, '
+              'after explicit per-call user approval. Explicit visible '
+              'non-minimized allowlisted top-level hwnd; x/y client pixels '
+              'must be inside GetClientRect. direction up/down sends exactly '
+              'one +/-120 WM_MOUSEWHEEL to that window only (screen point via '
+              'ClientToScreen). No cursor movement, global hook, focus, '
+              'activation, scrollbar drag, text or legacy ScrollPattern. '
+              'Denial/cancel/no surface sends nothing; single-use approval; '
+              'delivery is not confirmation of app behavior. Windows only.',
+          displayName: '受控桌面窗口滚轮',
+          readOnly: false,
+          maxOutputChars: 4000,
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'hwnd': {'type': 'integer', 'minimum': 1},
+              'x': {'type': 'integer', 'minimum': 0, 'maximum': 4095},
+              'y': {'type': 'integer', 'minimum': 0, 'maximum': 4095},
+              'direction': {
+                'type': 'string',
+                'enum': ['up', 'down'],
+              },
+            },
+            'required': ['hwnd', 'x', 'y', 'direction'],
+            'additionalProperties': false,
+          },
+        ),
+        run: (input) => _desktopWheel(
+          root,
+          input,
+          approvalBroker: approvalBroker,
+          processAllowlist: desktopProcessAllowlist,
+        ),
+      ),
   ];
 }
 
@@ -3284,6 +3323,113 @@ _captureInteractScreenshot(_CdpClient client) async {
     width: width,
     height: height,
     digest: sha256.convert(bytes).toString(),
+  );
+}
+
+Future<SlhToolResult> _desktopWheel(
+  Directory root,
+  Map<String, Object?> input, {
+  required SlhInputApprovalBroker approvalBroker,
+  required Set<String> processAllowlist,
+}) async {
+  if (!Platform.isWindows) {
+    return const SlhToolResult.error(
+      'desktop_scroll is currently implemented for Windows only.',
+    );
+  }
+  final hwnd = input['hwnd'];
+  final x = input['x'];
+  final y = input['y'];
+  final direction = input['direction'];
+  if (hwnd is! int || hwnd <= 0) {
+    return const SlhToolResult.error(
+      'hwnd must be a positive integer reported by desktop_list_windows.',
+    );
+  }
+  if (x is! int || y is! int || x < 0 || y < 0 || x > 4095 || y > 4095) {
+    return const SlhToolResult.error(
+      'x and y must be non-negative client coordinates up to 4095.',
+    );
+  }
+  if (direction is! String || !const ['up', 'down'].contains(direction)) {
+    return const SlhToolResult.error('direction must be up or down.');
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Window is not a visible non-minimized top-level window; no wheel '
+      'message was sent.',
+    );
+  }
+  final rows = listWin32Windows().where((row) => row.hwnd == hwnd);
+  if (rows.isEmpty ||
+      !processAllowlist.contains(rows.first.processName.toLowerCase())) {
+    return const SlhToolResult.error(
+      'Window is not in the desktop input allowlist; no wheel message was '
+      'sent.',
+    );
+  }
+  final window = rows.first;
+  final size = win32ClientSize(hwnd);
+  if (size == null || x >= size.width || y >= size.height) {
+    return const SlhToolResult.error(
+      'x/y are outside the current window client area; no wheel message was '
+      'sent.',
+    );
+  }
+  final delta = direction == 'up' ? 120 : -120;
+  final request = SlhInputApprovalRequest(
+    toolName: 'desktop_scroll',
+    target:
+        'hwnd $hwnd · ${_boundedApprovalField(window.processName, 120)} · '
+        '${_boundedApprovalField(window.title, 200)}',
+    actions: [
+      'mouse wheel $direction ($delta) at client ($x, $y) inside '
+          '${size.width}x${size.height}',
+      'PostMessageW one WM_MOUSEWHEEL to this window only; no cursor '
+          'movement/global hook/focus/activation; one approval',
+    ],
+  );
+  final decision = await approvalBroker.request(request);
+  if (!decision.approved) {
+    return SlhToolResult.error(
+      'Input approval denied '
+      '(${_boundedApprovalField(decision.reason ?? 'denied', 120)}): no wheel '
+      'message was sent.',
+    );
+  }
+  if (!isCurrentTopLevelWindow(hwnd) || isWin32WindowMinimized(hwnd)) {
+    return const SlhToolResult.error(
+      'Approved window is no longer visible and non-minimized; no wheel '
+      'message was sent.',
+    );
+  }
+  final fresh = listWin32Windows().where((row) => row.hwnd == hwnd);
+  final freshSize = win32ClientSize(hwnd);
+  if (fresh.isEmpty ||
+      fresh.first.processName != window.processName ||
+      fresh.first.title != window.title ||
+      freshSize == null ||
+      x >= freshSize.width ||
+      y >= freshSize.height) {
+    return const SlhToolResult.error(
+      'Approved window identity or client area changed; no wheel message was '
+      'sent.',
+    );
+  }
+  if (!postWin32ClientWheel(hwnd, x, y, up: direction == 'up')) {
+    return const SlhToolResult.error(
+      'Windows wheel message failed; delivery is not confirmed.',
+    );
+  }
+  return SlhToolResult(
+    text:
+        'Controlled Windows mouse wheel completed after per-call user '
+        'approval (PostMessageW WM_MOUSEWHEEL to hwnd $hwnd only; one '
+        '$delta notch; no cursor movement/focus/activation/global hook).\n'
+        'direction: $direction\n'
+        'client: ($x, $y) in ${freshSize.width}x${freshSize.height}\n'
+        'Delivery of the posted message is not confirmation of application '
+        'behavior; verify resulting state with read-only observation.',
   );
 }
 
