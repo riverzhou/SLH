@@ -6571,6 +6571,10 @@ flutter analyze
 - 限制：仅本机headless Chrome/Edge loopback自建按钮；未验证其它浏览器/平台/第三方/
   CSS悬停菜单/延迟tooltip/触屏/真实模型A/B；Windows-first CUA待续。
 
+### 4.237 架构与C4状态索引同步到 LH-175（2026-12-21，文档）
+- architecture/C4 status更新LH-175及browser hover；当前372 tests/format151/arch80/
+  Release（§4.236）。纯文档，无生产/测试/依赖变化；不宣称整体CUA完成。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
