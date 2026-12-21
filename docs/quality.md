@@ -6665,6 +6665,17 @@ flutter analyze
   不把temp外部工具挂载后的真实证据声称为默认随包能力。当前基线374 tests/
   format151/arch80；目标active，历史高负载timeout风险保留。
 
+### 4.246 F# FsAutoComplete preset调查：未启用、已回滚（2026-12-21）
+- temp安装fsautocomplete0.88.3到系统temp（非repo）尝试接入F#内置与系统temp
+  --state-directory；未restore时真实symbols报Library.fs不在LoadedProjects、
+  diagnostics30s timeout，但源仍在。探针先dotnet restore(exit0)后仍symbols error/
+  diagnostics timeout，随后目录列表不见原Library.fs（只剩obj/probe.fsproj）。
+  根因未明，不能排除server删改源文件，违反只读工具边界风险，故不启用。
+- 全部registry/client试验改动已git restore；无F# preset/launcher helper/死代码
+  留存。无新增仓库依赖/测试；当前HEAD176564d绿色基线374 tests/format151/arch80/
+  Release（§4.244/4.245）。记录docs/tasks/lh179-fsharp-preset-investigation.md；
+  temp外部工具不影响仓库，可人工清。目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
