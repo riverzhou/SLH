@@ -645,7 +645,7 @@ dart format --output=none --set-exit-if-changed apps/slh_app/lib apps/slh_app/bi
 (cd apps/slh_app && flutter build windows)
 ```
 
-最近全量验证（2026-12-22 LH-281 后）：**532 测试通过**（domain 95、contracts 2、adapters 310、
+最近全量验证（2026-12-22 LH-282 后）：**532 测试通过**（domain 95、contracts 2、adapters 310、
 UI 48、app 77），格式 207 文件、架构 107 文件 0 违规、analyze 无问题、
 Windows Release 构建成功。未来以实际命令重新验证，不把本段当永久保证。
 

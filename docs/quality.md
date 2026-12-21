@@ -8953,6 +8953,18 @@ flutter analyze
   LH-280。本地提交（未 push/tag）：`bed904b` —
   `feat: wire approved capability context into CLI dynamic prompt`；详见
   [lh281 任务卡](tasks/lh281-cli-capability-flags-wiring.md#4-提交)。
+### 4.372 LH-282 审批能力动态上下文进入 prompt 组装回归（2026-12-22，仅 test）
+- 扩app `cli_capability_activation_test.dart` 成功用例（无新计数，仍app77/总532）：
+  获批context+compose创建真实HarnessPromptAssembler(stableInstructions
+  STABLE_PREFIX_SENTINEL,dynamicContextProvider:combined)；assemble后stablePrefix
+  exact sentinel，dynamicContext含WS_CONTEXT/RAW_PROMPT_SENTINEL/session-approved
+  local declaration，systemPrompt以stable前缀+空行开始。仅test，无生产/执行/
+  网络变化；format207/arch107不变。限制：真实assembler输出验证，不是真实终端
+  模型HTTP请求/桌面走查；全量（默认env，未设SLH_* gates/server路径；单次完整
+  通过）：architecture107文件0违规、`flutter analyze`无问题、format207文件0改；
+  domain95、contracts2、adapters310、UI48、app77，总计 **532** 测试；Windows
+  Release构建成功（7.2s）。回滚：移除新增断言/记录即回LH-281。
+  本地提交见 [lh282 任务卡](tasks/lh282-assembled-capability-context-test.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

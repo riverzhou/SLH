@@ -51,6 +51,14 @@
   （stable prefix不变）；默认无flags时旧行为不变。仍声明型prompt片段，无执行/
   工具注入/子进程/FFI/网络。
 
+### 动态上下文进入 prompt 组装回归（LH-282，2026-12-22，仅 test）
+
+- 扩app CLI capability成功test：使用真实 HarnessPromptAssembler.assemble 验证
+ 批准的 capability+workingSet provider 输出进入 dynamicContext（含
+  session-approved local declaration/RAW内容/WS_CONTEXT），stablePrefix exact
+  sentinel、systemPrompt以stable前缀+空行开始；仍是组装层验证，非真实交互终端
+  模型HTTP请求。
+
 ## 背景与目标
 
 ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运行；roadmap C6 的

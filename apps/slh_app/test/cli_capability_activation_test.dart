@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slh_adapters/slh_adapters.dart';
 import 'package:slh_app/src/cli_capability_activation.dart';
+import 'package:slh_domain/slh_domain.dart';
 
 String _cliDartExecutable() {
   final sep = Platform.pathSeparator;
@@ -91,6 +92,22 @@ void main() {
       capability: context,
     );
     expect(onlyCapability!(), context.render());
+    final assembler = HarnessPromptAssembler(
+      stableInstructions: 'STABLE_PREFIX_SENTINEL',
+      dynamicContextProvider: combined,
+    );
+    final assembled = assembler.assemble(
+      SessionState(id: 'cli-cap-test', history: const []),
+      Budget(contextWindow: 4096, maxOutputTokens: 512),
+    );
+    expect(assembled.stablePrefix, 'STABLE_PREFIX_SENTINEL');
+    expect(assembled.dynamicContext, contains('WS_CONTEXT'));
+    expect(assembled.dynamicContext, contains('RAW_PROMPT_SENTINEL'));
+    expect(
+      assembled.dynamicContext,
+      contains('session-approved local declaration'),
+    );
+    expect(assembled.systemPrompt, startsWith('STABLE_PREFIX_SENTINEL\n\n'));
     expect(writes.join('\n'), contains('capability_activate'));
     expect(writes.join('\n'), contains('cli.capability.alpha@v2'));
     expect(writes.join('\n'), contains('in-memory session lease'));
