@@ -8838,6 +8838,13 @@ flutter analyze
   移除service/导出/test/文档即回LH-272。本地提交（未 push/tag）：`5f32850` —
   `feat: activate verified installed declarations through approval gate`；详见
   [lh273 任务卡](tasks/lh273-installed-activation-service.md#4-提交)。
+### 4.364 LH-274 roadmap 同步 C6 声明读取→审批租约链（2026-12-22，仅 docs）
+- `docs/roadmap.md` C6 段补 LH-266–273 摘要：CapabilityActivationGate/Lease
+  审批、session/task scope、重叠审批回归、store.readInstalledManifest可信读取、
+  InstalledCapabilityActivationService 只激活校验安装声明；明确仍无真实 host
+  wiring/注入/权限执行/沙箱；不改生产/测试/基线（仍528/format205/arch106）。
+- 仅docs，保持roadmap CRLF最小diff；未重跑全量门；详见
+  [lh274 任务卡](tasks/lh274-roadmap-c6-activation-sync.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

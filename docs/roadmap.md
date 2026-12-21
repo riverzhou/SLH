@@ -2418,6 +2418,21 @@ app新 capability_declaration_loader 调 store.listInstalled→UI摘要，main�
 Release48.6s。限制：只读列表，无真实桌面截图/TTY走查。详见
 docs/tasks/lh264-capability-declaration-viewer-ui.md 与 quality §4.354。
 
+**LH-266–273 补充（2026-12-22，C6 声明读取→审批租约链）**：
+LH-266 纯domain `CapabilityActivationGate`/不可伪造 `CapabilityActivationLease`：
+复用既有 `SlhInputApprovalBroker` 的单次request/decision，无surface/denied/
+cancel/disposed fail-closed；LH-270 补 explicit session/task scope（默认session，
+仅manifest allowedScopes，审批动作按scope显示，同id异scope需先revoke）；LH-271
+补重叠审批不创建并发租约与revokeAll回归。LH-272 `CapabilityManifestInstallStore.
+readInstalledManifest(id)`：重新校验store记录/≤64KiB strict decode/id与记录名，
+缺失null/tamper抛FormatException；LH-273 `InstalledCapabilityActivationService`
+只把经readInstalledManifest校验的声明交gate，缺失/未允许scope不调审批；新增
+2 adapters tests（adapters307→309、总526→528、format205、arch106）。**仍仅
+声明/审批状态/可信读取库primitive：无真实host wiring、prompt/tool注入、权限授予、
+插件代码执行或隔离沙箱。** 详见 docs/tasks/lh266-capability-activation-lease.md、
+lh270-capability-activation-task-scope.md、lh272-read-installed-manifest.md、
+lh273-installed-activation-service.md 与 quality §4.356、§4.360、§4.362、§4.363。
+
 ### C6. 可选能力宿主与插件
 
 MCP、ACP、后台任务、长期 memory、轨迹/插件市场等仍是**已登记的候选**，不是承诺。
