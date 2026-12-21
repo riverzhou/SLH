@@ -215,4 +215,48 @@ final class CapabilityManifestInstallStore {
     records.sort((a, b) => a.id.compareTo(b.id));
     return List.unmodifiable(records);
   }
+
+  /// Removes only this store's own declaration copy for [id].
+  ///
+  /// The source workspace manifest and other files are never touched. A
+  /// missing id returns false; a damaged or tampered stored record throws and
+  /// is not deleted. This slice does not enable or execute anything.
+  bool uninstall(String id) {
+    if (id.isEmpty) return false;
+    final directory = Directory(p.normalize(root.absolute.path));
+    if (!directory.existsSync()) return false;
+    if (FileSystemEntity.typeSync(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const FormatException(
+        'Capability manifest store path is not a directory.',
+      );
+    }
+    final target = _storedFileForId(id);
+    final type = FileSystemEntity.typeSync(target.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return false;
+    if (type != FileSystemEntityType.file) {
+      throw const FormatException(
+        'Stored capability manifest is not a regular file.',
+      );
+    }
+    final bytes = target.readAsBytesSync();
+    if (bytes.length > maxCapabilityManifestInstallBytes) {
+      throw const FormatException(
+        'Stored capability manifest exceeds the 64 KiB bound.',
+      );
+    }
+    final CapabilityManifest manifest;
+    try {
+      manifest = decodeCapabilityManifestJson(utf8.decode(bytes));
+    } on FormatException {
+      throw const FormatException('Stored capability manifest is invalid.');
+    }
+    if (manifest.id != id) {
+      throw const FormatException(
+        'Stored capability manifest id does not match its record name.',
+      );
+    }
+    target.deleteSync();
+    return true;
+  }
 }

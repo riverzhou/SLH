@@ -78,6 +78,17 @@ void main() {
       );
     }, throwsA(isA<FormatException>()));
     expect(store.listInstalled(), hasLength(1));
+    expect(store.uninstall('vendor.plugin.unknown'), isFalse);
+    expect(store.uninstall('vendor.plugin.alpha'), isTrue);
+    expect(store.listInstalled(), isEmpty);
+    expect(source.readAsBytesSync(), orderedEquals(sourceBytes));
+    expect(store.uninstall('vendor.plugin.alpha'), isFalse);
+    final reinstalled = store.installFromWorkspace(
+      workspaceRoot: workspace.path,
+      relativePath: 'manifest.json',
+    );
+    expect(reinstalled.id, installed.id);
+    expect(store.listInstalled(), hasLength(1));
   });
 
   test(

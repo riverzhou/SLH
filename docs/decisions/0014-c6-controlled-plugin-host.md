@@ -78,3 +78,11 @@ ADR0012 的只读审计能验证声明形状，但不证明插件可信或可运
   路径防越界、≤64KiB strict decoder；list 仅元数据，损坏或篡改 fail-closed。
   此库尚未接线 app/UI/CLI/模型工具；条目始终 disabled，无 enable/execute/
   inject/network/新依赖；仍不满足真实启用、审批、隔离或卸载要求。
+
+## 声明存储卸载（LH-259，2026-12-22）
+
+- `CapabilityManifestInstallStore.uninstall(id)` 只删除本 store 的
+  `sha256(id).json` 常规声明副本：缺失 false，损坏/篡改/非普通文件/超限/
+  id不匹配 fail-closed 不删除，校验后删除并允许从仍存在的 workspace 源重新
+  安装；不删源文件/目录/其它文件。仍无 app/UI/CLI/模型工具接线、启用、执行
+  或注入，真实隔离/审批/备份升级仍待后续。

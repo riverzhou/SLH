@@ -8580,6 +8580,23 @@ flutter analyze
   quality即回LH-257。本地提交（未 push/tag）：`25741a8` —
   `feat: add persistent declaration-only capability manifest store`；详见
   [lh258 任务卡](tasks/lh258-persistent-manifest-install-store.md#4-提交)。
+### 4.349 LH-259 manifest 声明存储受控卸载（2026-12-22，仅小幅扩展）
+- `CapabilityManifestInstallStore.uninstall(id)`：空id/缺失false；store非目录/
+  目标非普通文件/超64KiB/strict decoder失败/id不匹配 fail-closed不删除；
+  仅校验通过后删除本store的sha256(id).json副本并返回true；不删源文件/目录/
+  其它文件，之后可重新安装。无新依赖/权限/模型工具/执行/启用/注入。
+- 扩展既有 install store test（无新计数，仍512/adapters307/UI44/app70、
+  format193/arch100）：已知id卸载true→列表空→源字节不变→再次false→可重复
+  安装并列出；未知id false；既有boundary/tamper tests继续。限制：仍只库
+  primitive，无app/UI/CLI接线、无备份/版本升级/真实启用/隔离；损坏记录不删；
+  仅Windows。全量（默认 env，未设 SLH_* gates/server 路径）：首轮完整门中
+  adapters 真实 UIA `desktop_scroll posts approved single up and down wheel
+  notches` 出现一次 `Expected contains 'Wheel up 1'` 失败（其它包通过）；保留
+  原失败、单测隔离重跑通过、默认完整全量门重跑单次通过：architecture100
+  文件0违规、`flutter analyze` 无问题、format193 文件0改；domain89、contracts2、
+  adapters307、UI44、app70，总计 **512** 测试；Windows Release 构建成功（4.6s）。
+  回滚：移除uninstall/新增断言/本卡/ADR追加/quality即回LH-258。本地提交见
+  [lh259 任务卡](tasks/lh259-manifest-store-uninstall.md#3-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
