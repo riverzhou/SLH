@@ -8950,7 +8950,8 @@ flutter analyze
   通过）：architecture107文件0违规、`flutter analyze`无问题、format207文件0改；
   domain95、contracts2、adapters310、UI48、app77，总计 **532** 测试；Windows
   Release构建成功（7.4s）。回滚：移除flags/接线/测试/文档即回
-  LH-280。本地提交见
+  LH-280。本地提交（未 push/tag）：`bed904b` —
+  `feat: wire approved capability context into CLI dynamic prompt`；详见
   [lh281 任务卡](tasks/lh281-cli-capability-flags-wiring.md#4-提交)。
 ## 5. 安全与持久化检查（后续步骤）
 
