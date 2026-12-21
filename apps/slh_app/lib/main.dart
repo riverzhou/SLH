@@ -1,4 +1,4 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +15,7 @@ import 'src/secret_vault.dart';
 import 'src/trace_viewer_loader.dart';
 import 'src/capability_declaration_loader.dart';
 import 'src/file_chat_session_store.dart';
+import 'src/prompt_plugin_loader.dart';
 
 Future<void> main({bool enablePersistence = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +39,11 @@ Future<void> main({bool enablePersistence = true}) async {
   if (enablePersistence) {
     try {
       final store = LocalSettingsStore.forPlatform();
+      final promptPluginCatalog = loadPromptPlugins(
+        Directory(
+          '${store.file.parent.path}${Platform.pathSeparator}plugins${Platform.pathSeparator}skills',
+        ),
+      );
       final backend = await PersistentAppSettingsBackend.load(
         store: store,
         vault: createPlatformSecretVault(store.file.parent),
@@ -65,6 +71,7 @@ Future<void> main({bool enablePersistence = true}) async {
                 ),
               ),
             ),
+            promptPluginCatalogProvider.overrideWithValue(promptPluginCatalog),
           ],
           child: const SlhApp(),
         ),

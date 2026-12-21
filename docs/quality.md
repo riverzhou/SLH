@@ -9136,6 +9136,16 @@ flutter analyze
   contracts2/adapters310/UI53/app81=**541**测试、Windows Release8.8s成功。
   之前一次arch是VirtualAlloc环境瞬时失败，重跑arch+最终整单全绿。未push/tag；
   本地提交：`458c920` — `fix: persist pure-chat sessions and add composer workspace controls`。
+### 4.387 LH-294 工作流 Skill/Prompt 插件首片（2026-12-22）
+- 新UI模型/provider + app loader：`%LOCALAPPDATA%\slh_app\plugins\skills\*.json`
+  `slh.skill.v1`严格schema/长度/大小/数量，坏文件跳过且不回显原文；main注入。
+  输入区插件菜单显示数量/名称/描述/技能目录；选择仅把prompt可见写入输入框，不自动
+  发送、不执行代码。
+- 新loader测试2 + widget测试扩展（插入后gateway无请求）；真实Windows/CUA新构建
+  显示“插件1”菜单，选中“只读代码审查”后输入框出现完整prompt/发送启用/未请求。
+- 全量门ALL_PASS：arch112文件0违规、analyze无问题、format216文件0改、domain95/
+  contracts2/adapters310/UI53/app83=**543**测试、Windows Release45.5s成功。
+  用户追加MCP后调整三件套并记录ADR0015；MCP stdio与项目验证插件尚未实现。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

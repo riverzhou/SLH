@@ -9,6 +9,7 @@ import 'package:slh_domain/slh_domain.dart';
 import '../chat/chat_connection.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_image_picker.dart';
+import '../plugins/prompt_plugins.dart';
 import '../settings/app_settings.dart';
 import '../theme/slh_theme.dart';
 import '../theme/theme_toggle_button.dart';
@@ -118,6 +119,18 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
     unawaited(
       ref.read(chatControllerProvider.notifier).send(text, images: images),
     );
+  }
+
+  void _insertPromptPlugin(PromptPlugin plugin) {
+    final current = _inputController.text.trim();
+    final next = current.isEmpty
+        ? plugin.prompt
+        : '${plugin.prompt}\n\n$current';
+    _inputController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    _inputFocus.requestFocus();
   }
 
   Future<void> _pickImages() async {
@@ -233,7 +246,10 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                       .read(chatControllerProvider.notifier)
                       .respondInputApproval(false),
                 ),
-              _ConversationAccessBar(isStreaming: state.isStreaming),
+              _ConversationAccessBar(
+                isStreaming: state.isStreaming,
+                onPickPrompt: _insertPromptPlugin,
+              ),
               _ConversationComposer(
                 connection: connection,
                 isStreaming: state.isStreaming,
@@ -271,14 +287,19 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
 /// the single source of truth; changing either entry rebuilds the real
 /// connection through [AppSettingsBackend] and never fabricates capability.
 class _ConversationAccessBar extends ConsumerWidget {
-  const _ConversationAccessBar({required this.isStreaming});
+  const _ConversationAccessBar({
+    required this.isStreaming,
+    required this.onPickPrompt,
+  });
 
   final bool isStreaming;
+  final ValueChanged<PromptPlugin> onPickPrompt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = SlhColors.of(context);
     final settings = ref.watch(appSettingsProvider);
+    final plugins = ref.watch(promptPluginCatalogProvider);
     final accessLabel = settings.codeEditEnabled ? '编辑 + bash' : '只读分析';
     final workspaceLabel = workspaceDisplayLabel(settings.workspaceRoot);
     return Container(
@@ -308,6 +329,92 @@ class _ConversationAccessBar extends ConsumerWidget {
                 ),
               ),
             ),
+            PopupMenuButton<String>(
+              key: const Key('composer-plugin-menu'),
+              enabled: !isStreaming && plugins.plugins.isNotEmpty,
+              tooltip: '工作流插件',
+              onSelected: (id) {
+                for (final plugin in plugins.plugins) {
+                  if (plugin.id == id) {
+                    onPickPrompt(plugin);
+                    return;
+                  }
+                }
+              },
+              itemBuilder: (context) => [
+                if (plugins.plugins.isEmpty)
+                  const PopupMenuItem(enabled: false, child: Text('尚无工作流插件'))
+                else
+                  for (final plugin in plugins.plugins)
+                    PopupMenuItem(
+                      value: plugin.id,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(plugin.name),
+                          Text(
+                            plugin.description,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                if (plugins.errors.isNotEmpty)
+                  PopupMenuItem(
+                    enabled: false,
+                    child: Text('${plugins.errors.length} 个插件文件已忽略'),
+                  ),
+                if (plugins.sourceLabel.isNotEmpty)
+                  PopupMenuItem(
+                    enabled: false,
+                    child: Text(
+                      '技能目录：${plugins.sourceLabel}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 10.5),
+                    ),
+                  ),
+              ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.canvas,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: colors.line),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.extension_outlined,
+                      size: 15,
+                      color: colors.accent,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '插件${plugins.plugins.isEmpty ? '' : ' ${plugins.plugins.length}'}',
+                      style: TextStyle(
+                        color: colors.ink,
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: 16,
+                      color: colors.inkMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
             PopupMenuButton<String>(
               key: const Key('composer-permission-menu'),
               enabled: !isStreaming,

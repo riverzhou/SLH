@@ -117,14 +117,25 @@ void main() {
         recentWorkspaces: [workspaceA],
       ),
     );
+    final gateway = ScriptedGateway([]);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           appSettingsBackendProvider.overrideWithValue(settings),
-          chatConnectionProvider.overrideWithValue(
-            testConnection(ScriptedGateway([])),
-          ),
+          chatConnectionProvider.overrideWithValue(testConnection(gateway)),
           chatSessionStoreProvider.overrideWithValue(store),
+          promptPluginCatalogProvider.overrideWithValue(
+            const PromptPluginCatalog(
+              plugins: [
+                PromptPlugin(
+                  id: 'review',
+                  name: '代码审查',
+                  description: '只读审查这个仓库',
+                  prompt: '请做一次只读代码审查，不要修改文件。',
+                ),
+              ],
+            ),
+          ),
         ],
         child: const SlhApp(),
       ),
@@ -188,5 +199,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(chatControllerProvider).sessions, hasLength(1));
     expect(store.data[workspaceB]!.sessions, hasLength(1));
+
+    await tester.tap(find.byKey(const Key('composer-plugin-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('代码审查'));
+    await tester.pumpAndSettle();
+    final composer = tester.widget<TextField>(
+      find.byKey(const Key('composer-input')),
+    );
+    expect(composer.controller!.text, '请做一次只读代码审查，不要修改文件。');
+    expect(gateway.prompts, isEmpty);
   });
 }
