@@ -29,5 +29,5 @@
 ## 4. 验证/提交
 
 - 全量（temp真实JSON/CSS/HTML/YAML/C#/Bash servers env）：结果记 quality §4.250。
-- 本地提交（未push/tag）：`<LH181_FEAT_HASH>` —
+- 本地提交（未push/tag）：`07d6498` —
   `feat: add Bash language server preset`；随后 docs 收尾。
