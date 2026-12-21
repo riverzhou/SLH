@@ -5350,6 +5350,20 @@ flutter analyze
   验证真实云端/本地视觉模型理解图像，也不验证 UI 图像展示；未做跨平台/真实
   模型质量 A/B；完整 CUA/工程深化待续。
 
+### 4.159 LH-128 后重复 adapters 稳定性验证（2026-12-21）
+- 目的：新增真实 browser screenshot→gateway→fake model ImageBlock 集成测试后，
+  复查完整 adapters 套件是否有偶发失败。
+- 结果（完整 compact，每次独立进程）：
+  - LH-128 全量门 run：`00:48 +238: All tests passed!`（提交 `aa5e2db` 前门禁）；
+  - extra run 1（HEAD `15fec8d`，仅文档 closure 差异）：`00:48 +238: All tests passed!`；
+  - extra run 2：`00:48 +238: All tests passed!`；
+  - 原始日志 `/tmp/slh_adapters_lh128_full.log`（首轮）与
+    `/tmp/slh_adapters_lh128_stability_1.log` / `_2.log`（未入库）。
+- 当前 HEAD 的完整门证据沿用 LH-128：348 tests（domain47/contracts2/adapters238/
+  UI36/app25）、format145、架构75文件0违规、`flutter analyze` 无问题、
+  Windows Release 成功；本轮仅额外重跑 adapters，无生产/测试变化。
+- 限制：本机 Windows 三次通过不等于其他平台或无偶发保证；完整 CUA/工程深化待续。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
