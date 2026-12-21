@@ -6597,6 +6597,15 @@ flutter analyze
   dragged1证据，当前372 tests/format151/arch80/Release（§4.238）。纯文档，无生产/
   测试/依赖变化；不宣称整体CUA完成。
 
+### 4.240 LH-176 后重复 adapters 稳定性验证（2026-12-21）
+- HEAD `6a8e131`（生产等同`7b5a7bd`；无生产变化），browser drag新增后的额外默认
+  并行完整adapters：`01:29 +258: All tests passed!`；日志
+  `/tmp/slh_adapters_lh176_stability.log`未入库。
+- 连同LH-176首轮`01:45 +258`及UI/app/Windows Release，当前代码连续两次完整通过；
+  基线372 tests/format151/arch80。
+- 限制：机器高负载偶发timeout风险仍见历史§4.198等；不假称永久稳定/跨平台/真实
+  模型已验收；目标active。
+
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
