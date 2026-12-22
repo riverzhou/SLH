@@ -17,9 +17,14 @@
 
 ## 2. 项目目标与当前状态
 
-SLH 是 Windows-first 的本地 AI 编程开发系统：桌面 app + `slh_chat` CLI，支持
-OpenAI Responses 与 Anthropic Messages 两个协议；模型只保留已注册的
-`deepseek-v4.1-flash` 和本地 Strata `qwen4-35b-a3b-ud-iq4_xs`。
+SLH 是**本地优先、服务本地推理小模型的轻量级 Harness**，追求效率、效能、快速、
+节省；由桌面 app + `slh_chat` CLI 组成，支持 OpenAI Responses 与 Anthropic
+Messages 两个协议；模型只保留已注册的 `deepseek-v4.1-flash` 和本地 Strata
+`qwen4-35b-a3b-ud-iq4_xs`。
+
+**目标平台**：Windows 10/11、macOS 27+、Ubuntu 26.04+、Android、iOS、鸿蒙。
+当前 v1.0-rc1 只在 Windows 10/11 上实现并验收；其他平台是目标，不得写成已支持；
+跨平台实现/验收按 `docs/roadmap.md` 的 D 阶段另开范围，不能拿 Windows 结果背书。
 
 v1.0-rc1 已实现：
 

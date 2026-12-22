@@ -9193,6 +9193,19 @@ flutter analyze
 - AGENTS 改为精简代理手册（必读文档、目标与边界、数据/UI规则、命令、工作流与完成
   定义），细节指向 roadmap/quality/ADR。文档只改README/AGENTS与质量记录；未重跑
   全量门（不影响代码）。随后更新`1.0-rc1` tag并推送双远端（用户当次明确授权）。
+### 4.392 v1.0-rc1 README 最新截图与总目标/平台说明修正（2026-12-22）
+- 用户指出目标被写窄：总目标为**本地优先（服务本地推理小模型）的轻量级Harness**，
+  追求效率/效能/快速/节省，目标平台 Windows10/11、macOS27+、Ubuntu26.04+、
+  Android、iOS、鸿蒙。README/AGENTS已写回；明确当前v1.0-rc1只在Windows实现并
+  验收，其他平台是目标/未验证，不拿Windows结果背书。
+- CUA窗口截图持续`WINDOW_CHANGED`；改用Win32 PrintWindow对当前真实SLH窗口抓
+  2560×1440截图（CUA可访问性树验证状态后）：`docs/assets/v1-workspace-sessions.png`
+  （浅色新会话/工作区/会话列表/上下文）、`v1-plugins-menu.png`（2 Skill+MCP1+
+  验证检查1+技能目录）、`v1-workspace-switcher.png`（路径/最近/新建文件夹并打开）。
+  三图均在README嵌入；workspace/plugin/switcher图中的局域网endpoint经Pillow
+  高斯模糊脱敏，检查不含可读IP；旧docs/assets图不再嵌入README。链接检查README
+  含3图无缺失(AGENTS 0图)；纯docs/图片变更，未重跑代码测试；随后再次重打
+  `1.0-rc1`并双远端force-with-lease更新（用户当次明确要求）。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

@@ -1,14 +1,21 @@
 # Super Light Harness（SLH）
 
-SLH 是一个 **Windows-first 的本地编程开发系统**：由 Flutter 桌面应用和
-`slh_chat` CLI 组成，连接 OpenAI Responses / Anthropic Messages 兼容端点，
-把“理解代码 → 精准修改 → 运行项目验证 → 留下证据”的能力交给模型，
-同时把权限、上下文预算、工具执行和失败边界留在本机。
+SLH 是一个 **本地优先、服务本地推理小模型的轻量级 Harness**，追求
+**效率、效能、快速、节省**：由 Flutter 桌面应用和 `slh_chat` CLI 组成，
+连接 OpenAI Responses / Anthropic Messages 兼容端点，把“理解代码 → 精准修改 →
+运行项目验证 → 留下证据”的能力交给模型，同时把权限、上下文预算、工具执行和
+失败边界留在本机。
+
+**目标平台**：Windows 10/11、macOS 27+、Ubuntu 26.04+、Android、iOS、鸿蒙。
+当前 `v1.0-rc1` **只在 Windows 10/11 上实现并验收**；其他平台是后续目标，
+尚未构建/验证，不代表现在已支持。六平台路线与 D 阶段见
+[docs/roadmap.md](docs/roadmap.md)。
 
 > **当前版本：`v1.0-rc1`（内部候选版，2026-12-22）**
 >
 > 已修复多工作区、会话持久化等可用性问题，并加入三类简单插件。
-> 这是内部试用版，**不是**已签名/已发行的安装包；尚未验证 macOS/Linux/移动端。
+> 这是 Windows-first 的内部试用版，**不是**已签名/已发行的安装包；
+> 其他目标平台尚未实现/验证。
 
 ## 现在能用什么
 
@@ -24,6 +31,26 @@ SLH 是一个 **Windows-first 的本地编程开发系统**：由 Flutter 桌面
 - **三类简单插件**（默认安全关闭，详见下文）：工作流 Skill 包、本地 stdio MCP
   工具、项目验证检查插件。
 - **图片**：单条消息最多 10 张；待发送图片显示 92×70 缩略图并可移除，已发送图片也有缩略图。
+
+## 当前界面截图
+
+以下均为 **v1.0-rc1 Release 真实窗口** 的最新截图（2560×1440，2026-12-22），
+不是旧设计稿；其中局域网 endpoint 已做模糊脱敏，截图未入库真实地址/密钥。
+
+![SLH 工作台：工作区、会话列表、模型与上下文面板](docs/assets/v1-workspace-sessions.png)
+
+*工作台：左侧是当前工作区/会话列表与模型连接；中间是对话区；右侧是上下文预算、
+真实 usage、推理速度与会话用量。*
+
+![SLH 插件菜单：工作流 Skill、MCP 与验证检查](docs/assets/v1-plugins-menu.png)
+
+*插件菜单：工作流 Skill 包（只读代码审查、元宝昨日要闻搜索）、已加载的 MCP
+工具数量、验证检查数量与技能目录；选择 Skill 只插入 prompt，不自动发送。*
+
+![SLH 工作区对话框：切换/关闭/新建文件夹并打开](docs/assets/v1-workspace-switcher.png)
+
+*工作区：路径输入、最近工作区、关闭工作区、新建文件夹并打开、打开并切换。
+当前工作区与只读/编辑权限也可从输入区上方直接打开。*
 
 ## 快速开始
 
@@ -146,8 +173,6 @@ flutter build windows
 | [docs/decisions/0015-v1-simple-plugin-system.md](docs/decisions/0015-v1-simple-plugin-system.md) | 插件系统边界 |
 | [docs/tasks/](docs/tasks/) | 按任务记录的实现/验证细节 |
 
-旧的界面截图已从 README 移除，避免用过期画面误导；请以当前 Release 实际界面为准。
-
 ## 架构一眼看懂
 
 ```text
@@ -202,7 +227,8 @@ CLI 不读取 UI 的 settings/DPAPI；API key 通过环境变量提供。
 
 ## 已知限制（v1.0-rc1）
 
-- 仅 Windows-first 已验收；macOS/Linux/移动端未验证。无安装器、签名或发布渠道。
+- 当前只有 Windows 10/11 已实现并验收；macOS 27+、Ubuntu 26.04+、Android、
+  iOS、鸿蒙是目标平台，尚未验证。无安装器、签名或发布渠道。
 - 没有系统级沙箱；插件/命令以当前用户权限运行，只安装可信的本地配置。
 - MCP：仅本地 stdio 的 tools，无远程 HTTP/OAuth、resources/prompts 或市场；
   每次工具调用冷启动 server；超时清理不保证外部副作用。
