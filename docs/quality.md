@@ -9186,6 +9186,13 @@ flutter analyze
   createWorkspaceFolder做绝对路径/存在拒绝并创建空目录；新app/widget测试。
   未加撤销/已授权列表UI（backlog）。同最终run 551测试/Release35.7s。
   本地提交（未push/tag）：`dc13f97` — `feat: add verification plugins, session approval grants and workspace creation`。
+### 4.391 README / AGENTS 入口文档重写（2026-12-22）
+- README 1109→221行、AGENTS 478→122行；按“当前版本/快速开始/可用功能/三类插件/
+  数据位置/架构/验证/限制/文档索引”重写，删除过期截图嵌入（旧docs/assets文件
+  仍供历史文档引用）及流水账历史；链接检查 README14/AGENTS9 均无缺失。
+- AGENTS 改为精简代理手册（必读文档、目标与边界、数据/UI规则、命令、工作流与完成
+  定义），细节指向 roadmap/quality/ADR。文档只改README/AGENTS与质量记录；未重跑
+  全量门（不影响代码）。随后更新`1.0-rc1` tag并推送双远端（用户当次明确授权）。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
