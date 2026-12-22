@@ -419,6 +419,8 @@ class ChatController extends Notifier<ChatState> {
   String? _activeSessionId;
   bool _sessionsLoaded = false;
   Future<void> _saveQueue = Future<void>.value();
+  final Set<String> _sessionApprovedTools = {};
+  final Set<String> _sessionApprovedMcpServers = {};
 
   void _resetRuntime({bool settleApproval = true}) {
     if (settleApproval) {
@@ -436,6 +438,8 @@ class ChatController extends Notifier<ChatState> {
     _contextManager = null;
     _contextManagerConfig = null;
     _cancelRequested = false;
+    _sessionApprovedTools.clear();
+    _sessionApprovedMcpServers.clear();
   }
 
   @override
@@ -744,9 +748,41 @@ class ChatController extends Notifier<ChatState> {
     _activeCancel?.cancel();
   }
 
+  String _approvalKey(SlhInputApprovalRequest request) =>
+      '${request.toolName}|${request.target}';
+
+  String? _mcpServerName(SlhInputApprovalRequest request) {
+    if (request.toolName != 'mcp_call') return null;
+    final index = request.target.indexOf(' / ');
+    if (index <= 0) return null;
+    return request.target.substring(0, index);
+  }
+
+  bool _isRememberableForSession(SlhInputApprovalRequest request) =>
+      request.toolName == 'mcp_call' || request.toolName == 'plugin_check';
+
+  bool _isSessionApproved(SlhInputApprovalRequest request) {
+    if (_sessionApprovedTools.contains(_approvalKey(request))) return true;
+    final server = _mcpServerName(request);
+    return server != null && _sessionApprovedMcpServers.contains(server);
+  }
+
   /// Explicit decision from the UI approval panel for the single pending
-  /// controlled-input request. Repeated clicks after settlement are no-ops.
-  void respondInputApproval(bool approved) {
+  /// controlled-input request. The optional memory-only grants apply only to
+  /// plugin tools (mcp_call/plugin_check) and reset with the runtime/session.
+  void respondInputApproval(
+    bool approved, {
+    bool rememberForSession = false,
+    bool rememberMcpServer = false,
+  }) {
+    final request = state.pendingInputApproval;
+    if (approved && request != null) {
+      if (rememberForSession && _isRememberableForSession(request)) {
+        _sessionApprovedTools.add(_approvalKey(request));
+      }
+      final server = rememberMcpServer ? _mcpServerName(request) : null;
+      if (server != null) _sessionApprovedMcpServers.add(server);
+    }
     _settlePendingApproval(
       approved
           ? const SlhInputApprovalDecision.approved()
@@ -935,6 +971,9 @@ class ChatController extends Notifier<ChatState> {
       SlhInputApprovalRequest request,
       CancelToken? requestCancel,
     ) async {
+      if (_isSessionApproved(request)) {
+        return const SlhInputApprovalDecision.approved();
+      }
       if (_pendingApprovalDecision != null) {
         return const SlhInputApprovalDecision.denied('approval_in_progress');
       }

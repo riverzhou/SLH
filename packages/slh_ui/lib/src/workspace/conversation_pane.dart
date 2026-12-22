@@ -242,6 +242,12 @@ class _ConversationPaneState extends ConsumerState<ConversationPane> {
                   onApprove: () => ref
                       .read(chatControllerProvider.notifier)
                       .respondInputApproval(true),
+                  onApproveForSession: () => ref
+                      .read(chatControllerProvider.notifier)
+                      .respondInputApproval(true, rememberForSession: true),
+                  onApproveForServer: () => ref
+                      .read(chatControllerProvider.notifier)
+                      .respondInputApproval(true, rememberMcpServer: true),
                   onDeny: () => ref
                       .read(chatControllerProvider.notifier)
                       .respondInputApproval(false),
@@ -300,8 +306,14 @@ class _ConversationAccessBar extends ConsumerWidget {
     final colors = SlhColors.of(context);
     final settings = ref.watch(appSettingsProvider);
     final plugins = ref.watch(promptPluginCatalogProvider);
-    final mcpToolCount =
-        ref.watch(chatConnectionProvider)?.pluginToolNames.length ?? 0;
+    final pluginToolNames =
+        ref.watch(chatConnectionProvider)?.pluginToolNames ?? const <String>[];
+    final mcpToolCount = pluginToolNames
+        .where((name) => name.startsWith('mcp_'))
+        .length;
+    final checkToolCount = pluginToolNames
+        .where((name) => name.startsWith('verify_'))
+        .length;
     final accessLabel = settings.codeEditEnabled ? '编辑 + bash' : '只读分析';
     final workspaceLabel = workspaceDisplayLabel(settings.workspaceRoot);
     return Container(
@@ -372,6 +384,11 @@ class _ConversationAccessBar extends ConsumerWidget {
                   PopupMenuItem(
                     enabled: false,
                     child: Text('MCP 工具：$mcpToolCount 个已加载（调用时逐次审批）'),
+                  ),
+                if (checkToolCount > 0)
+                  PopupMenuItem(
+                    enabled: false,
+                    child: Text('验证检查：$checkToolCount 个已加载（调用时逐次审批）'),
                   ),
                 if (plugins.sourceLabel.isNotEmpty)
                   PopupMenuItem(
@@ -496,11 +513,15 @@ class _InputApprovalPanel extends StatelessWidget {
   const _InputApprovalPanel({
     required this.request,
     required this.onApprove,
+    required this.onApproveForSession,
+    required this.onApproveForServer,
     required this.onDeny,
   });
 
   final SlhInputApprovalRequest request;
   final VoidCallback onApprove;
+  final VoidCallback onApproveForSession;
+  final VoidCallback onApproveForServer;
   final VoidCallback onDeny;
 
   @override
@@ -549,24 +570,39 @@ class _InputApprovalPanel extends StatelessWidget {
               ),
             const SizedBox(height: 4),
             Text(
-              '批准只授权本次调用；拒绝或取消不会执行任何输入，也不会启动临时浏览器。',
+              '批准只授权本次调用；本会话允许仅保存在内存，换会话/工作区或重启即失效。拒绝或取消不会执行。',
               style: TextStyle(color: colors.inkMuted, fontSize: 10.5),
             ),
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 OutlinedButton(
                   key: const Key('input-approval-deny'),
                   onPressed: onDeny,
                   child: const Text('拒绝'),
                 ),
-                const SizedBox(width: 8),
                 FilledButton(
                   key: const Key('input-approval-approve'),
                   onPressed: onApprove,
                   child: const Text('批准本次调用'),
                 ),
+                if (request.toolName == 'mcp_call' ||
+                    request.toolName == 'plugin_check')
+                  OutlinedButton(
+                    key: const Key('input-approval-approve-session'),
+                    onPressed: onApproveForSession,
+                    child: const Text('本会话允许此工具'),
+                  ),
+                if (request.toolName == 'mcp_call' &&
+                    request.target.contains(' / '))
+                  OutlinedButton(
+                    key: const Key('input-approval-approve-server'),
+                    onPressed: onApproveForServer,
+                    child: const Text('本会话允许此 MCP server'),
+                  ),
               ],
             ),
           ],

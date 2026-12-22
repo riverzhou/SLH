@@ -136,6 +136,7 @@ void main() {
               ],
             ),
           ),
+          workspaceFolderCreatorProvider.overrideWithValue((path) async {}),
         ],
         child: const SlhApp(),
       ),
@@ -157,6 +158,7 @@ void main() {
     await tester.tap(find.byKey(const Key('open-workspace-button')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('workspace-switcher-dialog')), findsOneWidget);
+    expect(find.byKey(const Key('workspace-switcher-create')), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('workspace-switcher-input')),
       workspaceB,

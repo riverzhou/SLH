@@ -1,4 +1,5 @@
-import 'dart:io' show Directory, File, Platform;
+import 'dart:io'
+    show Directory, File, FileSystemEntity, FileSystemEntityType, Platform;
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +20,7 @@ import 'src/capability_declaration_loader.dart';
 import 'src/file_chat_session_store.dart';
 import 'src/prompt_plugin_loader.dart';
 import 'src/mcp_plugin_loader.dart';
+import 'src/verification_check_loader.dart';
 
 Future<void> main({bool enablePersistence = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,6 +54,11 @@ Future<void> main({bool enablePersistence = true}) async {
           '${store.file.parent.path}${Platform.pathSeparator}plugins${Platform.pathSeparator}mcp',
         ),
       );
+      final verificationCatalog = loadVerificationChecks(
+        Directory(
+          '${store.file.parent.path}${Platform.pathSeparator}plugins${Platform.pathSeparator}checks',
+        ),
+      );
       final backend = await PersistentAppSettingsBackend.load(
         store: store,
         vault: createPlatformSecretVault(store.file.parent),
@@ -76,9 +83,15 @@ Future<void> main({bool enablePersistence = true}) async {
           // and the normal chat connection continue to work.
         }
       }
-      if (mcpTools.isNotEmpty) {
+      final checkTools = createVerificationCheckTools(
+        verificationCatalog.configs,
+        approvalBroker: pluginApprovalBroker,
+        workspaceRootProvider: () => backend.initialState.workspaceRoot,
+      );
+      final pluginTools = <SlhAgentTool>[...mcpTools, ...checkTools];
+      if (pluginTools.isNotEmpty) {
         backend.attachPluginTools(
-          tools: mcpTools,
+          tools: pluginTools,
           approvalBroker: pluginApprovalBroker,
         );
       }
@@ -103,6 +116,9 @@ Future<void> main({bool enablePersistence = true}) async {
               ),
             ),
             promptPluginCatalogProvider.overrideWithValue(promptPluginCatalog),
+            workspaceFolderCreatorProvider.overrideWithValue(
+              createWorkspaceFolder,
+            ),
           ],
           child: const SlhApp(),
         ),
@@ -136,4 +152,20 @@ Future<void> main({bool enablePersistence = true}) async {
       child: const SlhApp(),
     ),
   );
+}
+
+Future<void> createWorkspaceFolder(String rawPath) async {
+  final path = rawPath.trim();
+  final absolute =
+      RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(path) ||
+      path.startsWith(r'\\') ||
+      path.startsWith('/');
+  if (!absolute) {
+    throw const FormatException('工作区路径必须是绝对路径');
+  }
+  final existing = FileSystemEntity.typeSync(path, followLinks: false);
+  if (existing != FileSystemEntityType.notFound) {
+    throw const FormatException('该路径已存在');
+  }
+  await Directory(path).create(recursive: true);
 }

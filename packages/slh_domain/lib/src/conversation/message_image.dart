@@ -65,7 +65,7 @@ final class MessageImage {
   final String? name;
 
   static const int maxBytes = 16 * 1024 * 1024;
-  static const int maxImagesPerMessage = 4;
+  static const int maxImagesPerMessage = 10;
 
   /// Coarse local budget allowance; not a provider tokenizer result.
   static const int estimatedTokens = 1200;

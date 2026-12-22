@@ -698,6 +698,103 @@ void main() {
       expect(broker.hasHandler, isFalse);
     },
   );
+
+  test(
+    'session approval for an MCP tool skips repeat prompts until reset',
+    () async {
+      final broker = SlhInputApprovalBroker();
+      final gateway = _McpApprovalGateway(
+        broker,
+        targets: const ['Browser MCP / browser', 'Browser MCP / browser'],
+      );
+      final container = _container(
+        testConnection(gateway, inputApprovalBroker: broker),
+      );
+      final notifier = container.read(chatControllerProvider.notifier);
+      final first = notifier.send('search news');
+      await _waitForPendingApproval(container);
+      notifier.respondInputApproval(true, rememberForSession: true);
+      await first;
+      expect(gateway.decisions.map((decision) => decision.approved), [
+        true,
+        true,
+      ]);
+      expect(
+        container.read(chatControllerProvider).entries.last.text,
+        'mcp approved twice',
+      );
+      expect(
+        container.read(chatControllerProvider).pendingInputApproval,
+        isNull,
+      );
+
+      gateway.targets = const ['Browser MCP / browser'];
+      notifier.startNewSession();
+      final second = notifier.send('new session');
+      await _waitForPendingApproval(container);
+      expect(gateway.decisions, hasLength(2));
+      notifier.respondInputApproval(false);
+      await second;
+      expect(gateway.decisions.last.approved, isFalse);
+    },
+  );
+
+  test('session approval for an MCP server covers its other tools', () async {
+    final broker = SlhInputApprovalBroker();
+    final gateway = _McpApprovalGateway(
+      broker,
+      targets: const ['Browser MCP / browser', 'Browser MCP / another_tool'],
+    );
+    final container = _container(
+      testConnection(gateway, inputApprovalBroker: broker),
+    );
+    final notifier = container.read(chatControllerProvider.notifier);
+    final turn = notifier.send('use any browser mcp tool');
+    await _waitForPendingApproval(container);
+    notifier.respondInputApproval(true, rememberMcpServer: true);
+    await turn;
+    expect(gateway.decisions.map((decision) => decision.approved), [
+      true,
+      true,
+    ]);
+    expect(broker.hasHandler, isFalse);
+  });
+}
+
+final class _McpApprovalGateway implements ModelGateway {
+  _McpApprovalGateway(this.broker, {required this.targets});
+
+  final SlhInputApprovalBroker broker;
+  List<String> targets;
+  final List<SlhInputApprovalDecision> decisions = [];
+
+  @override
+  TokenCount countTokens(String text) => TokenCount.localEstimate(text.length);
+
+  @override
+  Stream<ModelEvent> stream(
+    AssembledPrompt prompt,
+    CancelToken? cancel,
+  ) async* {
+    for (final target in targets) {
+      final decision = await broker.request(
+        SlhInputApprovalRequest(
+          toolName: 'mcp_call',
+          target: target,
+          actions: const ['call local Browser MCP tool'],
+        ),
+        cancel: cancel,
+      );
+      decisions.add(decision);
+      if (!decision.approved) {
+        yield ModelTextDelta('mcp denied');
+        yield const ModelCompleted(finishReason: FinishReason.stop);
+        return;
+      }
+    }
+    yield ModelTextDelta('mcp approved twice');
+    yield const ModelCompleted(finishReason: FinishReason.stop);
+  }
 }
 
 Future<void> _waitForPendingApproval(ProviderContainer container) async {

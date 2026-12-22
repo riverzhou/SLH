@@ -9163,6 +9163,28 @@ flutter analyze
   已加载（调用时逐次审批）”。未由真实SLH模型在UI里发起tool-call（adapter实测+
   原审批链路测试），无MCP resources/prompts/远程/OAuth；非系统沙箱。
   本地提交（未push/tag）：`2cd77aa` — `feat: add local stdio MCP tool plugins with per-call approval`。
+### 4.389 LH-296 项目验证检查插件 + 单条10张图片（2026-12-22）
+- 新验证检查tool：`slh.check.v1` enabled默认false；每个生成固定argv无参
+  `verify_<id>` SlhAgentTool；调用先逐调用审批(plugin_check)，允许后才
+  Process.start(no shell/清洗env/工作区cwd)、输出24k/6k上限、超时终止并诚实
+  报告子进程/副作用不保证、原样退出码；app严格loader、坏文件跳过；UI显示验证
+  检查数量。adapter真实临时Dart脚本测试(未审批不执行/批准echo/exit3/超时) +
+  app loader测试；本机配置后重启UI显示“验证检查：1个已加载”。
+- `MessageImage.maxImagesPerMessage=10`；message测试10接受/11拒绝；待发图片
+  92×70缩略图+移除按钮、已发送图片缩略图确认。
+- 全量测试/构建通过：domain95/contracts2/adapters312/UI55/app87=**551**测试、
+  Windows Release35.7s、arch116、analyze无问题；format检查曾因一个测试未format
+  失败，`dart format`后225文件0改。
+### 4.390 LH-297 会话级审批 + 新建工作区入口（2026-12-22）
+- ChatController内存`_sessionApprovedTools`/`_sessionApprovedMcpServers`；命中
+  approvalHandler直接approved；respondInputApproval新增rememberForSession/
+  rememberMcpServer（仅mcp_call/plugin_check可记，server级仅mcp_call）；resetRuntime
+  清空（新会话/切换/重连/工作区/profile变化），browser_interact/desktop不扩大；
+  审批面板增加“本会话允许此工具”“本会话允许此MCP server”（后一项仅mcp_call）。
+  新controller测试2验证重复自动通过、新会话重置、server级跨工具通过。
+- 侧栏“打开/切换”文字按钮；对话框新增app注入的“新建文件夹并打开”，app
+  createWorkspaceFolder做绝对路径/存在拒绝并创建空目录；新app/widget测试。
+  未加撤销/已授权列表UI（backlog）。同最终run 551测试/Release35.7s。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

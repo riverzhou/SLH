@@ -96,7 +96,7 @@ void main() {
       expect(() => message.images.add(image), throwsUnsupportedError);
     });
 
-    test('rejects images on non-user messages and more than four images', () {
+    test('allows ten user images and rejects more than the limit or non-user images', () {
       final image = MessageImage.fromBytes(const [
         0x89,
         0x50,
@@ -115,11 +115,20 @@ void main() {
         );
       }
       expect(
+        Message(
+          id: 'm-ten',
+          role: MessageRole.user,
+          content: 'x',
+          images: List.filled(MessageImage.maxImagesPerMessage, image),
+        ).images,
+        hasLength(10),
+      );
+      expect(
         () => Message(
           id: 'm-many',
           role: MessageRole.user,
           content: 'x',
-          images: List.filled(5, image),
+          images: List.filled(MessageImage.maxImagesPerMessage + 1, image),
         ),
         throwsArgumentError,
       );

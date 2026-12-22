@@ -156,13 +156,15 @@ class _WorkspaceCard extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
+          TextButton(
             key: const Key('open-workspace-button'),
-            tooltip: '打开或切换工作区',
-            iconSize: 18,
-            visualDensity: VisualDensity.compact,
             onPressed: () => showWorkspaceSwitcherDialog(context),
-            icon: const Icon(Icons.folder_open_rounded),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              minimumSize: const Size(0, 34),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('打开/切换', style: TextStyle(fontSize: 10.5)),
           ),
         ],
       ),

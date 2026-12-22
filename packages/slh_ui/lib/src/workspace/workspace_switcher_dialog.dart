@@ -3,6 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../settings/app_settings.dart';
 
+typedef WorkspaceFolderCreator = Future<void> Function(String path);
+
+/// App composition-root hook for actually creating a new empty workspace
+/// folder. Null in tests/legacy mode hides the create button.
+final workspaceFolderCreatorProvider = Provider<WorkspaceFolderCreator?>(
+  (ref) => null,
+);
+
 /// Last path segment for a Windows or POSIX workspace path.
 String workspaceDisplayLabel(String root) {
   final value = root.trim();
@@ -82,10 +90,37 @@ class _WorkspaceSwitcherDialogState
     Navigator.of(context).pop();
   }
 
+  Future<void> _createAndOpen() async {
+    final path = _pathController.text.trim();
+    if (path.isEmpty) {
+      setState(() => _localError = '请输入工作区绝对路径。');
+      return;
+    }
+    final creator = ref.read(workspaceFolderCreatorProvider);
+    if (creator == null) {
+      setState(() => _localError = '当前启动模式不支持新建目录。');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await creator(path);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _localError = '无法新建文件夹：$error';
+      });
+      return;
+    }
+    if (!mounted) return;
+    await _apply(path);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final settings = ref.watch(appSettingsProvider);
+    final canCreateFolder = ref.watch(workspaceFolderCreatorProvider) != null;
     final error = _localError ?? settings.errorMessage;
     return Dialog(
       key: const Key('workspace-switcher-dialog'),
@@ -129,7 +164,7 @@ class _WorkspaceSwitcherDialogState
               ),
               const SizedBox(height: 8),
               Text(
-                '输入或粘贴本机文件夹的绝对路径；切换后会重建真实连接。工作区外的目录不会被打开。',
+                '输入或粘贴本机文件夹的绝对路径，或新建一个空工作区文件夹；切换后会重建真实连接。工作区外的目录不会被打开。',
                 style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
               ),
               if (settings.recentWorkspaces.isNotEmpty) ...[
@@ -203,6 +238,13 @@ class _WorkspaceSwitcherDialogState
                       child: const Text('关闭工作区'),
                     ),
                   const SizedBox(width: 8),
+                  if (canCreateFolder)
+                    OutlinedButton(
+                      key: const Key('workspace-switcher-create'),
+                      onPressed: _busy ? null : _createAndOpen,
+                      child: const Text('新建文件夹并打开'),
+                    ),
+                  if (canCreateFolder) const SizedBox(width: 8),
                   FilledButton(
                     key: const Key('workspace-switcher-apply'),
                     onPressed: _busy
