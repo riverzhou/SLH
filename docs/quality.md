@@ -9206,6 +9206,16 @@ flutter analyze
   高斯模糊脱敏，检查不含可读IP；旧docs/assets图不再嵌入README。链接检查README
   含3图无缺失(AGENTS 0图)；纯docs/图片变更，未重跑代码测试；随后再次重打
   `1.0-rc1`并双远端force-with-lease更新（用户当次明确要求）。
+### 4.393 README 4K 截图重做：Markdown / 代码 / MCP结果（2026-12-22）
+- 用户指出上一组截图未展示对话渲染、代码能力、MCP结果，且要求全屏4K。删除上一组
+  `v1-workspace-sessions/plugins-menu/workspace-switcher` 引用与文件；以 Win32
+  PrintWindow 抓真实SLH窗口3840×2160三张：`v1-markdown-rendering.png`（标题/
+  列表/表格/引用/行内代码）、`v1-code-rendering.png`（Dart+JSON语法高亮）、
+  `v1-mcp-result.png`（展开的mcp_browsermcp_browser输入/结果+元宝要闻摘要）。
+- 为演示临时写入3个本地演示会话（Markdown周报、Dart代码、元宝要闻MCP；备份原
+  local settings/chat_sessions后恢复，不留在app数据）；图左下endpoint用Pillow
+  高斯模糊脱敏，截图确为3840×2160 PNG。纯docs/图片改动，未跑代码测试；
+  随后再次重打`1.0-rc1`并推双远端（用户前次明确授权修复README后重打推送）。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用

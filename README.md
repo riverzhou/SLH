@@ -34,23 +34,22 @@ SLH 是一个 **本地优先、服务本地推理小模型的轻量级 Harness**
 
 ## 当前界面截图
 
-以下均为 **v1.0-rc1 Release 真实窗口** 的最新截图（2560×1440，2026-12-22），
-不是旧设计稿；其中局域网 endpoint 已做模糊脱敏，截图未入库真实地址/密钥。
+以下三张为 **v1.0-rc1 Release 真实窗口在 3840×2160 下截取的最新截图**（2026-12-22）。
+Markdown 与代码图使用演示会话展示渲染；MCP 图展示展开的真实工具调用块及元宝
+搜索结果摘要（AI 生成、未独立核验）。局域网 endpoint 已做模糊脱敏，未入库真实地址/密钥。
 
-![SLH 工作台：工作区、会话列表、模型与上下文面板](docs/assets/v1-workspace-sessions.png)
+![SLH Markdown 对话渲染：标题、列表、表格、引用与行内代码](docs/assets/v1-markdown-rendering.png)
 
-*工作台：左侧是当前工作区/会话列表与模型连接；中间是对话区；右侧是上下文预算、
-真实 usage、推理速度与会话用量。*
+*Markdown 对话渲染：标题、列表、粗体、表格、引用、行内代码与消息时间/状态。*
 
-![SLH 插件菜单：工作流 Skill、MCP 与验证检查](docs/assets/v1-plugins-menu.png)
+![SLH 代码渲染：Dart 与 JSON 代码块高亮](docs/assets/v1-code-rendering.png)
 
-*插件菜单：工作流 Skill 包（只读代码审查、元宝昨日要闻搜索）、已加载的 MCP
-工具数量、验证检查数量与技能目录；选择 Skill 只插入 prompt，不自动发送。*
+*代码渲染：Dart 关键字/字符串/注释/行内 code 高亮，以及 JSON 代码块。*
 
-![SLH 工作区对话框：切换/关闭/新建文件夹并打开](docs/assets/v1-workspace-switcher.png)
+![SLH MCP 调用结果：展开的浏览器 MCP 工具调用与要闻总结](docs/assets/v1-mcp-result.png)
 
-*工作区：路径输入、最近工作区、关闭工作区、新建文件夹并打开、打开并切换。
-当前工作区与只读/编辑权限也可从输入区上方直接打开。*
+*MCP 调用：展开 `mcp_browsermcp_browser` 的输入与结果，下面是元宝搜索返回的
+2026-12-21 要闻摘要；真实 Chrome Browser MCP 经 SLH 的 MCP 层执行。*
 
 ## 快速开始
 
