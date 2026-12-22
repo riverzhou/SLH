@@ -9206,6 +9206,17 @@ flutter analyze
   高斯模糊脱敏，检查不含可读IP；旧docs/assets图不再嵌入README。链接检查README
   含3图无缺失(AGENTS 0图)；纯docs/图片变更，未重跑代码测试；随后再次重打
   `1.0-rc1`并双远端force-with-lease更新（用户当次明确要求）。
+### 4.394 4K真实qwen4调用截图：深色、Markdown/代码/MCP（2026-12-22）
+- 用户反馈上一组演示会话没有真实 usage/速度、使用了模糊、要求深色主题与真实调用。
+  新增3个本地Skill提示并用SLH分别新建会话真实发送至qwen4（Strata Responses）；
+  provider-reported可读：Markdown in6112/out185/cache3325/11.4s/16.2tok/s；
+  Dart in6107/out652/cache3325/23.5s/27.7tok/s；MCP in12444/out612/cache9529/
+  26.3s/23.2tok/s。MCP真实调用`mcp_browsermcp_browser` commands=`tab list`，
+  首次审批点击“本会话允许此工具”，工具输入/结果展开，qwen4总结真实Chrome标签页。
+- 三张图覆盖`v1-markdown-rendering.png`/`v1-code-rendering.png`/`v1-mcp-result.png`，
+  深色主题、3840×2160、无模糊/无合成会话；README图注改为真实调用、usage与速度。
+  新增3个Skill保留在AppData；真实会话保留在用户本机会话历史。纯docs/图片变更，
+  未跑代码测试；随后重打1.0-rc1并推双远端。
 ### 4.393 README 4K 截图重做：Markdown / 代码 / MCP结果（2026-12-22）
 - 用户指出上一组截图未展示对话渲染、代码能力、MCP结果，且要求全屏4K。删除上一组
   `v1-workspace-sessions/plugins-menu/workspace-switcher` 引用与文件；以 Win32

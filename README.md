@@ -34,22 +34,27 @@ SLH 是一个 **本地优先、服务本地推理小模型的轻量级 Harness**
 
 ## 当前界面截图
 
-以下三张为 **v1.0-rc1 Release 真实窗口在 3840×2160 下截取的最新截图**（2026-12-22）。
-Markdown 与代码图使用演示会话展示渲染；MCP 图展示展开的真实工具调用块及元宝
-搜索结果摘要（AI 生成、未独立核验）。局域网 endpoint 已做模糊脱敏，未入库真实地址/密钥。
+以下三张为 **v1.0-rc1 Release 真实窗口在深色主题、3840×2160 下截取的最新截图**
+（2026-12-22）。三次对话都是由 SLH 真实调用 **qwen4 via Strata Responses** 产生的，
+界面显示 provider-reported usage、端到端耗时与平均 tok/s。截图保留真实窗口内容
+（无密钥），没有合成数据、没有遮蔽。
 
 ![SLH Markdown 对话渲染：标题、列表、表格、引用与行内代码](docs/assets/v1-markdown-rendering.png)
 
-*Markdown 对话渲染：标题、列表、粗体、表格、引用、行内代码与消息时间/状态。*
+*Markdown 对话渲染（真实 qwen4 回复）：标题、列表、表格、引用、行内代码与消息
+时间/状态；provider-reported in 6,112 / out 185 / 缓存 3,325，端到端 11.4s，
+平均 16.2 tok/s。*
 
-![SLH 代码渲染：Dart 与 JSON 代码块高亮](docs/assets/v1-code-rendering.png)
+![SLH 代码渲染：Dart 代码块高亮](docs/assets/v1-code-rendering.png)
 
-*代码渲染：Dart 关键字/字符串/注释/行内 code 高亮，以及 JSON 代码块。*
+*代码渲染（真实 qwen4 回复）：Dart 关键字/字符串/注释/行内 code 高亮；
+provider-reported in 6,107 / out 652 / 缓存 3,325，端到端 23.5s，平均 27.7 tok/s。*
 
-![SLH MCP 调用结果：展开的浏览器 MCP 工具调用与要闻总结](docs/assets/v1-mcp-result.png)
+![SLH MCP 调用结果：展开的浏览器 MCP 工具调用与标签页总结](docs/assets/v1-mcp-result.png)
 
-*MCP 调用：展开 `mcp_browsermcp_browser` 的输入与结果，下面是元宝搜索返回的
-2026-12-21 要闻摘要；真实 Chrome Browser MCP 经 SLH 的 MCP 层执行。*
+*MCP 调用（真实 qwen4）：对话框内调用 `mcp_browsermcp_browser`（commands: `tab list`），
+展开显示工具/输入/结果，再根据结果总结 Chrome 标签页；首次审批使用“本会话允许此工具”。
+provider-reported in 12,444 / out 612 / 缓存 9,529，端到端 26.3s，平均 23.2 tok/s。*
 
 ## 快速开始
 
