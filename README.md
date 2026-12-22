@@ -50,11 +50,13 @@ SLH 是一个 **本地优先、服务本地推理小模型的轻量级 Harness**
 *代码渲染（真实 qwen4 回复）：Dart 关键字/字符串/注释/行内 code 高亮；
 provider-reported in 6,107 / out 652 / 缓存 3,325，端到端 23.5s，平均 27.7 tok/s。*
 
-![SLH MCP 调用结果：展开的浏览器 MCP 工具调用与标签页总结](docs/assets/v1-mcp-result.png)
+![SLH MCP 调用结果：元宝搜索昨日要闻与速度](docs/assets/v1-mcp-result.png)
 
-*MCP 调用（真实 qwen4）：对话框内调用 `mcp_browsermcp_browser`（commands: `tab list`），
-展开显示工具/输入/结果，再根据结果总结 Chrome 标签页；首次审批使用“本会话允许此工具”。
-provider-reported in 12,444 / out 612 / 缓存 9,529，端到端 26.3s，平均 23.2 tok/s。*
+*MCP 调用（真实 qwen4）：通过 `mcp_browsermcp_browser` 的单次 commands 链选中 Chrome
+元宝标签、输入并提交“2026-12-21 昨日要闻”查询、等待并读取结果；工具调用完成，
+qwen4 给出 5 条要闻摘要与来源链接。首次审批使用“本会话允许此工具”。
+provider-reported in 15,749 / out 1,380 / 缓存 12,832，端到端 1m 01s，
+平均 22.4 tok/s。*
 
 ## 快速开始
 

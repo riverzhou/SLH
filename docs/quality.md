@@ -9215,8 +9215,20 @@ flutter analyze
   首次审批点击“本会话允许此工具”，工具输入/结果展开，qwen4总结真实Chrome标签页。
 - 三张图覆盖`v1-markdown-rendering.png`/`v1-code-rendering.png`/`v1-mcp-result.png`，
   深色主题、3840×2160、无模糊/无合成会话；README图注改为真实调用、usage与速度。
-  新增3个Skill保留在AppData；真实会话保留在用户本机会话历史。纯docs/图片变更，
+ 新增3个Skill保留在AppData；真实会话保留在用户本机会话历史。纯docs/图片变更，
   未跑代码测试；随后重打1.0-rc1并推双远端。
+### 4.395 MCP截图重做：真实qwen4元宝搜索新闻（2026-12-22）
+- 用户要求MCP截图改用元宝搜新闻。新增临时本地Skill“元宝要闻搜索 · Browser MCP”，
+  在之前成功的Browser MCP会话继续真实发送给qwen4；模型实际调用
+  `mcp_browsermcp_browser`，commands链：tab select 59003228→click div.ql-editor→
+  type“请搜索2026年12月21日（昨天）的重要新闻和要闻…”→wait300→press Enter→
+  wait12000→eval读取正文；首次审批点击“本会话允许此工具”。工具完成，qwen4
+  返回5条2026-12-21要闻摘要及央视/腾讯/界面等来源链接（AI生成未独立核验）。
+  UI真实显示provider-reported in15749/out1380/cache12832、端到端1m01s、22.4tok/s。
+- 新`v1-mcp-result.png`为深色3840×2160真实窗口截图（未模糊），展示完整元宝搜索
+  命令提示、工具调用完成行、要闻摘要及右侧速度面板；README MCP图注更新为本次
+  元宝结果与实测数字。另一次尝试因模型误称无浏览器工具未调用，已弃用不采用；
+  MCP工具加载菜单仍为1个。纯docs/图片改动，未跑代码测试；随后重打1.0-rc1并推双远端。
 ### 4.393 README 4K 截图重做：Markdown / 代码 / MCP结果（2026-12-22）
 - 用户指出上一组截图未展示对话渲染、代码能力、MCP结果，且要求全屏4K。删除上一组
   `v1-workspace-sessions/plugins-menu/workspace-switcher` 引用与文件；以 Win32
