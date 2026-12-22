@@ -39,4 +39,5 @@
 
 ## 4. 提交
 
-（待本轮 commit 后填入 hash。）
+- 提交（未 push/tag）：`dc13f97` —
+  `feat: add verification plugins, session approval grants and workspace creation`；随后 docs 收尾提交。

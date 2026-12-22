@@ -9185,6 +9185,7 @@ flutter analyze
 - 侧栏“打开/切换”文字按钮；对话框新增app注入的“新建文件夹并打开”，app
   createWorkspaceFolder做绝对路径/存在拒绝并创建空目录；新app/widget测试。
   未加撤销/已授权列表UI（backlog）。同最终run 551测试/Release35.7s。
+  本地提交（未push/tag）：`dc13f97` — `feat: add verification plugins, session approval grants and workspace creation`。
 ## 5. 安全与持久化检查（后续步骤）
 
 - 搜索测试、日志和生成物，确认没有真实 API Key 或未脱敏会话；密钥只用
